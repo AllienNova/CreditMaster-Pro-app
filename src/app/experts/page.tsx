@@ -39,46 +39,14 @@
  * unverified rather than borrowing the badge of one that was.
  */
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import { Award, Star, Search, CheckCircle, Clock } from "lucide-react";
 
-/** Mirrors ExpertCertification in expert-sessions-service.ts:83. */
-interface ExpertCertification {
-  type?: string;
-  name: string;
-  issuingBody?: string;
-  isVerified?: boolean;
-}
-
-/** Mirrors Specialty in expert-sessions-service.ts:94. */
-interface Specialty {
-  id: string;
-  name: string;
-  category?: string;
-}
-
-/** Mirrors Expert in expert-sessions-service.ts:37. */
-interface Expert {
-  id: string;
-  firstName: string;
-  lastName: string;
-  avatarUrl?: string;
-  bio?: string;
-  headline?: string;
-  certifications?: ExpertCertification[];
-  yearsExperience?: number;
-  firmName?: string;
-  specialties?: Specialty[];
-  hourlyRate?: number;
-  currency?: string;
-  offersFreeConsult?: boolean;
-  freeConsultMinutes?: number;
-  totalSessions?: number;
-  averageRating?: number;
-  reviewCount?: number;
-  responseRate?: number;
-}
+import {
+  expertDirectoryResponseSchema,
+  type ExpertDirectoryEntry as Expert,
+} from "@/lib/experts/directory";
 
 function fullName(expert: Expert): string {
   return [expert.firstName, expert.lastName].filter(Boolean).join(" ").trim();
@@ -89,7 +57,8 @@ function formatRate(expert: Expert): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: expert.currency || "USD",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: Number.isInteger(expert.hourlyRate) ? 0 : 2,
+    maximumFractionDigits: 2,
   }).format(expert.hourlyRate);
 }
 
@@ -102,30 +71,38 @@ export default function ExpertsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/experts");
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !Array.isArray(json?.data?.experts)) {
-        setExperts([]);
-        setError(
-          "We could not load the expert directory. Nothing here is filled in for you — try again in a moment.",
-        );
-      } else {
-        setExperts(json.data.experts as Expert[]);
-      }
-    } catch {
-      setExperts([]);
-      setError("We could not reach the expert directory.");
-    }
-    setLoading(false);
-  }, []);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/experts", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const json: unknown = await res.json().catch(() => null);
+        const parsed = expertDirectoryResponseSchema.safeParse(json);
+        if (controller.signal.aborted) return;
+        if (!res.ok || !parsed.success) {
+          setExperts([]);
+          setError("We could not load the expert directory. Please try again.");
+        } else {
+          setExperts(parsed.data.data.experts);
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        setExperts([]);
+        setError("We could not reach the expert directory.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [loadAttempt]);
 
   /* Specialty chips come from the experts actually returned, so the filter can
      never offer a category with nobody behind it. */
@@ -169,7 +146,19 @@ export default function ExpertsPage() {
             <p className="font-medium text-gray-900 dark:text-white mb-1">
               The directory is unavailable
             </p>
-            <p className="text-sm text-gray-600 dark:text-slate-300">{error}</p>
+            <p
+              role="alert"
+              className="text-sm text-gray-600 dark:text-slate-300"
+            >
+              {error}
+            </p>
+            <button
+              type="button"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              className="mt-3 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-900 dark:border-slate-600 dark:text-white"
+            >
+              Try again
+            </button>
           </div>
         )}
 

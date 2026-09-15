@@ -56,12 +56,68 @@ function expert(over: Record<string, unknown> = {}) {
 function serve(experts: unknown[]) {
   server.use(
     rest.get(EXPERTS, (_req, res, ctx) =>
-      res(ctx.json({ success: true, data: { experts, total: experts.length } })),
+      res(
+        ctx.json({ success: true, data: { experts, total: experts.length } }),
+      ),
     ),
   );
 }
 
 afterEach(cleanup);
+
+describe("Expert directory response recovery", () => {
+  it.each([
+    { success: false, data: { experts: [], total: 0 } },
+    { success: true, data: { total: 0 } },
+    { success: true, data: { experts: [expert()], total: 0 } },
+    {
+      success: true,
+      data: { experts: [expert({ hourlyRate: "180" })], total: 1 },
+    },
+  ])(
+    "shows an error for malformed successful HTTP responses: %j",
+    async (body) => {
+      server.use(rest.get(EXPERTS, (_req, res, ctx) => res(ctx.json(body))));
+      render(<ExpertsPage />);
+      expect(
+        await screen.findByText("The directory is unavailable"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("No experts are available yet"),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Ada Nwosu")).not.toBeInTheDocument();
+    },
+  );
+
+  it("retries a failed request and renders the recovered directory", async () => {
+    let requests = 0;
+    server.use(
+      rest.get(EXPERTS, (_req, res, ctx) => {
+        requests += 1;
+        return requests === 1
+          ? res(ctx.status(503))
+          : res(
+              ctx.json({
+                success: true,
+                data: { experts: [expert()], total: 1 },
+              }),
+            );
+      }),
+    );
+    render(<ExpertsPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /try again/i }));
+    expect(await screen.findByText("Ada Nwosu")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(requests).toBe(2);
+  });
+
+  it("preserves cents in an adviser's quoted hourly price", async () => {
+    serve([expert({ hourlyRate: 180.5 })]);
+    render(<ExpertsPage />);
+    expect(await screen.findByText("$180.50")).toBeInTheDocument();
+  });
+});
 
 describe("Experts — real advisers", () => {
   it("renders the adviser's name from firstName and lastName", async () => {
@@ -119,7 +175,11 @@ describe("Experts — credentials are not laundered", () => {
     serve([
       expert({
         certifications: [
-          { name: "ChFC", issuingBody: "The American College", isVerified: false },
+          {
+            name: "ChFC",
+            issuingBody: "The American College",
+            isVerified: false,
+          },
         ],
       }),
     ]);
@@ -170,7 +230,9 @@ describe("Experts — search and filters work on real data", () => {
 
     await userEvent.type(screen.getByLabelText("Search experts"), "zzzz");
 
-    expect(screen.getByText(/No expert matches that search/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No expert matches that search/i),
+    ).toBeInTheDocument();
   });
 });
 
@@ -183,7 +245,9 @@ describe("Experts — absences read as absent", () => {
     expect(
       await screen.findByText("No experts are available yet"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/once their credentials have been verified/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/once their credentials have been verified/i),
+    ).toBeInTheDocument();
   });
 
   it("invents nothing when the route fails", async () => {

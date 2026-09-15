@@ -10,6 +10,11 @@
  */
 
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import {
+  expertDirectoryEntrySchema,
+  type ExpertDirectoryEntry,
+  type ExpertDirectoryFilters,
+} from "@/lib/experts/directory";
 
 // Types
 export type ExpertStatus = "pending" | "verified" | "suspended" | "rejected";
@@ -360,24 +365,51 @@ export class ExpertSessionsService {
     return data ? this.expertFromDb(data) : null;
   }
 
-  async getExperts(filters?: {
-    specialties?: string[];
-    minRating?: number;
-    maxRate?: number;
-  }): Promise<Expert[]> {
+  async getExperts(
+    filters?: ExpertDirectoryFilters,
+  ): Promise<ExpertDirectoryEntry[]> {
     let query = this.supabase
       .from("experts")
-      .select("*")
+      .select(
+        "id, first_name, last_name, avatar_url, headline, bio, firm_name, certifications, specialties, years_experience, hourly_rate, currency, offers_free_consult, free_consult_minutes, total_sessions, average_rating, review_count, response_rate",
+      )
       .eq("status", "verified");
-    if (filters?.minRating)
+    if (filters?.minRating !== undefined)
       query = query.gte("average_rating", filters.minRating);
-    if (filters?.maxRate) query = query.lte("hourly_rate", filters.maxRate);
-
-    const { data, error } = await query.order("average_rating", {
-      ascending: false,
-    });
+    if (filters?.maxRate !== undefined)
+      query = query.lte("hourly_rate", filters.maxRate);
+    if (filters?.specialties?.length) {
+      query = query.contains(
+        "specialties",
+        JSON.stringify(filters.specialties.map((id) => ({ id }))),
+      );
+    }
+    const { data, error } = await query
+      .order("average_rating", { ascending: false })
+      .order("id");
     if (error) throw error;
-    return (data || []).map(this.expertFromDb);
+    return (data || []).map((row) =>
+      expertDirectoryEntrySchema.parse({
+        id: row.id,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        avatarUrl: row.avatar_url,
+        headline: row.headline,
+        bio: row.bio,
+        firmName: row.firm_name,
+        certifications: row.certifications,
+        specialties: row.specialties,
+        yearsExperience: row.years_experience,
+        hourlyRate: row.hourly_rate,
+        currency: row.currency,
+        offersFreeConsult: row.offers_free_consult,
+        freeConsultMinutes: row.free_consult_minutes,
+        totalSessions: row.total_sessions,
+        averageRating: row.average_rating,
+        reviewCount: row.review_count,
+        responseRate: row.response_rate,
+      }),
+    );
   }
 
   async updateExpertProfile(

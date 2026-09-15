@@ -54,6 +54,16 @@ const EXPERT = {
   headline: "Fee-only planner",
   hourlyRate: 180,
   averageRating: 4.6,
+  bio: "Planning for retirement.",
+  certifications: [],
+  specialties: [],
+  yearsExperience: 12,
+  currency: "USD",
+  offersFreeConsult: false,
+  freeConsultMinutes: 0,
+  totalSessions: 0,
+  reviewCount: 0,
+  responseRate: 100,
 };
 
 beforeEach(() => {
@@ -113,23 +123,75 @@ describe("GET /api/experts", () => {
     });
   });
 
-  it.each(["0", "-5", "abc", ""])(
-    "ignores a nonsensical minRating of %p rather than widening the query",
+  it.each(["-5", "abc", "", "5.01", "1e0", " 4", "4.001"])(
+    "rejects invalid minRating %p before querying experts",
     async (raw) => {
       authenticate();
-      mockGetExperts.mockResolvedValue([]);
-
-      await GET(
+      const res = await GET(
         makeRequest(
           `http://localhost:3000/api/experts?minRating=${encodeURIComponent(raw)}`,
         ),
       );
-
-      expect(mockGetExperts).toHaveBeenCalledWith(
-        expect.objectContaining({ minRating: undefined }),
-      );
+      expect(res.status).toBe(400);
+      expect(mockGetExperts).not.toHaveBeenCalled();
     },
   );
+
+  it("honors zero-valued filters", async () => {
+    authenticate();
+    mockGetExperts.mockResolvedValue([]);
+    const res = await GET(
+      makeRequest("http://localhost:3000/api/experts?minRating=0&maxRate=0"),
+    );
+    expect(res.status).toBe(200);
+    expect(mockGetExperts).toHaveBeenCalledWith({
+      specialties: undefined,
+      minRating: 0,
+      maxRate: 0,
+    });
+  });
+
+  it("strips private profile and credential data and prevents response caching", async () => {
+    authenticate();
+    mockGetExperts.mockResolvedValue([
+      {
+        ...EXPERT,
+        email: "private@example.com",
+        userId: "private-id",
+        certifications: [
+          {
+            name: "CFP",
+            issuingBody: "CFP Board",
+            isVerified: true,
+            licenseNumber: "private-license",
+            verificationDocUrl: "https://private.example/doc",
+          },
+        ],
+      },
+    ]);
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    const body = await res.json();
+    expect(body.data.experts[0]).not.toHaveProperty("email");
+    expect(body.data.experts[0]).not.toHaveProperty("userId");
+    expect(body.data.experts[0].certifications[0]).toEqual({
+      name: "CFP",
+      issuingBody: "CFP Board",
+      isVerified: true,
+    });
+  });
+
+  it("fails closed on malformed directory records", async () => {
+    authenticate();
+    mockGetExperts.mockResolvedValue([{ ...EXPERT, hourlyRate: -1 }]);
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      success: false,
+      error: "Failed to load experts",
+    });
+  });
 
   it("returns an empty directory rather than an error", async () => {
     authenticate();
