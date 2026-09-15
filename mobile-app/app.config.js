@@ -117,6 +117,13 @@ export default {
       typedRoutes: true,
     },
     extra: {
+      ...(process.env.VERIFICATION_RUNTIME_PROOF
+        ? {
+            verificationRuntime: JSON.parse(
+              process.env.VERIFICATION_RUNTIME_PROOF,
+            ),
+          }
+        : {}),
       router: {
         origin: false,
       },

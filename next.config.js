@@ -2,6 +2,30 @@
 
 const isDev = process.env.NODE_ENV !== "production";
 
+function getDevelopmentSupabaseSources() {
+  if (process.env.NODE_ENV !== "development") return [];
+
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+      url.username ||
+      url.password ||
+      url.pathname !== "/" ||
+      url.search ||
+      url.hash
+    ) {
+      return [];
+    }
+
+    const websocketProtocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return [url.origin, `${websocketProtocol}//${url.host}`];
+  } catch {
+    return [];
+  }
+}
+
 // Security headers
 const securityHeaders = [
   {
@@ -32,7 +56,10 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.stripe.com https://*.aimlapi.com https://*.alpaca.markets https://*.drivewealth.io https://*.plaid.com",
+      [
+        "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.stripe.com https://*.aimlapi.com https://*.alpaca.markets https://*.drivewealth.io https://*.plaid.com",
+        ...getDevelopmentSupabaseSources(),
+      ].join(" "),
       "frame-src 'self' https://js.stripe.com https://cdn.plaid.com",
       "object-src 'none'",
       "base-uri 'self'",
@@ -51,6 +78,9 @@ if (!isDev) {
 const nextConfig = {
   // Enable React strict mode
   reactStrictMode: true,
+
+  // Preserve the cookie origin for redirects from loopback development URLs.
+  skipMiddlewareUrlNormalize: process.env.NODE_ENV === "development",
 
   // Skip ESLint during builds (run separately via `npm run lint`)
   eslint: {

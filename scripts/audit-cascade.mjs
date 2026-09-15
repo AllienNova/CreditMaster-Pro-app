@@ -35,10 +35,15 @@ const CONTAINER = arg("container", "supabase_db_wave-7-foundation");
 const FN = arg("fn", "delete_user_data_cascade");
 const EXEMPT_PATH = join(process.cwd(), "scripts", "cascade-exempt.json");
 
+if (!/^[a-z_][a-z0-9_]*$/i.test(FN ?? "")) {
+  console.error("audit:cascade FAILED — --fn must be a PostgreSQL function identifier.");
+  process.exit(1);
+}
+
 function psql(sql) {
   return execFileSync(
     "docker",
-    ["exec", CONTAINER, "psql", "-U", "postgres", "-tAc", sql],
+    ["exec", CONTAINER, "psql", "-U", "postgres", "-d", "postgres", "-X", "-v", "ON_ERROR_STOP=1", "-tAc", sql],
     { encoding: "utf8", timeout: 60000 },
   ).trim();
 }
@@ -58,15 +63,21 @@ try {
     .filter(Boolean);
 
   fnBody = psql(
-    `select coalesce(string_agg(prosrc, E'\\n'), '') from pg_proc where proname='${FN}';`,
+    `select coalesce(string_agg(p.prosrc, E'\\n'), '')
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname='${FN}';`,
   );
 } catch (e) {
   console.error(
-    `audit:cascade SKIPPED — could not reach the database (${e.message.split("\n")[0]}).\n` +
+    `audit:cascade FAILED — could not inspect the database (${e.message.split("\n")[0]}).\n` +
       `This gate needs a live schema: the erasure function is amended across many\n` +
       `migrations and only the installed definition says what actually runs.`,
   );
-  process.exit(0);
+  process.exit(1);
+}
+if (tables.length === 0) {
+  console.error("audit:cascade FAILED — no public user_id tables were discovered; schema coverage cannot be verified.");
+  process.exit(1);
 }
 
 if (!fnBody) {
@@ -96,16 +107,16 @@ console.log(
 );
 
 if (missing.length === 0) {
-  console.log(`audit:cascade PASSED — ${FN} reaches every user-scoped table.`);
+  console.log(`audit:cascade PASSED — public.${FN} references every non-exempt user_id table. Runtime erasure behavior requires a separate test.`);
   process.exit(0);
 }
 
 console.log(
-  `\naudit:cascade FAILED — ${missing.length} table(s) hold user rows that erasure never deletes:\n`,
+  `\naudit:cascade FAILED — ${missing.length} user_id table(s) are absent from the erasure function source:\n`,
 );
 missing.forEach((t) => console.log(`  ${t}`));
 console.log(
-  `\nEach is personal data that survives "delete my account" (GDPR Art. 17).` +
+  `\nErasure coverage is unverified for these tables.` +
     `\nAdd it to ${FN}, or record a reason in scripts/cascade-exempt.json:` +
     `\n  { "table_name": "why this legitimately survives erasure" }`,
 );

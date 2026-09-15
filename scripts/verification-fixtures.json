@@ -1,0 +1,12 @@
+{
+  "users": [
+    { "id": "0ae37503-d192-4bdf-acd9-cd7dc169103a", "email": "dogios@fynvita.test", "role": "owner" },
+    { "id": "6ba6571a-b562-45fd-9247-7e94cce84cde", "email": "verification-other@fynvita.test", "role": "other" }
+  ],
+  "records": [
+    { "table": "disputes", "id": "d0900001-0000-4000-8000-000000000001", "domain": "disputes", "values": { "bureau": "experian", "item_type": "collection", "item_description": "Verification collection item", "reason": "not_mine", "letter_content": "Verification dispute letter." } },
+    { "table": "documents", "id": "d0900002-0000-4000-8000-000000000002", "domain": "documents", "values": { "type": "credit_report", "name": "verification.pdf", "original_name": "verification.pdf", "size": 1024, "mime_type": "application/pdf", "s3_key": "verification/report.pdf" } },
+    { "table": "financial_goals", "id": "d0900003-0000-4000-8000-000000000003", "domain": "goals", "values": { "type": "savings", "name": "Verification savings goal", "target_amount": 5000 } },
+    { "table": "strategy_library", "id": "d0900004-0000-4000-8000-000000000004", "domain": "strategies", "values": { "name": "Verification strategy", "slug": "verification-strategy", "category": "custom", "config": {} } }
+  ]
+}

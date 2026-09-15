@@ -87,3 +87,19 @@ assets/raw/
 # but were never gitignored, so they sat untracked in every status output.
 /image.png
 /smoke-*.png
+
+# machine-written session memory (claude)
+.claude/memory/
+
+# local agent/tool config and scratch — never shared
+.codex/
+.agents/
+.temp/
+/dogfood-report.json
+
+# oversized one-off diagnostic captures (25MB, unreferenced by any script).
+# The red/green/mutation TAP record and sweep JSON under docs/specs/evidence/
+# ARE committed — these three are raw tool dumps, not evidence.
+docs/specs/evidence/lint-baseline.json
+docs/specs/evidence/jest-full-after-portfolio-fix.json
+docs/specs/evidence/jest-full-after-portfolio-fix.log

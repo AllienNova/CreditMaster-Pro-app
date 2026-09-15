@@ -17,22 +17,40 @@
  *   - whether the page rendered any content at all
  *
  * Usage:
- *   node scripts/dogfood-sweep.mjs --base http://localhost:3001 \
- *     --email <user> --password <pw> [--limit N] [--out report.json]
+ *   node scripts/dogfood-sweep.mjs --base http://127.0.0.1:3100 \
+ *     [--email <user>] [--limit N] [--out report.json]
  */
 
 import { chromium } from "playwright";
-import { readdirSync, statSync, writeFileSync, readFileSync, existsSync } from "fs";
-import { join } from "path";
+import { createServerClient } from "@supabase/ssr";
+import { apiUrl, localStatus, root, workdir } from "./verification-env.mjs";
+import { assertRuntimeProvenance } from "./verification-provenance.mjs";
+import { credentials, fixtures } from "./verification-seed.mjs";
+import {
+  readdirSync,
+  statSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+} from "fs";
+import { join, resolve } from "path";
+import { pathToFileURL } from "url";
+import {
+  expandDynamic,
+  summarizeSweep,
+  validateSeedDocument,
+} from "./verification-sweep-contract.mjs";
 
 const arg = (name, fallback = null) => {
   const i = process.argv.indexOf(`--${name}`);
   return i === -1 ? fallback : process.argv[i + 1];
 };
 
-const BASE = arg("base", "http://localhost:3001");
-const EMAIL = arg("email");
-const PASSWORD = arg("password");
+const BASE = arg("base", "http://127.0.0.1:3100");
+const EMAIL = arg(
+  "email",
+  fixtures.users.find((user) => user.role === "owner").email,
+);
 const LIMIT = parseInt(arg("limit", "0"), 10);
 const OUT = arg("out", "dogfood-report.json");
 const SEEDS = arg("seeds", "scripts/dogfood-seeds.json");
@@ -81,7 +99,7 @@ const isDynamic = (r) => r.includes("[");
  */
 function loadSeeds(path) {
   if (!existsSync(path)) return { seeds: {}, meta: {} };
-  const raw = JSON.parse(readFileSync(path, "utf8"));
+  const raw = validateSeedDocument(JSON.parse(readFileSync(path, "utf8")));
   const entries = Object.entries(raw);
   return {
     seeds: Object.fromEntries(entries.filter(([k]) => !k.startsWith("_"))),
@@ -108,42 +126,122 @@ function loadSeeds(path) {
  * Exits rather than warns: a sweep measuring the wrong user's data is worse
  * than no sweep, because its green rows are meaningless too.
  */
-function preflightSeedOwnership(meta, email) {
-  const declared = meta._ownerEmail;
-  if (!declared || !email || declared === email) return;
-  console.error(
-    `\nSEED OWNERSHIP MISMATCH — refusing to run.\n` +
-      `  ${SEEDS} seeds rows owned by : ${declared}\n` +
-      `  this run authenticates as    : ${email}\n\n` +
-      `Every scoped endpoint would answer 404 for the other user's rows, and those\n` +
-      `404s look exactly like broken routes. Either sign in as ${declared}, or\n` +
-      `re-seed for ${email} with scripts/dogfood-seed.sql and update ${SEEDS}.\n`,
-  );
-  process.exit(1);
+export function preflightSeedOwnership(meta, email) {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      meta._owner ?? "",
+    )
+  ) {
+    throw new Error("Seed metadata must declare a valid _owner user ID");
+  }
+  if (!meta._ownerEmail || meta._ownerEmail !== email) {
+    throw new Error(
+      "Seed owner email does not match the requested authenticated user",
+    );
+  }
 }
 
 /**
- * ARRIVAL — did the screen render anything of its OWN?
- *
- * The pass/fail check above answers "nothing looks broken": HTTP 200, no
- * console error, no error boundary, body not near-empty. A screen that renders
- * the sidebar and header and then nothing else satisfies every one of those
- * and is still a screen the user cannot use. The first full run scored 199 of
- * 204 "ok" while /goals/shared showed 303 characters, all of it navigation.
- *
- * The chrome is not hardcoded — it is DERIVED. Any line appearing on at least
- * CHROME_SHARE of the swept routes is, by definition, not that route's own
- * content: "Fynvita", "Overview", "Credit", "Sign Out". Whatever survives that
- * subtraction is the screen speaking for itself.
- *
- * Derived rather than listed because a hardcoded nav list rots the moment the
- * nav changes, and it rots SILENTLY — every screen would suddenly look like it
- * arrived. A threshold cannot rot that way.
- *
- * Arrival is REPORTED, not enforced: it does not feed `ok`, so this does not
- * change what the gate blocks on. Failing a run on a metric the moment it is
- * invented would mean triaging 204 routes before anyone can read the number.
+ * Arrival requires an observed destination and visible page content outside
+ * navigation and application chrome. Cross-page text frequency is diagnostic
+ * only: subsection links cannot prove that a page rendered its own content.
  */
+/** Collect visible page content separately from navigation and application chrome. */
+export function collectPageEvidence() {
+  const text = document.body?.innerText ?? "";
+  const normalize = (value) => [
+    ...new Set(
+      value
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const excluded =
+    'nav, [role="navigation"], header, [role="banner"], footer, [role="contentinfo"], aside, [hidden], [aria-hidden="true"], nextjs-portal';
+  const roots = [...document.querySelectorAll('main, [role="main"]')];
+  const contentRoots = roots.length ? roots : [document.body].filter(Boolean);
+  const contentLines = [];
+  for (const root of contentRoots) {
+    let currentBlock = null;
+    let blockText = "";
+    const flushBlock = () => {
+      const line = blockText.replace(/\s+/g, " ").trim();
+      if (line) contentLines.push(line);
+      blockText = "";
+    };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const parent = node.parentElement;
+      if (!parent || parent.closest(excluded) || parent.closest("a[href]"))
+        continue;
+      if (parent.closest("script, style, template, noscript")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (
+        ![...range.getClientRects()].some(
+          (rect) => rect.width > 0 && rect.height > 0,
+        )
+      )
+        continue;
+      const style = getComputedStyle(parent);
+      if (style.visibility === "hidden" || style.visibility === "collapse")
+        continue;
+      let transparent = false;
+      for (let ancestor = parent; ancestor; ancestor = ancestor.parentElement) {
+        if (Number(getComputedStyle(ancestor).opacity) === 0) {
+          transparent = true;
+          break;
+        }
+      }
+      if (transparent) continue;
+      let block = null;
+      let semanticBlock = null;
+      for (let ancestor = parent; ancestor; ancestor = ancestor.parentElement) {
+        const display = getComputedStyle(ancestor).display;
+        if (display === "inline-flex" || display === "inline-grid") {
+          // Flex/grid blockification obscures a child's original display. Keep
+          // explicit heading/paragraph boundaries, but merge generic children
+          // conservatively so fragmented loading text cannot prove arrival.
+          block = semanticBlock;
+        } else if (
+          display !== "contents" &&
+          display !== "inline" &&
+          display !== "inline-block" &&
+          display !== "inline-table"
+        ) {
+          if (
+            !semanticBlock &&
+            ancestor.matches("h1,h2,h3,h4,h5,h6,p")
+          ) {
+            semanticBlock = ancestor;
+          }
+          block ??= ancestor;
+        }
+        if (ancestor === root) break;
+      }
+      block ??= root;
+      if (block !== currentBlock) {
+        flushBlock();
+        currentBlock = block;
+      }
+      blockText += node.textContent ?? "";
+    }
+    flushBlock();
+  }
+  return {
+    chars: text.trim().length,
+    boundary:
+      /Application error|Unhandled Runtime Error|client-side exception|This page could not be found/i.test(
+        text,
+      ),
+    head: text.trim().slice(0, 100),
+    lines: normalize(text).slice(0, 150),
+    contentLines: [...new Set(contentLines)].slice(0, 150),
+  };
+}
+
 const CHROME_SHARE = 0.6;
 const OWN_LINES_REQUIRED = 2;
 
@@ -155,39 +253,44 @@ const OWN_LINES_REQUIRED = 2;
 const LOGIN_ROUTES = new Set(["/auth/login", "/login"]);
 
 export function markArrival(results) {
+  const uniqueLines = (result) => [
+    ...new Set(
+      (result.lines ?? [])
+        .filter((line) => typeof line === "string")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  ];
   const freq = new Map();
-  for (const r of results) {
-    for (const line of r.lines ?? []) {
+  for (const result of results) {
+    for (const line of uniqueLines(result))
       freq.set(line, (freq.get(line) ?? 0) + 1);
-    }
   }
   const chromeAt = Math.max(2, Math.ceil(results.length * CHROME_SHARE));
   const chrome = new Set(
-    [...freq.entries()].filter(([, n]) => n >= chromeAt).map(([l]) => l),
+    [...freq.entries()].filter(([, n]) => n >= chromeAt).map(([line]) => line),
   );
-
-  for (const r of results) {
-    const own = (r.lines ?? []).filter((l) => !chrome.has(l));
-    r.ownLines = own.slice(0, 8);
-
-    // Landing somewhere else is not arriving, however rich the destination.
-    // The 12 /admin/* routes bounce to /dashboard and render the dashboard in
-    // full — plenty of non-chrome lines, none of them the admin screen's. The
-    // exception is an alias: /login IS a way of reaching /auth/login.
-    const here = (r.landedOn ?? r.route).replace(/\/$/, "");
-    const asked = r.route.replace(/\/$/, "");
-    const aliased = LOGIN_ROUTES.has(here) && LOGIN_ROUTES.has(asked);
-    if (here !== asked && !aliased) {
-      r.arrived = false;
-      r.arrivalNote = `redirected to ${r.landedOn}`;
+  for (const result of results) {
+    const own = uniqueLines({ lines: result.contentLines ?? [] });
+    result.ownLines = own.slice(0, 8);
+    if (typeof result.landedOn !== "string" || !result.landedOn) {
+      result.arrived = false;
+      result.arrivalNote = "destination was not observed";
       continue;
     }
-
-    // Two, not one: a single stray line is as often a timestamp or a count as
-    // it is content. Two independent lines is the cheapest signal that a
-    // screen actually rendered itself.
-    r.arrived = own.length >= OWN_LINES_REQUIRED;
-    if (!r.arrived) r.arrivalNote = "shared chrome only";
+    const here = result.landedOn.replace(/\/$/, "");
+    const asked = result.route.replace(/\/$/, "");
+    const aliased = LOGIN_ROUTES.has(here) && LOGIN_ROUTES.has(asked);
+    if (here !== asked && !aliased) {
+      result.arrived = false;
+      result.arrivalNote = `redirected to ${result.landedOn}`;
+      continue;
+    }
+    result.arrived = own.length >= OWN_LINES_REQUIRED;
+    if (!result.arrived)
+      result.arrivalNote =
+        "no explicit page content or insufficient distinct content";
+    else delete result.arrivalNote;
   }
   return chrome;
 }
@@ -205,12 +308,23 @@ function selfTestArrival() {
       route: `/real-${i}`,
       landedOn: `/real-${i}`,
       lines: [...nav, `Heading ${i}`, `Detail ${i}`],
+      contentLines: [`Heading ${i}`, `Detail ${i}`],
     });
   }
   const cases = [
     // Nav and nothing else: reached the URL, showed nothing of itself.
-    { route: "/chrome-only-a", landedOn: "/chrome-only-a", lines: [...nav], want: false },
-    { route: "/chrome-only-b", landedOn: "/chrome-only-b", lines: [...nav, "Loading"], want: false },
+    {
+      route: "/chrome-only-a",
+      landedOn: "/chrome-only-a",
+      lines: [...nav],
+      want: false,
+    },
+    {
+      route: "/chrome-only-b",
+      landedOn: "/chrome-only-b",
+      lines: [...nav, "Loading"],
+      want: false,
+    },
     // Bounced elsewhere and rendered THAT page in full. Rich, and still not
     // the screen that was asked for — the /admin case.
     {
@@ -220,9 +334,21 @@ function selfTestArrival() {
       want: false,
     },
     // A trailing slash is the same page.
-    { route: "/real-x", landedOn: "/real-x/", lines: [...nav, "Alpha", "Beta"], want: true },
+    {
+      route: "/real-x",
+      landedOn: "/real-x/",
+      lines: [...nav, "Alpha", "Beta"],
+      contentLines: ["Alpha", "Beta"],
+      want: true,
+    },
     // /login -> /auth/login is an alias, not a bounce.
-    { route: "/login", landedOn: "/auth/login", lines: [...nav, "Welcome Back", "Email"], want: true },
+    {
+      route: "/login",
+      landedOn: "/auth/login",
+      lines: [...nav, "Welcome Back", "Email"],
+      contentLines: ["Welcome Back", "Email"],
+      want: true,
+    },
   ];
   rows.push(...cases);
 
@@ -243,28 +369,146 @@ function selfTestArrival() {
     );
     process.exit(1);
   }
-  console.log(`dogfood-sweep arrival self-test PASSED — ${rows.length}/${rows.length} cases correct.`);
+  console.log(
+    `dogfood-sweep arrival self-test PASSED — ${rows.length}/${rows.length} cases correct.`,
+  );
 }
 
-function expandDynamic(routes, seeds) {
-  const expanded = [];
-  const unseeded = [];
-  for (const route of routes) {
-    const seed = seeds[route];
-    if (seed === undefined) {
-      unseeded.push(route);
-      continue;
-    }
-    // Replace whichever bracket segment the route carries ([id], [symbol], …).
-    expanded.push({
-      route: route.replace(/\[[^\]]+\]/, encodeURIComponent(seed)),
-      pattern: route,
-    });
+export async function verifyBrowserIdentity(context, meta, email, status) {
+  const cookies = await context.cookies();
+  const client = createServerClient(apiUrl, status.ANON_KEY, {
+    cookies: {
+      getAll: () => cookies,
+      setAll: () => {
+        throw new Error(
+          "Browser session changed during verification; sign in again",
+        );
+      },
+    },
+  });
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user)
+    throw new Error("Browser session could not be verified by local Supabase");
+  if (data.user.email !== email || data.user.email !== meta._ownerEmail) {
+    throw new Error("Verified browser identity does not match seed owner");
   }
-  return { expanded, unseeded };
+  if (data.user.id !== meta._owner) {
+    throw new Error("Verified browser user ID does not match seed owner");
+  }
+  return { id: data.user.id, email: data.user.email, verified: true };
+}
+
+// Each route owns a page so navigation cannot attribute the previous route's
+// cancelled requests to the next one. Cookies remain in the shared context.
+export async function inspectRoute(
+  context,
+  { route, pattern },
+  { base, timeoutMs = 30_000, minObservationMs = 2_500, settleMs = 500 },
+) {
+  const page = await context.newPage();
+  const consoleErrors = [];
+  const failedRequests = [];
+  const problems = [];
+  const relativeUrl = (url) => url.replace(base, "").slice(0, 160);
+  const onConsole = (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text().slice(0, 300));
+  };
+  const onPageError = (error) => {
+    consoleErrors.push(`Unhandled page error: ${error.message.slice(0, 300)}`);
+  };
+  const onRequestFailed = (request) => {
+    failedRequests.push(`${request.failure()?.errorText ?? "Request failed"} ${relativeUrl(request.url())}`);
+  };
+  const onResponse = (response) => {
+    if (response.status() >= 400) failedRequests.push(`${response.status()} ${relativeUrl(response.url())}`);
+  };
+  page.on("console", onConsole);
+  page.on("pageerror", onPageError);
+  page.on("requestfailed", onRequestFailed);
+  page.on("response", onResponse);
+  let status = null;
+  let body = { chars: 0, boundary: false, head: "", lines: [], contentLines: [] };
+  try {
+    try {
+      const response = await page.goto(`${base}${route}`, {
+        waitUntil: "domcontentloaded",
+        timeout: timeoutMs,
+      });
+      status = response?.status() ?? null;
+    } catch (error) {
+      problems.push(`navigation: ${error.message.slice(0, 200)}`);
+    }
+    const observationStarted = Date.now();
+    const deadline = observationStarted + timeoutMs;
+    let previousContent = null;
+    let stableSince = observationStarted;
+    let settled = false;
+    while (Date.now() <= deadline) {
+      try {
+        body = await page.evaluate(collectPageEvidence);
+      } catch (error) {
+        problems.push(`page evaluate failed: ${error.message.slice(0, 120)}`);
+        break;
+      }
+      const now = Date.now();
+      const content = JSON.stringify(body.contentLines);
+      if (content !== previousContent) {
+        previousContent = content;
+        stableSince = now;
+      }
+      if (
+        body.contentLines.length >= OWN_LINES_REQUIRED &&
+        now - observationStarted >= minObservationMs &&
+        now - stableSince >= settleMs
+      ) {
+        settled = true;
+        break;
+      }
+      await page.waitForTimeout(Math.min(100, Math.max(1, deadline - now)));
+    }
+    if (!settled) problems.push(`page content did not settle within ${timeoutMs}ms`);
+    const landedOn = page.url().replace(base, "");
+    if (new URL(page.url()).pathname.startsWith("/auth/login") && !LOGIN_ROUTES.has(route)) {
+      problems.push("redirected to login");
+    }
+    if (status && status >= 400) problems.push(`http ${status}`);
+    if (body.boundary) problems.push("error boundary rendered");
+    if (body.chars < 25) problems.push(`near-empty body (${body.chars} chars)`);
+    return {
+      route, pattern, status, landedOn, bodyChars: body.chars,
+      head: body.head, lines: body.lines, contentLines: body.contentLines,
+      consoleErrors: [...new Set(consoleErrors)],
+      failedRequests: [...new Set(failedRequests)],
+      problems,
+      ok: false, // Arrival is finalized across the complete sweep.
+    };
+  } finally {
+    page.off("console", onConsole);
+    page.off("pageerror", onPageError);
+    page.off("requestfailed", onRequestFailed);
+    page.off("response", onResponse);
+    await page.close();
+  }
 }
 
 async function main() {
+  const runtimeOptions = {
+    projectRoot: root,
+    mode: "web",
+    registryDirectory: workdir,
+    baseUrl: BASE,
+  };
+  const runtimeProof = await assertRuntimeProvenance(runtimeOptions);
+  const password = process.env.VERIFICATION_PASSWORD || credentials().password;
+  if (!EMAIL || !password)
+    throw new Error(
+      "An email and local verification password are required for an authenticated sweep",
+    );
+  const baseUrl = new URL(BASE);
+  if (!["127.0.0.1", "localhost"].includes(baseUrl.hostname)) {
+    throw new Error("Verification sweep requires a local application URL");
+  }
+  const status = localStatus();
   selfTestArrival();
   const all = [...new Set(collectRoutes())].sort();
   const staticRoutes = all
@@ -283,11 +527,20 @@ async function main() {
     const prior = JSON.parse(readFileSync(RETRY_FROM, "utf8"));
     const rerun = new Set(
       prior.results
-        .filter((r) => r.problems.length || r.failedRequests.length)
+        .filter(
+          (r) =>
+            r.ok !== true ||
+            r.arrived !== true ||
+            r.problems.length ||
+            r.failedRequests.length ||
+            r.consoleErrors?.length,
+        )
         .map((r) => r.route),
     );
     testable = testable.filter((t) => rerun.has(t.route));
-    console.log(`retrying ${testable.length} route(s) that failed or warned in ${RETRY_FROM}`);
+    console.log(
+      `retrying ${testable.length} route(s) that failed or warned in ${RETRY_FROM}`,
+    );
   }
 
   const routes = LIMIT ? testable.slice(0, LIMIT) : testable;
@@ -299,190 +552,92 @@ async function main() {
     console.log(`  unseeded (NOT measured): ${unseeded.join(", ")}`);
   }
 
+  const results = [];
+  let identity;
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage();
-
-  if (EMAIL && PASSWORD) {
-    // Waits for the form to be interactive rather than filling immediately.
-    // In dev, Next compiles /auth/login on first visit, so a fill fired right
-    // after domcontentloaded can hit an unhydrated page — the run then aborts
-    // with "LOGIN FAILED" even though the credentials are perfectly valid.
-    await page.goto(`${BASE}/auth/login`, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector('input[type="password"]', {
-      state: "visible",
-      timeout: 60000,
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
     });
-    await page.fill('input[type="email"], input[placeholder*="@"]', EMAIL);
-    await page.fill('input[type="password"]', PASSWORD);
-    await page.click('button:has-text("Sign In")');
+    await context.route("**/auth/v1/**", async (route) => {
+      if (new URL(route.request().url()).origin !== new URL(apiUrl).origin) {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      await route.continue();
+    });
+    const page = await context.newPage();
 
-    // Wait for the navigation away from the login page rather than a fixed
-    // sleep, with one retry: hydration can drop the very first click.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await page.waitForURL((u) => !u.pathname.startsWith("/auth/login"), {
-          timeout: 30000,
-        });
-        break;
-      } catch {
-        if (attempt === 0) {
-          await page.click('button:has-text("Sign In")').catch(() => {});
+    if (EMAIL && password) {
+      // Waits for the form to be interactive rather than filling immediately.
+      // In dev, Next compiles /auth/login on first visit, so a fill fired right
+      // after domcontentloaded can hit an unhydrated page — the run then aborts
+      // with "LOGIN FAILED" even though the credentials are perfectly valid.
+      await page.goto(`${BASE}/auth/login`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector('input[type="password"]', {
+        state: "visible",
+        timeout: 60000,
+      });
+      await page.fill('input[type="email"], input[placeholder*="@"]', EMAIL);
+      await page.fill('input[type="password"]', password);
+      await page.click('button:has-text("Sign In")');
+
+      // Wait for the navigation away from the login page rather than a fixed
+      // sleep, with one retry: hydration can drop the very first click.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await page.waitForURL((u) => !u.pathname.startsWith("/auth/login"), {
+            timeout: 30000,
+          });
+          break;
+        } catch {
+          if (attempt === 0) {
+            await page.click('button:has-text("Sign In")').catch(() => {});
+          }
         }
       }
-    }
-    const landed = page.url();
-    if (landed.includes("/auth/login")) {
-      console.error(`LOGIN FAILED — still at ${landed}. Aborting: an unauthenticated sweep would report every protected page as a false failure.`);
-      await browser.close();
-      process.exit(2);
-    }
-    console.log(`signed in, landed on ${landed}`);
-  }
-
-  const results = [];
-  for (const { route, pattern } of routes) {
-    const consoleErrors = [];
-    const failedRequests = [];
-
-    const onConsole = (m) => {
-      if (m.type() === "error") consoleErrors.push(m.text().slice(0, 300));
-    };
-    const onResponse = (r) => {
-      if (r.status() >= 400) {
-        failedRequests.push(`${r.status()} ${r.url().replace(BASE, "").slice(0, 160)}`);
-      }
-    };
-    page.on("console", onConsole);
-    page.on("response", onResponse);
-
-    let status = null;
-    let error = null;
-    let problemsFromEvaluate = null;
-    try {
-      const resp = await page.goto(`${BASE}${route}`, {
-        waitUntil: "domcontentloaded",
-        timeout: 30000,
-      });
-      status = resp?.status() ?? null;
-      // Client components fetch after paint; without this the sweep reports a
-      // clean page that is about to fail.
-      await page.waitForTimeout(2500);
-
-      // RETRY ON A NEAR-EMPTY BODY.
-      //
-      // In dev, Next compiles each route on FIRST visit, which routinely takes
-      // longer than the wait above — so the sweep measured a blank page and
-      // called it a failure. That produced seven false "near-empty body (0
-      // chars)" results in the first full run, including /trading/journal
-      // (really 430 chars) and /financial-intelligence (really 1,100).
-      //
-      // The second visit hits a compiled route, so a page that is genuinely
-      // empty stays empty and a page that was merely slow now reports its real
-      // content. Cheap, because it only fires for routes that looked broken.
-      const firstPass = await page
-        .evaluate(() => (document.body?.innerText ?? "").trim().length)
-        .catch(() => 0);
-      if (firstPass < 60) {
-        await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
-        await page.waitForTimeout(4000);
-      }
-    } catch (e) {
-      error = e.message.slice(0, 200);
-    }
-
-    const landedOn = page.url().replace(BASE, "");
-    // /login redirecting to /auth/login is the app working, not a failure —
-    // it is an alias route. Only flag a bounce from somewhere that is not
-    // itself a login entry point.
-    const bouncedToLogin =
-      landedOn.startsWith("/auth/login") && !LOGIN_ROUTES.has(route);
-
-    // Wrapped: a page that crashes or navigates mid-evaluate throws here, and
-    // an unguarded throw ended the first full run at route 108 of 197 —
-    // silently truncating coverage in a tool whose entire purpose is coverage.
-    let body = { chars: 0, boundary: false, head: "", lines: [] };
-    try {
-      body = await page.evaluate(() => {
-        const text = document.body?.innerText ?? "";
-      // NOT `document.querySelector("nextjs-portal")`. That element is the dev
-      // TOOLS overlay and is present on every page in development, so testing
-      // for it marked all 12 smoke routes as failures — including `/`, which
-      // serves 10,338 characters of correct content. Caught by disbelieving a
-      // 12-of-12 failure rather than reporting it.
-      const boundary =
-        /Application error|Unhandled Runtime Error|client-side exception|This page could not be found/i.test(
-          text,
+      const landed = page.url();
+      if (landed.includes("/auth/login")) {
+        console.error(
+          `LOGIN FAILED — still at ${landed}. Aborting: an unauthenticated sweep would report every protected page as a false failure.`,
         );
-        // Lines feed the arrival check below. Deduped and capped so a long
-        // table does not dominate the report; order is irrelevant because the
-        // check is set membership.
-        const lines = [
-          ...new Set(
-            text
-              .split("\n")
-              .map((l) => l.trim())
-              .filter((l) => l.length >= 3),
-          ),
-        ].slice(0, 150);
-        return {
-          chars: text.trim().length,
-          boundary,
-          head: text.trim().slice(0, 100),
-          lines,
-        };
-      });
-    } catch (e) {
-      problemsFromEvaluate = `page evaluate failed: ${e.message.slice(0, 120)}`;
+        throw new Error("Login failed before authenticated route verification");
+      }
+      console.log(`signed in, landed on ${landed}`);
     }
 
-    page.off("console", onConsole);
-    page.off("response", onResponse);
-
-    const problems = [];
-    if (error) problems.push(`navigation: ${error}`);
-    if (problemsFromEvaluate) problems.push(problemsFromEvaluate);
-    if (status && status >= 400) problems.push(`http ${status}`);
-    if (bouncedToLogin) problems.push(`redirected to login`);
-    if (body.boundary) problems.push("error boundary rendered");
-    // 25, not 60. A legitimate empty state is short: /dashboard/notifications
-    // renders "Back / Notifications / All / Unread / No notifications yet" —
-    // 53 characters of correct UI that a 60-char floor called a failure.
-    if (body.chars < 25) problems.push(`near-empty body (${body.chars} chars)`);
-
-    const uniqueConsole = [...new Set(consoleErrors)];
-    const uniqueFailed = [...new Set(failedRequests)];
-
-    results.push({
-      route,
-      // Differs from `route` only for seeded dynamic pages, so a failure can be
-      // traced back to the source file that produced it.
-      pattern,
-      status,
-      landedOn,
-      bodyChars: body.chars,
-      head: body.head,
-      lines: body.lines ?? [],
-      consoleErrors: uniqueConsole,
-      failedRequests: uniqueFailed,
-      problems,
-      ok: problems.length === 0 && uniqueFailed.length === 0,
-    });
-
-    const mark = problems.length ? "FAIL" : uniqueFailed.length ? "WARN" : "ok  ";
-    console.log(
-      `  ${mark} ${route}${problems.length ? "  <- " + problems.join(", ") : ""}${
-        !problems.length && uniqueFailed.length ? "  <- " + uniqueFailed.length + " failed request(s)" : ""
-      }`,
-    );
+    identity = await verifyBrowserIdentity(context, meta, EMAIL, status);
+    await page.close();
+    for (const { route, pattern } of routes) {
+      const result = await inspectRoute(context, { route, pattern }, { base: BASE });
+      results.push(result);
+      const { problems, failedRequests, consoleErrors } = result;
+      const mark = problems.length || failedRequests.length || consoleErrors.length ? "FAIL" : "SEEN";
+      console.log(
+        `  ${mark} ${route}${problems.length ? "  <- " + problems.join(", ") : ""}${
+          !problems.length && failedRequests.length
+            ? "  <- " + failedRequests.length + " failed request(s)" : ""}`,
+      );
+    }
+  } finally {
+    await browser.close();
   }
 
-  await browser.close();
-
-  const failing = results.filter((r) => r.problems.length);
-  const warning = results.filter((r) => !r.problems.length && r.failedRequests.length);
-
+  await assertRuntimeProvenance({
+    ...runtimeOptions,
+    expectedRunId: runtimeProof.runId,
+  });
   markArrival(results);
+  for (const result of results) {
+    result.ok =
+      result.arrived === true &&
+      result.problems.length === 0 &&
+      result.failedRequests.length === 0 &&
+      result.consoleErrors.length === 0;
+  }
+  const { failing, unmeasured, passed } = summarizeSweep(all, results);
+  const warning = [];
+  process.exitCode = passed ? 0 : 1;
   const arrived = results.filter((r) => r.arrived);
   const notArrived = results.filter((r) => !r.arrived);
 
@@ -491,6 +646,10 @@ async function main() {
     JSON.stringify(
       {
         base: BASE,
+        runtimeProof,
+        passed,
+        identity,
+        unmeasured,
         total: all.length,
         tested: results.length,
         dynamicSeeded: expanded.map((e) => e.pattern),
@@ -504,7 +663,9 @@ async function main() {
     ),
   );
 
-  console.log(`\n${results.length} tested — ${failing.length} FAIL, ${warning.length} WARN, ${results.length - failing.length - warning.length} ok`);
+  console.log(
+    `\n${results.length} tested — ${failing.length} FAIL, ${warning.length} WARN, ${results.length - failing.length - warning.length} ok`,
+  );
   console.log(
     `${arrived.length} of ${results.length} ARRIVED — rendered content of their own beyond the shared chrome`,
   );
@@ -513,14 +674,15 @@ async function main() {
       `\n${notArrived.length} did NOT arrive (nav/footer only — a screen that reaches its URL and shows nothing of itself):`,
     );
     for (const r of notArrived) {
-      console.log(`  ${r.route}  (${r.bodyChars} chars)${r.arrivalNote ? " — " + r.arrivalNote : ""}`);
+      console.log(
+        `  ${r.route}  (${r.bodyChars} chars)${r.arrivalNote ? " — " + r.arrivalNote : ""}`,
+      );
     }
   }
 
-  // Arrival is a floor, not a proof: a section sub-nav is chrome too, but it
-  // appears on too few routes to cross the global threshold, so a screen
-  // showing only its section's tabs can pass. Naming the weakest arrivals
-  // keeps that limit visible instead of letting the headline imply more.
+  // Navigation is excluded from arrival evidence. The content floor still
+  // does not prove that controls and workflows function; name weak arrivals
+  // so the report keeps that limit visible.
   const weak = arrived
     .filter((r) => (r.ownLines ?? []).length < 6 && (r.lines ?? []).length < 12)
     .map((r) => r.route);
@@ -532,9 +694,21 @@ async function main() {
   console.log(
     unseeded.length
       ? `${unseeded.length} dynamic routes UNMEASURED (no seed in ${SEEDS}): ${unseeded.join(", ")}`
-      : `all ${expanded.length} dynamic routes exercised with real ids`,
+      : `${results.filter((r) => r.pattern.includes("[")).length} dynamic routes exercised with real ids; ${unmeasured.length} routes remain unmeasured`,
   );
   console.log(`report -> ${OUT}`);
 }
 
-main();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  if (process.argv.includes("--selftest")) {
+    selfTestArrival();
+  } else {
+    main().catch((error) => {
+      console.error(error instanceof Error ? error.message : "Sweep failed");
+      process.exitCode = 1;
+    });
+  }
+}
