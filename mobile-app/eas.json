@@ -19,7 +19,8 @@
         "EXPO_PUBLIC_API_URL": "http://localhost:3000",
         "EXPO_PUBLIC_SUPABASE_URL": "https://your-project.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your-anon-key"
-      }
+      },
+      "node": "24.21.0"
     },
     "preview": {
       "distribution": "internal",
@@ -35,7 +36,8 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://your-project.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your-anon-key"
       },
-      "channel": "preview"
+      "channel": "preview",
+      "node": "24.21.0"
     },
     "production": {
       "distribution": "store",
@@ -53,7 +55,8 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://your-project.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your-anon-key"
       },
-      "channel": "production"
+      "channel": "production",
+      "node": "24.21.0"
     }
   },
   "submit": {

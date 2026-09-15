@@ -1,0 +1,25 @@
+# Host dependencies and build outputs must not enter the image.
+.git
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/*.log
+# Environment files and local tooling contain host-specific state.
+.env*
+**/.env*
+.vercel
+.codex
+.claude
+.agents
+.worktrees
+.temp
+supabase/.temp
+# Generated mobile projects and local verification artifacts.
+mobile-app/.expo
+mobile-app/android
+mobile-app/ios
+verification-evidence

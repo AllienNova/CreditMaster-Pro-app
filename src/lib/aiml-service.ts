@@ -8,8 +8,6 @@
  * @see https://docs.aimlapi.com
  */
 
-// Import OpenAI shims for Node.js environment (required before OpenAI import)
-import "openai/shims/node";
 import OpenAI from "openai";
 
 export interface AIMLConfig {

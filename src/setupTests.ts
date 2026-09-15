@@ -40,9 +40,6 @@ if (typeof window !== "undefined") {
   });
 }
 
-// Import OpenAI shims for Node.js environment
-import "openai/shims/node";
-
 // Polyfill fetch for tests (required by Stripe SDK, OpenAI SDK, etc.)
 import { TextEncoder, TextDecoder } from "util";
 import fetch, { Response, Request, Headers } from "node-fetch";

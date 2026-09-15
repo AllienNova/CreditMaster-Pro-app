@@ -9,7 +9,6 @@
  * - Error handling
  */
 
-import "openai/shims/node";
 import { NextRequest } from "next/server";
 
 // Mock dependencies BEFORE importing modules that use them

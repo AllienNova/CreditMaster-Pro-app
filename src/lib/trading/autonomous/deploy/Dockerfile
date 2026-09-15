@@ -5,12 +5,12 @@
 # Or via fly.toml: fly deploy --config src/lib/trading/autonomous/deploy/fly.toml
 
 # ---- Stage 1: Build ----
-FROM node:20-alpine AS builder
+FROM node:24.21.0-alpine AS builder
 WORKDIR /app
 
 # Install dependencies
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN CYPRESS_INSTALL_BINARY=0 npm ci
 
 # Copy source
 COPY tsconfig.json ./
@@ -22,13 +22,13 @@ COPY src/ src/
 RUN npx esbuild src/lib/trading/autonomous/standalone-server.ts \
   --bundle \
   --platform=node \
-  --target=node20 \
+  --target=node24 \
   --outfile=dist/server.js \
   --packages=external \
   "--alias:@=./src"
 
 # ---- Stage 2: Runtime ----
-FROM node:20-alpine AS runner
+FROM node:24.21.0-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

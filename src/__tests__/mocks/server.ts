@@ -24,6 +24,10 @@ afterEach(() => {
 });
 
 // Clean up after all tests
-afterAll(() => {
+afterAll(async () => {
+  // MSW 1.x schedules interceptor disposal with setTimeout(0). Let those
+  // callbacks finish before Jest tears down and deletes the environment globals.
+  jest.useRealTimers();
   server.close();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
 });

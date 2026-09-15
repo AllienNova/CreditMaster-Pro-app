@@ -6,7 +6,6 @@
  * baseURL + apiKey env var name + provider name.
  */
 
-import "openai/shims/node";
 import OpenAI from "openai";
 import type { ChatMessage, ChatOptions } from "@/lib/aiml-service";
 import {

@@ -27,7 +27,6 @@ jest.mock("stripe", () => ({ __esModule: true, default: mockStripeCtor }));
 
 const mockModelsList = jest.fn();
 const mockOpenAICtor = jest.fn();
-jest.mock("openai/shims/node", () => ({}));
 jest.mock("openai", () => ({ __esModule: true, default: mockOpenAICtor }));
 
 const mockS3Send = jest.fn();

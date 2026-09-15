@@ -17,7 +17,6 @@
  * failure detail is the SDK's own error message, never a key value.
  */
 
-import "openai/shims/node";
 import OpenAI from "openai";
 import Stripe from "stripe";
 import { Resend } from "resend";
