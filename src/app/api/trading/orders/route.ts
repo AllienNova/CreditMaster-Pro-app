@@ -315,9 +315,12 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         const isPaper = brokerConn ? Boolean(brokerConn.paper_trading) : true;
 
         if (isPaper) {
-          // Paper trading path
+          // Paper trading path. The engine writes trade_history and
+          // paper-account rows, which are service-role-only tables; falling
+          // back to the public anon key here would have produced a silent
+          // half-working order path rather than a clear configuration error.
           const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-          const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+          const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
           if (!supabaseUrl || !supabaseKey) {
             return NextResponse.json(

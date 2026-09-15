@@ -1,0 +1,65 @@
+{
+  "captured_at": "2026-09-15",
+  "environment": "fynvita-verification (local, isolated — API 127.0.0.1:54421, db 54422)",
+  "schema": "clean replay of 109 migrations = 204 public base tables",
+  "method": "pg_class/pg_policy/has_table_privilege for posture; live HTTP against PostgREST with the anon key and no user session for exploitability",
+  "scope": "Table-level grants and RLS state only. Not a policy-correctness audit: a table counted as policy-governed here has at least one policy, which this evidence does not evaluate for correctness.",
+
+  "before": {
+    "public_base_tables": 204,
+    "user_scoped_tables": 153,
+    "rls_disabled_with_client_grants": 20,
+    "rls_enabled_zero_policies_with_client_grants": 2,
+    "policy_without_required_grant": 0,
+    "note": "policy_without_grant is FND-072's class and was already clean."
+  },
+
+  "exploitability_probe_before": {
+    "credential": "NEXT_PUBLIC_SUPABASE_ANON_KEY, no user session",
+    "result": "HTTP 200 on SELECT for all 10 probed user-scoped tables",
+    "tables": [
+      "backtest_results", "broker_connections", "ml_models", "risk_rules",
+      "tax_audit_log", "trade_history", "trading_rules", "trading_signals_v2",
+      "trailing_stops", "user_quotas"
+    ],
+    "write_path": "INSERT returned 400 (payload validation) and 409 (unique violation on risk_rules). Neither is an authorization denial — a 409 is only reachable after authz has passed — so writes were not blocked by authorization either. No successful anon write was performed.",
+    "highest_impact_outside_user_scope": {
+      "rate_limits": "anon held DELETE — removing rows defeats rate limiting",
+      "rate_limit_usage": "anon held DELETE",
+      "tax_federal_brackets": "anon held UPDATE — rewrites the values every tax calculation reads",
+      "tax_state_rules": "anon held UPDATE",
+      "tax_contribution_limits": "anon held UPDATE"
+    }
+  },
+
+  "after": {
+    "migration": "supabase/migrations/20260915000000_rls_user_scoped_tables.sql",
+    "tables_hardened": 22,
+    "public_base_tables": 204,
+    "rls_disabled_with_client_grants": 0,
+    "rls_enabled_zero_policies_with_client_grants": 0,
+    "policy_governed": 173,
+    "service_role_only": 31,
+    "exempt": 0
+  },
+
+  "exploitability_probe_after": {
+    "anon_select": "HTTP 401 on all 22",
+    "anon_insert": "HTTP 401 on all 22",
+    "service_role_select": "HTTP 200 on all 22",
+    "conclusion": "Client keys denied; the server path that actually uses these tables is unaffected. service_role carries rolbypassrls=true, so FORCE ROW LEVEL SECURITY does not block it."
+  },
+
+  "gate": {
+    "command": "npm run audit:rls",
+    "self_test": "6/6 cases pass",
+    "mutation_check": "broker_connections was returned to its original state (RLS disabled, full grants to anon and authenticated); audit:rls then reported [CRITICAL] broker_connections and exited non-zero. Re-applying the migration returned it to PASSED.",
+    "not_green_by_absence": "The audit exits non-zero when it cannot reach Postgres and when the schema reports zero tables, rather than passing on an unmeasured schema."
+  },
+
+  "limits": [
+    "Measured against the local replay, not the hosted project. The hosted project exposes 24 tables of the 204 these migrations build, so its live posture is a separate question that this evidence does not answer.",
+    "No anon write was carried through to a successful row insert; the write conclusion rests on the 409 unique violation, which proves authorization was not the blocker.",
+    "Policy correctness is out of scope. 173 tables are policy-governed; whether each policy is correct is a further audit."
+  ]
+}

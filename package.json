@@ -50,7 +50,8 @@
     "audit:links": "node scripts/audit-dead-links.mjs --self-test && node scripts/audit-dead-links.mjs",
     "audit:reachability": "node scripts/audit-reachability.mjs",
     "audit:web-api": "node scripts/audit-web-api.mjs --self-test && node scripts/audit-web-api.mjs",
-    "audit:reachable-services": "node scripts/audit-reachable-services.mjs --self-test && node scripts/audit-reachable-services.mjs --baseline scripts/reachable-services-baseline.json"
+    "audit:reachable-services": "node scripts/audit-reachable-services.mjs --self-test && node scripts/audit-reachable-services.mjs --baseline scripts/reachable-services-baseline.json",
+    "audit:rls": "node scripts/audit-rls.mjs --self-test && node scripts/audit-rls.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",

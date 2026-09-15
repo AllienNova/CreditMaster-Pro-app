@@ -1,0 +1,3 @@
+{
+  "_comment": "Tables deliberately reachable by anon or authenticated WITHOUT an RLS policy governing the access. Every entry is a decision, visible in review, with the reason attached. audit:rls fails on any client-reachable table that is neither policy-governed nor listed here. NOT a place to silence an inconvenient failure — the correct fix is almost always to revoke the grant (the table is served through an API route holding the service-role key) or to write the policy. As of 20260915000000_rls_user_scoped_tables.sql all 204 public tables pass with no exemption, and this file is intentionally empty."
+}
