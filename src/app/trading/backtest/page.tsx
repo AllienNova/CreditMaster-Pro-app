@@ -129,7 +129,9 @@ function BacktestResultsContent() {
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-4 md:p-8">
       {/* Header */}
       <div className="mb-8">
-        <div className="flex items-center justify-between">
+        {/* Title block plus two action links exceed a 390px phone by 50px in a
+            single row. Wrapping keeps both reachable; desktop is unchanged. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
               <Beaker className="h-7 w-7 text-purple-500" />

@@ -242,6 +242,189 @@ export function collectPageEvidence() {
   };
 }
 
+/**
+ * Horizontal overflow, measured rather than eyeballed.
+ *
+ * A page that overflows sideways is the most common responsive defect and the
+ * one a status sweep cannot see: the route returns 200, renders its content,
+ * and still forces the user to scroll horizontally to read it. This runs in the
+ * page at each viewport and reports what is actually past the right edge.
+ *
+ * Two things keep it from crying wolf:
+ *
+ *   - An element inside an ancestor with `overflow-x: auto|scroll` is inside a
+ *     deliberate scroller — a wide table or a carousel — and is not a defect.
+ *   - Only the OUTERMOST offenders are reported. A container 200px too wide
+ *     drags every descendant past the edge with it; listing all forty buries
+ *     the one element to fix.
+ */
+export function collectOverflow() {
+  const viewport = window.innerWidth;
+  // Sub-pixel layout rounding routinely produces fractions of a pixel.
+  const TOLERANCE = 1;
+  const doc = document.documentElement;
+
+  const describe = (el) => {
+    const id = el.id ? `#${el.id}` : "";
+    const cls =
+      typeof el.className === "string" && el.className.trim()
+        ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".")
+        : "";
+    return `${el.tagName.toLowerCase()}${id}${cls}`.slice(0, 120);
+  };
+
+  const inDeliberateScroller = (el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const overflowX = getComputedStyle(p).overflowX;
+      if (overflowX === "auto" || overflowX === "scroll") return true;
+    }
+    return false;
+  };
+
+  /**
+   * A fixed subtree cannot widen the document — `position: fixed` is out of
+   * flow, so it contributes nothing to scrollWidth. Skipping only the fixed
+   * element itself is not enough: its children are statically positioned and
+   * were being reported as the widest offenders on the page.
+   *
+   * On the landing page this named a closed off-canvas nav drawer, parked
+   * off-screen at left:390 and 320px wide, as a "+320px" defect while the
+   * document actually scrolled 37px. The real offender was a stat row three
+   * entries down the list.
+   */
+  const inFixedSubtree = (el) => {
+    for (let p = el; p; p = p.parentElement) {
+      if (getComputedStyle(p).position === "fixed") return true;
+    }
+    return false;
+  };
+
+  const offenders = [];
+  for (const el of document.querySelectorAll("body *")) {
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    if (rect.right <= viewport + TOLERANCE) continue;
+    if (inFixedSubtree(el)) continue; // out of flow; cannot widen the document
+    if (inDeliberateScroller(el)) continue;
+    offenders.push({ el, overflowBy: Math.round(rect.right - viewport) });
+  }
+
+  const outermost = offenders.filter(
+    (o) => !offenders.some((other) => other.el !== o.el && other.el.contains(o.el)),
+  );
+
+  return {
+    viewport,
+    // The honest page-level signal: can the document be scrolled sideways.
+    pageOverflowBy: Math.max(0, Math.round(doc.scrollWidth - viewport)),
+    offenders: outermost
+      .sort((a, b) => b.overflowBy - a.overflowBy)
+      .slice(0, 8)
+      .map((o) => ({ selector: describe(o.el), overflowBy: o.overflowBy })),
+    offenderCount: outermost.length,
+  };
+}
+
+/**
+ * iPhone, small tablet, and the sweep's own desktop width. Narrow first,
+ * because that is where overflow shows up and where it matters most.
+ */
+const OVERFLOW_VIEWPORTS = [
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+];
+
+/**
+ * Drives collectOverflow against pages whose correct answer is known, in a real
+ * browser — the only place layout exists. Without this the detector could
+ * silently return "no overflow" for every route and read as a clean sweep.
+ */
+async function selfTestOverflow() {
+  const page = `<!doctype html><meta name=viewport content="width=device-width">
+    <style>body{margin:0}</style><body>__CONTENT__</body>`;
+  const CASES = [
+    {
+      name: "a clean page reports no overflow",
+      html: `<div style="width:100%;height:50px;background:#eee">ok</div>`,
+      expect: (r) => r.pageOverflowBy === 0 && r.offenders.length === 0,
+    },
+    {
+      name: "an element past the right edge is caught and measured",
+      html: `<div id="wide" style="width:900px;height:50px">too wide</div>`,
+      expect: (r) => r.pageOverflowBy > 200 && r.offenders[0]?.selector.includes("#wide"),
+    },
+    {
+      name: "a deliberate horizontal scroller is not a defect",
+      html: `<div style="overflow-x:auto;width:100%"><div style="width:2000px;height:40px">table</div></div>`,
+      expect: (r) => r.offenders.length === 0,
+    },
+    {
+      name: "only the outermost offender is reported, not every descendant",
+      html: `<div id="outer" style="width:900px"><div id="inner" style="width:880px">x</div></div>`,
+      expect: (r) => r.offenderCount === 1 && r.offenders[0]?.selector.includes("#outer"),
+    },
+    {
+      name: "a position:fixed overlay is viewport-anchored, not overflow",
+      html: `<div style="position:fixed;left:0;top:0;width:900px;height:20px">bar</div>`,
+      expect: (r) => r.offenders.length === 0,
+    },
+    {
+      name: "a CHILD of a fixed off-canvas drawer is not overflow either",
+      // The landing page's closed nav drawer: fixed, parked off-screen right,
+      // with a statically-positioned child. Skipping only the fixed element
+      // reported that child as the page's widest offender at +320px while the
+      // document scrolled 37px.
+      html: `<div style="position:fixed;top:0;right:-320px;width:320px;height:100px"><div style="padding:24px">menu</div></div>`,
+      expect: (r) => r.offenders.length === 0,
+    },
+    {
+      name: "a display:none wide element does not count",
+      html: `<div style="display:none;width:900px">hidden</div>`,
+      expect: (r) => r.offenders.length === 0,
+    },
+  ];
+
+  const browser = await chromium.launch();
+  const failures = [];
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await context.newPage();
+    for (const testCase of CASES) {
+      await p.setContent(page.replace("__CONTENT__", testCase.html));
+      await p.waitForTimeout(50);
+      const result = await p.evaluate(collectOverflow);
+      if (!testCase.expect(result)) {
+        failures.push(`${testCase.name} — got ${JSON.stringify(result)}`);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+
+  if (failures.length) {
+    console.error(
+      `dogfood-sweep overflow self-test FAILED:\n  ${failures.join("\n  ")}`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `dogfood-sweep overflow self-test PASSED — ${CASES.length}/${CASES.length} cases correct.`,
+  );
+}
+
+/** Time for reflow after a resize. Charts and grids re-measure asynchronously. */
+const OVERFLOW_SETTLE_MS = 400;
+
+/**
+ * A few pixels of horizontal scroll is layout rounding, not a defect worth a
+ * developer's afternoon. Anything past this is visible to a user as a sideways
+ * drag on a page that should not have one.
+ */
+const OVERFLOW_TOLERANCE_PX = 4;
+
 const CHROME_SHARE = 0.6;
 const OWN_LINES_REQUIRED = 2;
 
@@ -474,11 +657,55 @@ export async function inspectRoute(
     if (status && status >= 400) problems.push(`http ${status}`);
     if (body.boundary) problems.push("error boundary rendered");
     if (body.chars < 25) problems.push(`near-empty body (${body.chars} chars)`);
+
+    // Layout is measured after content settles, so a chart that widens its
+    // container on render is caught rather than missed by measuring too early.
+    // Narrow viewports first; the page is restored to the sweep's own width so
+    // nothing downstream inherits a phone-sized window.
+    const overflow = {};
+    for (const viewport of OVERFLOW_VIEWPORTS) {
+      try {
+        await page.setViewportSize(viewport);
+        await page.waitForTimeout(OVERFLOW_SETTLE_MS);
+        let measured = await page.evaluate(collectOverflow);
+
+        // Resizing an already-rendered page is fast but not always faithful:
+        // a component that measured itself at one width may not recompute, and
+        // the page reports a scroll a real user never sees. /tax did exactly
+        // this — 29px after a 390->768 resize, and completely clean when loaded
+        // at 768 directly. So every hit is re-checked with a fresh navigation
+        // at that viewport, and only a finding that survives is reported.
+        if (measured.pageOverflowBy > OVERFLOW_TOLERANCE_PX) {
+          await page.goto(`${base}${route}`, {
+            waitUntil: "domcontentloaded",
+            timeout: timeoutMs,
+          });
+          await page.waitForTimeout(minObservationMs);
+          measured = await page.evaluate(collectOverflow);
+          measured.confirmedByReload = true;
+        }
+
+        overflow[viewport.width] = measured;
+        if (measured.pageOverflowBy > OVERFLOW_TOLERANCE_PX) {
+          const worst = measured.offenders[0];
+          problems.push(
+            `horizontal overflow at ${viewport.width}px: page scrolls ${measured.pageOverflowBy}px` +
+              (worst ? ` — widest of ${measured.offenderCount}: ${worst.selector} (+${worst.overflowBy}px)` : ""),
+          );
+        }
+      } catch (error) {
+        problems.push(
+          `overflow measurement failed at ${viewport.width}px: ${error.message.slice(0, 120)}`,
+        );
+      }
+    }
+
     return {
       route, pattern, status, landedOn, bodyChars: body.chars,
       head: body.head, lines: body.lines, contentLines: body.contentLines,
       consoleErrors: [...new Set(consoleErrors)],
       failedRequests: [...new Set(failedRequests)],
+      overflow,
       problems,
       ok: false, // Arrival is finalized across the complete sweep.
     };
@@ -510,6 +737,10 @@ async function main() {
   }
   const status = localStatus();
   selfTestArrival();
+  // Proven on every run, not only under --selftest. A layout detector that
+  // silently answers "no overflow" for all 204 routes reads exactly like a
+  // clean sweep, which is the failure mode this whole document is about.
+  await selfTestOverflow();
   const all = [...new Set(collectRoutes())].sort();
   const staticRoutes = all
     .filter((r) => !isDynamic(r))
@@ -737,6 +968,7 @@ if (
 ) {
   if (process.argv.includes("--selftest")) {
     selfTestArrival();
+    await selfTestOverflow();
   } else {
     main().catch((error) => {
       console.error(error instanceof Error ? error.message : "Sweep failed");

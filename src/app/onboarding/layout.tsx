@@ -135,8 +135,16 @@ export default function OnboardingLayout({
           {/* Step Indicators */}
           <div className="flex items-center justify-between mb-2">
             {steps.map((step, i) => (
-              <div key={step.path} className="flex items-center">
-                <div className="relative group">
+              // Every step but the last grows, so the connectors absorb
+              // whatever width is left instead of demanding a fixed amount.
+              // With five steps the old fixed widths needed 5x32 + 4x(64+16) =
+              // 480px, which is wider than a 390px phone; the whole row pushed
+              // the page 144px sideways on all five onboarding screens.
+              <div
+                key={step.path}
+                className={`flex items-center ${i < steps.length - 1 ? "flex-1" : ""}`}
+              >
+                <div className="relative group shrink-0">
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-all ${
                       step.step < currentStep
@@ -153,14 +161,29 @@ export default function OnboardingLayout({
                     )}
                   </div>
 
-                  {/* Tooltip */}
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+                  {/* Tooltip. Centring it on every step pushed the page
+                      sideways at the ends: the label is ~150px of
+                      whitespace-nowrap text, and half of it hangs past the
+                      first and last circle, which sit at the edges of the row.
+                      An absolutely-positioned element still counts toward
+                      scrollWidth even at opacity-0, so this overflowed on all
+                      five onboarding screens without ever being visible.
+                      The end steps anchor to their own edge instead. */}
+                  <div
+                    className={`absolute bottom-full mb-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none ${
+                      i === 0
+                        ? "left-0"
+                        : i === steps.length - 1
+                          ? "right-0"
+                          : "left-1/2 -translate-x-1/2"
+                    }`}
+                  >
                     {step.label} ({step.timeEstimate})
                   </div>
                 </div>
                 {i < steps.length - 1 && (
                   <div
-                    className={`w-16 md:w-24 h-1 mx-2 transition-all ${
+                    className={`flex-1 min-w-2 h-1 mx-1 sm:mx-2 transition-all ${
                       step.step < currentStep
                         ? "bg-emerald-500"
                         : "bg-gray-200 dark:bg-slate-700"

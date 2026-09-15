@@ -982,7 +982,7 @@ export default function LandingPage() {
                   28 points this month
                 </p>
               </div>
-              <div className="flex gap-8">
+              <div className="flex flex-wrap justify-center gap-6 sm:gap-8">
                 <div className="text-center">
                   <p className="text-3xl font-bold text-gray-900 dark:text-white">
                     738
@@ -1074,7 +1074,7 @@ export default function LandingPage() {
                   $3,240 this month
                 </p>
               </div>
-              <div className="flex gap-8">
+              <div className="flex flex-wrap justify-center gap-6 sm:gap-8">
                 <div className="text-center">
                   <p className="text-2xl font-bold text-gray-900 dark:text-white">
                     $8,420

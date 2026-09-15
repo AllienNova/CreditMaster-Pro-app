@@ -120,7 +120,13 @@ export default function AnalyticsLayout({
       {/* Header */}
       <header className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          {/* Wraps rather than forcing one row. "Back to Dashboard | Analytics"
+              plus the range select and Export button need roughly 500px; on a
+              390px phone that pushed all four analytics screens 123px sideways.
+              h-16 becomes min-h-16 so the header can grow to a second line
+              instead of clipping. Desktop layout is unchanged — it never wraps
+              at those widths. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-h-16 py-2">
             <div className="flex items-center gap-4">
               <Link
                 href="/dashboard"

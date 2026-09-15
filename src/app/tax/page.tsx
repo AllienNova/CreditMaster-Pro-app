@@ -126,7 +126,11 @@ export default function TaxOptimizationPage() {
       {/* Header */}
       <header className="bg-white dark:bg-slate-800/80 backdrop-blur-xl border-b border-gray-200 dark:border-slate-700 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+          {/* "Fynvita | Tax Optimization" plus four nav links need well over
+              600px in one row; this was the worst overflow measured, pushing
+              the page 237px sideways at 390px. The header wraps and the link
+              row scrolls on its own rather than dragging the document with it. */}
+          <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-2 min-h-16 py-2">
             <div className="flex items-center gap-4">
               <Link href="/" className="flex items-center gap-2">
                 <span className="text-2xl"></span>
@@ -139,7 +143,11 @@ export default function TaxOptimizationPage() {
                 Tax Optimization
               </h1>
             </div>
-            <nav className="flex items-center gap-6">
+            {/* min-w-0 is load-bearing: a flex item defaults to
+                min-width:auto, so it refuses to shrink below its content and
+                overflow-x-auto never engages. Without it this still pushed the
+                page 29px at 768px while looking like it had been fixed. */}
+            <nav className="flex min-w-0 items-center gap-4 sm:gap-6 overflow-x-auto">
               <Link
                 href="/tax/documents"
                 className="text-sm text-gray-600 dark:text-slate-300 hover:text-amber-600"
