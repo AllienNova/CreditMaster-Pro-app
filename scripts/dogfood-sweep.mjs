@@ -300,29 +300,53 @@ export function collectOverflow() {
   };
 
   const offenders = [];
-  for (const el of document.querySelectorAll("body *")) {
+  const excluded = [];
+  // `body` itself is in the scan, not only its descendants: a margin or a
+  // width set on body widens the document while no child's right edge passes
+  // the viewport, which is one way a page reports a scroll and names nothing.
+  for (const el of [document.body, ...document.querySelectorAll("body *")]) {
+    if (!el) continue;
     const style = getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden") continue;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) continue;
     if (rect.right <= viewport + TOLERANCE) continue;
     if (inFixedSubtree(el)) continue; // out of flow; cannot widen the document
-    if (inDeliberateScroller(el)) continue;
-    offenders.push({ el, overflowBy: Math.round(rect.right - viewport) });
+    const entry = { el, overflowBy: Math.round(rect.right - viewport) };
+    // Kept, not dropped: if nothing else explains the scroll, a "deliberate"
+    // scroller that is itself too wide is the remaining candidate.
+    if (inDeliberateScroller(el)) excluded.push(entry);
+    else offenders.push(entry);
   }
 
-  const outermost = offenders.filter(
-    (o) => !offenders.some((other) => other.el !== o.el && other.el.contains(o.el)),
-  );
+  const outermostOf = (list) =>
+    list.filter((o) => !list.some((other) => other.el !== o.el && other.el.contains(o.el)));
+
+  const pageOverflowBy = Math.max(0, Math.round(doc.scrollWidth - viewport));
+  let outermost = outermostOf(offenders);
+
+  // A page that scrolls sideways while naming no cause is a dead end for
+  // whoever has to fix it. When every candidate sat inside an overflow-x
+  // container, fall back to those rather than reporting a bare number: the
+  // scroller itself is then the thing that is too wide.
+  let fromScroller = false;
+  if (pageOverflowBy > TOLERANCE && outermost.length === 0 && excluded.length > 0) {
+    outermost = outermostOf(excluded);
+    fromScroller = true;
+  }
 
   return {
     viewport,
     // The honest page-level signal: can the document be scrolled sideways.
-    pageOverflowBy: Math.max(0, Math.round(doc.scrollWidth - viewport)),
+    pageOverflowBy,
     offenders: outermost
       .sort((a, b) => b.overflowBy - a.overflowBy)
       .slice(0, 8)
-      .map((o) => ({ selector: describe(o.el), overflowBy: o.overflowBy })),
+      .map((o) => ({
+        selector: describe(o.el),
+        overflowBy: o.overflowBy,
+        ...(fromScroller ? { insideScroller: true } : {}),
+      })),
     offenderCount: outermost.length,
   };
 }
@@ -385,6 +409,23 @@ async function selfTestOverflow() {
       html: `<div style="display:none;width:900px">hidden</div>`,
       expect: (r) => r.offenders.length === 0,
     },
+    {
+      name: "body itself, widened, is named rather than left unexplained",
+      // Scanning only `body *` left this case reporting a scroll with an empty
+      // offender list — a finding nobody can act on.
+      html: `<style>body{width:900px}</style><div style="height:50px">x</div>`,
+      expect: (r) => r.pageOverflowBy > 200 && r.offenders[0]?.selector === "body",
+    },
+    {
+      name: "when the scroller is the viewport, the wide child is still named",
+      // `overflow-x` on the root makes every element "inside a scroller", so
+      // the exclusion rule swallowed the whole page and reported no cause.
+      html: `<style>html{overflow-x:auto}</style><div id="wide" style="width:900px;height:50px">x</div>`,
+      expect: (r) =>
+        r.pageOverflowBy > 200 &&
+        r.offenders[0]?.selector.includes("#wide") &&
+        r.offenders[0]?.insideScroller === true,
+    },
   ];
 
   const browser = await chromium.launch();
@@ -424,6 +465,13 @@ const OVERFLOW_SETTLE_MS = 400;
  * drag on a page that should not have one.
  */
 const OVERFLOW_TOLERANCE_PX = 4;
+
+/**
+ * Routes per browser context before it is recycled. Low enough that the run
+ * survives on a machine also hosting Docker and the dev server; high enough
+ * that the recycle cost stays negligible against 204 routes.
+ */
+const CONTEXT_RECYCLE_EVERY = 40;
 
 const CHROME_SHARE = 0.6;
 const OWN_LINES_REQUIRED = 2;
@@ -787,16 +835,26 @@ async function main() {
   let identity;
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-    });
-    await context.route("**/auth/v1/**", async (route) => {
-      if (new URL(route.request().url()).origin !== new URL(apiUrl).origin) {
-        await route.abort("blockedbyclient");
-        return;
-      }
-      await route.continue();
-    });
+    // One place to build a context so a recycled one is identical to the
+    // original, interceptor included. An auth interceptor that silently stops
+    // being applied halfway through a run would let the sweep talk to a
+    // non-local Supabase without anyone noticing.
+    const makeContext = async (storageState) => {
+      const ctx = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        ...(storageState ? { storageState } : {}),
+      });
+      await ctx.route("**/auth/v1/**", async (route) => {
+        if (new URL(route.request().url()).origin !== new URL(apiUrl).origin) {
+          await route.abort("blockedbyclient");
+          return;
+        }
+        await route.continue();
+      });
+      return ctx;
+    };
+
+    let context = await makeContext();
     const page = await context.newPage();
 
     if (EMAIL && password) {
@@ -870,8 +928,23 @@ async function main() {
     }
 
     identity = await verifyBrowserIdentity(context, meta, EMAIL, status);
+
+    // Chromium does not hand all of a page's memory back on close, and this
+    // run drives 204 routes at three viewports each with a reload on every
+    // hit. A previous full run was killed by the OS partway through for
+    // memory. Recycling the context from the saved auth state releases the
+    // accumulated renderer memory without signing in again.
+    const authState = await context.storageState();
     await page.close();
+
+    let sinceRecycle = 0;
     for (const { route, pattern } of routes) {
+      if (sinceRecycle >= CONTEXT_RECYCLE_EVERY) {
+        await context.close();
+        context = await makeContext(authState);
+        sinceRecycle = 0;
+      }
+      sinceRecycle++;
       const result = await inspectRoute(context, { route, pattern }, { base: BASE });
       results.push(result);
       const { problems, failedRequests, consoleErrors } = result;
