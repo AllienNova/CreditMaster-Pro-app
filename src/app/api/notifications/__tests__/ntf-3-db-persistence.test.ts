@@ -234,7 +234,7 @@ describe("TASK-NTF-03: Route uses DB service (GET/POST/PATCH/DELETE are async-sa
   });
 
   it("PATCH mark_read calls Supabase update (not a Map mutation)", async () => {
-    mockTerminalResult = { error: null };
+    mockTerminalResult = { data: [{ id: "notif-1" }], error: null };
 
     const req = makePatchRequest("http://localhost/api/notifications", {
       notificationId: "notif-1",
@@ -248,7 +248,7 @@ describe("TASK-NTF-03: Route uses DB service (GET/POST/PATCH/DELETE are async-sa
   });
 
   it("DELETE calls Supabase delete with ownership filter", async () => {
-    mockTerminalResult = { error: null };
+    mockTerminalResult = { data: [{ id: "notif-1" }], error: null };
 
     const req = new NextRequest(
       "http://localhost/api/notifications?notificationId=notif-1",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Notification,
   NotificationType,
@@ -14,140 +14,126 @@ type FilterType = "all" | "unread" | NotificationType;
 export default function NotificationCenter() {
   const { user, loading: authLoading } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [filteredNotifications, setFilteredNotifications] = useState<
-    Notification[]
-  >([]);
+
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterType>("all");
 
-  const fetchNotifications = useCallback(async () => {
-    if (!user) return;
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const mutationInFlight = useRef(false);
+  const requestVersion = useRef(0);
+  const ownerId = user?.id;
 
+  const fetchNotifications = useCallback(async (): Promise<boolean> => {
+    if (!ownerId) return false;
+    const version = ++requestVersion.current;
     try {
-      const response = await fetch(`/api/notifications`);
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch notifications");
-      }
-
+      const response = await fetch("/api/notifications");
+      if (!response.ok) throw new Error("Failed to load notifications");
       const data = await response.json();
+      if (version !== requestVersion.current) return false;
       setNotifications(data.notifications || []);
       setUnreadCount(data.unreadCount || 0);
       setError(null);
+      return true;
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load notifications",
-      );
+      if (version === requestVersion.current) {
+        setError(
+          err instanceof Error ? err.message : "Failed to load notifications",
+        );
+      }
+      return false;
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [user]);
-
-  const filterNotifications = useCallback(() => {
-    let filtered = [...notifications];
-
-    if (filter === "unread") {
-      filtered = filtered.filter((n) => !n.read);
-    } else if (filter !== "all") {
-      filtered = filtered.filter((n) => n.type === filter);
-    }
-
-    setFilteredNotifications(filtered);
-  }, [notifications, filter]);
+  }, [ownerId]);
 
   useEffect(() => {
-    if (!authLoading && user) {
+    setNotifications([]);
+    setUnreadCount(0);
+    setError(null);
+    setMutationError(null);
+    setLoading(true);
+    if (!authLoading && ownerId) {
       void fetchNotifications();
-      // Poll for new notifications every 30 seconds
       const interval = setInterval(() => {
-        void fetchNotifications();
+        if (!mutationInFlight.current) void fetchNotifications();
       }, 30000);
-      return () => clearInterval(interval);
+      return () => {
+        clearInterval(interval);
+        requestVersion.current++;
+      };
     }
-    return undefined;
-  }, [authLoading, user, fetchNotifications]);
+    if (!authLoading) setLoading(false);
+    return () => {
+      requestVersion.current++;
+    };
+  }, [authLoading, ownerId, fetchNotifications]);
 
-  useEffect(() => {
-    filterNotifications();
-  }, [filterNotifications]);
-
-  const handleMarkAsRead = async (notificationId: string) => {
-    if (!user) return;
-
+  const mutateNotification = async (
+    url: string,
+    options: RequestInit,
+    failureMessage: string,
+  ): Promise<boolean> => {
+    if (!ownerId || mutationInFlight.current) return false;
+    mutationInFlight.current = true;
+    setPending(true);
+    setMutationError(null);
+    const version = ++requestVersion.current;
     try {
-      const response = await fetch("/api/notifications", {
+      const response = await fetch(url, options);
+      if (!response.ok) throw new Error(failureMessage);
+      if (version !== requestVersion.current) return false;
+      // The count covers all notifications, including rows outside this page.
+      return await fetchNotifications();
+    } catch (err) {
+      if (version === requestVersion.current) {
+        setMutationError(err instanceof Error ? err.message : failureMessage);
+      }
+      return false;
+    } finally {
+      mutationInFlight.current = false;
+      setPending(false);
+    }
+  };
+
+  const handleMarkAsRead = (notificationId: string) =>
+    mutateNotification(
+      "/api/notifications",
+      {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          notificationId,
-          action: "mark_read",
-        }),
-      });
+        body: JSON.stringify({ notificationId, action: "mark_read" }),
+      },
+      "Failed to mark notification as read. Please try again.",
+    );
 
-      if (!response.ok) {
-        throw new Error("Failed to mark as read");
-      }
-
-      // Update local state
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n)),
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-    } catch (_err) {
-      // NotificationCenter error: Failed to mark as read
-      void _err;
-    }
-  };
-
-  const handleMarkAllAsRead = async () => {
-    if (!user) return;
-
-    try {
-      const response = await fetch("/api/notifications", {
+  const handleMarkAllAsRead = () =>
+    mutateNotification(
+      "/api/notifications",
+      {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "mark_all_read",
-        }),
-      });
+        body: JSON.stringify({ action: "mark_all_read" }),
+      },
+      "Failed to mark all notifications as read. Please try again.",
+    );
 
-      if (!response.ok) {
-        throw new Error("Failed to mark all as read");
-      }
+  const handleDelete = (notificationId: string) =>
+    mutateNotification(
+      `/api/notifications?notificationId=${encodeURIComponent(notificationId)}`,
+      {
+        method: "DELETE",
+      },
+      "Failed to delete notification. Please try again.",
+    );
 
-      // Update local state
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      setUnreadCount(0);
-    } catch (_err) {
-      // NotificationCenter error: Failed to mark all as read
-      void _err;
-    }
-  };
-
-  const handleDelete = async (notificationId: string) => {
-    if (!user) return;
-
-    try {
-      const response = await fetch(
-        `/api/notifications?notificationId=${notificationId}`,
-        {
-          method: "DELETE",
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to delete notification");
-      }
-
-      // Update local state
-      setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
-    } catch (_err) {
-      // NotificationCenter error: Failed to delete notification
-      void _err;
-    }
-  };
+  const filteredNotifications = notifications.filter((notification) => {
+    if (filter === "unread") return !notification.read;
+    return filter === "all" || notification.type === filter;
+  });
 
   const filterOptions: { value: FilterType; label: string }[] = [
     { value: "all", label: "All Notifications" },
@@ -158,9 +144,13 @@ export default function NotificationCenter() {
     { value: "document_uploaded", label: "Documents" },
   ];
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow animate-pulse">
+      <div
+        role="status"
+        aria-label="Loading notifications"
+        className="bg-white dark:bg-slate-800 rounded-lg shadow animate-pulse"
+      >
         <div className="p-6 border-b border-gray-200 dark:border-slate-700">
           <div className="h-10 bg-gray-200 dark:bg-slate-700 rounded w-1/3"></div>
         </div>
@@ -176,15 +166,18 @@ export default function NotificationCenter() {
     );
   }
 
+  if (!user) return <p role="status">Sign in to view your notifications.</p>;
+
   if (error) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
         <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
             Error Loading Notifications
           </h3>
-          <p className="text-gray-600 dark:text-slate-300 mb-4">{error}</p>
+          <p role="alert" className="text-gray-600 dark:text-slate-300 mb-4">
+            {error}
+          </p>
           <button
             type="button"
             onClick={fetchNotifications}
@@ -199,12 +192,18 @@ export default function NotificationCenter() {
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
+      {mutationError && (
+        <p role="alert" className="p-4 text-red-700 dark:text-red-300">
+          {mutationError}
+        </p>
+      )}
       {/* Header */}
       <div className="p-6 border-b border-gray-200 dark:border-slate-700">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           {/* Filter */}
           <div className="flex items-center gap-3">
             <select
+              aria-label="Filter notifications"
               value={filter}
               onChange={(e) => setFilter(e.target.value as FilterType)}
               className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -228,7 +227,10 @@ export default function NotificationCenter() {
             {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={handleMarkAllAsRead}
+                disabled={pending}
+                onClick={() => {
+                  void handleMarkAllAsRead();
+                }}
                 className="px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
               >
                 Mark all as read
@@ -236,7 +238,10 @@ export default function NotificationCenter() {
             )}
             <button
               type="button"
-              onClick={fetchNotifications}
+              disabled={pending}
+              onClick={() => {
+                void fetchNotifications();
+              }}
               className="px-4 py-2 text-sm border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
               title="Refresh"
             >
@@ -270,6 +275,7 @@ export default function NotificationCenter() {
                 notification={notification}
                 onMarkAsRead={handleMarkAsRead}
                 onDelete={handleDelete}
+                disabled={pending}
               />
             ))}
           </div>

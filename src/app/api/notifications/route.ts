@@ -22,65 +22,61 @@ const CANONICAL_TYPES = new Set<NotificationType>([
   "system",
 ]);
 
-export const GET = withAuth(
-  async (request: NextRequest, user: AuthedUser) => {
-    try {
-      const { searchParams } = new URL(request.url);
-      const limit = parseInt(searchParams.get("limit") || "50");
+export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  try {
+    const { searchParams } = new URL(request.url);
+    const limit = parseInt(searchParams.get("limit") || "50");
 
-      const [notifications, unreadCount] = await Promise.all([
-        notificationServiceDB.getUserNotifications(user.id, limit),
-        notificationServiceDB.getUnreadCount(user.id),
-      ]);
+    const [notifications, unreadCount] = await Promise.all([
+      notificationServiceDB.getUserNotifications(user.id, limit),
+      notificationServiceDB.getUnreadCount(user.id),
+    ]);
 
-      return NextResponse.json({ notifications, unreadCount });
-    } catch (_error) {
-      void _error;
+    return NextResponse.json({ notifications, unreadCount });
+  } catch (_error) {
+    void _error;
+    return NextResponse.json(
+      { error: "Failed to get notifications" },
+      { status: 500 },
+    );
+  }
+});
+
+export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  try {
+    const body = await request.json();
+    const { type, title, message } = body;
+
+    if (!type || !title || !message) {
       return NextResponse.json(
-        { error: "Failed to get notifications" },
-        { status: 500 },
+        { error: "Missing required fields" },
+        { status: 400 },
       );
     }
-  },
-);
 
-export const POST = withAuth(
-  async (request: NextRequest, user: AuthedUser) => {
-    try {
-      const body = await request.json();
-      const { type, title, message } = body;
-
-      if (!type || !title || !message) {
-        return NextResponse.json(
-          { error: "Missing required fields" },
-          { status: 400 },
-        );
-      }
-
-      if (!CANONICAL_TYPES.has(type as NotificationType)) {
-        return NextResponse.json(
-          { error: "Invalid notification type" },
-          { status: 400 },
-        );
-      }
-
-      const notification = await notificationServiceDB.createNotification(
-        user.id,
-        type as NotificationType,
-        title,
-        message,
-      );
-
-      return NextResponse.json({ notification });
-    } catch (_error) {
-      void _error;
+    if (!CANONICAL_TYPES.has(type as NotificationType)) {
       return NextResponse.json(
-        { error: "Failed to create notification" },
-        { status: 500 },
+        { error: "Invalid notification type" },
+        { status: 400 },
       );
     }
-  },
-);
+
+    const notification = await notificationServiceDB.createNotification(
+      user.id,
+      type as NotificationType,
+      title,
+      message,
+    );
+
+    return NextResponse.json({ notification });
+  } catch (_error) {
+    void _error;
+    return NextResponse.json(
+      { error: "Failed to create notification" },
+      { status: 500 },
+    );
+  }
+});
 
 export const PATCH = withAuth(
   async (request: NextRequest, user: AuthedUser) => {
@@ -100,6 +96,12 @@ export const PATCH = withAuth(
           notificationId,
           user.id,
         );
+        if (!success) {
+          return NextResponse.json(
+            { error: "Notification not found" },
+            { status: 404 },
+          );
+        }
         return NextResponse.json({ success });
       } else if (action === "mark_all_read") {
         const count = await notificationServiceDB.markAllAsRead(user.id);
@@ -134,6 +136,12 @@ export const DELETE = withAuth(
         notificationId,
         user.id,
       );
+      if (!success) {
+        return NextResponse.json(
+          { error: "Notification not found" },
+          { status: 404 },
+        );
+      }
       return NextResponse.json({ success });
     } catch (_error) {
       void _error;

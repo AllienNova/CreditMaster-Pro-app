@@ -81,7 +81,10 @@ describe("NotificationServiceDB — idor ownership filter", () => {
 
   describe("markAsRead — idor cross-user filter", () => {
     it("filters by BOTH id AND user_id so user A cannot mark user B notification read", async () => {
-      const { getLastChain } = setupSupabase({ error: null });
+      const { getLastChain } = setupSupabase({
+        data: [{ id: "notif-1" }],
+        error: null,
+      });
 
       await notificationServiceDB.markAsRead("notif-owned-by-B", "user-A");
 
@@ -94,7 +97,10 @@ describe("NotificationServiceDB — idor ownership filter", () => {
     });
 
     it("owner calling markAsRead with their own userId succeeds", async () => {
-      const { getLastChain } = setupSupabase({ error: null });
+      const { getLastChain } = setupSupabase({
+        data: [{ id: "notif-1" }],
+        error: null,
+      });
 
       const result = await notificationServiceDB.markAsRead(
         "notif-1",
@@ -109,8 +115,8 @@ describe("NotificationServiceDB — idor ownership filter", () => {
       expect(result).toBe(true);
     });
 
-    it("returns false when Supabase returns an error (idor call with bad ownership silently fails)", async () => {
-      setupSupabase({ error: { message: "No rows affected" } });
+    it("returns false when no row belongs to the acting user", async () => {
+      setupSupabase({ data: [], error: null });
 
       // Simulate: notif belongs to user-B, user-A tries to mark it read.
       // With the user_id filter, Supabase returns 0 rows affected (or an error
@@ -128,7 +134,10 @@ describe("NotificationServiceDB — idor ownership filter", () => {
 
   describe("deleteNotification — idor cross-user filter", () => {
     it("filters by BOTH id AND user_id so user A cannot delete user B notification", async () => {
-      const { getLastChain } = setupSupabase({ error: null });
+      const { getLastChain } = setupSupabase({
+        data: [{ id: "notif-1" }],
+        error: null,
+      });
 
       await notificationServiceDB.deleteNotification(
         "notif-owned-by-B",
@@ -143,7 +152,10 @@ describe("NotificationServiceDB — idor ownership filter", () => {
     });
 
     it("owner calling deleteNotification with their own userId succeeds", async () => {
-      const { getLastChain } = setupSupabase({ error: null });
+      const { getLastChain } = setupSupabase({
+        data: [{ id: "notif-1" }],
+        error: null,
+      });
 
       const result = await notificationServiceDB.deleteNotification(
         "notif-1",
@@ -158,8 +170,8 @@ describe("NotificationServiceDB — idor ownership filter", () => {
       expect(result).toBe(true);
     });
 
-    it("returns false when Supabase returns an error (idor call with bad ownership silently fails)", async () => {
-      setupSupabase({ error: { message: "No rows affected" } });
+    it("returns false when no row belongs to the acting user", async () => {
+      setupSupabase({ data: [], error: null });
 
       const result = await notificationServiceDB.deleteNotification(
         "notif-owned-by-B",

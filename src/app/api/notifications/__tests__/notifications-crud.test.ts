@@ -395,6 +395,50 @@ describe("Notifications CRUD API – PATCH /api/notifications", () => {
     expect(mockMarkAsRead).toHaveBeenCalledWith("n1", AUTH_USER_ID);
   });
 
+  it("should return 404 when no notification belongs to the acting user", async () => {
+    mockMarkAsRead.mockResolvedValue(false);
+    const req = makeRequest("/api/notifications", { method: "PATCH" });
+    req.json = jest.fn().mockResolvedValue({
+      notificationId: "n1",
+      action: "mark_read",
+    });
+
+    const res = await PATCH(req);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Notification not found" });
+    expect(mockMarkAsRead).toHaveBeenCalledWith("n1", AUTH_USER_ID);
+  });
+
+  it("should return 500 when marking a notification fails in the database", async () => {
+    mockMarkAsRead.mockRejectedValue(new Error("Database unavailable"));
+    const req = makeRequest("/api/notifications", { method: "PATCH" });
+    req.json = jest.fn().mockResolvedValue({
+      notificationId: "n1",
+      action: "mark_read",
+    });
+
+    const res = await PATCH(req);
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: "Failed to update notification",
+    });
+  });
+
+  it("should return 500 when marking all notifications fails in the database", async () => {
+    mockMarkAllAsRead.mockRejectedValue(new Error("Database unavailable"));
+    const req = makeRequest("/api/notifications", { method: "PATCH" });
+    req.json = jest.fn().mockResolvedValue({ action: "mark_all_read" });
+
+    const res = await PATCH(req);
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: "Failed to update notification",
+    });
+  });
+
   it("should mark all notifications as read", async () => {
     mockMarkAllAsRead.mockResolvedValue(5);
 
@@ -440,7 +484,7 @@ describe("Notifications CRUD API – PATCH /api/notifications", () => {
     expect(body.error).toBe("Invalid action");
   });
 
-  it("should return 500 when service throws", async () => {
+  it("should return 500 when parsing the request fails", async () => {
     const req = makeRequest("/api/notifications", {
       method: "PATCH",
       body: { action: "mark_all_read" },
@@ -487,7 +531,7 @@ describe("Notifications CRUD API – DELETE /api/notifications", () => {
     expect(mockDeleteNotification).toHaveBeenCalledWith("n1", AUTH_USER_ID);
   });
 
-  it("should return false when notification not found", async () => {
+  it("should return 404 when notification not found", async () => {
     mockDeleteNotification.mockResolvedValue(false);
 
     const res = await DELETE(
@@ -497,8 +541,8 @@ describe("Notifications CRUD API – DELETE /api/notifications", () => {
     );
     const body = await res.json();
 
-    expect(res.status).toBe(200);
-    expect(body.success).toBe(false);
+    expect(res.status).toBe(404);
+    expect(body.error).toBe("Notification not found");
   });
 
   it("should return 500 when service throws", async () => {

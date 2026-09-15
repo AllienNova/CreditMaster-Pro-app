@@ -201,8 +201,7 @@ describe("NotificationServiceDB", () => {
     it("queries notifications with default limit and returns mapped array", async () => {
       mockTerminalResult = { data: [sampleRow], error: null };
 
-      const result =
-        await notificationServiceDB.getUserNotifications("user-1");
+      const result = await notificationServiceDB.getUserNotifications("user-1");
 
       expect(lastChain.select).toHaveBeenCalledWith("*");
       expect(lastChain.eq).toHaveBeenCalledWith("user_id", "user-1");
@@ -225,8 +224,7 @@ describe("NotificationServiceDB", () => {
     it("returns empty array when data is null", async () => {
       mockTerminalResult = { data: null, error: null };
 
-      const result =
-        await notificationServiceDB.getUserNotifications("user-1");
+      const result = await notificationServiceDB.getUserNotifications("user-1");
 
       expect(result).toEqual([]);
     });
@@ -248,9 +246,12 @@ describe("NotificationServiceDB", () => {
   // ---------------------------------------------------------------
   describe("markAsRead", () => {
     it("updates read to true and returns true on success", async () => {
-      mockTerminalResult = { error: null };
+      mockTerminalResult = { data: [{ id: "notif-1" }], error: null };
 
-      const result = await notificationServiceDB.markAsRead("notif-1", "user-1");
+      const result = await notificationServiceDB.markAsRead(
+        "notif-1",
+        "user-1",
+      );
 
       expect(lastChain.update).toHaveBeenCalledWith({ read: true });
       expect(lastChain.eq).toHaveBeenCalledWith("id", "notif-1");
@@ -258,12 +259,12 @@ describe("NotificationServiceDB", () => {
       expect(result).toBe(true);
     });
 
-    it("returns false when Supabase update fails", async () => {
+    it("rejects when Supabase update fails", async () => {
       mockTerminalResult = { error: { message: "Update failed" } };
 
-      const result = await notificationServiceDB.markAsRead("notif-1", "user-1");
-
-      expect(result).toBe(false);
+      await expect(
+        notificationServiceDB.markAsRead("notif-1", "user-1"),
+      ).rejects.toThrow("Update failed");
     });
   });
 
@@ -283,15 +284,15 @@ describe("NotificationServiceDB", () => {
       expect(result).toBe(2);
     });
 
-    it("returns 0 when Supabase update fails", async () => {
+    it("rejects when Supabase update fails", async () => {
       mockTerminalResult = {
         data: null,
         error: { message: "Update failed" },
       };
 
-      const result = await notificationServiceDB.markAllAsRead("user-1");
-
-      expect(result).toBe(0);
+      await expect(
+        notificationServiceDB.markAllAsRead("user-1"),
+      ).rejects.toThrow("Update failed");
     });
 
     it("returns 0 when data is null", async () => {
@@ -308,10 +309,12 @@ describe("NotificationServiceDB", () => {
   // ---------------------------------------------------------------
   describe("deleteNotification", () => {
     it("deletes and returns true on success", async () => {
-      mockTerminalResult = { error: null };
+      mockTerminalResult = { data: [{ id: "notif-1" }], error: null };
 
-      const result =
-        await notificationServiceDB.deleteNotification("notif-1", "user-1");
+      const result = await notificationServiceDB.deleteNotification(
+        "notif-1",
+        "user-1",
+      );
 
       expect(lastChain.delete).toHaveBeenCalled();
       expect(lastChain.eq).toHaveBeenCalledWith("id", "notif-1");
@@ -319,13 +322,12 @@ describe("NotificationServiceDB", () => {
       expect(result).toBe(true);
     });
 
-    it("returns false when Supabase delete fails", async () => {
+    it("rejects when Supabase delete fails", async () => {
       mockTerminalResult = { error: { message: "Delete failed" } };
 
-      const result =
-        await notificationServiceDB.deleteNotification("notif-1", "user-1");
-
-      expect(result).toBe(false);
+      await expect(
+        notificationServiceDB.deleteNotification("notif-1", "user-1"),
+      ).rejects.toThrow("Delete failed");
     });
   });
 
@@ -353,15 +355,15 @@ describe("NotificationServiceDB", () => {
       expect(result).toBe(0);
     });
 
-    it("returns 0 when Supabase query fails", async () => {
+    it("rejects when Supabase query fails", async () => {
       mockTerminalResult = {
         count: null,
         error: { message: "Count error" },
       };
 
-      const result = await notificationServiceDB.getUnreadCount("user-1");
-
-      expect(result).toBe(0);
+      await expect(
+        notificationServiceDB.getUnreadCount("user-1"),
+      ).rejects.toThrow("Count error");
     });
   });
 
@@ -372,10 +374,7 @@ describe("NotificationServiceDB", () => {
     it("sends a welcome email with the user name in the HTML", async () => {
       mockSend.mockResolvedValueOnce({});
 
-      await notificationServiceDB.sendWelcomeEmail(
-        "user@example.com",
-        "Jane",
-      );
+      await notificationServiceDB.sendWelcomeEmail("user@example.com", "Jane");
 
       expect(mockSend).toHaveBeenCalledTimes(1);
       const callArg = mockSend.mock.calls[0][0] as any;

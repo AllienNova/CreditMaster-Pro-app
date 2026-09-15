@@ -5,44 +5,22 @@ import {
   NotificationType,
 } from "@/lib/notifications/notification-service";
 import { useRouter } from "next/navigation";
+import { Bell } from "lucide-react";
 
 interface NotificationItemProps {
   notification: Notification;
-  onMarkAsRead: (notificationId: string) => void;
-  onDelete: (notificationId: string) => void;
+  onMarkAsRead: (notificationId: string) => Promise<boolean>;
+  onDelete: (notificationId: string) => Promise<boolean>;
+  disabled?: boolean;
 }
 
 export default function NotificationItem({
   notification,
   onMarkAsRead,
   onDelete,
+  disabled = false,
 }: NotificationItemProps) {
   const router = useRouter();
-
-  const getNotificationIcon = (type: NotificationType): string => {
-    switch (type) {
-      case "dispute_update":
-      case "dispute_overdue":
-      case "dispute_reminder":
-      case "draft_reminder":
-        return "";
-      case "score_reminder":
-        return "";
-      case "payment_success":
-        return "";
-      case "subscription_expiring":
-        return "";
-      case "document_uploaded":
-        return "";
-      case "welcome":
-        return "";
-      case "tip":
-      case "system":
-        return "";
-      default:
-        return "";
-    }
-  };
 
   const getNotificationColor = (type: NotificationType): string => {
     switch (type) {
@@ -73,7 +51,8 @@ export default function NotificationItem({
   const formatDate = (date: Date): string => {
     const now = new Date();
     const notifDate = new Date(date);
-    const diffMs = now.getTime() - notifDate.getTime();
+    if (!Number.isFinite(notifDate.getTime())) return "Date unavailable";
+    const diffMs = Math.max(0, now.getTime() - notifDate.getTime());
     const diffMins = Math.floor(diffMs / 60000);
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
@@ -91,17 +70,17 @@ export default function NotificationItem({
     });
   };
 
-  const handleClick = () => {
-    // Mark as read when clicked
-    if (!notification.read) {
-      onMarkAsRead(notification.id);
-    }
-
-    // Navigate based on notification type
-    if (notification.data?.disputeId) {
-      router.push(`/disputes/${notification.data.disputeId}`);
-    } else if (notification.data?.documentId) {
-      router.push(`/documents/${notification.data.documentId}`);
+  const handleClick = async () => {
+    if (disabled) return;
+    if (!notification.read && !(await onMarkAsRead(notification.id))) return;
+    if (typeof notification.data?.disputeId === "string") {
+      router.push(
+        `/disputes/${encodeURIComponent(notification.data.disputeId)}`,
+      );
+    } else if (typeof notification.data?.documentId === "string") {
+      router.push(
+        `/documents/${encodeURIComponent(notification.data.documentId)}`,
+      );
     } else if (
       notification.type.startsWith("payment_") ||
       notification.type.startsWith("subscription_")
@@ -115,7 +94,6 @@ export default function NotificationItem({
       className={`p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors cursor-pointer ${
         !notification.read ? "bg-blue-50/30" : ""
       }`}
-      onClick={handleClick}
     >
       <div className="flex items-start gap-4">
         {/* Icon */}
@@ -124,25 +102,32 @@ export default function NotificationItem({
             notification.type,
           )}`}
         >
-          {getNotificationIcon(notification.type)}
+          <Bell className="h-6 w-6" aria-hidden="true" />
         </div>
 
         {/* Content */}
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-4">
-            <div className="flex-1">
-              <h3
-                className={`text-sm font-semibold mb-1 ${!notification.read ? "text-gray-900" : "text-gray-700 dark:text-slate-200"}`}
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                void handleClick();
+              }}
+              className="flex-1 text-left rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+            >
+              <span
+                className={`block text-sm font-semibold mb-1 ${!notification.read ? "text-gray-900 dark:text-slate-100" : "text-gray-700 dark:text-slate-200"}`}
               >
                 {notification.title}
                 {!notification.read && (
                   <span className="ml-2 inline-block w-2 h-2 bg-blue-600 rounded-full"></span>
                 )}
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300 mb-2">
+              </span>
+              <span className="block text-sm text-gray-600 dark:text-slate-300 mb-2">
                 {notification.message}
-              </p>
-              <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-slate-400">
+              </span>
+              <span className="flex items-center gap-3 text-xs text-gray-500 dark:text-slate-400">
                 <span>{formatDate(notification.createdAt)}</span>
                 {notification.data &&
                   Object.keys(notification.data).length > 0 && (
@@ -150,19 +135,21 @@ export default function NotificationItem({
                       {notification.type.replace(/_/g, " ")}
                     </span>
                   )}
-              </div>
-            </div>
+              </span>
+            </button>
 
             {/* Actions */}
             <div className="flex items-center gap-2">
               {!notification.read && (
                 <button
                   type="button"
+                  disabled={disabled}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onMarkAsRead(notification.id);
+                    void onMarkAsRead(notification.id);
                   }}
                   className="px-3 py-1 text-xs text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                  aria-label="Mark as read"
                   title="Mark as read"
                 >
                   Mark read
@@ -170,9 +157,10 @@ export default function NotificationItem({
               )}
               <button
                 type="button"
+                disabled={disabled}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onDelete(notification.id);
+                  void onDelete(notification.id);
                 }}
                 className="px-3 py-1 text-xs text-red-600 hover:bg-red-50 rounded transition-colors"
                 title="Delete"

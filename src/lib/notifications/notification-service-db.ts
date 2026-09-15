@@ -128,23 +128,20 @@ class NotificationServiceDB {
   /**
    * Mark notification as read
    */
-  async markAsRead(
-    notificationId: string,
-    userId: string,
-  ): Promise<boolean> {
+  async markAsRead(notificationId: string, userId: string): Promise<boolean> {
     const updateData: NotificationUpdate = { read: true };
     const query = notifications();
-    const { error } = await query
+    const { data, error } = await query
       .update(updateData)
       .eq("id", notificationId)
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .select("id");
 
     if (error) {
-      // NotificationServiceDB error: Failed to mark notification as read
-      return false;
+      throw new Error(`Failed to mark notification as read: ${error.message}`);
     }
 
-    return true;
+    return (data?.length ?? 0) > 0;
   }
 
   /**
@@ -153,16 +150,16 @@ class NotificationServiceDB {
   async markAllAsRead(userId: string): Promise<number> {
     const updateData: NotificationUpdate = { read: true };
     const query2 = notifications();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (query2 as any)
+    const { data, error } = await query2
       .update(updateData)
       .eq("user_id", userId)
       .eq("read", false)
       .select();
 
     if (error) {
-      // NotificationServiceDB error: Failed to mark all as read
-      return 0;
+      throw new Error(
+        `Failed to mark all notifications as read: ${error.message}`,
+      );
     }
 
     return data?.length || 0;
@@ -175,17 +172,17 @@ class NotificationServiceDB {
     notificationId: string,
     userId: string,
   ): Promise<boolean> {
-    const { error } = await notifications()
+    const { data, error } = await notifications()
       .delete()
       .eq("id", notificationId)
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .select("id");
 
     if (error) {
-      // NotificationServiceDB error: Failed to delete notification
-      return false;
+      throw new Error(`Failed to delete notification: ${error.message}`);
     }
 
-    return true;
+    return (data?.length ?? 0) > 0;
   }
 
   /**
@@ -198,8 +195,9 @@ class NotificationServiceDB {
       .eq("read", false);
 
     if (error) {
-      // NotificationServiceDB error: Failed to get unread count
-      return 0;
+      throw new Error(
+        `Failed to get unread notification count: ${error.message}`,
+      );
     }
 
     return count || 0;
