@@ -1,0 +1,39 @@
+{
+  "startedAt": "2026-09-07T14:37:55.698Z",
+  "status": "failed",
+  "checks": [
+    {
+      "name": "Real browser login verified by local Supabase",
+      "status": "passed"
+    },
+    {
+      "name": "Owner-scoped first page reports total unread count beyond 50 rows",
+      "status": "passed",
+      "pageSize": 50,
+      "unreadCount": 61
+    },
+    {
+      "name": "Single mark-as-read persists through database and browser reload",
+      "status": "passed"
+    },
+    {
+      "name": "Delete persists through database and browser reload",
+      "status": "passed"
+    },
+    {
+      "name": "Cross-owner patch rejected with 404 and row unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "Temporary notifications removed and original read states restored",
+      "status": "passed"
+    }
+  ],
+  "runtime": {
+    "runId": "12056bbe-0896-4d1a-9a88-60ca3f28b63d",
+    "sourceDigest": "0a81b7737d6dc3432a348abeed4545f879a72fe19c589dd1d2830f33f011d698",
+    "baseUrl": "http://127.0.0.1:3100"
+  },
+  "error": "delete must conceal another owner's notification\n\n400 !== 404\n",
+  "finishedAt": "2026-09-07T14:38:09.073Z"
+}

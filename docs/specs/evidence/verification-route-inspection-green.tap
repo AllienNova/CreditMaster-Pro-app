@@ -1,0 +1,213 @@
+(node:39774) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:39775) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: selftest finishes without starting an application sweep
+ok 1 - selftest finishes without starting an application sweep
+  ---
+  duration_ms: 177.711125
+  ...
+# Subtest: subsection navigation alone cannot prove that a page rendered
+ok 2 - subsection navigation alone cannot prove that a page rendered
+  ---
+  duration_ms: 0.635292
+  ...
+# Subtest: legacy body text without explicit content evidence fails closed
+ok 3 - legacy body text without explicit content evidence fails closed
+  ---
+  duration_ms: 0.071
+  ...
+# Subtest: browser arrival evidence excludes navigation and invisible content
+    # Subtest: subsection navigation
+    ok 1 - subsection navigation
+      ---
+      duration_ms: 27.083584
+      ...
+    # Subtest: visible page content
+    ok 2 - visible page content
+      ---
+      duration_ms: 3.420792
+      ...
+    # Subtest: loading text split across inline elements
+    ok 3 - loading text split across inline elements
+      ---
+      duration_ms: 2.979833
+      ...
+    # Subtest: loading text in one element
+    ok 4 - loading text in one element
+      ---
+      duration_ms: 2.4135
+      ...
+    # Subtest: loading text split across inline-block elements
+    ok 5 - loading text split across inline-block elements
+      ---
+      duration_ms: 2.251375
+      ...
+    # Subtest: loading text split across inline-flex elements
+    ok 6 - loading text split across inline-flex elements
+      ---
+      duration_ms: 1.915792
+      ...
+    # Subtest: loading text split across inline-grid elements
+    ok 7 - loading text split across inline-grid elements
+      ---
+      duration_ms: 2.883375
+      ...
+    # Subtest: loading text split across inline-table elements
+    ok 8 - loading text split across inline-table elements
+      ---
+      duration_ms: 1.778333
+      ...
+    # Subtest: loading text in CSS-inline div inline-flex children
+    ok 9 - loading text in CSS-inline div inline-flex children
+      ---
+      duration_ms: 1.647833
+      ...
+    # Subtest: loading text in stylesheet-inline div inline-flex children
+    ok 10 - loading text in stylesheet-inline div inline-flex children
+      ---
+      duration_ms: 1.847875
+      ...
+    # Subtest: loading text in nested inline-flex children
+    ok 11 - loading text in nested inline-flex children
+      ---
+      duration_ms: 1.460375
+      ...
+    # Subtest: loading text in deeply nested inline-flex children
+    ok 12 - loading text in deeply nested inline-flex children
+      ---
+      duration_ms: 1.229083
+      ...
+    # Subtest: inline-flex children preserve separate outer content blocks
+    ok 13 - inline-flex children preserve separate outer content blocks
+      ---
+      duration_ms: 1.214541
+      ...
+    # Subtest: loading text in CSS-inline div inline-grid children
+    ok 14 - loading text in CSS-inline div inline-grid children
+      ---
+      duration_ms: 1.290625
+      ...
+    # Subtest: loading text in stylesheet-inline div inline-grid children
+    ok 15 - loading text in stylesheet-inline div inline-grid children
+      ---
+      duration_ms: 1.282125
+      ...
+    # Subtest: loading text in nested inline-grid children
+    ok 16 - loading text in nested inline-grid children
+      ---
+      duration_ms: 1.283667
+      ...
+    # Subtest: loading text in deeply nested inline-grid children
+    ok 17 - loading text in deeply nested inline-grid children
+      ---
+      duration_ms: 1.29775
+      ...
+    # Subtest: inline-grid children preserve separate outer content blocks
+    ok 18 - inline-grid children preserve separate outer content blocks
+      ---
+      duration_ms: 1.3585
+      ...
+    # Subtest: inline-flex main preserves its separate content blocks
+    ok 19 - inline-flex main preserves its separate content blocks
+      ---
+      duration_ms: 1.38
+      ...
+    # Subtest: inline-flex wrapper preserves its separate content blocks
+    ok 20 - inline-flex wrapper preserves its separate content blocks
+      ---
+      duration_ms: 1.610291
+      ...
+    # Subtest: inline-grid main preserves its separate content blocks
+    ok 21 - inline-grid main preserves its separate content blocks
+      ---
+      duration_ms: 1.773125
+      ...
+    # Subtest: inline-grid wrapper preserves its separate content blocks
+    ok 22 - inline-grid wrapper preserves its separate content blocks
+      ---
+      duration_ms: 2.795167
+      ...
+    # Subtest: inline-block main preserves its separate content blocks
+    ok 23 - inline-block main preserves its separate content blocks
+      ---
+      duration_ms: 1.324875
+      ...
+    # Subtest: inline-block wrapper preserves its separate content blocks
+    ok 24 - inline-block wrapper preserves its separate content blocks
+      ---
+      duration_ms: 1.313833
+      ...
+    # Subtest: inline formatting preserves distinct content blocks
+    ok 25 - inline formatting preserves distinct content blocks
+      ---
+      duration_ms: 1.981083
+      ...
+    # Subtest: duplicate content blocks do not prove arrival
+    ok 26 - duplicate content blocks do not prove arrival
+      ---
+      duration_ms: 1.234917
+      ...
+    # Subtest: transparent immediate parent
+    ok 27 - transparent immediate parent
+      ---
+      duration_ms: 1.193125
+      ...
+    # Subtest: transparent ancestor
+    ok 28 - transparent ancestor
+      ---
+      duration_ms: 1.197042
+      ...
+    # Subtest: hidden content
+    ok 29 - hidden content
+      ---
+      duration_ms: 1.450417
+      ...
+    # Subtest: body fallback
+    ok 30 - body fallback
+      ---
+      duration_ms: 1.437583
+      ...
+    1..30
+ok 4 - browser arrival evidence excludes navigation and invisible content
+  ---
+  duration_ms: 365.803667
+  ...
+# (node:39776) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: route inspection waits for content and isolates browser requests
+    # Subtest: waits beyond the former fixed delay for route content
+    ok 1 - waits beyond the former fixed delay for route content
+      ---
+      duration_ms: 3083.628583
+      ...
+    # Subtest: prior-page cancellation cannot leak into the next route
+    ok 2 - prior-page cancellation cannot leak into the next route
+      ---
+      duration_ms: 584.209417
+      ...
+    # Subtest: retains a request aborted by the current page
+    ok 3 - retains a request aborted by the current page
+      ---
+      duration_ms: 286.450417
+      ...
+    # Subtest: reports a bounded timeout when own content never arrives
+    ok 4 - reports a bounded timeout when own content never arrives
+      ---
+      duration_ms: 586.075167
+      ...
+    1..4
+ok 5 - route inspection waits for content and isolates browser requests
+  ---
+  duration_ms: 4890.342
+  ...
+1..5
+# tests 39
+# suites 0
+# pass 39
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5137.797167

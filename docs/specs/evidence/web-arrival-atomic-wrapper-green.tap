@@ -1,0 +1,145 @@
+(node:55275) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:55277) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: selftest finishes without starting an application sweep
+ok 1 - selftest finishes without starting an application sweep
+  ---
+  duration_ms: 170.114208
+  ...
+# Subtest: subsection navigation alone cannot prove that a page rendered
+ok 2 - subsection navigation alone cannot prove that a page rendered
+  ---
+  duration_ms: 0.777917
+  ...
+# Subtest: legacy body text without explicit content evidence fails closed
+ok 3 - legacy body text without explicit content evidence fails closed
+  ---
+  duration_ms: 0.081791
+  ...
+# Subtest: browser arrival evidence excludes navigation and invisible content
+    # Subtest: subsection navigation
+    ok 1 - subsection navigation
+      ---
+      duration_ms: 37.748209
+      ...
+    # Subtest: visible page content
+    ok 2 - visible page content
+      ---
+      duration_ms: 6.031958
+      ...
+    # Subtest: loading text split across inline elements
+    ok 3 - loading text split across inline elements
+      ---
+      duration_ms: 3.241458
+      ...
+    # Subtest: loading text in one element
+    ok 4 - loading text in one element
+      ---
+      duration_ms: 2.439958
+      ...
+    # Subtest: loading text split across inline-block elements
+    ok 5 - loading text split across inline-block elements
+      ---
+      duration_ms: 3.611334
+      ...
+    # Subtest: loading text split across inline-flex elements
+    ok 6 - loading text split across inline-flex elements
+      ---
+      duration_ms: 2.009792
+      ...
+    # Subtest: loading text split across inline-grid elements
+    ok 7 - loading text split across inline-grid elements
+      ---
+      duration_ms: 2.001583
+      ...
+    # Subtest: loading text split across inline-table elements
+    ok 8 - loading text split across inline-table elements
+      ---
+      duration_ms: 2.114166
+      ...
+    # Subtest: loading text in nested inline-flex children
+    ok 9 - loading text in nested inline-flex children
+      ---
+      duration_ms: 1.669625
+      ...
+    # Subtest: loading text in deeply nested inline-flex children
+    ok 10 - loading text in deeply nested inline-flex children
+      ---
+      duration_ms: 1.641917
+      ...
+    # Subtest: inline-flex children preserve separate outer content blocks
+    ok 11 - inline-flex children preserve separate outer content blocks
+      ---
+      duration_ms: 1.518083
+      ...
+    # Subtest: loading text in nested inline-grid children
+    ok 12 - loading text in nested inline-grid children
+      ---
+      duration_ms: 1.345375
+      ...
+    # Subtest: loading text in deeply nested inline-grid children
+    ok 13 - loading text in deeply nested inline-grid children
+      ---
+      duration_ms: 1.241416
+      ...
+    # Subtest: inline-grid children preserve separate outer content blocks
+    ok 14 - inline-grid children preserve separate outer content blocks
+      ---
+      duration_ms: 1.339333
+      ...
+    # Subtest: inline-block main preserves its separate content blocks
+    ok 15 - inline-block main preserves its separate content blocks
+      ---
+      duration_ms: 1.236083
+      ...
+    # Subtest: inline-block wrapper preserves its separate content blocks
+    ok 16 - inline-block wrapper preserves its separate content blocks
+      ---
+      duration_ms: 1.3875
+      ...
+    # Subtest: inline formatting preserves distinct content blocks
+    ok 17 - inline formatting preserves distinct content blocks
+      ---
+      duration_ms: 1.790875
+      ...
+    # Subtest: duplicate content blocks do not prove arrival
+    ok 18 - duplicate content blocks do not prove arrival
+      ---
+      duration_ms: 1.121375
+      ...
+    # Subtest: transparent immediate parent
+    ok 19 - transparent immediate parent
+      ---
+      duration_ms: 1.300708
+      ...
+    # Subtest: transparent ancestor
+    ok 20 - transparent ancestor
+      ---
+      duration_ms: 2.404875
+      ...
+    # Subtest: hidden content
+    ok 21 - hidden content
+      ---
+      duration_ms: 1.203333
+      ...
+    # Subtest: body fallback
+    ok 22 - body fallback
+      ---
+      duration_ms: 1.674042
+      ...
+    1..22
+ok 4 - browser arrival evidence excludes navigation and invisible content
+  ---
+  duration_ms: 554.3315
+  ...
+1..4
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 960.383084

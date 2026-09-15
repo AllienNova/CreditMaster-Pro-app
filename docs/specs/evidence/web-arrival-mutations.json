@@ -1,0 +1,16 @@
+{
+  "mutations": [
+    {
+      "mutation": "body-text-arrival",
+      "exitCode": 1,
+      "regressionFailed": true
+    },
+    {
+      "mutation": "include-navigation-content",
+      "exitCode": 1,
+      "regressionFailed": true
+    }
+  ],
+  "restored": true,
+  "sha256": "b2d26e3a9f338e99e637183650e2e90fd91bcb2cc0bfd0a9a90880dacbfadb49"
+}

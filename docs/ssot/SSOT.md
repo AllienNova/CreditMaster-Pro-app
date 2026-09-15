@@ -57,7 +57,7 @@
 | UI Library | React                    | ^19.0.0 |
 | Language   | TypeScript (strict mode) | ^5.7.2  |
 | Styling    | Tailwind CSS             | ^3.4.19 |
-| Runtime    | Node.js                  | 22.13+  |
+| Runtime    | Node.js                  | 24.x    |
 
 ### 2.2 Backend & Data
 
@@ -68,7 +68,7 @@
 | File Storage | AWS S3                | ^3.917.0 | Document uploads         |
 | Payment      | Stripe                | ^19.1.0  | Subscriptions, checkout  |
 | Email        | Resend                | ^6.2.2   | Transactional email      |
-| AI Gateway   | AIML API (OpenAI SDK) | ^4.77.3  | 300+ AI model access     |
+| AI Gateway   | AIML API (OpenAI SDK) | 6.0.0    | 300+ AI model access     |
 
 ### 2.3 Frontend Libraries
 
@@ -543,7 +543,7 @@ Layer 4: Trading AI Agents (src/lib/trading/ai/)
 
 | Service  | Package                       | Config Vars                                                                 | Purpose                        | Failure Mode                                    |
 | -------- | ----------------------------- | --------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------- |
-| AIML API | openai@^4.77.3                | `AIML_API_KEY`, `AIML_API_URL`                                              | AI model gateway (300+ models) | Graceful degradation, retry with fallback model |
+| AIML API | openai@6.0.0                  | `AIML_API_KEY`, `AIML_API_URL`                                              | AI model gateway (300+ models) | Graceful degradation, retry with fallback model |
 | Supabase | @supabase/supabase-js@^2.89.0 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`                 | Auth + PostgreSQL DB           | App-breaking: auth fails, data unavailable      |
 | Stripe   | stripe@^19.1.0                | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, price IDs                     | Payments & subscriptions       | Checkout fails, webhook retries                 |
 | AWS S3   | @aws-sdk/client-s3@^3.917.0   | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET` | Document storage               | Upload fails, presigned URLs expire (7-day)     |
@@ -634,7 +634,7 @@ Layer 4: Trading AI Agents (src/lib/trading/ai/)
 | **Build Command** | `next build`                                 |
 | **Output**        | Standalone (Docker-compatible)               |
 | **Region**        | Auto (Vercel Edge Network)                   |
-| **Node Version**  | 22.x                                         |
+| **Node Version**  | 24.x                                         |
 | **Auto-deploy**   | main branch → production                     |
 | **Preview**       | All PRs get preview deployments              |
 | **CI/CD Config**  | None (Vercel auto-deploy; no GitHub Actions) |

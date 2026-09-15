@@ -1,0 +1,79 @@
+(node:44842) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:44843) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: local runtime strips inherited credentials and forces local service URLs
+ok 1 - local runtime strips inherited credentials and forces local service URLs
+  ---
+  duration_ms: 0.944541
+  ...
+# Subtest: Next forced dotenv reload cannot restore hosted configuration
+not ok 2 - Next forced dotenv reload cannot restore hosted configuration
+  ---
+  duration_ms: 30.301459
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:46:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        anonymous: 'local-anonymous-test-key',
+        mobile: 'http://127.0.0.1:3101/api',
+        service: 'local-service-test-key',
+    +   stripe: 'dotenv-test-credential',
+    -   stripe: '',
+        supabase: 'http://127.0.0.1:54421',
+    +   unlisted: 'dotenv-test-credential',
+    +   yaml: 'dotenv-test-credential'
+    -   unlisted: '',
+    -   yaml: ''
+      }
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    stripe: ''
+    unlisted: ''
+    yaml: ''
+    supabase: 'http://127.0.0.1:54421'
+    anonymous: 'local-anonymous-test-key'
+    service: 'local-service-test-key'
+    mobile: 'http://127.0.0.1:3101/api'
+  actual:
+    stripe: 'dotenv-test-credential'
+    unlisted: 'dotenv-test-credential'
+    yaml: 'dotenv-test-credential'
+    supabase: 'http://127.0.0.1:54421'
+    anonymous: 'local-anonymous-test-key'
+    service: 'local-service-test-key'
+    mobile: 'http://127.0.0.1:3101/api'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:74:10)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: Expo dotenv loading is disabled in the launched process
+ok 3 - Expo dotenv loading is disabled in the launched process
+  ---
+  duration_ms: 27.088917
+  ...
+# Subtest: runtime rejects hosted or incomplete Supabase status
+ok 4 - runtime rejects hosted or incomplete Supabase status
+  ---
+  duration_ms: 0.272958
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 112.040625

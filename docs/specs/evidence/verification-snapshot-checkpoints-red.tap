@@ -1,0 +1,109 @@
+(node:83827) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:83828) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: dependency files remain isolated in both directions
+ok 1 - dependency files remain isolated in both directions
+  ---
+  duration_ms: 148.976291
+  ...
+# Subtest: internal relative dependency links resolve within the snapshot
+ok 2 - internal relative dependency links resolve within the snapshot
+  ---
+  duration_ms: 133.810792
+  ...
+# Subtest: internal absolute dependency links resolve within the snapshot
+ok 3 - internal absolute dependency links resolve within the snapshot
+  ---
+  duration_ms: 128.202209
+  ...
+# Subtest: rejects external dependency links
+ok 4 - rejects external dependency links
+  ---
+  duration_ms: 98.909375
+  ...
+# Subtest: rejects dangling dependency links
+ok 5 - rejects dangling dependency links
+  ---
+  duration_ms: 98.313125
+  ...
+# Subtest: snapshot keeps copied source and excludes original dotenv files, including later changes
+ok 6 - snapshot keeps copied source and excludes original dotenv files, including later changes
+  ---
+  duration_ms: 189.331875
+  ...
+# Subtest: digest and freshness detect original source addition
+ok 7 - digest and freshness detect original source addition
+  ---
+  duration_ms: 177.139166
+  ...
+# Subtest: digest and freshness detect original source edit
+ok 8 - digest and freshness detect original source edit
+  ---
+  duration_ms: 167.779792
+  ...
+# Subtest: digest and freshness detect original source removal
+ok 9 - digest and freshness detect original source removal
+  ---
+  duration_ms: 198.786875
+  ...
+# Subtest: automatic root task checkpoints do not invalidate source freshness
+not ok 10 - automatic root task checkpoints do not invalidate source freshness
+  ---
+  duration_ms: 122.27275
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:118:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:122:10)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: generated evidence and framework output do not invalidate source freshness
+ok 11 - generated evidence and framework output do not invalidate source freshness
+  ---
+  duration_ms: 182.32775
+  ...
+# Subtest: source symlinks are rejected even when pointing inside the project
+ok 12 - source symlinks are rejected even when pointing inside the project
+  ---
+  duration_ms: 72.388458
+  ...
+# Subtest: dangling source symlinks are rejected
+ok 13 - dangling source symlinks are rejected
+  ---
+  duration_ms: 75.517833
+  ...
+# Subtest: dispose removes only the snapshot and is safe to repeat
+ok 14 - dispose removes only the snapshot and is safe to repeat
+  ---
+  duration_ms: 121.729542
+  ...
+# Subtest: failed snapshot creation cleans its partial temporary directory
+ok 15 - failed snapshot creation cleans its partial temporary directory
+  ---
+  duration_ms: 107.795958
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 14
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2081.541083

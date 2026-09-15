@@ -1,0 +1,199 @@
+(node:42362) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:42364) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: selftest finishes without starting an application sweep
+ok 1 - selftest finishes without starting an application sweep
+  ---
+  duration_ms: 173.18025
+  ...
+# Subtest: subsection navigation alone cannot prove that a page rendered
+ok 2 - subsection navigation alone cannot prove that a page rendered
+  ---
+  duration_ms: 0.699459
+  ...
+# Subtest: legacy body text without explicit content evidence fails closed
+ok 3 - legacy body text without explicit content evidence fails closed
+  ---
+  duration_ms: 0.07575
+  ...
+# Subtest: browser arrival evidence excludes navigation and invisible content
+    # Subtest: subsection navigation
+    ok 1 - subsection navigation
+      ---
+      duration_ms: 43.60575
+      ...
+    # Subtest: visible page content
+    ok 2 - visible page content
+      ---
+      duration_ms: 7.440625
+      ...
+    # Subtest: loading text split across inline elements
+    ok 3 - loading text split across inline elements
+      ---
+      duration_ms: 2.909875
+      ...
+    # Subtest: loading text in one element
+    ok 4 - loading text in one element
+      ---
+      duration_ms: 2.345541
+      ...
+    # Subtest: loading text split across inline-block elements
+    ok 5 - loading text split across inline-block elements
+      ---
+      duration_ms: 2.42525
+      ...
+    # Subtest: loading text split across inline-flex elements
+    ok 6 - loading text split across inline-flex elements
+      ---
+      duration_ms: 1.894
+      ...
+    # Subtest: loading text split across inline-grid elements
+    ok 7 - loading text split across inline-grid elements
+      ---
+      duration_ms: 2.13275
+      ...
+    # Subtest: loading text split across inline-table elements
+    ok 8 - loading text split across inline-table elements
+      ---
+      duration_ms: 2.197334
+      ...
+    # Subtest: loading text in nested inline-flex children
+    ok 9 - loading text in nested inline-flex children
+      ---
+      duration_ms: 1.6485
+      ...
+    # Subtest: loading text in deeply nested inline-flex children
+    ok 10 - loading text in deeply nested inline-flex children
+      ---
+      duration_ms: 1.609291
+      ...
+    # Subtest: inline-flex children preserve separate outer content blocks
+    ok 11 - inline-flex children preserve separate outer content blocks
+      ---
+      duration_ms: 1.354375
+      ...
+    # Subtest: loading text in nested inline-grid children
+    ok 12 - loading text in nested inline-grid children
+      ---
+      duration_ms: 1.399458
+      ...
+    # Subtest: loading text in deeply nested inline-grid children
+    ok 13 - loading text in deeply nested inline-grid children
+      ---
+      duration_ms: 1.2875
+      ...
+    # Subtest: inline-grid children preserve separate outer content blocks
+    ok 14 - inline-grid children preserve separate outer content blocks
+      ---
+      duration_ms: 1.410292
+      ...
+    # Subtest: inline-block main preserves its separate content blocks
+    not ok 15 - inline-block main preserves its separate content blocks
+      ---
+      duration_ms: 2.785167
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:154:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'BudgetsNo budgets yet'
+        -   'Budgets',
+        -   'No budgets yet'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Budgets'
+        1: 'No budgets yet'
+      actual:
+        0: 'BudgetsNo budgets yet'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:157:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:154:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: inline-block wrapper preserves its separate content blocks
+    not ok 16 - inline-block wrapper preserves its separate content blocks
+      ---
+      duration_ms: 2.1265
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:154:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'BudgetsNo budgets yet'
+        -   'Budgets',
+        -   'No budgets yet'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Budgets'
+        1: 'No budgets yet'
+      actual:
+        0: 'BudgetsNo budgets yet'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:157:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:154:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: inline formatting preserves distinct content blocks
+    ok 17 - inline formatting preserves distinct content blocks
+      ---
+      duration_ms: 3.646583
+      ...
+    # Subtest: duplicate content blocks do not prove arrival
+    ok 18 - duplicate content blocks do not prove arrival
+      ---
+      duration_ms: 1.408042
+      ...
+    # Subtest: transparent immediate parent
+    ok 19 - transparent immediate parent
+      ---
+      duration_ms: 1.294916
+      ...
+    # Subtest: transparent ancestor
+    ok 20 - transparent ancestor
+      ---
+      duration_ms: 1.581625
+      ...
+    # Subtest: hidden content
+    ok 21 - hidden content
+      ---
+      duration_ms: 1.181042
+      ...
+    # Subtest: body fallback
+    ok 22 - body fallback
+      ---
+      duration_ms: 1.883125
+      ...
+    1..22
+not ok 4 - browser arrival evidence excludes navigation and invisible content
+  ---
+  duration_ms: 625.632458
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:63:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..4
+# tests 26
+# suites 0
+# pass 23
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1057.017542

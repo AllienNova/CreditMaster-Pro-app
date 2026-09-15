@@ -40,7 +40,7 @@
 | **UI** | React 19.0, TypeScript 5.7.2 (strict), Tailwind CSS |
 | **Backend** | Next.js API Routes (serverless) |
 | **Database** | Supabase PostgreSQL + Auth + RLS |
-| **Runtime** | Node.js 20.19.5 (nvm) |
+| **Runtime** | Node.js 24.21.0 (nvm) |
 | **Payments** | Stripe (subscriptions + webhooks) |
 | **Email** | Resend |
 | **Storage** | AWS S3 (presigned URLs) |

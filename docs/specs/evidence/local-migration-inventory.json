@@ -1,0 +1,12 @@
+{
+  "captured_at": "2026-09-05T14:22:01.279Z",
+  "environment": "fynvita-verification",
+  "database_port": 54422,
+  "scope": "Local migration replay inventory; no hosted parity or policy correctness claim",
+  "counts": {
+    "applied_migrations": 107,
+    "public_base_tables": 203,
+    "public_policies": 457,
+    "public_regular_tables_with_rls": 183
+  }
+}

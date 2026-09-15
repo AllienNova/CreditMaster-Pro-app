@@ -1,0 +1,159 @@
+TAP version 13
+# (node:72802) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: selftest finishes without starting an application sweep
+not ok 1 - selftest finishes without starting an application sweep
+  ---
+  duration_ms: 178.6985
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:8:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    dogfood-sweep arrival self-test FAILED:
+      /chrome-only-a: expected arrived=false, got true (-)
+      /chrome-only-b: expected arrived=false, got true (-)
+    
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:18:10)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    node:internal/test_runner/harness:255:12
+    node:internal/process/task_queues:140:7
+    AsyncResource.runInAsyncScope (node:async_hooks:206:9)
+    AsyncResource.runMicrotask (node:internal/process/task_queues:137:8)
+  ...
+# Subtest: subsection navigation alone cannot prove that a page rendered
+not ok 2 - subsection navigation alone cannot prove that a page rendered
+  ---
+  duration_ms: 0.248833
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:23:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:47:10)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: legacy body text without explicit content evidence fails closed
+not ok 3 - legacy body text without explicit content evidence fails closed
+  ---
+  duration_ms: 0.17175
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:53:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:60:10)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: browser arrival evidence excludes navigation and invisible content
+    # Subtest: subsection navigation
+    not ok 1 - subsection navigation
+      ---
+      duration_ms: 44.75875
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:90:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        true !== false
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: false
+      actual: true
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:96:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:90:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: visible page content
+    ok 2 - visible page content
+      ---
+      duration_ms: 6.195959
+      ...
+    # Subtest: hidden content
+    not ok 3 - hidden content
+      ---
+      duration_ms: 2.618417
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:90:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        true !== false
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: false
+      actual: true
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:96:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:90:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: body fallback
+    ok 4 - body fallback
+      ---
+      duration_ms: 2.96
+      ...
+    1..4
+not ok 4 - browser arrival evidence excludes navigation and invisible content
+  ---
+  duration_ms: 606.744666
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:63:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..4
+# tests 8
+# suites 0
+# pass 2
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1046.701375
+(node:72801) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)

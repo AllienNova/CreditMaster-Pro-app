@@ -1,0 +1,63 @@
+(node:92152) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:92155) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: local runtime strips inherited credentials and forces local service URLs
+ok 1 - local runtime strips inherited credentials and forces local service URLs
+  ---
+  duration_ms: 1.351125
+  ...
+# Subtest: Next forced dotenv reload cannot restore hosted configuration
+ok 2 - Next forced dotenv reload cannot restore hosted configuration
+  ---
+  duration_ms: 35.603459
+  ...
+# Subtest: Next cannot import credentials added to dotenv after runtime creation
+not ok 3 - Next cannot import credentials added to dotenv after runtime creation
+  ---
+  duration_ms: 29.398167
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:81:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + {
+    +   key: 'late-test-credential'
+    + }
+    - {}
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    key: 'late-test-credential'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:90:10)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: Expo dotenv loading is disabled in the launched process
+ok 4 - Expo dotenv loading is disabled in the launched process
+  ---
+  duration_ms: 36.95
+  ...
+# Subtest: runtime rejects hosted or incomplete Supabase status
+ok 5 - runtime rejects hosted or incomplete Supabase status
+  ---
+  duration_ms: 0.317625
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 4
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 167.943667

@@ -1,0 +1,92 @@
+(node:99023) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:99024) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: local runtime strips inherited credentials and forces local service URLs
+ok 1 - local runtime strips inherited credentials and forces local service URLs # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.516167
+  ...
+# Subtest: Next forced dotenv reload cannot restore hosted configuration
+ok 2 - Next forced dotenv reload cannot restore hosted configuration # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.044167
+  ...
+# Subtest: Next cannot import credentials added to dotenv after runtime creation
+ok 3 - Next cannot import credentials added to dotenv after runtime creation # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.035917
+  ...
+# Subtest: Expo dotenv loading is disabled in the launched process
+ok 4 - Expo dotenv loading is disabled in the launched process # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.0935
+  ...
+# Subtest: runtime rejects hosted or incomplete Supabase status
+ok 5 - runtime rejects hosted or incomplete Supabase status # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.309625
+  ...
+# Subtest: runtime cleans up descendants when its leader exits before closing inherited output
+not ok 6 - runtime cleans up descendants when its leader exits before closing inherited output
+  ---
+  duration_ms: 1658.190459
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:207:1'
+  failureType: 'testCodeFailure'
+  error: 'Runtime cleanup waited indefinitely for inherited output to close'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    Timeout.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:221:41)
+    listOnTimeout (node:internal/timers:581:17)
+    process.processTimers (node:internal/timers:519:7)
+  ...
+# Subtest: runtime terminates descendants before disposing its snapshot
+ok 7 - runtime terminates descendants before disposing its snapshot # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.693584
+  ...
+# Subtest: runtime removes its snapshot after a successful child exit
+ok 8 - runtime removes its snapshot after a successful child exit # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.136875
+  ...
+# Subtest: runtime stops its child and rejects evidence when source changes
+ok 9 - runtime stops its child and rejects evidence when source changes # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.113084
+  ...
+# Subtest: runtime forwards SIGINT and keeps source available during shutdown
+ok 10 - runtime forwards SIGINT and keeps source available during shutdown # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.12325
+  ...
+# Subtest: runtime forwards SIGTERM and keeps source available during shutdown
+ok 11 - runtime forwards SIGTERM and keeps source available during shutdown # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.046834
+  ...
+# Subtest: runtime kills a child that ignores graceful termination
+ok 12 - runtime kills a child that ignores graceful termination # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.11775
+  ...
+# Subtest: runtime checks freshness at child exit even between polling intervals
+ok 13 - runtime checks freshness at child exit even between polling intervals # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.047667
+  ...
+# Subtest: runtime reports a child startup failure and cleans its snapshot
+ok 14 - runtime reports a child startup failure and cleans its snapshot # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.1875
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 13
+# todo 0
+# duration_ms 1726.844541

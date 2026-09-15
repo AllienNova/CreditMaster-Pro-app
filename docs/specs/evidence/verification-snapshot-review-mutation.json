@@ -1,0 +1,8 @@
+{
+  "mutation": "disable assertCurrent freshness enforcement",
+  "command": "node --test --test-name-pattern=\"digest and freshness\" scripts/__tests__/verification-snapshot.test.mjs",
+  "temporaryModule": true,
+  "status": 1,
+  "signal": null,
+  "killed": true
+}

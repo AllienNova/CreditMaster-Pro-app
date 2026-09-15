@@ -1,0 +1,151 @@
+(node:53927) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:53929) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real isolated Supabase owner JWT proves native identity and forwards the profile request
+ok 1 - real isolated Supabase owner JWT proves native identity and forwards the profile request
+  ---
+  duration_ms: 968.874041
+  ...
+# Subtest: a valid JWT for the other fixture cannot prove the seed owner's identity
+ok 2 - a valid JWT for the other fixture cannot prove the seed owner's identity
+  ---
+  duration_ms: 26.097708
+  ...
+# Subtest: missing, invalid, and forged bearer tokens fail before forwarding
+ok 3 - missing, invalid, and forged bearer tokens fail before forwarding
+  ---
+  duration_ms: 8.494375
+  ...
+# Subtest: the expected UUID alone cannot authorize a mismatched owner email
+ok 4 - the expected UUID alone cannot authorize a mismatched owner email
+  ---
+  duration_ms: 21.581333
+  ...
+# Subtest: identity configuration rejects invalid owner records
+ok 5 - identity configuration rejects invalid owner records
+  ---
+  duration_ms: 0.360792
+  ...
+# Subtest: only relative API request targets are forwarded
+ok 6 - only relative API request targets are forwarded
+  ---
+  duration_ms: 2.640708
+  ...
+# Subtest: non-profile API calls preserve their method, path and body without claiming identity proof
+ok 7 - non-profile API calls preserve their method, path and body without claiming identity proof
+  ---
+  duration_ms: 2.8685
+  ...
+# Subtest: identity verifier rejects non-bearer authorization without contacting auth
+ok 8 - identity verifier rejects non-bearer authorization without contacting auth
+  ---
+  duration_ms: 0.219792
+  ...
+# Subtest: observer finalization retains the verified owner and closes its listener
+not ok 9 - observer finalization retains the verified owner and closes its listener
+  ---
+  duration_ms: 833.654459
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:221:1'
+  failureType: 'testCodeFailure'
+  error: 'observer.finish is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:223:35)
+    process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: a different owner after initial success prevents observer finalization
+not ok 10 - a different owner after initial success prevents observer finalization
+  ---
+  duration_ms: 2289.097458
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:231:1'
+  failureType: 'testCodeFailure'
+  error: 'observer.finish is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:238:33)
+    process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: an invalid JWT after initial success prevents observer finalization
+not ok 11 - an invalid JWT after initial success prevents observer finalization
+  ---
+  duration_ms: 1112.501542
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:241:1'
+  failureType: 'testCodeFailure'
+  error: 'observer.finish is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:248:33)
+    process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: observer process death after initial success prevents finalization
+not ok 12 - observer process death after initial success prevents finalization
+  ---
+  duration_ms: 791.430834
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:251:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:253:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: closing an observer before finalization cannot certify a report
+not ok 13 - closing an observer before finalization cannot certify a report
+  ---
+  duration_ms: 846.119125
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:258:1'
+  failureType: 'testCodeFailure'
+  error: 'observer.finish is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:261:33)
+    process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: finalization without any verified native identity fails
+not ok 14 - finalization without any verified native identity fails
+  ---
+  duration_ms: 1007.994125
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:264:1'
+  failureType: 'testCodeFailure'
+  error: 'observer.finish is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-mobile-proxy.test.mjs:267:33)
+    process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 8
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13232.754542

@@ -1,0 +1,8 @@
+{
+  "mutation": "remove verified user UUID and email ownership comparison",
+  "exitCode": 1,
+  "rejected": true,
+  "originalSha256": "3265c4ddf85879211ba73bacbac0411e1ff8812953e131483f164ea58ad54c21",
+  "originalUnchanged": true,
+  "output": "docs/specs/evidence/mobile-identity-ownership-mutation.tap"
+}

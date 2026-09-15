@@ -194,7 +194,7 @@ The Expo/React Native app mirrors the web platform with a shared API surface:
 | UI Library | React (Server + Client Components) | ^19.0.0 |
 | Language | TypeScript (strict mode) | ^5.7.2 |
 | Styling | Tailwind CSS | ^3.4.19 |
-| Runtime | Node.js | 22.13+ |
+| Runtime | Node.js | 24.x |
 | Database Client | @supabase/supabase-js | ^2.89.0 |
 | Auth (SSR) | @supabase/ssr | ^0.7.0 |
 | Payments | stripe | ^17.7.0 |
@@ -890,11 +890,11 @@ Paper trading is mandatory before live trading:
 |--------|----------|--------|
 | Web (Production) | Vercel | Auto-deploy from `main` branch |
 | Web (Preview) | Vercel | Auto-deploy from PR branches |
-| Standalone | Docker | `Dockerfile` at project root, `node:22-alpine` base |
+| Standalone | Docker | `Dockerfile` at project root, `node:24.21.0-alpine` base |
 | Mobile | Expo (EAS) | `eas build` for iOS/Android, `eas update` for OTA |
 
 **Docker Configuration:**
-- Base: `node:22-alpine`
+- Base: `node:24.21.0-alpine`
 - Multi-stage build: deps → build → production
 - Output: standalone Next.js server
 - Port: 3000
@@ -932,7 +932,7 @@ Additional (for full functionality):
 Trigger: Push to main, PR to main
 Pipeline:
   1. Checkout code
-  2. Setup Node.js 22
+  2. Setup Node.js 24 from .nvmrc
   3. Install dependencies (npm ci)
   4. Lint (ESLint / Biome)
   5. Type check (tsc --noEmit)

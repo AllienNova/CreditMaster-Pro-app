@@ -474,3 +474,14 @@ worthless (now an M2 deliverable and an M4 entry criterion). Also corrected: the
 `npm audit` count was inherited stale from `CLAUDE.md` (32 → **34**, executed),
 D1's port recommendation had no evidence behind it, and the decisions now carry
 defaults so silence cannot block an unattended run indefinitely.
+
+
+## 10. September 8 verification checkpoint
+
+The overall verification program remains incomplete. These results cover only the named workflows.
+
+- Login visibility: 10 regression tests passed; focused lint and TypeScript checks passed. Browser checks passed with JavaScript disabled and after hydration, including password visibility controls, with no recorded page errors. Evidence: `evidence/verification-login-visibility-browser.json` and the associated screenshots.
+- Notifications: all nine browser checks passed, including persistence after reload, unread counts beyond the first page, cross-owner update/delete rejection, mark-all behavior, runtime provenance, and fixture cleanup. The focused suite passed 65 tests. Evidence: `evidence/verification-notifications-browser.json`.
+- Budgeting: all 11 browser checks passed using real local accounts, covering creation, period selection, reload persistence, editing, isolation between accounts, the credit-builder entry point, deletion, and runtime provenance. The run also confirmed that 24 invalid POST/PATCH requests return HTTP 400 without changing the database; fixture cleanup succeeded. The focused suite passed 264 tests, and focused lint, TypeScript checks, and the production build passed. Evidence: `evidence/verification-budget-browser.json`, `evidence/verification-budget-focused-tests.log`, and `evidence/verification-budget-build.log`.
+- Income tracking: all eight browser checks passed using real local database records, covering more than 1,000 payments, exact amounts, complete calendar periods, account isolation, reload persistence, a 390px viewport, and runtime provenance. Anonymous access and nine invalid periods were rejected, and fixture cleanup succeeded. The focused suite passed 43 tests; focused lint, TypeScript checks, the IDOR audit, and the production build passed. Evidence: `evidence/verification-income-browser.json`, `evidence/verification-income-focused-tests.log`, and `evidence/verification-income-build.log`.
+- These checks do not establish completion of the broader mobile, financial, AI, performance, or launch-readiness audits.

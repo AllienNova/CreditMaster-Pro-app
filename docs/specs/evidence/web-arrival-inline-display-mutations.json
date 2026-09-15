@@ -1,0 +1,11 @@
+{
+  "mutations": [
+    {
+      "mutation": "split-inline-display-loading-content",
+      "exitCode": 1,
+      "killed": true
+    }
+  ],
+  "restoredExitCode": 0,
+  "restoredSha256": "228fd4e8650b159d8e8bb23284133f2235c8f4fc3db731b20fa6b5a087ef4227"
+}

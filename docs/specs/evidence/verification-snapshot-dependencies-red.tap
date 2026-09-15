@@ -1,0 +1,190 @@
+(node:43767) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:43771) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: dependency files remain isolated in both directions
+not ok 1 - dependency files remain isolated in both directions
+  ---
+  duration_ms: 126.654458
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:44:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'checkout changed\n'
+    - 'original dependency\n'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    original dependency
+    
+  actual: |-
+    checkout changed
+    
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:53:12)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    node:internal/test_runner/harness:255:12
+    node:internal/process/task_queues:140:7
+    AsyncResource.runInAsyncScope (node:async_hooks:206:9)
+    AsyncResource.runMicrotask (node:internal/process/task_queues:137:8)
+  ...
+# Subtest: internal relative dependency links resolve within the snapshot
+not ok 2 - internal relative dependency links resolve within the snapshot
+  ---
+  duration_ms: 120.24075
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:60:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'checkout changed\n'
+    - 'original command\n'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    original command
+    
+  actual: |-
+    checkout changed
+    
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:69:12)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: internal absolute dependency links resolve within the snapshot
+not ok 3 - internal absolute dependency links resolve within the snapshot
+  ---
+  duration_ms: 115.702084
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:60:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'checkout changed\n'
+    - 'original command\n'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    original command
+    
+  actual: |-
+    checkout changed
+    
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:69:12)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: rejects external dependency links
+not ok 4 - rejects external dependency links
+  ---
+  duration_ms: 102.949667
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:77:3'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:81:12)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: rejects dangling dependency links
+not ok 5 - rejects dangling dependency links
+  ---
+  duration_ms: 112.26975
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:77:3'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-snapshot.test.mjs:81:12)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: snapshot keeps copied source and excludes original dotenv files, including later changes
+ok 6 - snapshot keeps copied source and excludes original dotenv files, including later changes
+  ---
+  duration_ms: 172.912542
+  ...
+# Subtest: digest and freshness detect original source addition
+ok 7 - digest and freshness detect original source addition
+  ---
+  duration_ms: 147.914083
+  ...
+# Subtest: digest and freshness detect original source edit
+ok 8 - digest and freshness detect original source edit
+  ---
+  duration_ms: 148.077291
+  ...
+# Subtest: digest and freshness detect original source removal
+ok 9 - digest and freshness detect original source removal
+  ---
+  duration_ms: 152.56175
+  ...
+# Subtest: generated evidence and framework output do not invalidate source freshness
+ok 10 - generated evidence and framework output do not invalidate source freshness
+  ---
+  duration_ms: 170.784083
+  ...
+# Subtest: source symlinks are rejected even when pointing inside the project
+ok 11 - source symlinks are rejected even when pointing inside the project
+  ---
+  duration_ms: 72.993292
+  ...
+# Subtest: dangling source symlinks are rejected
+ok 12 - dangling source symlinks are rejected
+  ---
+  duration_ms: 71.070542
+  ...
+# Subtest: dispose removes only the snapshot and is safe to repeat
+ok 13 - dispose removes only the snapshot and is safe to repeat
+  ---
+  duration_ms: 96.297958
+  ...
+# Subtest: failed snapshot creation cleans its partial temporary directory
+ok 14 - failed snapshot creation cleans its partial temporary directory
+  ---
+  duration_ms: 109.91
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 9
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1780.783125

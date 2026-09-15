@@ -1,0 +1,83 @@
+{
+  "source_sha256": "b939740c5d66365fba66a27e31ba63254e2d16eaa766ecb12129ecb1f3506a6e",
+  "cases": [
+    {
+      "case": "red-baseline",
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "config_sha256": "5792da554517fd27e02df22b9a17377ad684daddfba2d1ad26c7fe58885bc277",
+      "summary": [
+        "# tests 28",
+        "# pass 24",
+        "# fail 4",
+        "# skipped 0"
+      ],
+      "command": "LOCAL_CSP_CONFIG_PATH=<temporary red-baseline.js> node --test scripts/__tests__/local-csp.test.mjs"
+    },
+    {
+      "case": "green-current",
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "config_sha256": "b939740c5d66365fba66a27e31ba63254e2d16eaa766ecb12129ecb1f3506a6e",
+      "summary": [
+        "# tests 28",
+        "# pass 28",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "command": "LOCAL_CSP_CONFIG_PATH=<temporary green-current.js> node --test scripts/__tests__/local-csp.test.mjs"
+    },
+    {
+      "case": "mutation-nonproduction",
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "config_sha256": "a3dd4b4bff974e1444ee8fe0847877f151c3e569ecea2c245d805229268edad8",
+      "summary": [
+        "# tests 28",
+        "# pass 23",
+        "# fail 5",
+        "# skipped 0"
+      ],
+      "command": "LOCAL_CSP_CONFIG_PATH=<temporary mutation-nonproduction.js> node --test scripts/__tests__/local-csp.test.mjs"
+    },
+    {
+      "case": "mutation-no-websocket",
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "config_sha256": "60b1199f3574783b12e4fa6c61d0b43860e2584209a7d54cc1de04a6315e2fd0",
+      "summary": [
+        "# tests 28",
+        "# pass 24",
+        "# fail 4",
+        "# skipped 0"
+      ],
+      "command": "LOCAL_CSP_CONFIG_PATH=<temporary mutation-no-websocket.js> node --test scripts/__tests__/local-csp.test.mjs"
+    },
+    {
+      "case": "mutation-any-host",
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "config_sha256": "6929fe5d49a0eab498c20065a0fc261f7ed5834498f1d814c087ab4bfdcee2fd",
+      "summary": [
+        "# tests 28",
+        "# pass 22",
+        "# fail 6",
+        "# skipped 0"
+      ],
+      "command": "LOCAL_CSP_CONFIG_PATH=<temporary mutation-any-host.js> node --test scripts/__tests__/local-csp.test.mjs"
+    },
+    {
+      "case": "mutation-userinfo",
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "config_sha256": "2088671dbd7cb35d4e4f49fd6c8c3aa7d4b3ef43075c11ed3dbae71f54cb52e4",
+      "summary": [
+        "# tests 28",
+        "# pass 26",
+        "# fail 2",
+        "# skipped 0"
+      ],
+      "command": "LOCAL_CSP_CONFIG_PATH=<temporary mutation-userinfo.js> node --test scripts/__tests__/local-csp.test.mjs"
+    }
+  ]
+}

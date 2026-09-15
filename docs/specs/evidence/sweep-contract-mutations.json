@@ -1,0 +1,49 @@
+{
+  "command": "node --test <temporary mutant test>",
+  "originalsUnchanged": true,
+  "mutations": [
+    {
+      "mutation": "partial-inventory",
+      "exitCode": 1,
+      "rejected": true,
+      "failedTests": [
+        "not ok 7 - sweep success requires the full inventory and affirmative arrival"
+      ]
+    },
+    {
+      "mutation": "unknown-arrival",
+      "exitCode": 1,
+      "rejected": true,
+      "failedTests": [
+        "not ok 7 - sweep success requires the full inventory and affirmative arrival"
+      ]
+    },
+    {
+      "mutation": "array-seed-document",
+      "exitCode": 1,
+      "rejected": true,
+      "failedTests": [
+        "not ok 1 - seed documents must be objects"
+      ]
+    },
+    {
+      "mutation": "url-segment-encoding",
+      "exitCode": 1,
+      "rejected": true,
+      "failedTests": [
+        "not ok 2 - dynamic routes validate every parameter and encode each segment",
+        "not ok 4 - catch-all parameters require arrays and encode individual segments"
+      ]
+    },
+    {
+      "mutation": "duplicate-page-content",
+      "exitCode": 1,
+      "rejected": true,
+      "failedTests": [
+        "not ok 9 - arrival requires two distinct content lines",
+        "not ok 12 - arrival normalizes lines and excludes navigation shared across pages",
+        "not ok 13 - login aliases still require distinct page content"
+      ]
+    }
+  ]
+}

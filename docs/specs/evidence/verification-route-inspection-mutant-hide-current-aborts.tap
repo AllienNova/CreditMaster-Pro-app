@@ -1,0 +1,58 @@
+(node:44775) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:44776) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: route inspection waits for content and isolates browser requests
+    # Subtest: waits beyond the former fixed delay for route content
+    ok 1 - waits beyond the former fixed delay for route content
+      ---
+      duration_ms: 3002.793292
+      ...
+    # Subtest: prior-page cancellation cannot leak into the next route
+    ok 2 - prior-page cancellation cannot leak into the next route
+      ---
+      duration_ms: 580.602833
+      ...
+    # Subtest: retains a request aborted by the current page
+    not ok 3 - retains a request aborted by the current page
+      ---
+      duration_ms: 291.710084
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:72:11'
+      failureType: 'testCodeFailure'
+      error: '[]'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:74:12)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:72:3)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: reports a bounded timeout when own content never arrives
+    ok 4 - reports a bounded timeout when own content never arrives
+      ---
+      duration_ms: 578.388667
+      ...
+    1..4
+not ok 1 - route inspection waits for content and isolates browser requests
+  ---
+  duration_ms: 4577.263583
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:7:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 5
+# suites 0
+# pass 3
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4766.922

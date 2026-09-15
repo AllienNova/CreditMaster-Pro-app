@@ -1,0 +1,87 @@
+(node:44757) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:44758) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: route inspection waits for content and isolates browser requests
+    # Subtest: waits beyond the former fixed delay for route content
+    not ok 1 - waits beyond the former fixed delay for route content
+      ---
+      duration_ms: 273.644
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:56:11'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'Loading…'
+        -   'Account summary',
+        -   'Balance loaded successfully'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Account summary'
+        1: 'Balance loaded successfully'
+      actual:
+        0: 'Loading…'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:58:12)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:56:3)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: prior-page cancellation cannot leak into the next route
+    ok 2 - prior-page cancellation cannot leak into the next route
+      ---
+      duration_ms: 561.2755
+      ...
+    # Subtest: retains a request aborted by the current page
+    ok 3 - retains a request aborted by the current page
+      ---
+      duration_ms: 274.080583
+      ...
+    # Subtest: reports a bounded timeout when own content never arrives
+    not ok 4 - reports a bounded timeout when own content never arrives
+      ---
+      duration_ms: 290.605458
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:78:11'
+      failureType: 'testCodeFailure'
+      error: |-
+        The expression evaluated to a falsy value:
+        
+          assert.ok(result.problems.some((problem) => problem.includes("content")))
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:80:12)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:78:3)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    1..4
+not ok 1 - route inspection waits for content and isolates browser requests
+  ---
+  duration_ms: 1522.6335
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-route-inspection.test.mjs:7:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 5
+# suites 0
+# pass 2
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1712.921625

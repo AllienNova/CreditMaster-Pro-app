@@ -1,0 +1,301 @@
+(node:82331) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:82335) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: selftest finishes without starting an application sweep
+ok 1 - selftest finishes without starting an application sweep
+  ---
+  duration_ms: 187.7015
+  ...
+# Subtest: subsection navigation alone cannot prove that a page rendered
+ok 2 - subsection navigation alone cannot prove that a page rendered
+  ---
+  duration_ms: 0.625583
+  ...
+# Subtest: legacy body text without explicit content evidence fails closed
+ok 3 - legacy body text without explicit content evidence fails closed
+  ---
+  duration_ms: 0.08275
+  ...
+# Subtest: browser arrival evidence excludes navigation and invisible content
+    # Subtest: subsection navigation
+    ok 1 - subsection navigation
+      ---
+      duration_ms: 22.989917
+      ...
+    # Subtest: visible page content
+    ok 2 - visible page content
+      ---
+      duration_ms: 4.728417
+      ...
+    # Subtest: loading text split across inline elements
+    ok 3 - loading text split across inline elements
+      ---
+      duration_ms: 3.437834
+      ...
+    # Subtest: loading text in one element
+    ok 4 - loading text in one element
+      ---
+      duration_ms: 2.418292
+      ...
+    # Subtest: loading text split across inline-block elements
+    ok 5 - loading text split across inline-block elements
+      ---
+      duration_ms: 2.139292
+      ...
+    # Subtest: loading text split across inline-flex elements
+    ok 6 - loading text split across inline-flex elements
+      ---
+      duration_ms: 1.665916
+      ...
+    # Subtest: loading text split across inline-grid elements
+    ok 7 - loading text split across inline-grid elements
+      ---
+      duration_ms: 1.67275
+      ...
+    # Subtest: loading text split across inline-table elements
+    ok 8 - loading text split across inline-table elements
+      ---
+      duration_ms: 1.780625
+      ...
+    # Subtest: loading text in nested inline-flex children
+    not ok 9 - loading text in nested inline-flex children
+      ---
+      duration_ms: 3.140375
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'Loading',
+        +   'budgets…'
+        -   'Loadingbudgets…'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Loadingbudgets…'
+      actual:
+        0: 'Loading'
+        1: 'budgets…'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:147:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: loading text in deeply nested inline-flex children
+    not ok 10 - loading text in deeply nested inline-flex children
+      ---
+      duration_ms: 1.979625
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'Loading',
+        +   'budgets…'
+        -   'Loadingbudgets…'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Loadingbudgets…'
+      actual:
+        0: 'Loading'
+        1: 'budgets…'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:147:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: inline-flex children preserve separate outer content blocks
+    not ok 11 - inline-flex children preserve separate outer content blocks
+      ---
+      duration_ms: 1.820541
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'Your',
+        +   'budgets',
+        +   'No budgets',
+        +   'yet'
+        -   'Your budgets',
+        -   'No budgets yet'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Your budgets'
+        1: 'No budgets yet'
+      actual:
+        0: 'Your'
+        1: 'budgets'
+        2: 'No budgets'
+        3: 'yet'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:147:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: loading text in nested inline-grid children
+    not ok 12 - loading text in nested inline-grid children
+      ---
+      duration_ms: 1.691875
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'Loading',
+        +   'budgets…'
+        -   'Loadingbudgets…'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Loadingbudgets…'
+      actual:
+        0: 'Loading'
+        1: 'budgets…'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:147:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: loading text in deeply nested inline-grid children
+    not ok 13 - loading text in deeply nested inline-grid children
+      ---
+      duration_ms: 1.781875
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'Loading',
+        +   'budgets…'
+        -   'Loadingbudgets…'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Loadingbudgets…'
+      actual:
+        0: 'Loading'
+        1: 'budgets…'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:147:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: inline-grid children preserve separate outer content blocks
+    not ok 14 - inline-grid children preserve separate outer content blocks
+      ---
+      duration_ms: 1.672083
+      location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:13'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+        +   'Your',
+        +   'budgets',
+        +   'No budgets',
+        +   'yet'
+        -   'Your budgets',
+        -   'No budgets yet'
+          ]
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Your budgets'
+        1: 'No budgets yet'
+      actual:
+        0: 'Your'
+        1: 'budgets'
+        2: 'No budgets'
+        3: 'yet'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:147:14)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:144:5)
+        async Test.run (node:internal/test_runner/test:797:9)
+        async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+      ...
+    # Subtest: inline formatting preserves distinct content blocks
+    ok 15 - inline formatting preserves distinct content blocks
+      ---
+      duration_ms: 1.98675
+      ...
+    # Subtest: duplicate content blocks do not prove arrival
+    ok 16 - duplicate content blocks do not prove arrival
+      ---
+      duration_ms: 1.363875
+      ...
+    # Subtest: transparent immediate parent
+    ok 17 - transparent immediate parent
+      ---
+      duration_ms: 2.385375
+      ...
+    # Subtest: transparent ancestor
+    ok 18 - transparent ancestor
+      ---
+      duration_ms: 1.132541
+      ...
+    # Subtest: hidden content
+    ok 19 - hidden content
+      ---
+      duration_ms: 1.11375
+      ...
+    # Subtest: body fallback
+    ok 20 - body fallback
+      ---
+      duration_ms: 1.320583
+      ...
+    1..20
+not ok 4 - browser arrival evidence excludes navigation and invisible content
+  ---
+  duration_ms: 476.404167
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-arrival.test.mjs:63:1'
+  failureType: 'subtestsFailed'
+  error: '6 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..4
+# tests 24
+# suites 0
+# pass 17
+# fail 7
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 922.348541

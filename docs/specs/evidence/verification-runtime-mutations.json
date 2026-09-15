@@ -1,0 +1,21 @@
+{
+  "mutations": [
+    {
+      "mutation": "inherited-credentials",
+      "exitCode": 1,
+      "killed": true
+    },
+    {
+      "mutation": "next-dotenv-reload",
+      "exitCode": 1,
+      "killed": true
+    },
+    {
+      "mutation": "expo-dotenv-reload",
+      "exitCode": 1,
+      "killed": true
+    }
+  ],
+  "restoredExitCode": 0,
+  "restoredSha256": "69b9ac76d18f22a807e4efb0167a524d510ab661b1edaef04b6b4ec3a5d80716"
+}

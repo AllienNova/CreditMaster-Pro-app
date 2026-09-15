@@ -1,0 +1,225 @@
+{
+  "errors": [],
+  "responses": [
+    {
+      "url": "http://127.0.0.1:3100/auth/login",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/image",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/css/app/layout.css",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/main-app.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app-pages-internals.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/webpack.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/template.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/not-found.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/layout.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/auth/login/page.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/vendors.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:54421/auth/v1/token",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/webpack/83ff3c710bc540af.webpack.hot-update.json",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/webpack/webpack.83ff3c710bc540af.hot-update.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/webpack/vendors.83ff3c710bc540af.hot-update.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/dashboard",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/dashboard/loading.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/dashboard/page.js",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:3100/dashboard",
+      "status": 200
+    }
+  ],
+  "failures": [
+    {
+      "url": "http://127.0.0.1:3100/dashboard",
+      "error": "net::ERR_ABORTED"
+    }
+  ],
+  "consoleErrors": [],
+  "requests": [
+    {
+      "url": "http://127.0.0.1:3100/auth/login",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/image",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/css/app/layout.css",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/webpack.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/vendors.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/main-app.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app-pages-internals.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/layout.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/template.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/not-found.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/auth/login/page.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:54421/auth/v1/token",
+      "method": "POST"
+    },
+    {
+      "url": "http://127.0.0.1:3100/dashboard",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/dashboard",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/webpack/83ff3c710bc540af.webpack.hot-update.json",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/webpack/webpack.83ff3c710bc540af.hot-update.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/webpack/vendors.83ff3c710bc540af.hot-update.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/dashboard/page.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/_next/static/chunks/app/dashboard/loading.js",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/api/gamification/progress",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:3100/api/gamification/progress",
+      "method": "GET"
+    }
+  ],
+  "hydration": {
+    "ready": "complete",
+    "reactKeys": [
+      "__reactFiber$yhy0mxomjt8",
+      "__reactProps$yhy0mxomjt8",
+      "__reactEvents$yhy0mxomjt8"
+    ],
+    "scripts": [
+      {
+        "src": "/_next/static/chunks/vendors.js"
+      },
+      {
+        "src": "/_next/static/chunks/main-app.js"
+      },
+      {
+        "src": "/_next/static/chunks/app-pages-internals.js"
+      },
+      {
+        "src": "/_next/static/chunks/app/layout.js"
+      },
+      {
+        "src": "/_next/static/chunks/app/template.js"
+      },
+      {
+        "src": "/_next/static/chunks/app/not-found.js"
+      },
+      {
+        "src": "/_next/static/chunks/app/auth/login/page.js"
+      },
+      {
+        "src": "/_next/static/chunks/polyfills.js"
+      },
+      {
+        "src": "/_next/static/chunks/webpack.js"
+      }
+    ]
+  },
+  "path": "/dashboard",
+  "buttons": [
+    "Overview",
+    "Credit",
+    "Financial",
+    "Investing & Trading",
+    "Tax",
+    "Marketplace",
+    "AI",
+    "Rewards",
+    "Account",
+    "",
+    ""
+  ]
+}

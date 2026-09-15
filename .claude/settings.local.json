@@ -28,7 +28,20 @@
       "Bash(dir /b \"C:\\\\Githhub\\\\Fynvita\\\\src\\\\lib\")",
       "Bash(taskkill:*)",
       "Bash(netstat:*)",
-      "Bash(ipconfig:*)"
+      "Bash(ipconfig:*)",
+      "Bash(pkill -f \"next dev\")",
+      "Bash(pkill -f \"next-server\")",
+      "Bash(echo \"first line\")",
+      "Bash(cp -p /tmp/envlocal.bak .env.local)",
+      "Bash(shasum -a 256 -c /tmp/env.sha)",
+      "Bash(kill 76045)",
+      "Bash(bash -n scripts/dogfood.sh)",
+      "Bash(shellcheck -S error scripts/dogfood.sh)",
+      "Bash(cp package.json /tmp/pkg.new)",
+      "Bash(cp /tmp/config.bak supabase/config.toml)",
+      "Bash(cp /tmp/aalprobe.mjs ./_aalprobe.mjs)",
+      "Bash(ANON=$\\(jq -r '.ANON_KEY' /tmp/sb.json\\) SVC=$\\(jq -r '.SERVICE_ROLE_KEY' /tmp/sb.json\\) node ./_aalprobe.mjs)",
+      "Bash(printf 'import { api } from \"../services/api/client\";\\\\nconst id=\"x\";\\\\nexport const a = \\(\\) => api.get\\(`/disputes/${id}`\\);\\\\nexport const b = \\(\\) => api.get\\(`/nope/${id}/bad`\\);\\\\n')"
     ],
     "deny": [],
     "ask": []

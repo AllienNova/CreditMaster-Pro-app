@@ -1,0 +1,122 @@
+(node:30707) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:30708) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: selftest finishes without starting an application sweep
+ok 1 - selftest finishes without starting an application sweep
+  ---
+  duration_ms: 170.336375
+  ...
+# Subtest: subsection navigation alone cannot prove that a page rendered
+ok 2 - subsection navigation alone cannot prove that a page rendered
+  ---
+  duration_ms: 0.607125
+  ...
+# Subtest: legacy body text without explicit content evidence fails closed
+ok 3 - legacy body text without explicit content evidence fails closed
+  ---
+  duration_ms: 0.069375
+  ...
+# Subtest: browser arrival evidence excludes navigation and invisible content
+    # Subtest: subsection navigation
+    ok 1 - subsection navigation
+      ---
+      duration_ms: 22.92375
+      ...
+    # Subtest: visible page content
+    ok 2 - visible page content
+      ---
+      duration_ms: 4.761375
+      ...
+    # Subtest: hidden content
+    ok 3 - hidden content
+      ---
+      duration_ms: 2.60925
+      ...
+    # Subtest: body fallback
+    ok 4 - body fallback
+      ---
+      duration_ms: 2.542
+      ...
+    1..4
+ok 4 - browser arrival evidence excludes navigation and invisible content
+  ---
+  duration_ms: 502.943167
+  ...
+# (node:30709) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: seed documents must be objects
+ok 5 - seed documents must be objects
+  ---
+  duration_ms: 0.859333
+  ...
+# Subtest: dynamic routes validate every parameter and encode each segment
+ok 6 - dynamic routes validate every parameter and encode each segment
+  ---
+  duration_ms: 0.810792
+  ...
+# Subtest: missing and malformed route parameters remain unmeasured
+ok 7 - missing and malformed route parameters remain unmeasured
+  ---
+  duration_ms: 0.344667
+  ...
+# Subtest: catch-all parameters require arrays and encode individual segments
+ok 8 - catch-all parameters require arrays and encode individual segments
+  ---
+  duration_ms: 0.130667
+  ...
+# Subtest: route selection rejects unknown routes and preserves the inventory
+ok 9 - route selection rejects unknown routes and preserves the inventory
+  ---
+  duration_ms: 0.122625
+  ...
+# Subtest: accessibility input rejects malformed trees and labels
+ok 10 - accessibility input rejects malformed trees and labels
+  ---
+  duration_ms: 0.337417
+  ...
+# Subtest: sweep success requires the full inventory and affirmative arrival
+ok 11 - sweep success requires the full inventory and affirmative arrival
+  ---
+  duration_ms: 0.134834
+  ...
+# Subtest: a successful retry cannot erase an earlier failed observation
+ok 12 - a successful retry cannot erase an earlier failed observation
+  ---
+  duration_ms: 0.119167
+  ...
+# Subtest: arrival requires two distinct content lines
+ok 13 - arrival requires two distinct content lines
+  ---
+  duration_ms: 0.224791
+  ...
+# Subtest: repetition on one page does not count as shared navigation
+ok 14 - repetition on one page does not count as shared navigation
+  ---
+  duration_ms: 0.145541
+  ...
+# Subtest: arrival fails when the destination is absent or unexpected
+ok 15 - arrival fails when the destination is absent or unexpected
+  ---
+  duration_ms: 0.135583
+  ...
+# Subtest: arrival normalizes lines and excludes navigation shared across pages
+ok 16 - arrival normalizes lines and excludes navigation shared across pages
+  ---
+  duration_ms: 0.164
+  ...
+# Subtest: login aliases still require distinct page content
+ok 17 - login aliases still require distinct page content
+  ---
+  duration_ms: 0.0925
+  ...
+1..17
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 937.2465

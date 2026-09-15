@@ -1,0 +1,50 @@
+{
+  "startedAt": "2026-09-08T14:29:33.606Z",
+  "status": "passed",
+  "checks": [
+    {
+      "name": "Real browser login verified by local Supabase",
+      "status": "passed"
+    },
+    {
+      "name": "Owner-scoped first page reports total unread count beyond 50 rows",
+      "status": "passed",
+      "pageSize": 50,
+      "unreadCount": 61
+    },
+    {
+      "name": "Single mark-as-read persists through database and browser reload",
+      "status": "passed"
+    },
+    {
+      "name": "Delete persists through database and browser reload",
+      "status": "passed"
+    },
+    {
+      "name": "Cross-owner patch rejected with 404 and row unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "Cross-owner delete rejected with 404 and row unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "Mark-all persists beyond first page without modifying another owner",
+      "status": "passed"
+    },
+    {
+      "name": "Runtime source and instance unchanged throughout verification",
+      "status": "passed"
+    },
+    {
+      "name": "Temporary notifications removed and original read states restored",
+      "status": "passed"
+    }
+  ],
+  "runtime": {
+    "runId": "868f809c-fa7c-492c-844b-81c6977c226b",
+    "sourceDigest": "564054cbd87b2ddf4596b3fdc5aa8157d9a5542f176179144f5599d844346d2c",
+    "baseUrl": "http://127.0.0.1:3100"
+  },
+  "finishedAt": "2026-09-08T14:29:49.316Z"
+}

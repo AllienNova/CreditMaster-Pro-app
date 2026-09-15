@@ -1,0 +1,54 @@
+(node:5680) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:5684) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: web proof identifies the serving runtime and current source
+ok 1 - web proof identifies the serving runtime and current source
+  ---
+  duration_ms: 276.302041
+  ...
+# Subtest: mobile proof identifies the serving runtime and current source
+ok 2 - mobile proof identifies the serving runtime and current source
+  ---
+  duration_ms: 169.87
+  ...
+# Subtest: rejects a different runtime even when it serves the same source
+ok 3 - rejects a different runtime even when it serves the same source
+  ---
+  duration_ms: 139.215167
+  ...
+# Subtest: rejects evidence after the original source changes
+ok 4 - rejects evidence after the original source changes
+  ---
+  duration_ms: 147.481084
+  ...
+# Subtest: rejects a source change during the runtime request
+ok 5 - rejects a source change during the runtime request
+  ---
+  duration_ms: 237.108959
+  ...
+# Subtest: requires a registration for the selected server
+ok 6 - requires a registration for the selected server
+  ---
+  duration_ms: 115.5615
+  ...
+# Subtest: cleanup preserves a newer runtime registration
+ok 7 - cleanup preserves a newer runtime registration
+  ---
+  duration_ms: 138.855292
+  ...
+# Subtest: rejects nonlocal or credential-bearing origins before requesting them
+ok 8 - rejects nonlocal or credential-bearing origins before requesting them
+  ---
+  duration_ms: 102.041125
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1409.314875

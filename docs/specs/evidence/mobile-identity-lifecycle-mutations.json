@@ -1,0 +1,16 @@
+{
+  "results": [
+    {
+      "mutation": "sticky-failure",
+      "exitCode": 1,
+      "expectedRegressionFailed": true
+    },
+    {
+      "mutation": "premature-success",
+      "exitCode": 1,
+      "expectedRegressionFailed": true
+    }
+  ],
+  "restored": true,
+  "sha256": "699fc783a88958c960c07d03fb54cddb4cca41a049f466f163db1da01187b65a"
+}

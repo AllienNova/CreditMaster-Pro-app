@@ -1,0 +1,84 @@
+(node:47643) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:47647) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: dependency files remain isolated in both directions
+ok 1 - dependency files remain isolated in both directions
+  ---
+  duration_ms: 156.68625
+  ...
+# Subtest: internal relative dependency links resolve within the snapshot
+ok 2 - internal relative dependency links resolve within the snapshot
+  ---
+  duration_ms: 131.374833
+  ...
+# Subtest: internal absolute dependency links resolve within the snapshot
+ok 3 - internal absolute dependency links resolve within the snapshot
+  ---
+  duration_ms: 130.466541
+  ...
+# Subtest: rejects external dependency links
+ok 4 - rejects external dependency links
+  ---
+  duration_ms: 96.572458
+  ...
+# Subtest: rejects dangling dependency links
+ok 5 - rejects dangling dependency links
+  ---
+  duration_ms: 93.854917
+  ...
+# Subtest: snapshot keeps copied source and excludes original dotenv files, including later changes
+ok 6 - snapshot keeps copied source and excludes original dotenv files, including later changes
+  ---
+  duration_ms: 200.908167
+  ...
+# Subtest: digest and freshness detect original source addition
+ok 7 - digest and freshness detect original source addition
+  ---
+  duration_ms: 175.186666
+  ...
+# Subtest: digest and freshness detect original source edit
+ok 8 - digest and freshness detect original source edit
+  ---
+  duration_ms: 171.845
+  ...
+# Subtest: digest and freshness detect original source removal
+ok 9 - digest and freshness detect original source removal
+  ---
+  duration_ms: 201.927625
+  ...
+# Subtest: generated evidence and framework output do not invalidate source freshness
+ok 10 - generated evidence and framework output do not invalidate source freshness
+  ---
+  duration_ms: 178.052292
+  ...
+# Subtest: source symlinks are rejected even when pointing inside the project
+ok 11 - source symlinks are rejected even when pointing inside the project
+  ---
+  duration_ms: 73.483042
+  ...
+# Subtest: dangling source symlinks are rejected
+ok 12 - dangling source symlinks are rejected
+  ---
+  duration_ms: 73.597542
+  ...
+# Subtest: dispose removes only the snapshot and is safe to repeat
+ok 13 - dispose removes only the snapshot and is safe to repeat
+  ---
+  duration_ms: 124.334416
+  ...
+# Subtest: failed snapshot creation cleans its partial temporary directory
+ok 14 - failed snapshot creation cleans its partial temporary directory
+  ---
+  duration_ms: 110.393917
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1976.878375

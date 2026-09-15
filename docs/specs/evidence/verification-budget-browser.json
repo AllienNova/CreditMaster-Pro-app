@@ -1,0 +1,111 @@
+{
+  "startedAt": "2026-09-08T17:33:14.508Z",
+  "checks": [
+    "Real owner login using local Supabase session",
+    "Create persists amount, period, rollover, and zero alert threshold for the authenticated owner",
+    "New budget immediately appears under its selected period",
+    "Reload reads persisted budget values",
+    "Edit persists the new amount",
+    "POST rejects 11 invalid payloads without changing the database",
+    "PATCH rejects 13 invalid payloads without changing the database",
+    "Second authenticated account cannot read, update, or delete the owner's budget",
+    "Credit-builder budget entry point reads the same persisted data",
+    "Confirmed delete removes the database row and remains deleted after reload",
+    "Runtime provenance matches the current source before and after the workflow"
+  ],
+  "errors": [],
+  "cleanup": [
+    "Verification budget removed",
+    "Fixture profile role restored"
+  ],
+  "runtime": {
+    "mode": "web",
+    "baseUrl": "http://127.0.0.1:3100",
+    "runId": "7fa64dce-e527-4493-b270-47e0fcb4ae92",
+    "sourceDigest": "1923b270e1ca0a3a10746fedd7b6dbcff2bbab22834fe815b46c1cd26d81941a"
+  },
+  "network": [
+    {
+      "path": "/auth/login",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/token",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/user",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "POST",
+      "status": 201
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/user",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets/397b45ac-d4f7-4774-afd8-47dcc13a9974",
+      "method": "PATCH",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/user",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets/397b45ac-d4f7-4774-afd8-47dcc13a9974",
+      "method": "DELETE",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/user",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/financial/budgets",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "finishedAt": "2026-09-08T17:33:37.977Z",
+  "status": "PASS"
+}

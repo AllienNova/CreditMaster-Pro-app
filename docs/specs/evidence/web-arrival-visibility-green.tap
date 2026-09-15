@@ -1,0 +1,85 @@
+TAP version 13
+# (node:16631) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: selftest finishes without starting an application sweep
+ok 1 - selftest finishes without starting an application sweep
+  ---
+  duration_ms: 193.234458
+  ...
+# Subtest: subsection navigation alone cannot prove that a page rendered
+ok 2 - subsection navigation alone cannot prove that a page rendered
+  ---
+  duration_ms: 1.436666
+  ...
+# Subtest: legacy body text without explicit content evidence fails closed
+ok 3 - legacy body text without explicit content evidence fails closed
+  ---
+  duration_ms: 0.118417
+  ...
+# Subtest: browser arrival evidence excludes navigation and invisible content
+    # Subtest: subsection navigation
+    ok 1 - subsection navigation
+      ---
+      duration_ms: 9.352333
+      ...
+    # Subtest: visible page content
+    ok 2 - visible page content
+      ---
+      duration_ms: 3.5155
+      ...
+    # Subtest: loading text split across inline elements
+    ok 3 - loading text split across inline elements
+      ---
+      duration_ms: 2.313042
+      ...
+    # Subtest: loading text in one element
+    ok 4 - loading text in one element
+      ---
+      duration_ms: 2.262667
+      ...
+    # Subtest: inline formatting preserves distinct content blocks
+    ok 5 - inline formatting preserves distinct content blocks
+      ---
+      duration_ms: 2.367417
+      ...
+    # Subtest: duplicate content blocks do not prove arrival
+    ok 6 - duplicate content blocks do not prove arrival
+      ---
+      duration_ms: 1.921334
+      ...
+    # Subtest: transparent immediate parent
+    ok 7 - transparent immediate parent
+      ---
+      duration_ms: 1.6735
+      ...
+    # Subtest: transparent ancestor
+    ok 8 - transparent ancestor
+      ---
+      duration_ms: 1.639459
+      ...
+    # Subtest: hidden content
+    ok 9 - hidden content
+      ---
+      duration_ms: 1.631542
+      ...
+    # Subtest: body fallback
+    ok 10 - body fallback
+      ---
+      duration_ms: 1.693416
+      ...
+    1..10
+ok 4 - browser arrival evidence excludes navigation and invisible content
+  ---
+  duration_ms: 203.839875
+  ...
+1..4
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 589.478083
+(node:16630) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)

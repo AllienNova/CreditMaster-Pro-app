@@ -1,0 +1,28 @@
+{
+  "startedAt": "2026-09-08T19:28:47.166Z",
+  "checks": [
+    "Local fixtures include more than 1,000 posted income payments and excluded transaction categories",
+    "All 3 periods return complete paginated income with exact cents, calendar windows, and correct averages",
+    "Anonymous access and 9 invalid periods are rejected; owner spoofing cannot expose another account",
+    "Income page renders real JSON dates, exact dollar amounts, and all paginated payments",
+    "Period controls fetch and render the selected 3-month and 12-month income histories",
+    "Reload restores the default 6-month view from persisted database transactions",
+    "Income page fits a 390px viewport without horizontal overflow",
+    "Browser run stayed on the verified source snapshot without uncaught JavaScript errors"
+  ],
+  "errors": [],
+  "cleanup": [
+    "Removed owner income fixtures",
+    "Removed other income fixtures",
+    "Restored original profile role",
+    "Restored original profile role"
+  ],
+  "runtime": {
+    "mode": "web",
+    "baseUrl": "http://127.0.0.1:3100",
+    "runId": "30651d8e-894e-48b2-a4f2-d88a27412a19",
+    "sourceDigest": "0666a4f7da3afae7d39de5f83f3bb27f75527a688e52bb3490052ca35c6c03e1"
+  },
+  "finishedAt": "2026-09-08T19:29:00.675Z",
+  "status": "PASS"
+}

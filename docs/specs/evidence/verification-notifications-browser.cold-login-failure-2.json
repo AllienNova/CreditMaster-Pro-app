@@ -1,0 +1,17 @@
+{
+  "startedAt": "2026-09-08T14:05:25.352Z",
+  "status": "failed",
+  "checks": [
+    {
+      "name": "Temporary notifications removed and original read states restored",
+      "status": "passed"
+    }
+  ],
+  "runtime": {
+    "runId": "3e4b894e-1add-42af-b93b-6cd380fe508f",
+    "sourceDigest": "564054cbd87b2ddf4596b3fdc5aa8157d9a5542f176179144f5599d844346d2c",
+    "baseUrl": "http://127.0.0.1:3100"
+  },
+  "error": "page.waitForSelector: Timeout 60000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"password\"]') to be visible\u001b[22m\n\u001b[2m    124 × locator resolved to hidden <input value=\"\" required=\"\" id=\"password\" type=\"password\" placeholder=\"••••••••\" class=\"w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors\"/>\u001b[22m\n",
+  "finishedAt": "2026-09-08T14:06:34.931Z"
+}

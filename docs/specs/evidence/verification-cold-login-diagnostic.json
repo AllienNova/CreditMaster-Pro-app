@@ -1,0 +1,723 @@
+{
+  "startedAt": "2026-09-08T14:23:36.992Z",
+  "console": [
+    {
+      "type": "info",
+      "text": "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold"
+    }
+  ],
+  "errors": [],
+  "failedRequests": [],
+  "badScripts": [],
+  "snapshots": [
+    {
+      "label": "domcontentloaded",
+      "url": "http://127.0.0.1:3100/auth/login",
+      "readyState": "interactive",
+      "ancestors": [
+        {
+          "tag": "INPUT",
+          "id": "password",
+          "className": "w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors",
+          "hidden": false,
+          "display": "inline-block",
+          "visibility": "hidden",
+          "opacity": "1",
+          "width": 382,
+          "height": 50
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "relative",
+          "hidden": false,
+          "display": "block",
+          "visibility": "hidden",
+          "opacity": "1",
+          "width": 382,
+          "height": 50
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "",
+          "hidden": false,
+          "display": "block",
+          "visibility": "hidden",
+          "opacity": "1",
+          "width": 382,
+          "height": 77.1875
+        },
+        {
+          "tag": "FORM",
+          "id": "",
+          "className": "space-y-6",
+          "hidden": false,
+          "display": "block",
+          "visibility": "hidden",
+          "opacity": "1",
+          "width": 382,
+          "height": 293.5625
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "bg-white dark:bg-slate-800 rounded-xl shadow-lg p-8 w-full max-w-md border border-gray-100 dark:border-slate-700",
+          "hidden": false,
+          "display": "block",
+          "visibility": "hidden",
+          "opacity": "1",
+          "width": 448,
+          "height": 731.625
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "min-h-screen bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-slate-900 dark:to-slate-800 flex items-center justify-center p-4",
+          "hidden": false,
+          "display": "flex",
+          "visibility": "hidden",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "",
+          "hidden": false,
+          "display": "block",
+          "visibility": "hidden",
+          "opacity": "0",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "",
+          "hidden": false,
+          "display": "block",
+          "visibility": "hidden",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "tag": "BODY",
+          "id": "",
+          "className": "min-h-screen bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 antialiased transition-colors duration-200",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "tag": "HTML",
+          "id": "",
+          "className": "",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        }
+      ],
+      "visibleText": "",
+      "csp": [],
+      "scripts": [
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/vendors.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/main-app.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app-pages-internals.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/layout.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/template.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/not-found.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/auth/login/page.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/polyfills.js",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "requestAnimationFrame(function(){$RT=performance.now()});"
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/webpack.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "$RB=[];$RV=function(a){$RT=performance.now();for(var b=0;b<a.length;b+=2){var c=a[b],e=a[b+1];null!==e.parentNode&&e.parentNode.removeChild(e);var f=c.parentNod"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "document.querySelectorAll('body link[rel=\"icon\"], body link[rel=\"apple-touch-icon\"]').forEach(el => document.head.appendChild(el))"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "$RC(\"B:0\",\"S:0\")"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "(self.__next_f=self.__next_f||[]).push([0])"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"5:I[\\\"(app-pages-browser)/./node_modules/next/dist/next-devtools/userspace/app/segment-explorer-node.js\\\",[\\\"app-pages-internals\\\",\\\"stat"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"/node_modules/next/dist/lib/metadata/generate/icon-mark.js\\\",[\\\"app-pages-internals\\\",\\\"static/chunks/app-pages-internals.js\\\"],\\\"IconMar"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"rsc)/./src/app/layout.tsx\\\",120,102,98,1,false]]\\n1c:[[\\\"RootLayout\\\",\\\"webpack-internal:///(rsc)/./src/app/layout.tsx\\\",121,106,98,1,fal"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"gSkeleton\\\",\\\"key\\\":null,\\\"env\\\":\\\"Server\\\",\\\"owner\\\":\\\"$3a\\\",\\\"stack\\\":[[\\\"LoginPage\\\",\\\"webpack-internal:///(rsc)/./src/app/auth/login/"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"[],\\\"props\\\":{}}\\n60:[]\\n63:{\\\"name\\\":\\\"__next_metadata_boundary__\\\",\\\"key\\\":null,\\\"env\\\":\\\"Server\\\",\\\"owner\\\":\\\"$5f\\\",\\\"stack\\\":[],\\\"pro"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"26:[\\\"$\\\",\\\"div\\\",null,{\\\"className\\\":\\\"min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900 px-6\\\",\\\"children\\\":[\\"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"9:[\\\"$\\\",\\\"html\\\",null,{\\\"lang\\\":\\\"en\\\",\\\"suppressHydrationWarning\\\":true,\\\"children\\\":[[\\\"$\\\",\\\"head\\\",null,{\\\"children\\\":[\\\"$\\\",\\\"meta\\"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"39:D\\\"$3a\\\"\\n40:D\\\"$41\\\"\\n\"])"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"40:[\\\"$\\\",\\\"div\\\",null,{\\\"className\\\":\\\"min-h-screen bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-slate-900 dark:to-slate-800 f"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"39:[\\\"$\\\",\\\"div\\\",null,{\\\"className\\\":\\\"min-h-screen bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-slate-900 dark:to-slate-800 f"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"0:{\\\"P\\\":\\\"$1\\\",\\\"b\\\":\\\"development\\\",\\\"p\\\":\\\"\\\",\\\"c\\\":[\\\"\\\",\\\"auth\\\",\\\"login\\\"],\\\"i\\\":false,\\\"f\\\":[[[\\\"\\\",{\\\"children\\\":[\\\"auth\\\",{\\\"chi"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"5c:[[\\\"$\\\",\\\"meta\\\",\\\"0\\\",{\\\"charSet\\\":\\\"utf-8\\\"},\\\"$4e\\\",\\\"$6b\\\",0],[\\\"$\\\",\\\"meta\\\",\\\"1\\\",{\\\"name\\\":\\\"viewport\\\",\\\"content\\\":\\\"width=dev"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"54:{\\\"metadata\\\":[[\\\"$\\\",\\\"title\\\",\\\"0\\\",{\\\"children\\\":\\\"Login | Fynvita | Fynvita\\\"},\\\"$51\\\",\\\"$6f\\\",0],[\\\"$\\\",\\\"meta\\\",\\\"1\\\",{\\\"name\\\":"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"66:\\\"$54:metadata\\\"\\n\"])"
+        }
+      ],
+      "suspense": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "hidden": true,
+          "htmlPrefix": "<div hidden=\"\"><!--$--><!--/$--></div>"
+        }
+      ]
+    },
+    {
+      "label": "after-visibility-wait",
+      "url": "http://127.0.0.1:3100/auth/login",
+      "readyState": "complete",
+      "ancestors": [
+        {
+          "tag": "INPUT",
+          "id": "password",
+          "className": "w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors",
+          "hidden": false,
+          "display": "inline-block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 382,
+          "height": 50
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "relative",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 382,
+          "height": 50
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 382,
+          "height": 77.1875
+        },
+        {
+          "tag": "FORM",
+          "id": "",
+          "className": "space-y-6",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 382,
+          "height": 293.5625
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "bg-white dark:bg-slate-800 rounded-xl shadow-lg p-8 w-full max-w-md border border-gray-100 dark:border-slate-700",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 448,
+          "height": 793.625
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "min-h-screen bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-slate-900 dark:to-slate-800 flex items-center justify-center p-4",
+          "hidden": false,
+          "display": "flex",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "className": "",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "tag": "BODY",
+          "id": "",
+          "className": "min-h-screen bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 antialiased transition-colors duration-200",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "tag": "HTML",
+          "id": "",
+          "className": "light",
+          "hidden": false,
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1",
+          "width": 1440,
+          "height": 900
+        }
+      ],
+      "visibleText": "Welcome Back\n\nContinue your financial vitality journey\n\nEmail Address\nPassword\nRemember me\nForgot password?\nSign In\n\nDon't have an account? Sign up\n\nOr continue with\nSign in with Passkey\nGoogle\nGitHub",
+      "csp": [],
+      "scripts": [
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/vendors.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/main-app.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app-pages-internals.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/layout.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/template.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/not-found.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/app/auth/login/page.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/polyfills.js",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "requestAnimationFrame(function(){$RT=performance.now()});"
+        },
+        {
+          "src": "http://127.0.0.1:3100/_next/static/chunks/webpack.js",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "$RB=[];$RV=function(a){$RT=performance.now();for(var b=0;b<a.length;b+=2){var c=a[b],e=a[b+1];null!==e.parentNode&&e.parentNode.removeChild(e);var f=c.parentNod"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "document.querySelectorAll('body link[rel=\"icon\"], body link[rel=\"apple-touch-icon\"]').forEach(el => document.head.appendChild(el))"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "$RC(\"B:0\",\"S:0\")"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "(self.__next_f=self.__next_f||[]).push([0])"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"5:I[\\\"(app-pages-browser)/./node_modules/next/dist/next-devtools/userspace/app/segment-explorer-node.js\\\",[\\\"app-pages-internals\\\",\\\"stat"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"/node_modules/next/dist/lib/metadata/generate/icon-mark.js\\\",[\\\"app-pages-internals\\\",\\\"static/chunks/app-pages-internals.js\\\"],\\\"IconMar"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"rsc)/./src/app/layout.tsx\\\",120,102,98,1,false]]\\n1c:[[\\\"RootLayout\\\",\\\"webpack-internal:///(rsc)/./src/app/layout.tsx\\\",121,106,98,1,fal"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"gSkeleton\\\",\\\"key\\\":null,\\\"env\\\":\\\"Server\\\",\\\"owner\\\":\\\"$3a\\\",\\\"stack\\\":[[\\\"LoginPage\\\",\\\"webpack-internal:///(rsc)/./src/app/auth/login/"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"[],\\\"props\\\":{}}\\n60:[]\\n63:{\\\"name\\\":\\\"__next_metadata_boundary__\\\",\\\"key\\\":null,\\\"env\\\":\\\"Server\\\",\\\"owner\\\":\\\"$5f\\\",\\\"stack\\\":[],\\\"pro"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"26:[\\\"$\\\",\\\"div\\\",null,{\\\"className\\\":\\\"min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900 px-6\\\",\\\"children\\\":[\\"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"9:[\\\"$\\\",\\\"html\\\",null,{\\\"lang\\\":\\\"en\\\",\\\"suppressHydrationWarning\\\":true,\\\"children\\\":[[\\\"$\\\",\\\"head\\\",null,{\\\"children\\\":[\\\"$\\\",\\\"meta\\"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"39:D\\\"$3a\\\"\\n40:D\\\"$41\\\"\\n\"])"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"40:[\\\"$\\\",\\\"div\\\",null,{\\\"className\\\":\\\"min-h-screen bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-slate-900 dark:to-slate-800 f"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"39:[\\\"$\\\",\\\"div\\\",null,{\\\"className\\\":\\\"min-h-screen bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-slate-900 dark:to-slate-800 f"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"0:{\\\"P\\\":\\\"$1\\\",\\\"b\\\":\\\"development\\\",\\\"p\\\":\\\"\\\",\\\"c\\\":[\\\"\\\",\\\"auth\\\",\\\"login\\\"],\\\"i\\\":false,\\\"f\\\":[[[\\\"\\\",{\\\"children\\\":[\\\"auth\\\",{\\\"chi"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"5c:[[\\\"$\\\",\\\"meta\\\",\\\"0\\\",{\\\"charSet\\\":\\\"utf-8\\\"},\\\"$4e\\\",\\\"$6b\\\",0],[\\\"$\\\",\\\"meta\\\",\\\"1\\\",{\\\"name\\\":\\\"viewport\\\",\\\"content\\\":\\\"width=dev"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"54:{\\\"metadata\\\":[[\\\"$\\\",\\\"title\\\",\\\"0\\\",{\\\"children\\\":\\\"Login | Fynvita | Fynvita\\\"},\\\"$51\\\",\\\"$6f\\\",0],[\\\"$\\\",\\\"meta\\\",\\\"1\\\",{\\\"name\\\":"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": false,
+          "defer": false,
+          "inlinePrefix": "self.__next_f.push([1,\"66:\\\"$54:metadata\\\"\\n\"])"
+        },
+        {
+          "src": "",
+          "type": "",
+          "noncePresent": false,
+          "async": true,
+          "defer": false,
+          "inlinePrefix": ""
+        }
+      ],
+      "suspense": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "hidden": true,
+          "htmlPrefix": "<div hidden=\"\"><!--$--><!--/$--></div>"
+        }
+      ]
+    }
+  ],
+  "document": {
+    "status": 200,
+    "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://cdn.plaid.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; connect-src 'self' http://127.0.0.1:54421 ws://127.0.0.1:54421 https://api.stripe.com https://*.plaid.com https://api.aimlapi.com http://127.0.0.1:54321 http://localhost:54321 ws://127.0.0.1:54321 ws://localhost:54321; frame-src 'self' https://js.stripe.com https://cdn.plaid.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  },
+  "visible": true,
+  "finishedAt": "2026-09-08T14:23:45.311Z"
+}

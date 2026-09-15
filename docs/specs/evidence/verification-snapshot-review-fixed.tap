@@ -1,0 +1,59 @@
+(node:13000) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:13002) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: snapshot keeps copied source and excludes original dotenv files, including later changes
+ok 1 - snapshot keeps copied source and excludes original dotenv files, including later changes
+  ---
+  duration_ms: 215.771833
+  ...
+# Subtest: digest and freshness detect original source addition
+ok 2 - digest and freshness detect original source addition
+  ---
+  duration_ms: 158.723125
+  ...
+# Subtest: digest and freshness detect original source edit
+ok 3 - digest and freshness detect original source edit
+  ---
+  duration_ms: 160.065958
+  ...
+# Subtest: digest and freshness detect original source removal
+ok 4 - digest and freshness detect original source removal
+  ---
+  duration_ms: 160.482209
+  ...
+# Subtest: generated evidence and framework output do not invalidate source freshness
+ok 5 - generated evidence and framework output do not invalidate source freshness
+  ---
+  duration_ms: 155.818917
+  ...
+# Subtest: source symlinks are rejected even when pointing inside the project
+ok 6 - source symlinks are rejected even when pointing inside the project
+  ---
+  duration_ms: 76.486833
+  ...
+# Subtest: dangling source symlinks are rejected
+ok 7 - dangling source symlinks are rejected
+  ---
+  duration_ms: 73.129333
+  ...
+# Subtest: dispose removes only the snapshot and is safe to repeat
+ok 8 - dispose removes only the snapshot and is safe to repeat
+  ---
+  duration_ms: 101.490083
+  ...
+# Subtest: failed snapshot creation cleans its partial temporary directory
+ok 9 - failed snapshot creation cleans its partial temporary directory
+  ---
+  duration_ms: 113.021333
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1272.210667

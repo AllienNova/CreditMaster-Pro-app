@@ -1,0 +1,141 @@
+{
+  "startedAt": "2026-09-08T15:24:58.813Z",
+  "status": "passed",
+  "checks": [
+    {
+      "name": "ssr-no-javascript",
+      "status": "passed",
+      "elapsedMs": 282,
+      "ancestors": [
+        {
+          "tag": "INPUT",
+          "display": "inline-block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "FORM",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "flex",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "BODY",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "HTML",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "name": "hydrated",
+      "status": "passed",
+      "elapsedMs": 1809,
+      "ancestors": [
+        {
+          "tag": "INPUT",
+          "display": "inline-block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "FORM",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "flex",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "DIV",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "BODY",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        },
+        {
+          "tag": "HTML",
+          "display": "block",
+          "visibility": "visible",
+          "opacity": "1"
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "name": "runtime-source-unchanged",
+      "status": "passed"
+    }
+  ],
+  "runtime": {
+    "mode": "web",
+    "baseUrl": "http://127.0.0.1:3100",
+    "runId": "5e61da76-f1a0-46cb-98ef-f2fe971df01a",
+    "sourceDigest": "762de086cda9ec9583e575ee0453ff77299c26d746e1849974bd75c63aaf7b2d"
+  },
+  "finishedAt": "2026-09-08T15:25:03.218Z"
+}

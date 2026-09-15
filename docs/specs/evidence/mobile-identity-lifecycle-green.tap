@@ -1,0 +1,84 @@
+(node:56911) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:56958) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real isolated Supabase owner JWT proves native identity and forwards the profile request
+ok 1 - real isolated Supabase owner JWT proves native identity and forwards the profile request
+  ---
+  duration_ms: 1313.895708
+  ...
+# Subtest: a valid JWT for the other fixture cannot prove the seed owner's identity
+ok 2 - a valid JWT for the other fixture cannot prove the seed owner's identity
+  ---
+  duration_ms: 27.21525
+  ...
+# Subtest: missing, invalid, and forged bearer tokens fail before forwarding
+ok 3 - missing, invalid, and forged bearer tokens fail before forwarding
+  ---
+  duration_ms: 10.097375
+  ...
+# Subtest: the expected UUID alone cannot authorize a mismatched owner email
+ok 4 - the expected UUID alone cannot authorize a mismatched owner email
+  ---
+  duration_ms: 24.100167
+  ...
+# Subtest: identity configuration rejects invalid owner records
+ok 5 - identity configuration rejects invalid owner records
+  ---
+  duration_ms: 0.390791
+  ...
+# Subtest: only relative API request targets are forwarded
+ok 6 - only relative API request targets are forwarded
+  ---
+  duration_ms: 3.223166
+  ...
+# Subtest: non-profile API calls preserve their method, path and body without claiming identity proof
+ok 7 - non-profile API calls preserve their method, path and body without claiming identity proof
+  ---
+  duration_ms: 3.250791
+  ...
+# Subtest: identity verifier rejects non-bearer authorization without contacting auth
+ok 8 - identity verifier rejects non-bearer authorization without contacting auth
+  ---
+  duration_ms: 0.2555
+  ...
+# Subtest: observer finalization retains the verified owner and closes its listener
+ok 9 - observer finalization retains the verified owner and closes its listener
+  ---
+  duration_ms: 983.227125
+  ...
+# Subtest: a different owner after initial success prevents observer finalization
+ok 10 - a different owner after initial success prevents observer finalization
+  ---
+  duration_ms: 846.134208
+  ...
+# Subtest: an invalid JWT after initial success prevents observer finalization
+ok 11 - an invalid JWT after initial success prevents observer finalization
+  ---
+  duration_ms: 2014.949625
+  ...
+# Subtest: observer process death after initial success prevents finalization
+ok 12 - observer process death after initial success prevents finalization
+  ---
+  duration_ms: 1612.497042
+  ...
+# Subtest: closing an observer before finalization cannot certify a report
+ok 13 - closing an observer before finalization cannot certify a report
+  ---
+  duration_ms: 1061.498208
+  ...
+# Subtest: finalization without any verified native identity fails
+ok 14 - finalization without any verified native identity fails
+  ---
+  duration_ms: 848.83425
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11511.097333

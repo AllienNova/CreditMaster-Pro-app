@@ -1,0 +1,96 @@
+(node:86358) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:86359) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: local runtime strips inherited credentials and forces local service URLs
+ok 1 - local runtime strips inherited credentials and forces local service URLs # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.593916
+  ...
+# Subtest: Next forced dotenv reload cannot restore hosted configuration
+ok 2 - Next forced dotenv reload cannot restore hosted configuration # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.047917
+  ...
+# Subtest: Next cannot import credentials added to dotenv after runtime creation
+ok 3 - Next cannot import credentials added to dotenv after runtime creation # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.037917
+  ...
+# Subtest: Expo dotenv loading is disabled in the launched process
+ok 4 - Expo dotenv loading is disabled in the launched process # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.038333
+  ...
+# Subtest: runtime rejects hosted or incomplete Supabase status
+ok 5 - runtime rejects hosted or incomplete Supabase status # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.097833
+  ...
+# Subtest: runtime terminates descendants before disposing its snapshot
+not ok 6 - runtime terminates descendants before disposing its snapshot
+  ---
+  duration_ms: 278.015584
+  location: '/Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:201:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/kimalhonourdjam/Documents/Projects/Github%20Projects/Fynvita/scripts/__tests__/verification-runtime.test.mjs:237:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: runtime removes its snapshot after a successful child exit
+ok 7 - runtime removes its snapshot after a successful child exit # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.443584
+  ...
+# Subtest: runtime stops its child and rejects evidence when source changes
+ok 8 - runtime stops its child and rejects evidence when source changes # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.07925
+  ...
+# Subtest: runtime forwards SIGINT and keeps source available during shutdown
+ok 9 - runtime forwards SIGINT and keeps source available during shutdown # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.14125
+  ...
+# Subtest: runtime forwards SIGTERM and keeps source available during shutdown
+ok 10 - runtime forwards SIGTERM and keeps source available during shutdown # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.144875
+  ...
+# Subtest: runtime kills a child that ignores graceful termination
+ok 11 - runtime kills a child that ignores graceful termination # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.06175
+  ...
+# Subtest: runtime checks freshness at child exit even between polling intervals
+ok 12 - runtime checks freshness at child exit even between polling intervals # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.17
+  ...
+# Subtest: runtime reports a child startup failure and cleans its snapshot
+ok 13 - runtime reports a child startup failure and cleans its snapshot # SKIP test name does not match pattern
+  ---
+  duration_ms: 0.06675
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 12
+# todo 0
+# duration_ms 342.407208

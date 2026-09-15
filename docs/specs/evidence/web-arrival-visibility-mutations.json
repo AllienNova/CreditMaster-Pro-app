@@ -1,0 +1,16 @@
+{
+  "mutations": [
+    {
+      "mutation": "inline-text-fragments",
+      "exitCode": 1,
+      "regressionFailed": true
+    },
+    {
+      "mutation": "transparent-ancestor",
+      "exitCode": 1,
+      "regressionFailed": true
+    }
+  ],
+  "restored": true,
+  "sha256": "7a7f25249939c54f5a57a6a581173ebb7c67871df8ccece3855b2d997d565f20"
+}
