@@ -52,6 +52,23 @@ const EMAIL = arg(
   fixtures.users.find((user) => user.role === "owner").email,
 );
 const LIMIT = parseInt(arg("limit", "0"), 10);
+/**
+ * Start at the Nth route instead of the first, so a full sweep can be run as
+ * consecutive shards against a freshly started server.
+ *
+ * `next dev` compiles each route on demand and keeps the result, so its heap
+ * grows with every route the sweep visits — measured at roughly 95 MB per
+ * route on this codebase, reaching 5.4 GB by route 46 with swap 81% full.
+ * Two sweeps were killed by the OS partway through before the cause was
+ * identified; the browser was blamed the first time, wrongly. Recycling the
+ * Playwright context does not help, because the memory is not in the browser.
+ *
+ * Sharding bounds the server's heap by ending its life between shards. The
+ * durable fix is to dogfood a production build, which serves prebuilt routes
+ * and does not grow — tracked separately, as that changes what the runtime
+ * provenance guard is signing.
+ */
+const SKIP = parseInt(arg("skip", "0"), 10);
 const OUT = arg("out", "dogfood-report.json");
 const SEEDS = arg("seeds", "scripts/dogfood-seeds.json");
 /**
@@ -301,6 +318,21 @@ export function collectOverflow() {
 
   const offenders = [];
   const excluded = [];
+  /**
+   * Content that does not fit its own box, where the box itself stays inside
+   * the viewport.
+   *
+   * `getBoundingClientRect()` returns the border box, not how far the content
+   * inside it paints. A `text-5xl` figure in a 93px grid track keeps a 93px
+   * border box while its glyphs run to 182px, so no element's right edge ever
+   * crosses the viewport and the rect-based scan reports nothing — yet the
+   * document scrolls, because `overflow-x: visible` lets that content widen it.
+   *
+   * This is what `/credit` (+65px) and `/credit-builder/age` (+18px) were
+   * doing: both reported a scroll with an empty offender list through two
+   * earlier rounds of fixing this detector.
+   */
+  const contentOverflow = [];
   // `body` itself is in the scan, not only its descendants: a margin or a
   // width set on body widens the document while no child's right edge passes
   // the viewport, which is one way a page reports a scroll and names nothing.
@@ -310,6 +342,20 @@ export function collectOverflow() {
     if (style.display === "none" || style.visibility === "hidden") continue;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) continue;
+    if (
+      style.overflowX === "visible" &&
+      // `body` always "overflows its content" when anything else does. Naming
+      // it restates the page-level number instead of pointing at a fix.
+      el !== document.body &&
+      el.clientWidth > 0 &&
+      el.scrollWidth > el.clientWidth + TOLERANCE &&
+      !inFixedSubtree(el)
+    ) {
+      contentOverflow.push({
+        el,
+        overflowBy: el.scrollWidth - el.clientWidth,
+      });
+    }
     if (rect.right <= viewport + TOLERANCE) continue;
     if (inFixedSubtree(el)) continue; // out of flow; cannot widen the document
     const entry = { el, overflowBy: Math.round(rect.right - viewport) };
@@ -326,13 +372,24 @@ export function collectOverflow() {
   let outermost = outermostOf(offenders);
 
   // A page that scrolls sideways while naming no cause is a dead end for
-  // whoever has to fix it. When every candidate sat inside an overflow-x
-  // container, fall back to those rather than reporting a bare number: the
-  // scroller itself is then the thing that is too wide.
-  let fromScroller = false;
-  if (pageOverflowBy > TOLERANCE && outermost.length === 0 && excluded.length > 0) {
-    outermost = outermostOf(excluded);
-    fromScroller = true;
+  // whoever has to fix it. Two fallbacks, most specific first.
+  let cause = "box";
+  if (pageOverflowBy > TOLERANCE && outermost.length === 0) {
+    // Content that outgrew its own box. Report the INNERMOST such elements:
+    // every ancestor inherits the same overflow, and the innermost one is the
+    // element whose text or figure actually does not fit.
+    const innermost = contentOverflow.filter(
+      (c) => !contentOverflow.some((other) => other.el !== c.el && c.el.contains(other.el)),
+    );
+    if (innermost.length) {
+      outermost = innermost;
+      cause = "content";
+    } else if (excluded.length) {
+      // Everything sat inside an overflow-x container, so the scroller itself
+      // is what is too wide.
+      outermost = outermostOf(excluded);
+      cause = "scroller";
+    }
   }
 
   return {
@@ -345,7 +402,7 @@ export function collectOverflow() {
       .map((o) => ({
         selector: describe(o.el),
         overflowBy: o.overflowBy,
-        ...(fromScroller ? { insideScroller: true } : {}),
+        ...(cause === "box" ? {} : { cause }),
       })),
     offenderCount: outermost.length,
   };
@@ -424,7 +481,33 @@ async function selfTestOverflow() {
       expect: (r) =>
         r.pageOverflowBy > 200 &&
         r.offenders[0]?.selector.includes("#wide") &&
-        r.offenders[0]?.insideScroller === true,
+        r.offenders[0]?.cause === "scroller",
+    },
+    {
+      name: "content too wide for its own box is named, though the box fits",
+      // The real shape of /credit: a large figure in a narrow grid track. The
+      // border box stays inside the viewport, so a rect-based scan sees
+      // nothing, while the glyphs widen the document.
+      //
+      // `minmax(0,1fr)` is what Tailwind's `grid-cols-3` emits, and it is the
+      // reason this happens at all: a plain `1fr` track carries an automatic
+      // min-content floor and simply grows to fit, absorbing the overflow.
+      html: `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
+               <div>a</div><div>b</div>
+               <div id="fig" style="font-size:48px;white-space:nowrap">1234567890</div>
+             </div>`,
+      expect: (r) =>
+        r.pageOverflowBy > 4 &&
+        r.offenders[0]?.selector.includes("#fig") &&
+        r.offenders[0]?.cause === "content",
+    },
+    {
+      name: "a box-level offender still wins over a content-level one",
+      // Ordering matters: when something genuinely sticks past the edge, that
+      // is the fix, not the text inside it.
+      html: `<div id="wide" style="width:900px"><span style="font-size:40px;white-space:nowrap">0123456789</span></div>`,
+      expect: (r) =>
+        r.offenders[0]?.selector.includes("#wide") && r.offenders[0]?.cause === undefined,
     },
   ];
 
@@ -822,10 +905,19 @@ async function main() {
     );
   }
 
-  const routes = LIMIT ? testable.slice(0, LIMIT) : testable;
+  const shard = testable.slice(SKIP);
+  const routes = LIMIT ? shard.slice(0, LIMIT) : shard;
+
+  if (SKIP && !routes.length) {
+    throw new Error(
+      `--skip ${SKIP} is past the end of the route list (${testable.length} testable). ` +
+        `A shard that silently tests nothing reads as a clean pass.`,
+    );
+  }
 
   console.log(
-    `routes: ${all.length} total, ${staticRoutes.length} static, ${expanded.length} dynamic seeded, ${unseeded.length} dynamic UNSEEDED, testing ${routes.length}`,
+    `routes: ${all.length} total, ${staticRoutes.length} static, ${expanded.length} dynamic seeded, ${unseeded.length} dynamic UNSEEDED, testing ${routes.length}` +
+      (SKIP ? ` (shard from index ${SKIP})` : ""),
   );
   if (unseeded.length) {
     console.log(`  unseeded (NOT measured): ${unseeded.join(", ")}`);
