@@ -87,7 +87,8 @@ describe("BudgetService", () => {
           }),
         }),
       });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({ insert: insertMock });
 
       await budgetService.createBudget(input);
@@ -114,7 +115,8 @@ describe("BudgetService", () => {
         start_date: "2026-07-01",
         end_date: "2026-07-31",
       });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -147,8 +149,11 @@ describe("BudgetService", () => {
           .fn()
           .mockResolvedValue({ data: [makeBudgetRow()], error: null }),
       };
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
-      supabase.from.mockReturnValue({ select: jest.fn().mockReturnValue(chain) });
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
+      supabase.from.mockReturnValue({
+        select: jest.fn().mockReturnValue(chain),
+      });
 
       await budgetService.getBudgetsByUser("user-123", { activeOnly: true });
 
@@ -157,7 +162,8 @@ describe("BudgetService", () => {
     });
 
     it("getBudgetById returns null when Postgres reports no matching row (PGRST116)", async () => {
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -183,7 +189,8 @@ describe("BudgetService", () => {
     });
 
     it("getBudgetById throws (does not silently return null) on a real database error", async () => {
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -207,7 +214,8 @@ describe("BudgetService", () => {
 
     it("synthesizes name from category since budgets has no name column", async () => {
       const row = makeBudgetRow({ category: "entertainment" });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -227,7 +235,8 @@ describe("BudgetService", () => {
 
     it("falls back to the raw category string for a legacy/unrecognized category with no display name", async () => {
       const row = makeBudgetRow({ category: "legacy_uncategorized" });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -247,7 +256,8 @@ describe("BudgetService", () => {
 
     it("treats a zero/missing amount as 0 rather than crashing on percentUsed", async () => {
       const row = makeBudgetRow({ amount: 0, spent: 0 });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -279,7 +289,8 @@ describe("BudgetService", () => {
           }),
         }),
       });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({ update: updateMock });
 
       await budgetService.updateBudget("budget-123", "user-123", {
@@ -305,7 +316,8 @@ describe("BudgetService", () => {
           }),
         }),
       });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({ update: updateMock });
 
       await budgetService.updateBudget("budget-123", "user-123", {
@@ -328,7 +340,8 @@ describe("BudgetService", () => {
           }),
         }),
       });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({ update: updateMock });
 
       await budgetService.updateBudget("budget-123", "user-123", {
@@ -354,7 +367,8 @@ describe("BudgetService", () => {
           }),
         }),
       });
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({ update: updateMock });
 
       await budgetService.updateBudget("budget-123", "user-123", {
@@ -388,7 +402,8 @@ describe("BudgetService", () => {
         }),
       });
 
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockImplementation(() => ({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -430,7 +445,8 @@ describe("BudgetService", () => {
         }),
       });
 
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockImplementation(() => ({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -475,7 +491,8 @@ describe("BudgetService", () => {
           spent: 0,
         });
 
-        const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
         supabase.from.mockReturnValue({
           insert: jest.fn().mockReturnValue({
             select: jest.fn().mockReturnValue({
@@ -510,7 +527,8 @@ describe("BudgetService", () => {
           period: "monthly",
         };
 
-        const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
         supabase.from.mockReturnValue({
           insert: jest.fn().mockReturnValue({
             select: jest.fn().mockReturnValue({
@@ -545,7 +563,8 @@ describe("BudgetService", () => {
           spent: 0,
         });
 
-        const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
         supabase.from.mockReturnValue({
           insert: jest.fn().mockReturnValue({
             select: jest.fn().mockReturnValue({
@@ -569,7 +588,8 @@ describe("BudgetService", () => {
           spent: 200,
         });
 
-        const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
         supabase.from.mockReturnValue({
           select: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
@@ -595,7 +615,8 @@ describe("BudgetService", () => {
       });
 
       it("should return null for non-existent budget", async () => {
-        const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
         supabase.from.mockReturnValue({
           select: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
@@ -624,7 +645,8 @@ describe("BudgetService", () => {
           spent: 200,
         });
 
-        const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
         supabase.from.mockReturnValue({
           update: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
@@ -648,26 +670,100 @@ describe("BudgetService", () => {
           },
         );
 
-        expect(result.budgetedAmount).toBe(600);
+        expect(result?.budgetedAmount).toBe(600);
+      });
+
+      it.each([
+        {
+          data: null,
+          error: { code: "PGRST116", message: "No rows returned" },
+        },
+        { data: null, error: null },
+      ])("returns null when no owned budget is updated", async (response) => {
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
+        const query = {
+          update: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          select: jest.fn().mockReturnThis(),
+          single: jest.fn().mockResolvedValue(response),
+        };
+        supabase.from.mockReturnValue(query);
+
+        await expect(
+          budgetService.updateBudget("budget-123", "user-123", {
+            budgetedAmount: 600,
+          }),
+        ).resolves.toBeNull();
+        expect(query.eq).toHaveBeenCalledWith("id", "budget-123");
+        expect(query.eq).toHaveBeenCalledWith("user_id", "user-123");
+      });
+
+      it("propagates database update failures", async () => {
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
+        const query = {
+          update: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          select: jest.fn().mockReturnThis(),
+          single: jest.fn().mockResolvedValue({
+            data: null,
+            error: { code: "08006", message: "Database unavailable" },
+          }),
+        };
+        supabase.from.mockReturnValue(query);
+
+        await expect(
+          budgetService.updateBudget("budget-123", "user-123", {
+            budgetedAmount: 600,
+          }),
+        ).rejects.toThrow("Failed to update budget: Database unavailable");
       });
     });
 
     describe("deleteBudget", () => {
-      it("should delete budget successfully", async () => {
-        const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
-        supabase.from.mockReturnValue({
-          delete: jest.fn().mockReturnValue({
-            eq: jest.fn().mockReturnValue({
-              eq: jest.fn().mockResolvedValue({
-                error: null,
-              }),
-            }),
-          }),
-        });
+      it.each([
+        { data: [{ id: "budget-123" }], expected: true },
+        { data: [], expected: false },
+        { data: null, expected: false },
+      ])(
+        "reports deletion only for a returned owned row: $expected",
+        async ({ data, expected }) => {
+          const supabase =
+            require("@/lib/supabase/service-role").getServiceRoleClient();
+          const query = {
+            delete: jest.fn().mockReturnThis(),
+            eq: jest.fn().mockReturnThis(),
+            select: jest.fn().mockResolvedValue({ data, error: null }),
+          };
+          supabase.from.mockReturnValue(query);
 
+          await expect(
+            budgetService.deleteBudget("budget-123", "user-123"),
+          ).resolves.toBe(expected);
+          expect(query.eq).toHaveBeenCalledWith("id", "budget-123");
+          expect(query.eq).toHaveBeenCalledWith("user_id", "user-123");
+          expect(query.select).toHaveBeenCalledWith("id");
+        },
+      );
+
+      it("propagates database deletion failures", async () => {
+        const supabase =
+          require("@/lib/supabase/service-role").getServiceRoleClient();
+        const query = {
+          delete: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          select: jest
+            .fn()
+            .mockResolvedValue({
+              data: null,
+              error: { message: "Database unavailable" },
+            }),
+        };
+        supabase.from.mockReturnValue(query);
         await expect(
           budgetService.deleteBudget("budget-123", "user-123"),
-        ).resolves.not.toThrow();
+        ).rejects.toThrow("Failed to delete budget: Database unavailable");
       });
     });
   });
@@ -743,7 +839,8 @@ describe("BudgetService", () => {
         }),
       ];
 
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -777,7 +874,8 @@ describe("BudgetService", () => {
         }),
       ];
 
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -808,7 +906,8 @@ describe("BudgetService", () => {
         }),
       ];
 
-      const supabase = require("@/lib/supabase/service-role").getServiceRoleClient();
+      const supabase =
+        require("@/lib/supabase/service-role").getServiceRoleClient();
       supabase.from.mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({

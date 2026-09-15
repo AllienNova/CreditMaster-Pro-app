@@ -20,7 +20,8 @@ const mockUpdateBudget = jest.fn();
 
 jest.mock("@/lib/auth/jwt-validation", () => ({
   jwtValidation: {
-    validateFromHeaders: (...args: unknown[]) => mockValidateFromHeaders(...args),
+    validateFromHeaders: (...args: unknown[]) =>
+      mockValidateFromHeaders(...args),
   },
 }));
 jest.mock("@/lib/auth/resolve-role", () => ({
@@ -66,7 +67,12 @@ describe("POST /api/financial/budgets/adjust", () => {
     });
     mockResolveRoleFromDb.mockResolvedValue("premium");
     mockSuggest.mockResolvedValue([
-      { id: "r1", category: "groceries", currentAmount: 400, suggestedAmount: 550 },
+      {
+        id: "r1",
+        category: "groceries",
+        currentAmount: 400,
+        suggestedAmount: 550,
+      },
     ]);
     mockGetBudgetsByUser.mockResolvedValue([
       { id: "b-1", category: "groceries", budgetedAmount: 400 },
@@ -100,6 +106,17 @@ describe("POST /api/financial/budgets/adjust", () => {
   });
 
   describe("what it refuses to touch", () => {
+    it("skips a budget that disappears before the update", async () => {
+      mockUpdateBudget.mockResolvedValue(null);
+      const res = await POST(req());
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.appliedCount).toBe(0);
+      expect(body.applied).toEqual([]);
+      expect(body.skipped[0].reason).toMatch(/no longer exists/);
+    });
+
     it("skips a category the user has no budget for, and does NOT create one", async () => {
       mockGetBudgetsByUser.mockResolvedValue([]);
       const body = await (await POST(req())).json();
@@ -121,7 +138,12 @@ describe("POST /api/financial/budgets/adjust", () => {
       "skips a suggested amount of %s rather than writing it",
       async (amount) => {
         mockSuggest.mockResolvedValue([
-          { id: "r1", category: "groceries", currentAmount: 400, suggestedAmount: amount },
+          {
+            id: "r1",
+            category: "groceries",
+            currentAmount: 400,
+            suggestedAmount: amount,
+          },
         ]);
         const body = await (await POST(req())).json();
         expect(mockUpdateBudget).not.toHaveBeenCalled();
@@ -132,12 +154,26 @@ describe("POST /api/financial/budgets/adjust", () => {
 
   it("applies each of several suggestions and counts them", async () => {
     mockSuggest.mockResolvedValue([
-      { id: "r1", category: "groceries", currentAmount: 400, suggestedAmount: 550 },
-      { id: "r2", category: "dining_out", currentAmount: 200, suggestedAmount: 120 },
+      {
+        id: "r1",
+        category: "groceries",
+        currentAmount: 400,
+        suggestedAmount: 550,
+      },
+      {
+        id: "r2",
+        category: "dining_out",
+        currentAmount: 200,
+        suggestedAmount: 120,
+      },
     ]);
     mockGetBudgetsByUser
-      .mockResolvedValueOnce([{ id: "b-1", category: "groceries", budgetedAmount: 400 }])
-      .mockResolvedValueOnce([{ id: "b-2", category: "dining_out", budgetedAmount: 200 }]);
+      .mockResolvedValueOnce([
+        { id: "b-1", category: "groceries", budgetedAmount: 400 },
+      ])
+      .mockResolvedValueOnce([
+        { id: "b-2", category: "dining_out", budgetedAmount: 200 },
+      ]);
     mockUpdateBudget
       .mockResolvedValueOnce({ id: "b-1", budgetedAmount: 550 })
       .mockResolvedValueOnce({ id: "b-2", budgetedAmount: 120 });

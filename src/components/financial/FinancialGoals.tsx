@@ -19,7 +19,7 @@ interface FinancialGoal {
   name: string;
   targetAmount: number;
   currentAmount: number;
-  targetDate: Date;
+  targetDate: string | null;
   status: "active" | "completed" | "paused";
   createdAt: Date;
 }
@@ -161,9 +161,12 @@ export default function FinancialGoals() {
     return Math.min((current / target) * 100, 100);
   };
 
-  const getDaysRemaining = (targetDate: Date): number => {
+  const getDaysRemaining = (targetDate: string | null): number | null => {
+    if (!targetDate) return null;
+    const targetTime = new Date(targetDate).getTime();
+    if (!Number.isFinite(targetTime)) return null;
     const now = new Date();
-    const diff = targetDate.getTime() - now.getTime();
+    const diff = targetTime - now.getTime();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
   };
 
@@ -439,11 +442,13 @@ export default function FinancialGoals() {
                           Due:{" "}
                         </span>
                         <span
-                          className={`font-bold ${daysRemaining < 30 ? "text-red-600" : "text-gray-900 dark:text-white"}`}
+                          className={`font-bold ${daysRemaining !== null && daysRemaining < 30 ? "text-red-600" : "text-gray-900 dark:text-white"}`}
                         >
-                          {daysRemaining > 0
-                            ? `${daysRemaining} days`
-                            : "Overdue"}
+                          {daysRemaining === null
+                            ? "No target date"
+                            : daysRemaining > 0
+                              ? `${daysRemaining} days`
+                              : "Overdue"}
                         </span>
                       </div>
                     </div>
@@ -460,7 +465,9 @@ export default function FinancialGoals() {
         <GoalInvestmentDashboard
           goals={goals.map((g): GoalSummary => {
             const progress = getProgress(g.currentAmount, g.targetAmount);
-            const isOnTrack = getDaysRemaining(g.targetDate) > 0 && progress >= 25;
+            const daysRemaining = getDaysRemaining(g.targetDate);
+            const isOnTrack =
+              daysRemaining !== null && daysRemaining > 0 && progress >= 25;
             const goalTypeMap: Record<string, InvestmentGoalType> = {
               emergency_fund: "emergency",
               debt_payoff: "custom",
@@ -480,7 +487,10 @@ export default function FinancialGoals() {
               color: g.type === "investment" ? "#8B5CF6" : g.type === "savings" ? "#3B82F6" : g.type === "emergency_fund" ? "#22C55E" : g.type === "debt_payoff" ? "#EF4444" : "#6B7280",
               targetAmount: g.targetAmount,
               currentAmount: g.currentAmount,
-              targetDate: g.targetDate,
+              targetDate:
+                g.targetDate && daysRemaining !== null
+                  ? new Date(g.targetDate)
+                  : null,
               percentComplete: progress,
               status: statusMap[g.status] || "on_track",
               monthlyContribution: 0,

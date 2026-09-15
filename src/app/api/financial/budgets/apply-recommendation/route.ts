@@ -89,6 +89,12 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     const updated = await budgetService.updateBudget(budget.id, user.id, {
       budgetedAmount: amount,
     });
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Not found", message: "This budget no longer exists." },
+        { status: 404 },
+      );
+    }
 
     return NextResponse.json(
       {

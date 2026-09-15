@@ -26,6 +26,7 @@
 
 import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
+import { createBudgetSchema } from "@/lib/financial/budget-validation";
 
 const REPO_ROOT = process.cwd();
 const MIGRATIONS_DIR = join(REPO_ROOT, "supabase", "migrations");
@@ -33,7 +34,6 @@ const TYPES_FILE = join(
   REPO_ROOT,
   "src/lib/financial/types/budget.types.ts",
 );
-const ROUTE_FILE = join(REPO_ROOT, "src/app/api/financial/budgets/route.ts");
 
 /**
  * Periods allowed by the newest migration that defines budgets_period_check.
@@ -82,12 +82,7 @@ function periodsInTypeUnion(): string[] {
 
 /** Periods the POST route accepts at the API boundary. */
 function periodsAcceptedByRoute(): string[] {
-  const src = readFileSync(ROUTE_FILE, "utf8");
-  const list = src.match(
-    /const validPeriods:\s*BudgetPeriod\[\]\s*=\s*\[([\s\S]*?)\]/,
-  );
-  if (!list) throw new Error("validPeriods not found in the budgets route");
-  return [...list[1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();
+  return [...createBudgetSchema.shape.period.options].sort();
 }
 
 describe("budget period: app and database must allow the same set", () => {
@@ -97,7 +92,7 @@ describe("budget period: app and database must allow the same set", () => {
     expect(periodsAllowedByConstraint()).toEqual(periodsInTypeUnion());
   });
 
-  it("the route's validPeriods matches the BudgetPeriod type", () => {
+  it("the route's period schema matches the BudgetPeriod type", () => {
     expect(periodsAcceptedByRoute()).toEqual(periodsInTypeUnion());
   });
 

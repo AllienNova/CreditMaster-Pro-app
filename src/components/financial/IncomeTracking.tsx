@@ -1,286 +1,255 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { PlaidTransaction } from "@/lib/financial/plaid-service";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  IncomeHistory,
+  IncomeHistoryMonths,
+  incomeHistorySchema,
+} from "@/lib/financial/income-history";
 
-interface IncomeSource {
-  name: string;
-  amount: number;
-  frequency: string;
-  lastReceived: Date;
-  transactionCount: number;
+const currency = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+function money(cents: number) {
+  return currency.format(cents / 100);
+}
+function dateLabel(date: string, monthOnly = false) {
+  return new Date(
+    `${date}${monthOnly ? "-01" : ""}T00:00:00Z`,
+  ).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    year: "numeric",
+    month: "short",
+    ...(monthOnly ? {} : { day: "numeric" as const }),
+  });
 }
 
-interface MonthlyIncome {
-  month: string;
-  amount: number;
-}
+type LoadState = { key: string; data?: IncomeHistory; error?: string };
 
 export default function IncomeTracking() {
   const { user, loading: authLoading } = useAuth();
-  const [incomeSources, setIncomeSources] = useState<IncomeSource[]>([]);
-  const [monthlyIncome, setMonthlyIncome] = useState<MonthlyIncome[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [dateRange, setDateRange] = useState<"90" | "180" | "365">("180");
-
-  const fetchIncomeData = useCallback(async () => {
-    if (!user) return;
-
-    try {
-      setLoading(true);
-
-      const response = await fetch(`/api/financial/spending?days=${dateRange}`);
-      if (!response.ok) throw new Error("Failed to fetch data");
-
-      const data = await response.json();
-
-      // Process income transactions (negative amounts in Plaid)
-      const incomeTransactions =
-        data.data.transactions?.filter((t: PlaidTransaction) => t.amount < 0) ||
-        [];
-
-      // Group by merchant/name to identify income sources
-      const sourcesMap = new Map<string, IncomeSource>();
-      incomeTransactions.forEach((txn: PlaidTransaction) => {
-        const name = txn.merchantName || txn.name;
-        if (sourcesMap.has(name)) {
-          const source = sourcesMap.get(name)!;
-          source.amount += Math.abs(txn.amount);
-          source.transactionCount++;
-          if (txn.date > source.lastReceived) {
-            source.lastReceived = txn.date;
-          }
-        } else {
-          sourcesMap.set(name, {
-            name,
-            amount: Math.abs(txn.amount),
-            frequency: "Monthly", // Simplified
-            lastReceived: txn.date,
-            transactionCount: 1,
-          });
-        }
-      });
-
-      setIncomeSources(
-        Array.from(sourcesMap.values()).sort((a, b) => b.amount - a.amount),
-      );
-
-      // Calculate monthly income
-      const monthlyMap = new Map<string, number>();
-      incomeTransactions.forEach((txn: PlaidTransaction) => {
-        const month = txn.date.toLocaleDateString("en-US", {
-          year: "numeric",
-          month: "short",
-        });
-        monthlyMap.set(
-          month,
-          (monthlyMap.get(month) || 0) + Math.abs(txn.amount),
-        );
-      });
-
-      setMonthlyIncome(
-        Array.from(monthlyMap.entries())
-          .map(([month, amount]) => ({ month, amount }))
-          .sort(
-            (a, b) => new Date(a.month).getTime() - new Date(b.month).getTime(),
-          )
-          .slice(-6),
-      );
-    } catch (error) {
-      console.error("Error fetching income data:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [user, dateRange]);
+  const [months, setMonths] = useState<IncomeHistoryMonths>("6");
+  const [retry, setRetry] = useState(0);
+  const [state, setState] = useState<LoadState>({ key: "" });
+  const userId = user?.id;
+  const key = `${userId ?? ""}:${months}:${retry}`;
 
   useEffect(() => {
-    if (!authLoading && user) {
-      void fetchIncomeData();
+    if (authLoading || !userId) return;
+    const controller = new AbortController();
+    let active = true;
+    async function load() {
+      try {
+        const response = await fetch(
+          `/api/financial/income/history?months=${months}`,
+          { signal: controller.signal, cache: "no-store" },
+        );
+        if (!response.ok)
+          throw new Error("Unable to load income history. Please try again.");
+        const payload: unknown = await response.json();
+        const data = incomeHistorySchema.parse(
+          payload && typeof payload === "object" && "data" in payload
+            ? payload.data
+            : undefined,
+        );
+        if (data.months.length !== Number(months))
+          throw new Error("Unexpected history period");
+        if (active) setState({ key, data });
+      } catch {
+        if (active)
+          setState({
+            key,
+            error: "Unable to load income history. Please try again.",
+          });
+      }
     }
-  }, [dateRange, authLoading, user, fetchIncomeData]);
+    void load();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [authLoading, userId, months, retry, key]);
 
-  const formatCurrency = (amount: number): string => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const totalIncome = incomeSources.reduce((sum, s) => sum + s.amount, 0);
-  const avgMonthly =
-    monthlyIncome.length > 0
-      ? monthlyIncome.reduce((sum, m) => sum + m.amount, 0) /
-        monthlyIncome.length
-      : 0;
-  const projectedAnnual = avgMonthly * 12;
-
-  if (loading) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
-            >
-              <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2 mb-4"></div>
-              <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-3/4"></div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if (!authLoading && !userId)
+    return <p role="status">Sign in to view your income history.</p>;
+  const current = state.key === key ? state : undefined;
+  const history = current?.data;
+  const loading = authLoading || (!history && !current?.error);
+  const largestMonth = history
+    ? Math.max(1, ...history.months.map((month) => month.totalCents))
+    : 1;
 
   return (
     <div className="space-y-6">
-      {/* Date Range Selector */}
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-            Time Period
-          </h3>
-          <div className="flex gap-2">
-            {(["90", "180", "365"] as const).map((days) => (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="font-semibold text-gray-900 dark:text-white">
+            Time period
+          </span>
+          <div
+            className="flex gap-2"
+            role="group"
+            aria-label="Income history period"
+          >
+            {(["3", "6", "12"] as const).map((value) => (
               <button
-                key={days}
+                key={value}
                 type="button"
-                onClick={() => setDateRange(days)}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${dateRange === days ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+                aria-pressed={months === value}
+                onClick={() => setMonths(value)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold ${months === value ? "bg-blue-600 text-white" : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200"}`}
               >
-                {days === "90"
-                  ? "3 Months"
-                  : days === "180"
-                    ? "6 Months"
-                    : "1 Year"}
+                {value === "12" ? "1 year" : `${value} months`}
               </button>
             ))}
           </div>
         </div>
+        <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+          The last {months} complete calendar months. Includes posted
+          transactions categorized as income; excludes pending payments,
+          unclassified deposits, and internal transfers.
+        </p>
       </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-lg shadow p-6 text-white">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold opacity-90">Total Income</h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold">
-            {formatCurrency(totalIncome)}
-          </div>
-          <div className="text-sm opacity-90 mt-1">Last {dateRange} days</div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Avg Monthly
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-gray-900 dark:text-white">
-            {formatCurrency(avgMonthly)}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Per month
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Projected Annual
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-gray-900 dark:text-white">
-            {formatCurrency(projectedAnnual)}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Based on average
-          </div>
-        </div>
-      </div>
-
-      {/* Income Sources */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-            Income Sources
-          </h2>
-          <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
-            {incomeSources.length} sources identified
-          </p>
-        </div>
-        <div className="divide-y divide-gray-200 dark:divide-slate-700">
-          {incomeSources.map((source, index) => (
+      {loading && (
+        <div
+          role="status"
+          aria-label="Loading income history"
+          className="grid grid-cols-1 md:grid-cols-3 gap-6"
+        >
+          {[1, 2, 3].map((index) => (
             <div
               key={index}
-              className="p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex-1">
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                    {source.name}
-                  </h3>
-                  <div className="flex items-center gap-4 text-sm text-gray-600 dark:text-slate-300 mt-1">
-                    <span>{source.frequency}</span>
-                    <span>•</span>
-                    <span>{source.transactionCount} payments</span>
-                    <span>•</span>
-                    <span>
-                      Last: {source.lastReceived.toLocaleDateString()}
-                    </span>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-2xl font-bold text-green-600">
-                    {formatCurrency(source.amount)}
-                  </div>
-                  <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-                    {((source.amount / totalIncome) * 100).toFixed(1)}% of total
-                  </div>
-                </div>
-              </div>
-            </div>
+              className="h-32 bg-gray-200 dark:bg-slate-700 rounded-lg animate-pulse"
+            />
           ))}
         </div>
-      </div>
-
-      {/* Monthly Trend */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
-          Monthly Income Trend
-        </h3>
-        <div className="space-y-3">
-          {monthlyIncome.map((month) => {
-            const maxAmount = Math.max(...monthlyIncome.map((m) => m.amount));
-            const percentage = (month.amount / maxAmount) * 100;
-
-            return (
-              <div key={month.month}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-semibold text-gray-900 dark:text-white">
-                    {month.month}
-                  </span>
-                  <span className="font-bold text-green-600">
-                    {formatCurrency(month.amount)}
-                  </span>
-                </div>
-                <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-4">
-                  <div
-                    className="bg-gradient-to-r from-green-500 to-green-600 h-4 rounded-full transition-all duration-500"
-                    style={{ width: `${percentage}%` }}
-                  ></div>
-                </div>
-              </div>
-            );
-          })}
+      )}
+      {current?.error && (
+        <div
+          role="alert"
+          className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
+        >
+          <p>{current.error}</p>
+          <button
+            type="button"
+            onClick={() => setRetry((value) => value + 1)}
+            className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white"
+          >
+            Try again
+          </button>
         </div>
-      </div>
+      )}
+      {history && (
+        <>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {dateLabel(history.startDate)} through{" "}
+            {dateLabel(history.endDateExclusive)} (end date excluded)
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              [
+                "Total income",
+                history.totalCents,
+                `Over ${months} complete months`,
+              ],
+              [
+                "Average monthly income",
+                history.averageMonthlyCents,
+                "Includes months with no income",
+              ],
+              [
+                "Projected annual income",
+                history.projectedAnnualCents,
+                "Estimate based on this period; not guaranteed",
+              ],
+            ].map(([label, cents, description]) => (
+              <div
+                key={label}
+                className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
+              >
+                <h2 className="text-sm font-semibold text-gray-600 dark:text-gray-300">
+                  {label}
+                </h2>
+                <p className="mt-2 text-3xl font-bold text-green-700 dark:text-green-400">
+                  {money(cents as number)}
+                </p>
+                <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                  {description}
+                </p>
+              </div>
+            ))}
+          </div>
+          <section
+            className="bg-white dark:bg-slate-800 rounded-lg shadow"
+            aria-labelledby="income-sources-heading"
+          >
+            <h2
+              id="income-sources-heading"
+              className="p-6 text-xl font-bold border-b border-gray-200 dark:border-slate-700"
+            >
+              Income sources
+            </h2>
+            {history.sources.length === 0 ? (
+              <p className="p-6 text-gray-600 dark:text-gray-300">
+                No categorized income was found for this period. Transactions
+                must be synced and categorized as income to appear here.
+              </p>
+            ) : (
+              <ul className="divide-y divide-gray-200 dark:divide-slate-700">
+                {history.sources.map((source) => (
+                  <li
+                    key={source.name}
+                    className="p-6 flex flex-wrap justify-between gap-3"
+                  >
+                    <div>
+                      <h3 className="text-lg font-semibold">{source.name}</h3>
+                      <p className="text-sm text-gray-600 dark:text-gray-300">
+                        {source.paymentCount}{" "}
+                        {source.paymentCount === 1 ? "payment" : "payments"} ·
+                        Last received {dateLabel(source.lastReceived)}
+                      </p>
+                    </div>
+                    <p className="text-2xl font-bold text-green-700 dark:text-green-400">
+                      {money(source.totalCents)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section
+            className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
+            aria-labelledby="income-trend-heading"
+          >
+            <h2 id="income-trend-heading" className="text-xl font-bold mb-4">
+              Monthly income
+            </h2>
+            <ul className="space-y-4">
+              {history.months.map((month) => (
+                <li key={month.month}>
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span>{dateLabel(month.month, true)}</span>
+                    <span>{money(month.totalCents)}</span>
+                  </div>
+                  <div
+                    className="mt-2 h-3 rounded-full bg-gray-100 dark:bg-slate-700"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="h-3 rounded-full bg-green-600"
+                      style={{
+                        width: `${(month.totalCents / largestMonth) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
     </div>
   );
 }

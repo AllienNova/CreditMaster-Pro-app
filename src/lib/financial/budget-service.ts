@@ -423,7 +423,7 @@ export class BudgetService {
     budgetId: string,
     userId: string,
     updates: UpdateBudgetInput,
-  ): Promise<Budget> {
+  ): Promise<Budget | null> {
     const updateData: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
@@ -454,9 +454,11 @@ export class BudgetService {
       .select()
       .single();
 
-    if (error || !data) {
+    if (error?.code === "PGRST116") return null;
+    if (error) {
       throw new Error(`Failed to update budget: ${error?.message}`);
     }
+    if (!data) return null;
 
     return mapRowToBudget(data as BudgetRow);
   }
@@ -465,17 +467,18 @@ export class BudgetService {
    * Delete a budget
    */
   async deleteBudget(budgetId: string, userId: string): Promise<boolean> {
-    const { error } = await supabase()
+    const { data, error } = await supabase()
       .from("budgets")
       .delete()
       .eq("id", budgetId)
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .select("id");
 
     if (error) {
       throw new Error(`Failed to delete budget: ${error.message}`);
     }
 
-    return true;
+    return (data?.length ?? 0) > 0;
   }
 
   /**

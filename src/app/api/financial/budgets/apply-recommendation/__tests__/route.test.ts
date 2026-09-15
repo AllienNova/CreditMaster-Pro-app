@@ -19,7 +19,8 @@ const mockUpdateBudget = jest.fn();
 
 jest.mock("@/lib/auth/jwt-validation", () => ({
   jwtValidation: {
-    validateFromHeaders: (...args: unknown[]) => mockValidateFromHeaders(...args),
+    validateFromHeaders: (...args: unknown[]) =>
+      mockValidateFromHeaders(...args),
   },
 }));
 jest.mock("@/lib/auth/resolve-role", () => ({
@@ -37,7 +38,8 @@ import { POST } from "../route";
 const USER = "user-1";
 
 function req(body: unknown): NextRequest {
-  const url = "http://localhost:3000/api/financial/budgets/apply-recommendation";
+  const url =
+    "http://localhost:3000/api/financial/budgets/apply-recommendation";
   return {
     url,
     method: "POST",
@@ -129,6 +131,16 @@ describe("POST /api/financial/budgets/apply-recommendation", () => {
       mockUpdateBudget.mockRejectedValue(new Error("db down"));
       const res = await POST(req({ category: "groceries", amount: 550 }));
       expect(res.status).toBe(500);
+    });
+
+    it("returns 404 when the budget disappears before the update", async () => {
+      mockUpdateBudget.mockResolvedValue(null);
+      const res = await POST(req({ category: "groceries", amount: 550 }));
+      const body = await res.json();
+
+      expect(res.status).toBe(404);
+      expect(body.message).toMatch(/no longer exists/);
+      expect(body.applied).toBeUndefined();
     });
   });
 });

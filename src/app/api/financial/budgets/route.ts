@@ -11,12 +11,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { budgetService } from "@/lib/financial/budget-service";
 import { withPermission } from "@/lib/auth/api-guard";
 import { JWTUser } from "@/lib/auth/jwt-validation";
+import type { BudgetCategoryValue } from "@/lib/financial/types/budget.types";
 import {
-  CreateBudgetInput,
-  BudgetCategoryValue,
-  BudgetPeriod,
-  BUDGET_CATEGORIES,
-} from "@/lib/financial/types/budget.types";
+  createBudgetSchema,
+  budgetValidationError,
+} from "@/lib/financial/budget-validation";
 
 /**
  * GET /api/financial/budgets
@@ -66,88 +65,23 @@ export const POST = withPermission(
   "financial:create_budgets",
   async (request: NextRequest, user: JWTUser) => {
     try {
-      const body = await request.json();
-      const {
-        name,
-        category,
-        budgetedAmount,
-        period,
-        rolloverEnabled,
-        alertThreshold,
-      } = body;
-
-      // Validate required fields
-      if (!name || !category || !budgetedAmount || !period) {
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
         return NextResponse.json(
-          {
-            error: "Missing required fields",
-            required: ["name", "category", "budgetedAmount", "period"],
-          },
+          { error: "Invalid JSON body" },
           { status: 400 },
         );
       }
-
-      // Validate category
-      const validCategories = Object.values(BUDGET_CATEGORIES);
-      if (!validCategories.includes(category)) {
+      const parsed = createBudgetSchema.safeParse(body);
+      if (!parsed.success) {
         return NextResponse.json(
-          {
-            error: "Invalid category",
-            validCategories,
-          },
+          budgetValidationError(parsed.error, body, true),
           { status: 400 },
         );
       }
-
-      // Validate period
-      const validPeriods: BudgetPeriod[] = [
-        "weekly",
-        "biweekly",
-        "monthly",
-        "quarterly",
-        "yearly",
-      ];
-      if (!validPeriods.includes(period)) {
-        return NextResponse.json(
-          {
-            error: "Invalid period",
-            validPeriods,
-          },
-          { status: 400 },
-        );
-      }
-
-      // Validate amount
-      if (typeof budgetedAmount !== "number" || budgetedAmount <= 0) {
-        return NextResponse.json(
-          { error: "Budget amount must be a positive number" },
-          { status: 400 },
-        );
-      }
-
-      // Validate alert threshold if provided
-      if (
-        alertThreshold !== undefined &&
-        (typeof alertThreshold !== "number" ||
-          alertThreshold < 0 ||
-          alertThreshold > 100)
-      ) {
-        return NextResponse.json(
-          { error: "Alert threshold must be between 0 and 100" },
-          { status: 400 },
-        );
-      }
-
-      const input: CreateBudgetInput = {
-        userId: user.id,
-        name,
-        category,
-        budgetedAmount,
-        period,
-        rolloverEnabled,
-        alertThreshold,
-      };
-
+      const input = { ...parsed.data, userId: user.id };
       const budget = await budgetService.createBudget(input);
 
       return NextResponse.json(
