@@ -511,6 +511,29 @@ export interface CoachDashboard {
   // AI message
   coachMessage: string;
   focusArea: string;
+
+  // Headline figures for the coach screen. Every value is already computed
+  // inside the dashboard route's financial context; this exposes them instead
+  // of making the client fetch a second context to render its own header.
+  snapshot: CoachFinancialSnapshot;
+}
+
+/**
+ * Mirrors the fields `financialContextEngine.getFinancialSummary` derives, but
+ * built from the context the dashboard route has already loaded rather than
+ * recomputing a whole second context per request.
+ */
+export interface CoachFinancialSnapshot {
+  healthScore: number;
+  healthGrade: "A" | "B" | "C" | "D" | "F";
+  netWorth: number;
+  totalDebt: number;
+  monthlyIncome: number;
+  monthlyExpenses: number;
+  /** Percentage, 0-100. Zero when there is no income to divide by. */
+  savingsRate: number;
+  /** Months of expenses covered by savings. Zero when expenses are zero. */
+  emergencyFundMonths: number;
 }
 
 export interface CoachProgress {

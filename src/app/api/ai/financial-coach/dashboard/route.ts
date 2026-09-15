@@ -116,6 +116,24 @@ export const GET = withAuth(
       currentDebtProgress: context.debts.totalDebt > 0 ? 0 : 100, // Would need historical data
       coachMessage,
       focusArea,
+      snapshot: {
+        healthScore: context.healthScore.overallScore,
+        healthGrade: context.healthScore.grade,
+        netWorth: context.accounts.netWorth,
+        totalDebt: context.debts.totalDebt,
+        monthlyIncome: context.transactions.totalIncome,
+        monthlyExpenses: context.transactions.totalExpenses,
+        savingsRate:
+          context.transactions.totalIncome > 0
+            ? (context.transactions.netCashFlow /
+                context.transactions.totalIncome) *
+              100
+            : 0,
+        emergencyFundMonths:
+          context.transactions.totalExpenses > 0
+            ? context.accounts.totalSavings / context.transactions.totalExpenses
+            : 0,
+      },
     };
 
     return NextResponse.json(dashboard);

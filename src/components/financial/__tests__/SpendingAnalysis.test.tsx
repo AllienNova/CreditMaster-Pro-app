@@ -24,31 +24,35 @@ jest.mock("../AISpendingInsights", () => ({
   default: () => <div data-testid="ai-spending-insights" />,
 }));
 
+/**
+ * This mock previously returned `byCategory`, `byMonth`, `averageTransaction`,
+ * `transactionCount` and merchants keyed by `name` — a shape
+ * GET /api/financial/spending has never produced. The suite passed against the
+ * fiction while the real screen threw
+ * "Cannot read properties of undefined (reading 'slice')" on every load.
+ *
+ * It now mirrors `SpendingAnalysis` in src/lib/financial/financial-service.ts:67
+ * exactly. Keep it that way: if this drifts from the server interface again,
+ * these tests stop protecting anything.
+ */
 const mockSpendingData = {
   data: {
     totalSpending: 4500,
     averageDaily: 150,
-    averageTransaction: 45,
-    transactionCount: 100,
-    byCategory: [
+    topCategories: [
       { category: "Food and Drink", amount: 800, percentage: 17.8, transactionCount: 30 },
       { category: "Shopping", amount: 1200, percentage: 26.7, transactionCount: 25 },
       { category: "Transportation", amount: 500, percentage: 11.1, transactionCount: 20 },
     ],
-    byMonth: [
-      { month: "Jan", amount: 4200 },
-      { month: "Feb", amount: 4500 },
-    ],
     topMerchants: [
-      { name: "Amazon", amount: 500, transactionCount: 10 },
-      { name: "Walmart", amount: 300, transactionCount: 8 },
+      { merchant: "Amazon", amount: 500, transactionCount: 10 },
+      { merchant: "Walmart", amount: 300, transactionCount: 8 },
     ],
+    comparisonToPreviousMonth: 7,
     insights: [
       "Your spending increased by 7% this month",
       "Shopping is your largest category",
     ],
-    income: 6000,
-    cashFlow: 1500,
   },
 };
 

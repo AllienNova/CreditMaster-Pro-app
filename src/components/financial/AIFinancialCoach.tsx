@@ -8,6 +8,10 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
+import {
+  toCoachDashboardView,
+  type CoachDashboardView,
+} from "@/lib/financial/coach-dashboard-view";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { Modal } from "@/components/ui";
@@ -68,7 +72,7 @@ export default function AIFinancialCoach() {
   const { user } = useAuth();
   const toast = useToast();
   const [loading, setLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState<CoachDashboardData | null>(
+  const [dashboardData, setDashboardData] = useState<CoachDashboardView | null>(
     null,
   );
   const [selectedPlan, setSelectedPlan] = useState<ActionPlan | null>(null);
@@ -89,7 +93,7 @@ export default function AIFinancialCoach() {
       }
 
       const data = await response.json();
-      setDashboardData(data);
+      setDashboardData(toCoachDashboardView(data));
     } catch (_error) {
       // AIFinancialCoach error: Error fetching coach dashboard
       void _error;
@@ -345,7 +349,10 @@ export default function AIFinancialCoach() {
         </div>
       )}
 
-      {/* Dave Ramsey Baby Steps */}
+      {/* Dave Ramsey Baby Steps. Hidden until a server capability fills it —
+          a permanently empty "Your Baby Steps Progress" heading reads as a
+          broken screen, not as a feature that has not shipped. */}
+      {babySteps.length > 0 && (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
         <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">
           Your Baby Steps Progress
@@ -404,8 +411,12 @@ export default function AIFinancialCoach() {
           ))}
         </div>
       </div>
+      )}
 
-      {/* Action Plans */}
+      {/* Action Plans. Same reasoning as Baby Steps above — the "Ask Your
+          Coach" control moves to the recommendations section so it stays
+          reachable while this section is hidden. */}
+      {actionPlans.length > 0 && (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-semibold text-gray-900 dark:text-white">
@@ -459,12 +470,23 @@ export default function AIFinancialCoach() {
           ))}
         </div>
       </div>
+      )}
 
       {/* AI Recommendations */}
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">
-          AI Recommendations
-        </h3>
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-xl font-semibold text-gray-900 dark:text-white">
+            AI Recommendations
+          </h3>
+          {/* Lives here rather than in Action Plans: that section hides when
+              empty, and this is the only control that opens the ask dialog. */}
+          <button
+            onClick={() => setAskCoachOpen(true)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+          >
+            Ask Your Coach
+          </button>
+        </div>
         <div className="space-y-4">
           {recommendations.slice(0, 5).map((rec) => (
             <div

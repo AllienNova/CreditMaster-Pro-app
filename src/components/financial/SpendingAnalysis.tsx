@@ -1,6 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  spendingAnalysisResponseSchema,
+  toSpendingView,
+  type SpendingAnalysisResponse,
+} from "@/lib/financial/spending-analysis-view";
 import { useAuth } from "@/hooks/useAuth";
 import {
   PieChartComponent,
@@ -12,36 +17,10 @@ import {
 import AISpendingInsights from "./AISpendingInsights";
 import { CHART_COLORS } from "@/lib/design-tokens/chart-colors";
 
-interface CategorySpending {
-  category: string;
-  amount: number;
-  percentage: number;
-  transactionCount: number;
-}
-
-interface MonthlySpending {
-  month: string;
-  amount: number;
-}
-
-interface TopMerchant {
-  name: string;
-  amount: number;
-  transactionCount: number;
-}
-
-interface SpendingData {
-  totalSpending: number;
-  averageDaily: number;
-  averageTransaction: number;
-  transactionCount: number;
-  byCategory: CategorySpending[];
-  byMonth: MonthlySpending[];
-  topMerchants: TopMerchant[];
-  insights: string[];
-  income?: number;
-  cashFlow?: number;
-}
+// The category, merchant, month and view shapes now live with the adapter in
+// @/lib/financial/spending-analysis-view, next to the schema that validates
+// them. Declaring them here is what allowed the screen's expectations to drift
+// away from the endpoint unnoticed for the life of the feature.
 
 interface CashFlowData {
   monthlyData: Array<{
@@ -122,7 +101,12 @@ interface ForecastData {
 
 export default function SpendingAnalysis() {
   const { user, loading: authLoading } = useAuth();
-  const [data, setData] = useState<SpendingData | null>(null);
+  // The validated server response, kept separate from the view the screen
+  // renders. Spending and cash flow are two independent requests; deriving the
+  // view from both means neither arrival order leaves a field undefined.
+  const [spending, setSpending] = useState<SpendingAnalysisResponse | null>(
+    null,
+  );
   const [cashFlowData, setCashFlowData] = useState<CashFlowData | null>(null);
   const [forecastData, setForecastData] = useState<ForecastData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -131,6 +115,17 @@ export default function SpendingAnalysis() {
   const [activeTab, setActiveTab] = useState<
     "spending" | "cashflow" | "forecast"
   >("spending");
+
+  // byMonth, income and cashFlow come from the cash-flow request; the rest from
+  // the spending request. Recomputing here keeps every field defined from the
+  // first render, whichever request lands first.
+  const data = useMemo(
+    () =>
+      spending
+        ? toSpendingView(spending, cashFlowData?.monthlyData ?? [])
+        : null,
+    [spending, cashFlowData],
+  );
 
   const fetchSpendingData = useCallback(async () => {
     if (!user) return;
@@ -145,7 +140,11 @@ export default function SpendingAnalysis() {
       }
 
       const result = await response.json();
-      setData(result.data);
+      // Validate at the boundary. A response missing a required scalar is a
+      // broken endpoint and belongs in the error state below, not rendered as
+      // zeroes — and a missing array now defaults to empty instead of reaching
+      // the render tree as undefined and throwing on .slice().
+      setSpending(spendingAnalysisResponseSchema.parse(result.data));
       setError(null);
     } catch (err) {
       setError(

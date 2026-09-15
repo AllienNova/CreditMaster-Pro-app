@@ -573,14 +573,46 @@ async function main() {
       // In dev, Next compiles /auth/login on first visit, so a fill fired right
       // after domcontentloaded can hit an unhydrated page — the run then aborts
       // with "LOGIN FAILED" even though the credentials are perfectly valid.
+      //
+      // Waiting for the password input to be *visible* is not enough, and that
+      // was the actual bug: the input is in the SSR markup and visible well
+      // before React hydrates. Measured against this app — fill at that moment
+      // and the values read back three seconds later as {email:"",password:0},
+      // because hydration mounts the controlled inputs from empty formData and
+      // overwrites the DOM. The click that follows submits an empty form, hits
+      // the "Please fill in all fields" branch, never navigates, and the sweep
+      // reports LOGIN FAILED against perfectly valid credentials.
+      //
+      // The submit button is the honest readiness signal. It renders
+      // "Signing in..." and disabled until useAuth's initial session check
+      // resolves, which is strictly after hydration.
       await page.goto(`${BASE}/auth/login`, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector('input[type="password"]', {
+      await page.waitForSelector('button[type="submit"]:not([disabled])', {
         state: "visible",
         timeout: 60000,
       });
       await page.fill('input[type="email"], input[placeholder*="@"]', EMAIL);
       await page.fill('input[type="password"]', password);
-      await page.click('button:has-text("Sign In")');
+
+      // Assert the values survived. If a future change reintroduces a reset,
+      // this fails here naming the cause instead of thirty seconds later as an
+      // unexplained "still at /auth/login".
+      const filled = await page.evaluate(() => ({
+        email: document.querySelector('input[type="email"]')?.value ?? "",
+        password: (document.querySelector('input[type="password"]')?.value ?? "")
+          .length,
+      }));
+      if (filled.email !== EMAIL || filled.password !== password.length) {
+        throw new Error(
+          `Sign-in form was reset after fill (email=${JSON.stringify(filled.email)}, password length=${filled.password}). ` +
+            `The page re-rendered over the entered values; submitting now would send an empty form.`,
+        );
+      }
+
+      // Match on the submit control, not its label: the label is "Signing
+      // in..." while loading, so a :has-text("Sign In") selector matches zero
+      // buttons during exactly the window this code has to survive.
+      await page.click('button[type="submit"]');
 
       // Wait for the navigation away from the login page rather than a fixed
       // sleep, with one retry: hydration can drop the very first click.
@@ -592,7 +624,7 @@ async function main() {
           break;
         } catch {
           if (attempt === 0) {
-            await page.click('button:has-text("Sign In")').catch(() => {});
+            await page.click('button[type="submit"]').catch(() => {});
           }
         }
       }
