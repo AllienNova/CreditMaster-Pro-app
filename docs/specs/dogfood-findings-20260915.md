@@ -113,6 +113,55 @@ All twelve redirect to `/dashboard?error=unauthorized`. The fixture user is not
 an admin, so this is the guard working. Measuring admin screens requires an
 admin fixture identity, which the seed does not yet create.
 
+### 8. Eight API routes fabricate financial data — 1 FIXED, 7 OPEN
+
+Found by looking at the rendered spending screen, not by any gate. The account
+had **$0 spending and 0 transactions**, and the page showed:
+
+> Unusually large dining transaction at **Fancy Restaurant** — Amount: $450,
+> Expected: $75
+> Reduce Dining Out Frequency — Current: $650, Target: $450, Save: $200/mo
+
+`/api/financial/spending/ai-insights` declared `const mockData = { ... }`,
+performed no data access of any kind, and returned it to every authenticated
+user. The file comment claimed the data came from `spending-analysis-service`;
+the route never called it.
+
+**Why `audit:mocks` said PASSED.** Detector 4 matches a constant data set as
+`const X = [{` — an array of objects. This route used `const mockData = {` — an
+object *containing* arrays. One shape gap, and the whole class walked through.
+
+Widening the detector to match both shapes, and to treat a variable whose name
+admits itself (`mock`, `fake`, `dummy`, `stub`, `placeholder`, `sample`) as an
+admission, turned up **eight** such routes, not one:
+
+| Route | What it invents |
+|---|---|
+| `financial/spending/ai-insights` | anomalies, category trends, savings — **FIXED**, now reads `spendingAnalysisService` |
+| `financial/disputes/ai-strategy` | dispute tactics and **success probabilities** |
+| `financial/investments/ai-insights` | investment insights |
+| `financial/credit-repair/ai-strategy` | dispute strategy |
+| `financial/credit/ai-insights` | credit-file insights |
+| `financial/credit-builder/ai-roadmap` | credit-building roadmap and timelines |
+| `financial/goals/optimizations` | goal optimisations and contribution figures |
+| `financial/bills/optimizations` | named providers and dollar savings |
+
+The seven remaining are recorded in `scripts/mocks-baseline.json` under
+`constantRoutes` as **shrink-only tracked debt**. Nothing new may join that
+list, and the gate prints them on every run as "invented figures for every
+user, on every request — baselined so the detector stays on, not because they
+are acceptable." They were baselined rather than fixed in one pass because
+failing the build on eight pre-existing routes is how a detector gets reverted.
+
+Ranked by risk for whoever takes them: **disputes/ai-strategy first** — a
+fabricated success probability about a legal process is the worst item in the
+set — then `investments/ai-insights` as the regulated-adjacent surface.
+
+Note the gate's separate, pre-existing report, unchanged by this work:
+**30 self-admitted stubs** reachable from a route, and **186 `Math.random()`
+sites across 34 route-reachable modules**. Both are tracked debt on the same
+shrink-only contract.
+
 ## Limits of this sweep
 
 - Web only. The mobile sweep has not been run against this stack.

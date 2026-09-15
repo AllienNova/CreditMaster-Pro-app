@@ -180,8 +180,34 @@ const DATA_ACCESS =
   // tables. Matching the call itself has no such blind spot.
   /supabase|getServiceRoleClient|getSupabase|\.from\(|prisma|stripe\.|fetch\(|createClient|\w*[Ss]ervice\.\w+\(|await\s+\w+\.(get|list|find|query|fetch)/;
 
-/** A constant array of OBJECTS — a data set, not a config value. */
-const CONSTANT_DATASET = /(?:const|let)\s+\w+\s*(?::[^=\n]+)?=\s*\[\s*\{/;
+/**
+ * A constant data set, not a config value. Two shapes:
+ *
+ *   const X = [{ ... }]          an array of objects
+ *   const X = { k: [{ ... }] }   an object whose values are arrays of objects
+ *
+ * The second shape was a hole. Only the array form was matched, so
+ * `/api/financial/spending/ai-insights` — which declares `const mockData = {`
+ * holding fabricated anomalies and recommendations, performs no data access,
+ * and returns it to any authenticated user — passed this gate cleanly. A user
+ * with zero transactions was shown "Unusually large dining transaction at
+ * Fancy Restaurant, Amount: $450". Measured in the browser, not inferred.
+ *
+ * `[^;]*?` keeps the match inside the single declaration: an object literal
+ * statement ends at its semicolon, so this cannot join one declaration's
+ * opening brace to a later declaration's array.
+ */
+const CONSTANT_DATASET =
+  /(?:const|let)\s+\w+\s*(?::[^=\n]+)?=\s*(?:\[\s*\{|\{[^;]*?:\s*\[\s*\{)/;
+
+/**
+ * A name that admits what it is. The detector's whole philosophy is
+ * self-admission: a comment saying "mock implementation" is treated as an
+ * admission, and so is naming the variable `mockData`. Narrow on purpose —
+ * these six words in a declaration inside an API route are not ambiguous.
+ */
+const SELF_ADMITTED_NAME =
+  /(?:const|let|var)\s+\w*(?:mock|fake|dummy|stub|placeholder|sample)\w*\s*(?::[^=\n]+)?=/i;
 
 // Declared ABOVE the --self-test guard on purpose: the self-test exercises
 // these two, and leaving them below it produced a TDZ ReferenceError that
@@ -231,6 +257,12 @@ if (process.argv.includes("--self-test")) {
       false, "an array of STRINGS is a config value, not a data set"],
     [`const r = await plaidService.getAccounts(user.id);\nconst X = [{ a: 1 }];`,
       false, "awaiting a service counts as data access"],
+    [`const mockData = {\n  anomalies: [{ id: "anom_1", severity: "high" }],\n};\nreturn NextResponse.json({ data: mockData });`,
+      true, "an OBJECT of arrays is a data set too — the shape that let spending/ai-insights serve fabricated anomalies past this gate"],
+    [`const response = {\n  ok: true,\n  count: 0,\n};\nreturn NextResponse.json(response);`,
+      false, "an object of scalars is a response envelope, not a data set"],
+    [`const HEADERS = { "Cache-Control": "no-store" };\nreturn NextResponse.json({}, { headers: HEADERS });`,
+      false, "a config object stays clean"],
     [`const [a, b] = await Promise.all([\n  creditBuilderService.analyzeCreditAge(id),\n  creditBuilderService.analyzeCreditMix(id),\n]);\nconst UNAVAILABLE = [{ id: "x" }];`,
       false, "a service called inside Promise.all has no await of its own — the first version of this detector called that route a fabrication while it queried two tables"],
   ];
@@ -472,14 +504,48 @@ function constantOnlyRoutes(files) {
     const rel = relative(ROOT, file);
     const text = stripComments(readFileSync(file, "utf8"));
     if (DATA_ACCESS.test(text)) continue;
-    if (!CONSTANT_DATASET.test(text)) continue;
+    // A route that asks for nothing and answers with a data set is fabricating,
+    // whether the data set is an array literal, an object of arrays, or a
+    // variable whose own name admits it.
+    if (!CONSTANT_DATASET.test(text) && !SELF_ADMITTED_NAME.test(text)) continue;
     if (CONSTANT_ROUTE_ALLOWLIST[rel.replace(/\\/g, "/")]) continue;
     out.push(rel.replace(/\\/g, "/"));
   }
   return out;
 }
 
-const constantOffenders = constantOnlyRoutes(ROUTE_FILES);
+const allConstantOffenders = constantOnlyRoutes(ROUTE_FILES);
+
+/**
+ * Shrink-only baseline for detector 4, added 2026-09-15 and deliberately
+ * separate from the allowlist above.
+ *
+ * The allowlist means "this constant is product content, the route is fine".
+ * This means the opposite: "this route fabricates a user's financial data
+ * today, it is not fine, and it may only ever get smaller." Widening the
+ * detector to catch `const mockData = {` — an object of arrays rather than an
+ * array of objects — surfaced eight pre-existing routes at once. Failing the
+ * build on all eight would get the detector reverted within a day, which is
+ * how the hole survived in the first place.
+ *
+ * Nothing new may join this list. Removing an entry is the only allowed edit.
+ */
+const CONSTANT_BASELINE = join(ROOT, "scripts", "mocks-baseline.json");
+let constantBaseline = new Set();
+let constantWhy = {};
+try {
+  const b = JSON.parse(readFileSync(CONSTANT_BASELINE, "utf8"));
+  constantBaseline = new Set(b.constantRoutes || []);
+  constantWhy = b.constantRoutesWhy || {};
+} catch {}
+
+const constantOffenders = allConstantOffenders.filter(
+  (r) => !constantBaseline.has(r),
+);
+const constantDebt = allConstantOffenders.filter((r) => constantBaseline.has(r));
+const constantFixed = [...constantBaseline].filter(
+  (r) => !allConstantOffenders.includes(r),
+);
 
 /**
  * Shrink-only baseline, same contract as audit:web-api.
@@ -544,6 +610,15 @@ if (fixedStubs.length) {
   );
   fixedStubs.forEach((k) => console.log(`    ${k}`));
 }
+console.log(
+  `  routes fabricating as their primary path: ${allConstantOffenders.length} (${constantDebt.length} baselined, ${constantOffenders.length} new)`,
+);
+if (constantFixed.length) {
+  console.log(
+    `  ${constantFixed.length} baselined route(s) no longer fabricate — prune them from scripts/mocks-baseline.json:`,
+  );
+  constantFixed.forEach((r) => console.log(`    ${r}`));
+}
 const randomTotal = [...randomInModules.values()].reduce((a, b) => a + b.count, 0);
 console.log(
   `  Math.random() in route-reachable modules: ${randomTotal} site(s) across ${randomInModules.size} file(s)`,
@@ -583,6 +658,12 @@ if (total === 0) {
       (stubOffenders.length
         ? `\n${stubOffenders.length} self-admitted stub(s) remain baselined in scripts/mocks-baseline.json.` +
           `\nThat is tracked debt, NOT a pass: each one is a route serving invented data today.`
+        : "") +
+      (constantDebt.length
+        ? `\n${constantDebt.length} route(s) still fabricate as their primary path, baselined in the same file:` +
+          constantDebt.map((r) => `\n    ${r}`).join("") +
+          `\nThese answer with invented figures for every user, on every request.` +
+          `\nBaselined so the detector stays on, not because they are acceptable.`
         : ""),
   );
   process.exit(0);

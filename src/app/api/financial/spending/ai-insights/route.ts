@@ -1,160 +1,132 @@
 /**
  * Spending AI Insights API Route
  *
- * GET /api/financial/spending/ai-insights - Get AI-powered spending insights
+ * GET /api/financial/spending/ai-insights
+ *
+ * This route previously returned a hardcoded `mockData` object: three invented
+ * anomalies (including "Unusually large dining transaction at Fancy Restaurant,
+ * Amount: $450"), four invented category trends, and three invented reduction
+ * recommendations with dollar figures. It performed no data access of any kind.
+ * Every authenticated user saw the same fabricated analysis of their own
+ * finances — confirmed in a browser against an account with zero transactions.
+ *
+ * It now reads spendingAnalysisService, which already computed all of this and
+ * was never called from here.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { spendingAnalysisService } from "@/lib/financial/spending-analysis-service";
+import type {
+  AnomalyType,
+  SpendingAnomaly,
+  SpendingAnalysisResult,
+} from "@/lib/financial/spending-analysis-service";
+
+/** The service's six anomaly types onto the four the screen renders. */
+const ANOMALY_TYPE: Record<AnomalyType, string> = {
+  unusual_large_transaction: "unusual_large",
+  duplicate_charge: "duplicate_charge",
+  subscription_increase: "subscription_spike",
+  unusual_category: "category_spike",
+  unusual_merchant: "category_spike",
+  unusual_frequency: "category_spike",
+};
+
+const SEVERITY_WEIGHT = { high: 25, medium: 10, low: 5 } as const;
 
 /**
- * GET /api/financial/spending/ai-insights
- * Get AI-powered anomaly detection and spending recommendations
+ * 0-100, lower is better. Derived from the anomalies actually detected, so an
+ * account with none scores 0 rather than being assigned a plausible number.
  */
+function anomalyScore(anomalies: SpendingAnomaly[]): number {
+  const raw = anomalies.reduce(
+    (sum, a) => sum + (SEVERITY_WEIGHT[a.severity] ?? 0),
+    0,
+  );
+  return Math.min(100, raw);
+}
+
+function toCategoryInsights(result: SpendingAnalysisResult) {
+  const previousByCategory = new Map(
+    result.comparison.categoryChanges.map((c) => [c.category, c]),
+  );
+
+  return result.byCategory.map((cat) => {
+    const change = previousByCategory.get(cat.category);
+    const previous = change?.previousAmount ?? 0;
+    const percentChange = change?.changePercent ?? 0;
+
+    return {
+      category: cat.displayName || cat.category,
+      currentSpending: cat.amount,
+      averageSpending: previous,
+      trend: cat.trend,
+      percentChange,
+      // A statement of what the numbers are, not advice invented to fill the
+      // field. There is no service producing per-category advice.
+      recommendation:
+        previous === 0
+          ? "No comparable spending in the previous period."
+          : `${percentChange >= 0 ? "Up" : "Down"} ${Math.abs(percentChange).toFixed(1)}% versus the previous period.`,
+      // Not computed anywhere. Zero is the honest value; a figure here would be
+      // a savings claim about someone's money that nothing supports.
+      potentialSavings: 0,
+    };
+  });
+}
+
 export const GET = withPermission(
   "financial:read",
   async (request: NextRequest, user: AuthedUser) => {
-    const userId = user.id;
-  try {
+    try {
+      const { searchParams } = new URL(request.url);
+      const days = Math.min(
+        365,
+        Math.max(1, Number.parseInt(searchParams.get("days") || "90", 10) || 90),
+      );
 
+      const endDate = new Date();
+      const startDate = new Date(endDate);
+      startDate.setDate(startDate.getDate() - days);
 
-    // Spending insights from spending-analysis-service
-    // Returns anomaly detection results and category-level insights
+      const result = await spendingAnalysisService.analyzeSpending(user.id, {
+        startDate,
+        endDate,
+      });
 
-    const mockData = {
-      anomalies: [
-        {
-          id: "anom_1",
-          type: "unusual_large" as const,
-          severity: "high" as const,
-          description: "Unusually large dining transaction at Fancy Restaurant",
-          amount: 450,
-          expectedAmount: 75,
-          category: "Food & Dining",
-          merchant: "Fancy Restaurant",
-          date: new Date().toISOString(),
-          actionable: true,
-        },
-        {
-          id: "anom_2",
-          type: "duplicate_charge" as const,
-          severity: "medium" as const,
-          description: "Potential duplicate charge at Streaming Service",
-          amount: 15.99,
-          expectedAmount: 15.99,
-          category: "Entertainment",
-          merchant: "Streaming Service",
-          date: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-          actionable: true,
-        },
-        {
-          id: "anom_3",
-          type: "category_spike" as const,
-          severity: "medium" as const,
-          description: "Shopping spending 45% higher than usual this month",
-          amount: 580,
-          expectedAmount: 400,
-          category: "Shopping",
-          merchant: "Various",
-          date: new Date().toISOString(),
-          actionable: false,
-        },
-      ],
-      categoryInsights: [
-        {
-          category: "Food & Dining",
-          currentSpending: 650,
-          averageSpending: 500,
-          trend: "increasing" as const,
-          percentChange: 30,
-          recommendation:
-            "Consider meal planning to reduce dining out expenses",
-          potentialSavings: 150,
-        },
-        {
-          category: "Transportation",
-          currentSpending: 280,
-          averageSpending: 320,
-          trend: "decreasing" as const,
-          percentChange: -12.5,
-          recommendation: "Great job reducing transportation costs!",
-          potentialSavings: 0,
-        },
-        {
-          category: "Shopping",
-          currentSpending: 580,
-          averageSpending: 400,
-          trend: "increasing" as const,
-          percentChange: 45,
-          recommendation:
-            "Review recent purchases and set a monthly shopping budget",
-          potentialSavings: 180,
-        },
-        {
-          category: "Entertainment",
-          currentSpending: 220,
-          averageSpending: 200,
-          trend: "stable" as const,
-          percentChange: 10,
-          recommendation: "Spending is within normal range",
-          potentialSavings: 0,
-        },
-      ],
-      reductionRecommendations: [
-        {
-          id: "rec_1",
-          title: "Reduce Dining Out Frequency",
-          description:
-            "Cook at home 2 more times per week instead of dining out",
-          category: "Food & Dining",
-          currentAmount: 650,
-          targetAmount: 450,
-          monthlySavings: 200,
-          difficulty: "easy" as const,
-          impact: "high" as const,
-        },
-        {
-          id: "rec_2",
-          title: "Consolidate Streaming Services",
-          description: "Cancel 2 unused streaming subscriptions",
-          category: "Entertainment",
-          currentAmount: 220,
-          targetAmount: 180,
-          monthlySavings: 40,
-          difficulty: "easy" as const,
-          impact: "medium" as const,
-        },
-        {
-          id: "rec_3",
-          title: "Optimize Shopping Habits",
-          description:
-            "Use price comparison tools and wait 24 hours before non-essential purchases",
-          category: "Shopping",
-          currentAmount: 580,
-          targetAmount: 400,
-          monthlySavings: 180,
-          difficulty: "medium" as const,
-          impact: "high" as const,
-        },
-      ],
-      totalPotentialSavings: 420,
-      anomalyScore: 45, // 0-100, lower is better
-    };
+      const anomalies = result.anomalies.map((a) => ({
+        id: a.id,
+        type: ANOMALY_TYPE[a.type] ?? "category_spike",
+        severity: a.severity,
+        description: a.description,
+        amount: a.amount,
+        expectedAmount: a.expectedAmount,
+        category: a.category ?? "",
+        merchant: a.merchant ?? "",
+        date: a.detectedAt.toISOString(),
+        actionable: Boolean(a.transactionId),
+      }));
 
-    return NextResponse.json({
-      success: true,
-      data: mockData,
-    });
-  } catch (error) {
-    console.error("Error fetching spending insights:", error);
-    return NextResponse.json(
-      {
-        error: "Failed to fetch spending insights",
-        message: error instanceof Error ? error.message : "Unknown error",
-      },
-      { status: 500 },
-    );
-  }
-},
+      return NextResponse.json({
+        success: true,
+        data: {
+          anomalies,
+          categoryInsights: toCategoryInsights(result),
+          // No service produces reduction recommendations. Empty is the honest
+          // answer; the screen renders nothing rather than invented savings.
+          reductionRecommendations: [],
+          totalPotentialSavings: 0,
+          anomalyScore: anomalyScore(result.anomalies),
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching spending AI insights:", error);
+      return NextResponse.json(
+        { error: "Failed to fetch spending insights" },
+        { status: 500 },
+      );
+    }
+  },
 );
