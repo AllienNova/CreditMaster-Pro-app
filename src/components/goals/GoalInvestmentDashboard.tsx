@@ -52,7 +52,7 @@ export interface GoalSummary {
   color: string;
   targetAmount: number;
   currentAmount: number;
-  targetDate: Date;
+  targetDate: Date | null;
   percentComplete: number;
   status: GoalStatus;
   monthlyContribution: number;
@@ -603,7 +603,11 @@ function GoalCard({
         <div className="mt-3 pt-3 border-t border-gray-700 flex items-center justify-between">
           <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-slate-400">
             <Clock className="w-3 h-3" />
-            <span>{new Date(goal.targetDate).toLocaleDateString()}</span>
+            <span>
+              {goal.targetDate
+                ? new Date(goal.targetDate).toLocaleDateString()
+                : "No target date"}
+            </span>
           </div>
           <button
             onClick={(e) => {
@@ -655,7 +659,9 @@ function GoalListItem({
                 {statusConfig.label}
               </span>
               <span className="text-xs text-gray-500 dark:text-slate-400">
-                Due {new Date(goal.targetDate).toLocaleDateString()}
+                {goal.targetDate
+                  ? `Due ${new Date(goal.targetDate).toLocaleDateString()}`
+                  : "No target date"}
               </span>
             </div>
           </div>

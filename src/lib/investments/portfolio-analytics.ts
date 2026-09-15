@@ -933,12 +933,25 @@ export class PortfolioAnalytics {
     holdings: any[],
     historicalData: Map<string, Array<{ date: Date; close: number }>>,
   ): number[] {
+    if (holdings.length === 0) {
+      throw new Error("Cannot calculate portfolio returns without holdings");
+    }
+
+    const holdingHistories = holdings.map((holding) => {
+      const data = historicalData.get(holding.symbol);
+      if (!data || data.length < 2) {
+        throw new Error(
+          `Insufficient historical data for portfolio returns: ${holding.symbol} requires at least two price observations`,
+        );
+      }
+      return data;
+    });
     const totalValue = holdings.reduce((sum, h) => sum + h.currentValue, 0);
     const weights = holdings.map((h) => h.currentValue / totalValue);
 
     // Get the minimum length across all holdings
     const minLength = Math.min(
-      ...Array.from(historicalData.values()).map((d) => d.length),
+      ...holdingHistories.map((data) => data.length),
     );
     const portfolioReturns: number[] = [];
 
@@ -946,8 +959,7 @@ export class PortfolioAnalytics {
       let portfolioReturn = 0;
 
       for (let j = 0; j < holdings.length; j++) {
-        const data = historicalData.get(holdings[j].symbol);
-        if (!data || data.length < i + 1) continue;
+        const data = holdingHistories[j];
 
         const prevPrice = data[i - 1].close;
         const currPrice = data[i].close;

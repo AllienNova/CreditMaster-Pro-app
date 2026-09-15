@@ -13,7 +13,8 @@
 
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import ScoreSimulatorPage from "../page";
+import CanonicalScoreSimulatorPage from "../page";
+import AlternateScoreSimulatorPage from "../../simulator/page";
 
 // Mock next/link (matches sibling page-test convention).
 jest.mock("next/link", () => {
@@ -37,7 +38,23 @@ const SCORE_NUMBER = /\b[3-8]\d{2}\b/;
 // ("+30", "-10", "+50 pts").
 const SIGNED_DELTA = /[+-]\s?\d/;
 
-describe("Credit-builder Score Simulator page (honesty)", () => {
+jest.mock("@/hooks/useAuth", () => ({
+  useAuth: () => ({ user: { id: "simulator-reader" }, loading: false }),
+}));
+
+describe.each([
+  ["/credit-builder/score-simulator", CanonicalScoreSimulatorPage],
+  ["/credit-builder/simulator", AlternateScoreSimulatorPage],
+])("Credit-builder Score Simulator page %s (honesty)", (_route, ScoreSimulatorPage) => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false });
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
   it("renders the honest 'estimate unavailable' + disclaimer state", () => {
     render(<ScoreSimulatorPage />);
     expect(screen.getByTestId("simulator-unavailable")).toBeInTheDocument();

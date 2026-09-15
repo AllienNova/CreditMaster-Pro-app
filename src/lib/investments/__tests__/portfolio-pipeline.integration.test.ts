@@ -779,17 +779,17 @@ describe("PortfolioAnalytics Pipeline", () => {
   // ==========================================================================
 
   describe("Edge Cases", () => {
-    it("should handle holdings with no historical data returning empty returns", async () => {
+    it("should reject when every holding is missing historical data", async () => {
       // All getHistory calls reject -> getHistoricalDataForHoldings returns empty map
       (marketDataService.getHistory as jest.Mock).mockRejectedValue(
         new Error("No data"),
       );
 
-      // When historicalData map is empty, Math.min(...[]) returns Infinity,
-      // causing RangeError in calculatePortfolioReturns. This is expected behavior.
       await expect(
         analytics.calculateRiskMetrics("portfolio-001", "1Y"),
-      ).rejects.toThrow();
+      ).rejects.toThrow(
+        "Insufficient historical data for portfolio returns: AAPL requires at least two price observations",
+      );
     });
 
     it("should use different cache keys for different time horizons", async () => {
@@ -1271,76 +1271,49 @@ describe("PortfolioAnalytics Pipeline", () => {
   // PERFORMANCE ATTRIBUTION — HOLDING WITH NO DATA
   // ==========================================================================
 
-  describe("Performance — Holdings with Missing Data", () => {
-    it("should return contribution 0 for holdings with no historical data (line 628)", async () => {
-      // Make one holding fail to fetch history
-      (marketDataService.getHistory as jest.Mock).mockImplementation(
-        (symbol: string) => {
-          if (symbol === "GOOGL") {
-            return Promise.reject(new Error("No data"));
-          }
-          return Promise.resolve(createMockHistoryData(60));
+  describe.each(["risk", "volatility", "performance"] as const)(
+    "%s analytics with missing history",
+    (analysis) => {
+      it.each(["rejected", "empty", "single-point"] as const)(
+        "should reject partial historical data: %s",
+        async (historyState) => {
+          (marketDataService.getHistory as jest.Mock).mockImplementation(
+            (symbol: string) => {
+              if (symbol !== "GOOGL") {
+                return Promise.resolve(createMockHistoryData(60));
+              }
+              if (historyState === "rejected") {
+                return Promise.reject(new Error("No data"));
+              }
+              return Promise.resolve({
+                ...createMockHistoryData(2),
+                data:
+                  historyState === "empty"
+                    ? []
+                    : createMockHistoryData(1).data,
+              });
+            },
+          );
+
+          const result =
+            analysis === "risk"
+              ? analytics.calculateRiskMetrics("portfolio-001", "1Y")
+              : analysis === "volatility"
+                ? analytics.getVolatilityAnalysis("portfolio-001", "1Y")
+                : analytics.getPortfolioPerformance(
+                    "portfolio-001",
+                    undefined,
+                    "1Y",
+                  );
+
+          await expect(result).rejects.toThrow(
+            "Insufficient historical data for portfolio returns: GOOGL requires at least two price observations",
+          );
+          expect(redisCache.set).not.toHaveBeenCalled();
         },
       );
-
-      const perf = await analytics.getPortfolioPerformance(
-        "portfolio-001",
-        undefined,
-        "1Y",
-      );
-
-      // Performance should still compute, with GOOGL contributing 0
-      expect(perf.portfolioId).toBe("portfolio-001");
-      expect(perf.attribution.topContributors.length).toBeGreaterThan(0);
-    });
-
-    it("should return contribution 0 for holdings with only 1 data point (line 628)", async () => {
-      (marketDataService.getHistory as jest.Mock).mockImplementation(
-        (symbol: string) => {
-          if (symbol === "GOOGL") {
-            return Promise.resolve({
-              symbol: "GOOGL",
-              interval: "1DAY",
-              data: [
-                {
-                  timestamp: new Date(),
-                  open: 100,
-                  high: 101,
-                  low: 99,
-                  close: 100,
-                  volume: 1000,
-                },
-              ],
-              startDate: new Date(),
-              endDate: new Date(),
-            });
-          }
-          return Promise.resolve(createMockHistoryData(60));
-        },
-      );
-
-      const perf = await analytics.getPortfolioPerformance(
-        "portfolio-001",
-        undefined,
-        "1Y",
-      );
-
-      // GOOGL has only 1 data point, so data.length < 2 -> contribution = 0
-      const googlContrib = [
-        ...perf.attribution.topContributors,
-        ...perf.attribution.topDetractors,
-      ].find(
-        (c: { symbol: string; contribution: number }) => c.symbol === "GOOGL",
-      );
-      if (googlContrib) {
-        expect(googlContrib.contribution).toBe(0);
-      }
-    });
-  });
-
-  // ==========================================================================
-  // PRIVATE HELPER EDGE CASES — Empty Arrays and Zero StdDev
-  // ==========================================================================
+    },
+  );
 
   describe("Private Helper Edge Cases (via public API)", () => {
     it("should handle calculateMean with empty array (line 781) via empty drawdowns", async () => {
@@ -1430,45 +1403,17 @@ describe("PortfolioAnalytics Pipeline", () => {
       }
     });
 
-    it("should handle calculateStandardDeviation with empty returns (line 789)", async () => {
-      // When historicalData has entries but each with only 1 data point,
-      // returns will be empty arrays (no pairs to compute return from)
-      const singlePointData = (symbol: string) => ({
-        symbol,
-        interval: "1DAY",
-        data: [
-          {
-            timestamp: new Date(),
-            open: 100,
-            high: 101,
-            low: 99,
-            close: 100,
-            volume: 1000,
-          },
-        ],
-        startDate: new Date(),
-        endDate: new Date(),
-      });
-
-      (marketDataService.getHistory as jest.Mock).mockImplementation(
-        (symbol: string) => Promise.resolve(singlePointData(symbol)),
+    it("should reject single-point history for every holding", async () => {
+      (marketDataService.getHistory as jest.Mock).mockResolvedValue(
+        createMockHistoryData(1),
       );
 
-      // With single data points, returns arrays are empty -> minLength = 0
-      // calculatePortfolioReturns returns [], calculateStandardDeviation([]) returns 0
-      // This may still error if other calcs don't handle empty gracefully,
-      // but it exercises the empty-array guard paths.
-      try {
-        const metrics = await analytics.calculateRiskMetrics(
-          "portfolio-001",
-          "1M",
-        );
-        // If it succeeds, volatility should be 0
-        expect(metrics.volatility.daily).toBe(0);
-      } catch {
-        // Some downstream calcs may still fail, which is acceptable
-        expect(true).toBe(true);
-      }
+      await expect(
+        analytics.calculateRiskMetrics("portfolio-001", "1M"),
+      ).rejects.toThrow(
+        "Insufficient historical data for portfolio returns: AAPL requires at least two price observations",
+      );
+      expect(redisCache.set).not.toHaveBeenCalled();
     });
 
     it("should handle downside deviation with all positive returns (line 801)", async () => {

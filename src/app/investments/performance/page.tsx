@@ -77,166 +77,6 @@ function formatLargeNumber(value: number): string {
 }
 
 // ============================================================================
-// MOCK DATA GENERATOR
-// ============================================================================
-
-function generateMockPerformanceData(period: TimePeriod): PerformanceData {
-  const periodDays: Record<TimePeriod, number> = {
-    "1W": 7,
-    "1M": 30,
-    "3M": 90,
-    "6M": 180,
-    YTD: 45,
-    "1Y": 365,
-    "3Y": 1095,
-    "5Y": 1825,
-    ALL: 2555,
-  };
-
-  const days = periodDays[period];
-  const startValue = 100000;
-  let currentValue = startValue;
-  const points: PerformancePoint[] = [];
-  let maxValue = startValue;
-  let maxDrawdown = 0;
-  let maxDrawdownDate = "";
-  let bestDay = { date: "", return: -Infinity };
-  let worstDay = { date: "", return: Infinity };
-  let positiveDays = 0;
-
-  for (let i = 0; i < days; i++) {
-    const date = new Date();
-    date.setDate(date.getDate() - (days - i));
-
-    // Simulate daily returns with slight upward bias
-    const dailyReturn = (Math.random() - 0.47) * 0.03;
-    currentValue = currentValue * (1 + dailyReturn);
-    const cumulativeReturn = ((currentValue - startValue) / startValue) * 100;
-
-    // Track max value for drawdown calculation
-    if (currentValue > maxValue) maxValue = currentValue;
-    const drawdown = ((currentValue - maxValue) / maxValue) * 100;
-    if (drawdown < maxDrawdown) {
-      maxDrawdown = drawdown;
-      maxDrawdownDate = date.toISOString().split("T")[0];
-    }
-
-    // Track best/worst days
-    if (dailyReturn > bestDay.return) {
-      bestDay = {
-        date: date.toISOString().split("T")[0],
-        return: dailyReturn * 100,
-      };
-    }
-    if (dailyReturn < worstDay.return) {
-      worstDay = {
-        date: date.toISOString().split("T")[0],
-        return: dailyReturn * 100,
-      };
-    }
-
-    if (dailyReturn > 0) positiveDays++;
-
-    // Benchmark return (S&P 500 simulation)
-    const benchmarkReturn = (Math.random() - 0.48) * 0.025;
-
-    points.push({
-      date: date,
-      value: currentValue,
-      dayReturn: dailyReturn * 100,
-      cumulativeReturn: cumulativeReturn,
-      benchmark:
-        startValue * (1 + (i / days) * 0.12 + (Math.random() - 0.5) * 0.02),
-    });
-  }
-
-  const totalReturn = currentValue - startValue;
-  const totalReturnPercent = (totalReturn / startValue) * 100;
-  const annualizedReturn = totalReturnPercent * (365 / days);
-  const benchmarkReturn = 12 * (days / 365);
-
-  // Approximate daily return std dev for Sharpe
-  const dailyReturns = points.map((p) => p.dayReturn);
-  const avgDailyReturn =
-    dailyReturns.reduce((a, b) => a + b, 0) / dailyReturns.length;
-  const variance =
-    dailyReturns.reduce((sum, r) => sum + Math.pow(r - avgDailyReturn, 2), 0) /
-    dailyReturns.length;
-  const dailyVol = Math.sqrt(variance);
-  const annualVol = dailyVol * Math.sqrt(252);
-  const sharpeRatio = annualVol > 0 ? (annualizedReturn - 4.5) / annualVol : 0;
-
-  return {
-    points,
-    totalReturn,
-    totalReturnPercent,
-    annualizedReturn,
-    bestDay: { date: bestDay.date, return: bestDay.return },
-    worstDay: { date: worstDay.date, return: worstDay.return },
-    maxDrawdown,
-    maxDrawdownDate,
-    sharpeRatio,
-    volatility: annualVol,
-    winRate: (positiveDays / days) * 100,
-    benchmarkReturn,
-    alpha: annualizedReturn - benchmarkReturn,
-  };
-}
-
-function generatePeriodReturns(): PeriodReturn[] {
-  return [
-    {
-      period: "1 Week",
-      portfolioReturn: 1.24,
-      benchmarkReturn: 0.87,
-      alpha: 0.37,
-    },
-    {
-      period: "1 Month",
-      portfolioReturn: 3.56,
-      benchmarkReturn: 2.14,
-      alpha: 1.42,
-    },
-    {
-      period: "3 Months",
-      portfolioReturn: 8.12,
-      benchmarkReturn: 6.45,
-      alpha: 1.67,
-    },
-    {
-      period: "6 Months",
-      portfolioReturn: 14.28,
-      benchmarkReturn: 11.32,
-      alpha: 2.96,
-    },
-    {
-      period: "YTD",
-      portfolioReturn: 6.78,
-      benchmarkReturn: 5.23,
-      alpha: 1.55,
-    },
-    {
-      period: "1 Year",
-      portfolioReturn: 18.45,
-      benchmarkReturn: 14.67,
-      alpha: 3.78,
-    },
-    {
-      period: "3 Years",
-      portfolioReturn: 42.12,
-      benchmarkReturn: 35.89,
-      alpha: 6.23,
-    },
-    {
-      period: "5 Years",
-      portfolioReturn: 78.34,
-      benchmarkReturn: 62.15,
-      alpha: 16.19,
-    },
-  ];
-}
-
-// ============================================================================
 // TIME PERIOD OPTIONS
 // ============================================================================
 
@@ -274,27 +114,33 @@ export default function PerformancePage() {
         `/api/investments/portfolio/performance?period=${period}`,
       );
 
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success && result.data) {
-          setPerformanceData(result.data);
-          setPeriodReturns(result.periodReturns || []);
-          return;
-        }
+      if (!response.ok) {
+        throw new Error("Performance request failed");
       }
-
-      /*
-       * No mock fallback. generateMockPerformanceData() invented this user's
-       * returns, best and worst day, max drawdown, Sharpe ratio and alpha
-       * against a benchmark — and since /api/investments/portfolio/performance
-       * did not exist, it ran for every user, every time. Fabricated investment
-       * performance is the worst thing this app could show.
-       */
-      setPerformanceData(null);
-      setPeriodReturns([]);
+      const result = await response.json();
+      if (result.success !== true) {
+        throw new Error("Performance request was unsuccessful");
+      }
+      if (result.hasHistory === false && result.data === null) {
+        setPerformanceData(null);
+        setPeriodReturns([]);
+        return;
+      }
+      if (
+        !result.data ||
+        !Array.isArray(result.data.points) ||
+        result.data.points.length < 2
+      ) {
+        throw new Error("Performance history is missing");
+      }
+      setPerformanceData(result.data);
+      setPeriodReturns(result.periodReturns || []);
     } catch {
       setPerformanceData(null);
       setPeriodReturns([]);
+      setError(
+        "We couldn't load your portfolio performance. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -346,8 +192,6 @@ export default function PerformancePage() {
     );
   }
 
-  if (!performanceData) return null;
-
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -363,15 +207,17 @@ export default function PerformancePage() {
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-slate-400">
-                <input
-                  type="checkbox"
-                  checked={showBenchmark}
-                  onChange={(e) => setShowBenchmark(e.target.checked)}
-                  className="rounded border-gray-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500"
-                />
-                Show Benchmark (S&P 500)
-              </label>
+              {performanceData?.benchmarkReturn !== undefined && (
+                <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-slate-400">
+                  <input
+                    type="checkbox"
+                    checked={showBenchmark}
+                    onChange={(e) => setShowBenchmark(e.target.checked)}
+                    className="rounded border-gray-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  Show Benchmark (S&P 500)
+                </label>
+              )}
               <button
                 onClick={() => void fetchPerformance(selectedPeriod)}
                 className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors"
@@ -383,7 +229,7 @@ export default function PerformancePage() {
         </div>
 
         {/* Summary Stats */}
-        <SummaryCards data={performanceData} />
+        {performanceData && <SummaryCards data={performanceData} />}
 
         {/* Period Selector */}
         <div className="mt-6 mb-4">
@@ -392,6 +238,7 @@ export default function PerformancePage() {
               <button
                 key={period.id}
                 onClick={() => handlePeriodChange(period.id)}
+                aria-pressed={selectedPeriod === period.id}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   selectedPeriod === period.id
                     ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm"
@@ -404,24 +251,39 @@ export default function PerformancePage() {
           </div>
         </div>
 
-        {/* Performance Chart (Visual representation) */}
-        <PerformanceChart
-          data={performanceData}
-          showBenchmark={showBenchmark}
-          period={selectedPeriod}
-        />
+        {performanceData ? (
+          <>
+            {/* Performance Chart (Visual representation) */}
+            <PerformanceChart
+              data={performanceData}
+              showBenchmark={showBenchmark}
+              period={selectedPeriod}
+            />
 
-        {/* Detailed Metrics */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-          <DrawdownAnalysis data={performanceData} />
-          <RiskMetricsCard data={performanceData} />
-        </div>
+            {/* Detailed Metrics */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+              <DrawdownAnalysis data={performanceData} />
+              <RiskMetricsCard data={performanceData} />
+            </div>
 
-        {/* Period Returns Table */}
-        <PeriodReturnsTable returns={periodReturns} />
+            {/* Period Returns Table */}
+            <PeriodReturnsTable returns={periodReturns} />
 
-        {/* Daily Returns Distribution */}
-        <DailyReturnsDistribution points={performanceData.points} />
+            {/* Daily Returns Distribution */}
+            <DailyReturnsDistribution points={performanceData.points} />
+          </>
+        ) : (
+          <div className="rounded-xl bg-white dark:bg-slate-800 p-12 text-center">
+            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+              Not enough performance history
+            </h2>
+            <p className="mt-2 text-gray-600 dark:text-slate-400">
+              Performance will appear after at least two portfolio values have
+              been recorded in this period. Try a longer period or check back
+              after your next portfolio update.
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

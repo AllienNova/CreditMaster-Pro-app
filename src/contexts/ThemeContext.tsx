@@ -43,13 +43,37 @@ function getSystemTheme(): ResolvedTheme {
   }
 }
 
-function getStoredTheme(): Theme {
-  if (typeof window === "undefined") return "system";
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === "light" || stored === "dark" || stored === "system") {
-    return stored;
+function getStoredTheme(storageKey: string, defaultTheme: Theme): Theme {
+  try {
+    const stored = window.localStorage.getItem(storageKey);
+    if (stored === "light" || stored === "dark" || stored === "system") {
+      return stored;
+    }
+  } catch {
+    // Storage can be unavailable; the configured theme still works in memory.
   }
-  return "system";
+  return defaultTheme;
+}
+
+function applyTheme(resolved: ResolvedTheme) {
+  const root = document.documentElement;
+  root.classList.remove("light", "dark");
+  root.classList.add(resolved);
+
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  if (metaThemeColor) {
+    const background = getComputedStyle(root)
+      .getPropertyValue("--background")
+      .trim();
+    metaThemeColor.setAttribute(
+      "content",
+      background
+        ? `hsl(${background})`
+        : resolved === "dark"
+          ? "#0f172a"
+          : "#ffffff",
+    );
+  }
 }
 
 interface ThemeProviderProps {
@@ -64,73 +88,49 @@ export function ThemeProvider({
   storageKey = STORAGE_KEY,
 }: ThemeProviderProps) {
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
-  const [mounted, setMounted] = useState(false);
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(
+    defaultTheme === "dark" ? "dark" : "light",
+  );
+  const [initialized, setInitialized] = useState(false);
 
-  // Initialize theme from storage on mount
   useEffect(() => {
-    const stored = getStoredTheme();
-    setThemeState(stored);
-    setMounted(true);
-  }, []);
+    setThemeState(getStoredTheme(storageKey, defaultTheme));
+    setInitialized(true);
+  }, [storageKey, defaultTheme]);
 
-  // Update resolved theme when theme changes
   useEffect(() => {
-    if (!mounted) return;
+    if (!initialized) return;
 
-    const resolved = theme === "system" ? getSystemTheme() : theme;
-    setResolvedTheme(resolved);
+    const updateTheme = (resolved: ResolvedTheme) => {
+      setResolvedTheme(resolved);
+      applyTheme(resolved);
+    };
+    updateTheme(theme === "system" ? getSystemTheme() : theme);
 
-    // Update document class
-    const root = document.documentElement;
-    root.classList.remove("light", "dark");
-    root.classList.add(resolved);
-
-    // Update meta theme-color for mobile browsers
-    // Uses computed background color from CSS variables for theme consistency
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      const bgColor = getComputedStyle(document.documentElement)
-        .getPropertyValue("--background")
-        .trim();
-      // CSS variables are in HSL format (e.g., "222.2 47.4% 11.2%")
-      // Convert to usable hsl() string for meta tag
-      metaThemeColor.setAttribute(
-        "content",
-        bgColor
-          ? `hsl(${bgColor})`
-          : resolved === "dark"
-            ? "#0f172a"
-            : "#ffffff",
-      );
-    }
-  }, [theme, mounted]);
-
-  // Listen for system theme changes
-  useEffect(() => {
-    if (!mounted || theme !== "system") return;
+    if (theme !== "system") return;
 
     try {
       const mediaQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
       if (!mediaQuery) return;
 
-      const handleChange = (e: MediaQueryListEvent) => {
-        setResolvedTheme(e.matches ? "dark" : "light");
-        document.documentElement.classList.remove("light", "dark");
-        document.documentElement.classList.add(e.matches ? "dark" : "light");
+      const handleChange = (event: MediaQueryListEvent) => {
+        updateTheme(event.matches ? "dark" : "light");
       };
-
       mediaQuery.addEventListener("change", handleChange);
       return () => mediaQuery.removeEventListener("change", handleChange);
     } catch {
-      // matchMedia not available in test environment
+      // Keep the resolved theme when the browser cannot observe preferences.
     }
-  }, [theme, mounted]);
+  }, [theme, initialized]);
 
   const setTheme = useCallback(
     (newTheme: Theme) => {
       setThemeState(newTheme);
-      localStorage.setItem(storageKey, newTheme);
+      try {
+        window.localStorage.setItem(storageKey, newTheme);
+      } catch {
+        // A denied or full store must not prevent an in-memory theme change.
+      }
     },
     [storageKey],
   );
@@ -147,15 +147,6 @@ export function ThemeProvider({
     toggleTheme,
     isDark: resolvedTheme === "dark",
   };
-
-  // Prevent flash of wrong theme
-  if (!mounted) {
-    return (
-      <ThemeContext.Provider value={value}>
-        <div style={{ visibility: "hidden" }}>{children}</div>
-      </ThemeContext.Provider>
-    );
-  }
 
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
