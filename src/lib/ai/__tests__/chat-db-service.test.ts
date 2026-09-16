@@ -15,7 +15,7 @@ import type {
 
 // Mock Supabase — define inside factory to avoid TDZ with jest.mock hoisting
 jest.mock("@/lib/supabase/service-role", () => {
-  const _client = { from: jest.fn(), rpc: jest.fn() };
+  const _client = { from: jest.fn<(...args: any[]) => any>(), rpc: jest.fn<(...args: any[]) => any>() };
   return { getServiceRoleClient: () => _client };
 });
 
@@ -58,14 +58,14 @@ describe("ChatDatabaseService", () => {
       };
 
       const mockFrom = {
-        insert: jest.fn<any>().mockReturnThis(),
-        select: jest.fn<any>().mockReturnThis(),
+        insert: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
         single: jest
-          .fn<any>()
+          .fn<() => Promise<any>>()
           .mockResolvedValue({ data: mockDbSession, error: null }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const session = await chatDbService.createSession(mockUserId, request);
 
@@ -84,14 +84,14 @@ describe("ChatDatabaseService", () => {
       };
 
       const mockFrom = {
-        insert: jest.fn<any>().mockReturnThis(),
-        select: jest.fn<any>().mockReturnThis(),
+        insert: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
         single: jest
-          .fn<any>()
+          .fn<() => Promise<any>>()
           .mockResolvedValue({ data: null, error: { message: "DB error" } }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       await expect(
         chatDbService.createSession(mockUserId, request),
@@ -111,9 +111,9 @@ describe("ChatDatabaseService", () => {
 
       for (const sessionType of sessionTypes) {
         const mockFrom = {
-          insert: jest.fn<any>().mockReturnThis(),
-          select: jest.fn<any>().mockReturnThis(),
-          single: jest.fn<any>().mockResolvedValue({
+          insert: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+          select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+          single: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
             data: {
               id: mockSessionId,
               user_id: mockUserId,
@@ -132,7 +132,7 @@ describe("ChatDatabaseService", () => {
           }),
         };
 
-        (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+        (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
         const session = await chatDbService.createSession(mockUserId, {
           sessionType,
@@ -165,14 +165,14 @@ describe("ChatDatabaseService", () => {
       };
 
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
         single: jest
-          .fn<any>()
+          .fn<() => Promise<any>>()
           .mockResolvedValue({ data: mockDbSession, error: null }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const session = await chatDbService.getSession(mockSessionId, mockUserId);
 
@@ -184,14 +184,14 @@ describe("ChatDatabaseService", () => {
 
     it("should return null if session not found", async () => {
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
         single: jest
-          .fn<any>()
+          .fn<() => Promise<any>>()
           .mockResolvedValue({ data: null, error: { code: "PGRST116" } }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const session = await chatDbService.getSession(mockSessionId, mockUserId);
 
@@ -200,14 +200,14 @@ describe("ChatDatabaseService", () => {
 
     it("should throw error for database errors", async () => {
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
         single: jest
-          .fn<any>()
+          .fn<() => Promise<any>>()
           .mockResolvedValue({ data: null, error: { message: "DB error" } }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       await expect(
         chatDbService.getSession(mockSessionId, mockUserId),
@@ -253,17 +253,17 @@ describe("ChatDatabaseService", () => {
       ];
 
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
-        range: jest.fn<any>().mockResolvedValue({
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        range: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
           data: mockSessions,
           error: null,
           count: 2,
         }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const result = await chatDbService.listSessions(mockUserId);
 
@@ -274,17 +274,17 @@ describe("ChatDatabaseService", () => {
 
     it("should filter by session type", async () => {
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
-        range: jest.fn<any>().mockResolvedValue({
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        range: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
           data: [],
           error: null,
           count: 0,
         }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       await chatDbService.listSessions(mockUserId, {
         sessionType: "budget",
@@ -295,17 +295,17 @@ describe("ChatDatabaseService", () => {
 
     it("should filter by status", async () => {
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
-        range: jest.fn<any>().mockResolvedValue({
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        range: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
           data: [],
           error: null,
           count: 0,
         }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       await chatDbService.listSessions(mockUserId, {
         status: "archived",
@@ -316,17 +316,17 @@ describe("ChatDatabaseService", () => {
 
     it("should support pagination", async () => {
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
-        range: jest.fn<any>().mockResolvedValue({
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        range: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
           data: [],
           error: null,
           count: 50,
         }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const result = await chatDbService.listSessions(mockUserId, {
         limit: 10,
@@ -347,10 +347,10 @@ describe("ChatDatabaseService", () => {
   describe("updateSession", () => {
     it("should update session title", async () => {
       const mockFrom = {
-        update: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        select: jest.fn<any>().mockReturnThis(),
-        single: jest.fn<any>().mockResolvedValue({
+        update: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        single: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
           data: {
             id: mockSessionId,
             user_id: mockUserId,
@@ -369,7 +369,7 @@ describe("ChatDatabaseService", () => {
         }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const session = await chatDbService.updateSession(
         mockSessionId,
@@ -382,10 +382,10 @@ describe("ChatDatabaseService", () => {
 
     it("should update session status", async () => {
       const mockFrom = {
-        update: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        select: jest.fn<any>().mockReturnThis(),
-        single: jest.fn<any>().mockResolvedValue({
+        update: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        single: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
           data: {
             id: mockSessionId,
             user_id: mockUserId,
@@ -404,7 +404,7 @@ describe("ChatDatabaseService", () => {
         }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const session = await chatDbService.updateSession(
         mockSessionId,
@@ -442,15 +442,15 @@ describe("ChatDatabaseService", () => {
       };
 
       const mockFrom = {
-        insert: jest.fn<any>().mockReturnThis(),
-        select: jest.fn<any>().mockReturnThis(),
+        insert: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
         single: jest
-          .fn<any>()
+          .fn<() => Promise<any>>()
           .mockResolvedValue({ data: mockDbMessage, error: null }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
-      (supabase.rpc as jest.Mock<any>).mockResolvedValue({ error: null });
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
+      (supabase.rpc as jest.Mock<() => Promise<any>>).mockResolvedValue({ error: null });
 
       const message = await chatDbService.createMessage(
         mockSessionId,
@@ -529,17 +529,17 @@ describe("ChatDatabaseService", () => {
       ];
 
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
-        range: jest.fn<any>().mockResolvedValue({
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        range: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({
           data: mockMessages,
           error: null,
           count: 2,
         }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const result = await chatDbService.listMessages(
         mockSessionId,
@@ -594,15 +594,15 @@ describe("ChatDatabaseService", () => {
       ];
 
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
         limit: jest
-          .fn<any>()
+          .fn<() => Promise<any>>()
           .mockResolvedValue({ data: mockMessages, error: null }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       const messages = await chatDbService.getRecentMessages(
         mockSessionId,
@@ -623,14 +623,14 @@ describe("ChatDatabaseService", () => {
   describe("searchMessages", () => {
     it("should search messages by content", async () => {
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        ilike: jest.fn().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
-        limit: jest.fn<any>().mockResolvedValue({ data: [], error: null }),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        ilike: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        limit: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({ data: [], error: null }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       await chatDbService.searchMessages(mockUserId, "budget");
 
@@ -639,14 +639,14 @@ describe("ChatDatabaseService", () => {
 
     it("should filter search by session ID", async () => {
       const mockFrom = {
-        select: jest.fn<any>().mockReturnThis(),
-        eq: jest.fn<any>().mockReturnThis(),
-        ilike: jest.fn().mockReturnThis(),
-        order: jest.fn<any>().mockReturnThis(),
-        limit: jest.fn<any>().mockResolvedValue({ data: [], error: null }),
+        select: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        eq: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        ilike: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        order: jest.fn<(...args: any[]) => any>().mockReturnThis(),
+        limit: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue({ data: [], error: null }),
       };
 
-      (supabase.from as jest.Mock<any>).mockReturnValue(mockFrom);
+      (supabase.from as jest.Mock).mockReturnValue(mockFrom);
 
       await chatDbService.searchMessages(mockUserId, "budget", mockSessionId);
 
