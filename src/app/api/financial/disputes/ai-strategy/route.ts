@@ -1,279 +1,240 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import {
+  createDisputeAnalyzer,
+  DISPUTE_REASONS,
+  type CreditReportItem,
+  type DisputeStrategy,
+} from "@/lib/credit-repair/ai-dispute-analyzer";
+import {
+  describeItem,
+  toCreditReportItem,
+  type CreditAccountRow,
+} from "@/lib/credit-repair/credit-account-items";
 
 /**
  * GET /api/financial/disputes/ai-strategy
- * Returns AI-powered dispute strategy recommendations including success predictions and evidence assessment
+ *
+ * Dispute strategy for the caller's own credit accounts.
+ *
+ * This route previously performed NO data access at all: it returned a
+ * hardcoded object naming "Capital One" with a 78% success probability to every
+ * user on every request. A fabricated success probability about a legal process
+ * is the most harmful item in that class, so it reads the user's real accounts
+ * and runs the existing rules-based analyzer over them.
+ *
+ * What is genuinely derived, and what is deliberately absent:
+ *
+ * - `opportunities`, `evidenceAssessments` and `overallSuccessScore` come from
+ *   `AIDisputeAnalyzer`, which is deterministic (no randomness) and keys off
+ *   each account's real type, status, open date and payment history.
+ * - `templates` is the FCRA reason catalog, presented as general reference
+ *   rather than as anything specific to this user.
+ * - `timelinePredictions` carries the statutory resolution window from that
+ *   catalog, and `milestones: []`. A per-dispute milestone schedule is not
+ *   derivable from anything the system knows, and inventing one is what this
+ *   change exists to remove.
  */
+
+const NO_STRATEGY_STEPS = [
+  "Link a credit report so disputable items can be identified",
+  "Once accounts are imported, this page ranks them by success probability",
+];
+
+type AccountJoinRow = CreditAccountRow & {
+  credit_reports: { bureau: string | null } | { bureau: string | null }[] | null;
+};
+
+/** Supabase returns an embedded row as an object or a one-element array. */
+function bureauOf(row: AccountJoinRow): CreditReportItem["bureau"] | null {
+  const embedded = Array.isArray(row.credit_reports)
+    ? row.credit_reports[0]
+    : row.credit_reports;
+  const value = (embedded?.bureau ?? "").trim().toLowerCase();
+  return value === "experian" || value === "equifax" || value === "transunion"
+    ? value
+    : null;
+}
+
+function toDifficulty(confidence: number): "easy" | "medium" | "hard" {
+  if (confidence >= 0.75) return "easy";
+  if (confidence >= 0.55) return "medium";
+  return "hard";
+}
+
+function toEvidenceStrength(score: number): "strong" | "moderate" | "weak" {
+  if (score >= 80) return "strong";
+  if (score >= 60) return "moderate";
+  return "weak";
+}
+
+function toOpportunity(
+  strategy: DisputeStrategy,
+  item: CreditReportItem,
+  rank: number,
+) {
+  return {
+    id: strategy.itemId,
+    itemType: item.type,
+    itemDescription: describeItem(item),
+    bureau: item.bureau,
+    successProbability: Math.round(strategy.confidenceScore * 100),
+    estimatedImpact: strategy.estimatedImpact.scoreIncrease,
+    recommendedStrategy: strategy.primaryReason.description,
+    strategyDescription: strategy.primaryReason.legalBasis,
+    difficulty: toDifficulty(strategy.confidenceScore),
+    timeline: `${strategy.primaryReason.timeToResolve} days`,
+    priority: rank === 0 ? "high" : rank < 3 ? "medium" : "low",
+  } as const;
+}
+
 export const GET = withPermission(
   "financial:read",
-  async (request: NextRequest, _user: AuthedUser) => {
-  try {
+  async (_request: NextRequest, user: AuthedUser) => {
+    try {
+      const supabase = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      );
 
+      const { data, error } = await supabase
+        .from("credit_accounts")
+        .select(
+          "id, account_type, creditor_name, account_number, balance, credit_limit, payment_status, opened_date, payment_history, credit_reports!inner(bureau)",
+        )
+        .eq("user_id", user.id);
 
-    // Dispute strategy data from dispute service and AI strategy engine
-    // Returns opportunities, evidence assessment, and timeline predictions
+      // A query failure is NOT an empty result. Returning [] here would render
+      // as a confident "no disputable items", which is the opposite of true.
+      if (error) {
+        throw new Error(`Failed to load credit accounts: ${error.message}`);
+      }
 
-    const mockData = {
-      opportunities: [
-        {
-          id: "opp-1",
-          itemType: "Late Payment",
-          itemDescription:
-            "Capital One - 30-day late payment from 18 months ago",
-          bureau: "all" as const,
-          successProbability: 78,
-          estimatedImpact: 25,
-          recommendedStrategy: "Goodwill Letter + Dispute",
-          strategyDescription:
-            "Combine goodwill request with factual dispute for maximum effectiveness",
-          difficulty: "easy" as const,
-          timeline: "30-45 days",
-          priority: "high" as const,
-        },
-        {
-          id: "opp-2",
-          itemType: "Collection Account",
-          itemDescription: "Medical collection - $450 from 2 years ago",
-          bureau: "experian" as const,
-          successProbability: 85,
-          estimatedImpact: 35,
-          recommendedStrategy: "Pay-for-Delete Negotiation",
-          strategyDescription: "Negotiate removal in exchange for payment",
-          difficulty: "medium" as const,
-          timeline: "45-60 days",
-          priority: "high" as const,
-        },
-        {
-          id: "opp-3",
-          itemType: "Hard Inquiry",
-          itemDescription: "Unauthorized inquiry from ABC Auto Loans",
-          bureau: "equifax" as const,
-          successProbability: 92,
-          estimatedImpact: 8,
-          recommendedStrategy: "Unauthorized Inquiry Dispute",
-          strategyDescription:
-            "Challenge inquiry as unauthorized with identity theft protection",
-          difficulty: "easy" as const,
-          timeline: "15-30 days",
-          priority: "medium" as const,
-        },
-        {
-          id: "opp-4",
-          itemType: "Charge-off",
-          itemDescription: "Credit card charge-off - $2,500 from 3 years ago",
-          bureau: "all" as const,
-          successProbability: 55,
-          estimatedImpact: 45,
-          recommendedStrategy: "Method of Verification Challenge",
-          strategyDescription:
-            "Challenge bureau's verification process and request original documentation",
-          difficulty: "hard" as const,
-          timeline: "60-90 days",
-          priority: "high" as const,
-        },
-      ],
-      templates: [
-        {
-          id: "template-1",
-          name: "Goodwill Letter",
-          description:
-            "Request removal of negative item based on positive payment history and extenuating circumstances",
-          successRate: 65,
-          bestFor: [
-            "Late payments",
-            "One-time mistakes",
-            "Long-standing customers",
-          ],
-          steps: [
-            "Acknowledge the mistake and take responsibility",
-            "Explain extenuating circumstances",
-            "Highlight positive payment history",
-            "Request goodwill adjustment",
-          ],
-          legalBasis: "Voluntary creditor action",
-        },
-        {
-          id: "template-2",
-          name: "Method of Verification (MOV)",
-          description:
-            "Challenge the bureau's investigation process and demand proof of verification",
-          successRate: 72,
-          bestFor: [
-            "Verified items",
-            "Fast bureau responses",
-            "Lack of documentation",
-          ],
-          steps: [
-            "Request detailed verification method",
-            "Challenge adequacy of investigation",
-            "Demand original documentation",
-            "Cite FCRA Section 611",
-          ],
-          legalBasis:
-            "FCRA Section 611 - Procedure in case of disputed accuracy",
-        },
-        {
-          id: "template-3",
-          name: "Pay-for-Delete Agreement",
-          description:
-            "Negotiate removal of collection account in exchange for payment",
-          successRate: 58,
-          bestFor: ["Collection accounts", "Medical debt", "Small balances"],
-          steps: [
-            "Contact collection agency",
-            "Negotiate removal terms",
-            "Get agreement in writing",
-            "Make payment only after written confirmation",
-          ],
-          legalBasis: "Voluntary agreement with creditor",
-        },
-        {
-          id: "template-4",
-          name: "Identity Theft Dispute",
-          description:
-            "Dispute fraudulent accounts or inquiries using identity theft protections",
-          successRate: 88,
-          bestFor: [
-            "Unauthorized accounts",
-            "Fraudulent inquiries",
-            "Identity theft victims",
-          ],
-          steps: [
-            "File FTC identity theft report",
-            "Submit police report",
-            "Send dispute with supporting documents",
-            "Request fraud alert",
-          ],
-          legalBasis:
-            "FCRA Section 605B - Block of information resulting from identity theft",
-        },
-      ],
-      evidenceAssessments: [
-        {
-          itemId: "item-1",
-          itemDescription: "Capital One late payment dispute",
-          evidenceStrength: "moderate" as const,
-          strengthScore: 65,
-          missingEvidence: ["Payment confirmation", "Bank statement"],
-          recommendations: [
-            "Obtain bank statement showing payment was made on time",
-            "Request payment history from Capital One",
-            "Gather proof of extenuating circumstances (medical bills, job loss)",
-          ],
-        },
-        {
-          itemId: "item-2",
-          itemDescription: "Medical collection account",
-          evidenceStrength: "strong" as const,
-          strengthScore: 85,
-          missingEvidence: [],
-          recommendations: [
-            "You have strong evidence with insurance EOB and payment records",
-            "Proceed with dispute immediately",
-            "Include all documentation in initial dispute letter",
-          ],
-        },
-        {
-          itemId: "item-3",
-          itemDescription: "Unauthorized inquiry",
-          evidenceStrength: "strong" as const,
-          strengthScore: 92,
-          missingEvidence: [],
-          recommendations: [
-            "File identity theft report with FTC",
-            "Submit police report if available",
-            "Dispute with all three bureaus simultaneously",
-          ],
-        },
-      ],
-      timelinePredictions: [
-        {
-          disputeType: "Late Payment Dispute",
-          estimatedDays: 38,
-          confidence: 82,
-          milestones: [
-            { day: 0, event: "Submit dispute letter" },
-            { day: 5, event: "Bureau receives and processes dispute" },
-            { day: 15, event: "Bureau contacts creditor for verification" },
-            { day: 30, event: "Expected response from bureau" },
-            { day: 38, event: "Final resolution" },
-          ],
-        },
-        {
-          disputeType: "Collection Account Removal",
-          estimatedDays: 52,
-          confidence: 75,
-          milestones: [
-            { day: 0, event: "Initial contact with collection agency" },
-            { day: 7, event: "Negotiate pay-for-delete terms" },
-            { day: 14, event: "Receive written agreement" },
-            { day: 21, event: "Make payment" },
-            { day: 45, event: "Verify removal from credit reports" },
-            { day: 52, event: "Confirm with all bureaus" },
-          ],
-        },
-        {
-          disputeType: "Unauthorized Inquiry",
-          estimatedDays: 22,
-          confidence: 90,
-          milestones: [
-            { day: 0, event: "Submit dispute with identity theft report" },
-            { day: 3, event: "Bureau acknowledges receipt" },
-            { day: 15, event: "Investigation complete" },
-            { day: 22, event: "Inquiry removed" },
-          ],
-        },
-      ],
-      overallSuccessScore: 76,
-      recommendedNextSteps: [
-        "Start with the unauthorized inquiry dispute - highest success rate and quickest resolution",
-        "Gather bank statements and payment records for the Capital One late payment dispute",
-        "Contact the medical collection agency to negotiate pay-for-delete terms",
-        "Prepare Method of Verification challenge for the charge-off account",
-        "Set up credit monitoring to track dispute progress across all bureaus",
-        "Document all communications with creditors and bureaus",
-      ],
-    };
+      const items = ((data ?? []) as unknown as AccountJoinRow[])
+        .map((row) => {
+          const bureau = bureauOf(row);
+          return bureau ? toCreditReportItem(row, bureau) : null;
+        })
+        .filter((item): item is CreditReportItem => item !== null);
 
-    return NextResponse.json({
-      success: true,
-      data: mockData,
-      _meta: {
-        generatedAt: new Date().toISOString(),
-        dataSourcesUsed: [
-          "dispute-service",
-          "ai-strategy-engine",
-          "success-predictions",
-        ],
-      },
-    });
-  } catch (error) {
-    console.error("Error fetching dispute AI strategy:", error);
+      const analyzer = createDisputeAnalyzer({
+        userId: user.id,
+        aggressiveness: "moderate",
+        prioritize: "success_rate",
+      });
+      const analysis = await analyzer.analyzeItems(items);
 
-    // Return fallback data for better UX
-    return NextResponse.json({
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const ordered = analysis.prioritizedItems
+        .map((id) => analysis.strategies.find((s) => s.itemId === id))
+        .filter((s): s is DisputeStrategy => Boolean(s));
+
+      const opportunities = ordered
+        .map((strategy, rank) => {
+          const item = byId.get(strategy.itemId);
+          return item ? toOpportunity(strategy, item, rank) : null;
+        })
+        .filter((o): o is NonNullable<typeof o> => o !== null);
+
+      const evidenceAssessments = ordered.map((strategy) => {
+        const item = byId.get(strategy.itemId);
+        const score = Math.round(strategy.confidenceScore * 100);
+        return {
+          itemId: strategy.itemId,
+          itemDescription: item ? describeItem(item) : strategy.itemId,
+          evidenceStrength: toEvidenceStrength(score),
+          strengthScore: score,
+          missingEvidence: strategy.supportingDocuments,
+          recommendations: strategy.warnings.length
+            ? strategy.warnings
+            : [strategy.aiAnalysis],
+        };
+      });
+
+      // One prediction per distinct reason actually recommended, so the list
+      // reflects this user's items rather than a fixed catalogue.
+      const seenReasons = new Set<string>();
+      const timelinePredictions = ordered
+        .filter((s) => {
+          if (seenReasons.has(s.primaryReason.code)) return false;
+          seenReasons.add(s.primaryReason.code);
+          return true;
+        })
+        .map((s) => ({
+          disputeType: s.primaryReason.description,
+          estimatedDays: s.primaryReason.timeToResolve,
+          confidence: Math.round(s.primaryReason.successRate * 100),
+          milestones: [] as Array<{ day: number; event: string }>,
+        }));
+
+      const templates = Object.values(DISPUTE_REASONS).map((reason) => ({
+        id: reason.code,
+        name: reason.description,
+        description: reason.legalBasis,
+        successRate: Math.round(reason.successRate * 100),
+        bestFor: [] as string[],
+        steps: [] as string[],
+        legalBasis: reason.legalBasis,
+      }));
+
+      const recommendedNextSteps = opportunities.length
+        ? [
+            `Start with ${opportunities[0].itemDescription} — highest success probability at ${opportunities[0].successProbability}%`,
+            ...opportunities
+              .slice(1, 4)
+              .map(
+                (o) =>
+                  `Then ${o.itemDescription} via ${o.recommendedStrategy} (${o.timeline})`,
+              ),
+            "Keep written records of every communication with creditors and bureaus",
+          ]
+        : NO_STRATEGY_STEPS;
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          opportunities,
+          templates,
+          evidenceAssessments,
+          timelinePredictions,
+          overallSuccessScore: Math.round(
+            analysis.overallImpact.successProbability * 100,
+          ),
+          recommendedNextSteps,
+        },
+        _meta: {
+          generatedAt: new Date().toISOString(),
+          accountsAnalyzed: items.length,
+          negativeItems: analysis.strategies.length,
+          dataSourcesUsed: ["credit_accounts", "ai-dispute-analyzer"],
+        },
+      });
+    } catch (error) {
+      console.error("Error building dispute AI strategy:", error);
+
       // Degraded, and SAYS SO. This used to answer a failed upstream call with
       // `success: false`, which is indistinguishable from a real empty result —
       // the caller could not tell a genuine "no insights yet" from an outage.
-      degraded: true,
-      success: true,
-      data: {
-        opportunities: [],
-        templates: [],
-        evidenceAssessments: [],
-        timelinePredictions: [],
-        overallSuccessScore: 0,
-        recommendedNextSteps: [
-          "Unable to load strategy recommendations at this time",
-        ],
-      },
-      _meta: {
-        generatedAt: new Date().toISOString(),
-        fallback: true,
-      },
-    });
-  }
-},
+      return NextResponse.json({
+        degraded: true,
+        success: true,
+        data: {
+          opportunities: [],
+          templates: [],
+          evidenceAssessments: [],
+          timelinePredictions: [],
+          overallSuccessScore: 0,
+          recommendedNextSteps: [
+            "Unable to load strategy recommendations at this time",
+          ],
+        },
+        _meta: {
+          generatedAt: new Date().toISOString(),
+          fallback: true,
+        },
+      });
+    }
+  },
 );

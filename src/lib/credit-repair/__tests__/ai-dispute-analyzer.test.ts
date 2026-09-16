@@ -458,7 +458,22 @@ describe("AIDisputeAnalyzer", () => {
   // --------------------------------------------------------------------------
 
   describe("dispute reasons", () => {
-    it("should find OBSOLETE_DEBT for items older than 7 years", async () => {
+    /**
+     * This assertion used to be the opposite, and it was wrong.
+     *
+     * FCRA 15 U.S.C. 1681c(a) runs the seven-year clock from the commencement
+     * of the delinquency, not from the date the account was opened. The old
+     * rule inferred OBSOLETE_DEBT from `dateOpened` alone, so a long-held
+     * account that went delinquent recently was recommended for dispute as
+     * time-barred — wrong advice about a regulated process, and it won the
+     * primary slot because OBSOLETE_DEBT carries one of the highest success
+     * rates in the catalogue.
+     *
+     * `credit_accounts` has no first-delinquency column, so the inference is
+     * gone rather than approximated. The reason itself remains available for a
+     * user to choose knowingly.
+     */
+    it("does not infer OBSOLETE_DEBT from the account's age alone", async () => {
       const items = [
         makeCollectionItem({
           dateOpened: new Date("2015-01-01"),
@@ -469,7 +484,9 @@ describe("AIDisputeAnalyzer", () => {
       const reasons = result.strategies[0].recommendedReasons.map(
         (r) => r.code,
       );
-      expect(reasons).toContain("OBSOLETE_DEBT");
+      expect(reasons).not.toContain("OBSOLETE_DEBT");
+      // The item is still disputable on grounds that do hold.
+      expect(reasons.length).toBeGreaterThan(0);
     });
 
     it("should find applicable reasons for collections", async () => {

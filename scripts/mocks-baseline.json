@@ -3,19 +3,19 @@
   "_notAPass": "Every entry here is a route serving invented or empty data to a real user TODAY. Baselining records the debt so nothing NEW lands; it does not make any of it correct.",
   "_frozen": "2026-08-17",
   "_harmRanking": {
-    "HIGH — invents a plausible value read as real": [
-      "src/lib/investments/crypto-analyst.ts — Math.random() on-chain metrics (activeAddresses24h, addressGrowthRate). Its own comment says \"return realistic mock data\".",
-      "src/lib/investments/ai-stock-analyst.ts — 85 Math.random() sites, the largest single fabrication surface in the codebase.",
-      "src/lib/federal-integration-service.ts — 8 stubs. checkFreshStartEligibility returns eligible:true UNCONDITIONALLY: a fabricated determination about a real federal student-loan programme. Feeds 6 routes.",
-      "src/lib/credit-bureau/{experian,equifax,transunion}-client.ts — 5 Math.random() sites each, in the clients named after real bureaus.",
-      "src/lib/financial/health-score-calculator{,-v2}.ts — insurance sub-score hardcoded to 70/\"fair\" and WEIGHTED into the user composite score. It does carry an honest factor string, but the 70 is a constant presented as a measurement."
+    "HIGH \u2014 invents a plausible value read as real": [
+      "src/lib/investments/crypto-analyst.ts \u2014 Math.random() on-chain metrics (activeAddresses24h, addressGrowthRate). Its own comment says \"return realistic mock data\".",
+      "src/lib/investments/ai-stock-analyst.ts \u2014 85 Math.random() sites, the largest single fabrication surface in the codebase.",
+      "src/lib/federal-integration-service.ts \u2014 8 stubs. checkFreshStartEligibility returns eligible:true UNCONDITIONALLY: a fabricated determination about a real federal student-loan programme. Feeds 6 routes.",
+      "src/lib/credit-bureau/{experian,equifax,transunion}-client.ts \u2014 5 Math.random() sites each, in the clients named after real bureaus.",
+      "src/lib/financial/health-score-calculator{,-v2}.ts \u2014 insurance sub-score hardcoded to 70/\"fair\" and WEIGHTED into the user composite score. It does carry an honest factor string, but the 70 is a constant presented as a measurement."
     ],
-    "MEDIUM — placeholder text rendered to the user": [
-      "src/lib/credit-repair/negotiation-service.ts:385 — returns the literal string \"[AI-generated letter would appear here based on the prompt]\" as the negotiation letter."
+    "MEDIUM \u2014 placeholder text rendered to the user": [
+      "src/lib/credit-repair/negotiation-service.ts:385 \u2014 returns the literal string \"[AI-generated letter would appear here based on the prompt]\" as the negotiation letter."
     ],
-    "LOW — invents nothing, returns empty": [
-      "affiliate matchers (credit-card, insurance, loan) — return [] pending the MoneyLion product catalogue.",
-      "credit-repair-service, dispute-service, spending-analyzer, servicer-intelligence-engine, alpaca-broker orderbook — return [] / false.",
+    "LOW \u2014 invents nothing, returns empty": [
+      "affiliate matchers (credit-card, insurance, loan) \u2014 return [] pending the MoneyLion product catalogue.",
+      "credit-repair-service, dispute-service, spending-analyzer, servicer-intelligence-engine, alpaca-broker orderbook \u2014 return [] / false.",
       "An empty result is an honest degraded state, not a lie. It is still a feature that does not work."
     ]
   },
@@ -93,7 +93,6 @@
     "src/app/api/financial/credit/ai-insights/route.ts",
     "src/app/api/financial/credit-builder/ai-roadmap/route.ts",
     "src/app/api/financial/credit-repair/ai-strategy/route.ts",
-    "src/app/api/financial/disputes/ai-strategy/route.ts",
     "src/app/api/financial/goals/optimizations/route.ts",
     "src/app/api/financial/investments/ai-insights/route.ts"
   ],
@@ -103,7 +102,6 @@
     "src/app/api/financial/credit/ai-insights/route.ts": "Invents credit insights. Presented as analysis of the user own credit file.",
     "src/app/api/financial/credit-builder/ai-roadmap/route.ts": "Invents a credit-building roadmap with steps and timelines.",
     "src/app/api/financial/credit-repair/ai-strategy/route.ts": "Invents a dispute strategy. credit-repair-service exists and is already partly baselined for stubs.",
-    "src/app/api/financial/disputes/ai-strategy/route.ts": "Invents dispute tactics and success probabilities. A fabricated success probability about a legal process is the worst of this set.",
     "src/app/api/financial/goals/optimizations/route.ts": "Invents goal optimisations and contribution figures.",
     "src/app/api/financial/investments/ai-insights/route.ts": "Invents investment insights. Regulated-adjacent surface; treat as the highest-risk item after disputes."
   }

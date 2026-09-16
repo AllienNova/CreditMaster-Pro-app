@@ -73,7 +73,7 @@ export interface AnalyzerConfig {
 // DISPUTE REASONS DATABASE
 // ============================================================================
 
-const DISPUTE_REASONS: Record<string, DisputeReason> = {
+export const DISPUTE_REASONS: Record<string, DisputeReason> = {
   NOT_MINE: {
     code: "NOT_MINE",
     description: "This account does not belong to me",
@@ -331,14 +331,24 @@ export class AIDisputeAnalyzer {
   private findApplicableReasons(item: CreditReportItem): DisputeReason[] {
     const reasons: DisputeReason[] = [];
 
-    // Check account age for obsolete debt
-    if (item.dateOpened) {
-      const ageYears =
-        (Date.now() - item.dateOpened.getTime()) / (365 * 24 * 60 * 60 * 1000);
-      if (ageYears > 7) {
-        reasons.push(DISPUTE_REASONS.OBSOLETE_DEBT);
-      }
-    }
+    // OBSOLETE_DEBT is deliberately NOT inferred from the account's age.
+    //
+    // FCRA 15 U.S.C. 1681c(a) runs the seven-year clock from "the date of the
+    // commencement of the delinquency which immediately preceded" the adverse
+    // action — NOT from the date the account was opened. A card opened in 2016
+    // that first went delinquent last year is fully reportable, and telling the
+    // user to dispute it as time-barred is wrong advice about a regulated
+    // process.
+    //
+    // The date this needs does not exist in `credit_accounts`; there is no
+    // first-delinquency column. Inferring it from `opened_date` produced
+    // exactly that wrong advice — a 2019 account was ranked as the user's top
+    // dispute opportunity, because OBSOLETE_DEBT carries one of the
+    // catalogue's highest success rates and therefore won the primary slot.
+    //
+    // The reason stays in DISPUTE_REASONS so a user can still choose it
+    // knowingly. Restoring the automatic inference needs the first-delinquency
+    // date stored, not a cleverer guess at it.
 
     // Collections
     if (item.type === "collection") {
@@ -626,9 +636,13 @@ export class AIDisputeAnalyzer {
       0,
     );
 
-    const avgConfidence =
-      topStrategies.reduce((sum, s) => sum + s.confidenceScore, 0) /
-      topStrategies.length;
+    // A user with nothing disputable is the common case, not an edge case, and
+    // dividing by zero here produced NaN — which serialises to null and reaches
+    // the UI as a missing score rather than an honest zero.
+    const avgConfidence = topStrategies.length
+      ? topStrategies.reduce((sum, s) => sum + s.confidenceScore, 0) /
+        topStrategies.length
+      : 0;
 
     return {
       potentialScoreIncrease: Math.round(potentialScoreIncrease),

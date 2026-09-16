@@ -1,12 +1,154 @@
 {
   "users": [
-    { "id": "0ae37503-d192-4bdf-acd9-cd7dc169103a", "email": "dogios@fynvita.test", "role": "owner" },
-    { "id": "6ba6571a-b562-45fd-9247-7e94cce84cde", "email": "verification-other@fynvita.test", "role": "other" }
+    {
+      "id": "0ae37503-d192-4bdf-acd9-cd7dc169103a",
+      "email": "dogios@fynvita.test",
+      "role": "owner"
+    },
+    {
+      "id": "6ba6571a-b562-45fd-9247-7e94cce84cde",
+      "email": "verification-other@fynvita.test",
+      "role": "other"
+    }
   ],
   "records": [
-    { "table": "disputes", "id": "d0900001-0000-4000-8000-000000000001", "domain": "disputes", "values": { "bureau": "experian", "item_type": "collection", "item_description": "Verification collection item", "reason": "not_mine", "letter_content": "Verification dispute letter." } },
-    { "table": "documents", "id": "d0900002-0000-4000-8000-000000000002", "domain": "documents", "values": { "type": "credit_report", "name": "verification.pdf", "original_name": "verification.pdf", "size": 1024, "mime_type": "application/pdf", "s3_key": "verification/report.pdf" } },
-    { "table": "financial_goals", "id": "d0900003-0000-4000-8000-000000000003", "domain": "goals", "values": { "type": "savings", "name": "Verification savings goal", "target_amount": 5000 } },
-    { "table": "strategy_library", "id": "d0900004-0000-4000-8000-000000000004", "domain": "strategies", "values": { "name": "Verification strategy", "slug": "verification-strategy", "category": "custom", "config": {} } }
+    {
+      "table": "disputes",
+      "id": "d0900001-0000-4000-8000-000000000001",
+      "domain": "disputes",
+      "values": {
+        "bureau": "experian",
+        "item_type": "collection",
+        "item_description": "Verification collection item",
+        "reason": "not_mine",
+        "letter_content": "Verification dispute letter."
+      }
+    },
+    {
+      "table": "documents",
+      "id": "d0900002-0000-4000-8000-000000000002",
+      "domain": "documents",
+      "values": {
+        "type": "credit_report",
+        "name": "verification.pdf",
+        "original_name": "verification.pdf",
+        "size": 1024,
+        "mime_type": "application/pdf",
+        "s3_key": "verification/report.pdf"
+      }
+    },
+    {
+      "table": "financial_goals",
+      "id": "d0900003-0000-4000-8000-000000000003",
+      "domain": "goals",
+      "values": {
+        "type": "savings",
+        "name": "Verification savings goal",
+        "target_amount": 5000
+      }
+    },
+    {
+      "table": "strategy_library",
+      "id": "d0900004-0000-4000-8000-000000000004",
+      "domain": "strategies",
+      "values": {
+        "name": "Verification strategy",
+        "slug": "verification-strategy",
+        "category": "custom",
+        "config": {}
+      }
+    },
+    {
+      "table": "credit_reports",
+      "id": "d0900005-0000-4000-8000-000000000005",
+      "domain": "credit",
+      "values": {
+        "bureau": "experian",
+        "report_date": "2026-08-01",
+        "credit_score": 648,
+        "raw_data": {},
+        "parsed_data": {},
+        "report_data": {},
+        "accounts": [],
+        "inquiries": [],
+        "collections": []
+      }
+    },
+    {
+      "table": "credit_accounts",
+      "id": "d0900006-0000-4000-8000-000000000006",
+      "domain": "credit",
+      "values": {
+        "report_id": "d0900005-0000-4000-8000-000000000005",
+        "account_type": "credit_card",
+        "creditor_name": "Verification Bank",
+        "account_number": "****1234",
+        "balance": 1240.55,
+        "credit_limit": 3000,
+        "payment_status": "late_30",
+        "opened_date": "2019-03-14",
+        "payment_history": [
+          "C",
+          "C",
+          "30",
+          "C",
+          "C"
+        ]
+      }
+    },
+    {
+      "table": "credit_accounts",
+      "id": "d0900007-0000-4000-8000-000000000007",
+      "domain": "credit",
+      "values": {
+        "report_id": "d0900005-0000-4000-8000-000000000005",
+        "account_type": "collection",
+        "creditor_name": "Verification Recovery LLC",
+        "balance": 450,
+        "payment_status": "collection",
+        "opened_date": "2021-06-02",
+        "payment_history": []
+      }
+    },
+    {
+      "table": "credit_accounts",
+      "id": "d0900008-0000-4000-8000-000000000008",
+      "domain": "credit",
+      "values": {
+        "report_id": "d0900005-0000-4000-8000-000000000005",
+        "account_type": "credit_card",
+        "creditor_name": "Verification Charge Co",
+        "account_number": "****9876",
+        "balance": 2500,
+        "credit_limit": 2500,
+        "payment_status": "charged_off",
+        "opened_date": "2016-01-20",
+        "payment_history": [
+          "90",
+          "90",
+          "C"
+        ]
+      }
+    },
+    {
+      "table": "credit_accounts",
+      "id": "d0900009-0000-4000-8000-000000000009",
+      "domain": "credit",
+      "values": {
+        "report_id": "d0900005-0000-4000-8000-000000000005",
+        "account_type": "credit_card",
+        "creditor_name": "Verification Good Standing",
+        "account_number": "****5555",
+        "balance": 300,
+        "credit_limit": 5000,
+        "payment_status": "current",
+        "opened_date": "2020-09-09",
+        "payment_history": [
+          "C",
+          "C",
+          "C"
+        ]
+      }
+    }
   ]
 }
