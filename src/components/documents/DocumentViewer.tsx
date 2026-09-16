@@ -212,7 +212,7 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
   return (
     <>
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <button
             type="button"

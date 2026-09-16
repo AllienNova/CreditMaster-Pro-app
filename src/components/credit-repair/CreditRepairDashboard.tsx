@@ -190,7 +190,7 @@ export default function CreditRepairDashboard({
       {/* Action Tabs */}
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow-lg">
         <div className="border-b border-gray-200 dark:border-slate-700">
-          <nav className="flex -mb-px">
+          <nav className="flex -mb-px overflow-x-auto">
             <button
               onClick={() => setActiveTab("quick")}
               className={`px-6 py-4 text-sm font-medium border-b-2 ${activeTab === "quick" ? "border-blue-500 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-slate-200 dark:text-slate-200 hover:border-gray-300 dark:border-slate-600"}`}
@@ -246,7 +246,7 @@ export default function CreditRepairDashboard({
                 key={win.id}
                 className="border border-gray-200 dark:border-slate-700 rounded-lg p-4 hover:shadow-md transition-shadow"
               >
-                <div className="flex items-start justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
                       <h4 className="text-lg font-semibold text-gray-800 dark:text-slate-100">
