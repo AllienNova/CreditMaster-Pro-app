@@ -149,6 +149,58 @@
           "C"
         ]
       }
+    },
+    {
+      "table": "credit_alerts",
+      "id": "d090000a-0000-4000-8000-00000000000a",
+      "domain": "credit",
+      "values": {
+        "type": "fraud_alert",
+        "bureau": "experian",
+        "severity": "critical",
+        "read": false,
+        "title": "Possible fraudulent application",
+        "message": "A credit application was submitted that does not match your recent activity."
+      }
+    },
+    {
+      "table": "credit_alerts",
+      "id": "d090000b-0000-4000-8000-00000000000b",
+      "domain": "credit",
+      "values": {
+        "type": "identity_theft",
+        "bureau": "equifax",
+        "severity": "high",
+        "read": false,
+        "title": "Identity theft indicator",
+        "message": "An address change was reported that you did not confirm."
+      }
+    },
+    {
+      "table": "credit_alerts",
+      "id": "d090000c-0000-4000-8000-00000000000c",
+      "domain": "credit",
+      "values": {
+        "type": "new_inquiry",
+        "bureau": "transunion",
+        "severity": "medium",
+        "read": true,
+        "title": "New hard inquiry",
+        "message": "A lender checked your credit file."
+      }
+    },
+    {
+      "table": "credit_alerts",
+      "id": "d090000d-0000-4000-8000-00000000000d",
+      "domain": "credit",
+      "values": {
+        "type": "score_increase",
+        "bureau": "experian",
+        "severity": "low",
+        "read": false,
+        "title": "Score went up",
+        "message": "Your score increased by 12 points."
+      }
     }
   ]
 }

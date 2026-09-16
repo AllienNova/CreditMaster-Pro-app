@@ -1,6 +1,11 @@
 "use client";
 
 import { Icon } from "@/components/ui/Icon";
+import {
+  fetchIdentityAlerts,
+  type IdentityAlertView,
+  type IdentityAlertsResult,
+} from "@/lib/credit-monitoring/identity-alerts-view";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
@@ -30,19 +35,10 @@ interface FreezeHistory {
   reason?: string;
 }
 
-interface IdentityAlert {
-  id: string;
-  type:
-    | "hard_inquiry"
-    | "new_account"
-    | "address_change"
-    | "suspicious_activity";
-  bureau: string;
-  description: string;
-  timestamp: Date;
-  severity: "low" | "medium" | "high";
-  resolved: boolean;
-}
+// The shape and the fetch both live in the adapter now: this screen used to
+// call `/api/credit-builder/identity-alerts`, a route nobody implemented, and
+// read `data.alerts` from the 404 it got back.
+type IdentityAlert = IdentityAlertView;
 
 export default function CreditFreezeManager() {
   const { user, loading: authLoading } = useAuth();
@@ -88,6 +84,9 @@ export default function CreditFreezeManager() {
   const [selectedBureau, setSelectedBureau] = useState<Bureau | null>(null);
   const [freezeHistory, setFreezeHistory] = useState<FreezeHistory[]>([]);
   const [identityAlerts, setIdentityAlerts] = useState<IdentityAlert[]>([]);
+  // Tracked separately from the list: an empty list because the tier does not
+  // include monitoring must not render as "no identity alerts".
+  const [alertsStatus, setAlertsStatus] = useState<IdentityAlertsResult["status"] | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [tempPin, setTempPin] = useState("");
@@ -137,16 +136,9 @@ export default function CreditFreezeManager() {
   };
 
   const fetchAlerts = async () => {
-    try {
-      const response = await fetch("/api/credit-builder/identity-alerts");
-      if (response.ok) {
-        const data = await response.json();
-        setIdentityAlerts(data.alerts || []);
-      }
-    } catch (_err) {
-      // CreditFreezeManager error: Failed to fetch alerts
-      void _err;
-    }
+    const result = await fetchIdentityAlerts();
+    setAlertsStatus(result.status);
+    setIdentityAlerts(result.status === "ok" ? result.alerts : []);
   };
 
   const updateBureauStatus = (
@@ -364,11 +356,41 @@ export default function CreditFreezeManager() {
           </div>
         )}
 
+        {/* Identity monitoring is unavailable — said out loud, because an empty
+            alert list on this screen otherwise reads as an all-clear on
+            identity theft, which is the one thing it must never imply. */}
+        {alertsStatus === "not-entitled" && (
+          <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-6 mb-8">
+            <h2 className="text-xl font-bold text-amber-900 mb-2 flex items-center gap-2">
+              <Icon name="lock" className="w-6 h-6 shrink-0" />
+              Identity alerts are not included on your plan
+            </h2>
+            <p className="text-amber-800">
+              Freezing your credit still works. This section shows fraud and
+              identity-theft alerts once credit monitoring is active — it is not
+              reporting that you have none.
+            </p>
+          </div>
+        )}
+
+        {alertsStatus === "failed" && (
+          <div className="bg-gray-50 border-2 border-gray-300 rounded-xl p-6 mb-8">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
+              <Icon name="exclamation" className="w-6 h-6 shrink-0" />
+              Identity alerts could not be loaded
+            </h2>
+            <p className="text-gray-700 dark:text-slate-200">
+              This is a loading failure, not an all-clear. Reload to try again.
+            </p>
+          </div>
+        )}
+
         {/* Identity Alerts */}
         {unresolvedAlerts.length > 0 && (
           <div className="bg-red-50 border-2 border-red-300 rounded-xl p-6 mb-8">
             <h2 className="text-xl font-bold text-red-900 mb-4 flex items-center gap-2">
-              <span></span> Identity Alerts ({unresolvedAlerts.length})
+              <Icon name="exclamation" className="w-6 h-6 shrink-0" /> Identity
+              Alerts ({unresolvedAlerts.length})
             </h2>
             <div className="space-y-3">
               {unresolvedAlerts.slice(0, 3).map((alert) => (

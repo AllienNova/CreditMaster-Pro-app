@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { creditMonitoringService } from "@/lib/credit-monitoring/credit-monitoring-service";
+import {
+  ALERT_TYPES,
+  creditMonitoringService,
+  type AlertType,
+} from "@/lib/credit-monitoring/credit-monitoring-service";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 
@@ -23,10 +27,25 @@ export const GET = withPermission(
       | "critical"
       | null;
 
+    // `?type=fraud_alert,identity_theft` — unknown names are dropped rather
+    // than passed through, so a typo narrows the result instead of erroring.
+    // An explicit `type=` that matches nothing yields an empty list, which is
+    // the honest answer to "show me these categories".
+    const typeParam = searchParams.get("type");
+    const types = typeParam
+      ? typeParam
+          .split(",")
+          .map((value) => value.trim())
+          .filter((value): value is AlertType =>
+            (ALERT_TYPES as readonly string[]).includes(value),
+          )
+      : undefined;
+
     const alerts = await creditMonitoringService.getAlerts(userId, {
       unreadOnly,
       limit,
       severity: severity || undefined,
+      types,
     });
 
     return NextResponse.json({

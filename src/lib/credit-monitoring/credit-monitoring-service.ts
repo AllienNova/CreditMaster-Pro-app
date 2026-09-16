@@ -54,17 +54,25 @@ export interface CreditAlert {
   data?: JsonRecord;
 }
 
-export type AlertType =
-  | "score_increase"
-  | "score_decrease"
-  | "new_account"
-  | "new_inquiry"
-  | "account_closed"
-  | "payment_missed"
-  | "credit_limit_change"
-  | "address_change"
-  | "fraud_alert"
-  | "identity_theft";
+/**
+ * The runtime list and the type are derived from one declaration, so a new
+ * alert category cannot be added to one and forgotten in the other. Callers
+ * that validate a query parameter need the values at runtime.
+ */
+export const ALERT_TYPES = [
+  "score_increase",
+  "score_decrease",
+  "new_account",
+  "new_inquiry",
+  "account_closed",
+  "payment_missed",
+  "credit_limit_change",
+  "address_change",
+  "fraud_alert",
+  "identity_theft",
+] as const;
+
+export type AlertType = (typeof ALERT_TYPES)[number];
 
 export interface MonitoringSettings {
   userId: string;
@@ -357,8 +365,23 @@ class CreditMonitoringService {
       unreadOnly?: boolean;
       limit?: number;
       severity?: "low" | "medium" | "high" | "critical";
+      /**
+       * Restrict to specific alert categories.
+       *
+       * Filtering in the database rather than in the caller: the identity
+       * screens want two or three categories, and fetching the user's entire
+       * alert history to discard most of it ships their whole credit event log
+       * to a screen that never displays it.
+       *
+       * An empty array is treated as "no categories match", not as "no filter".
+       */
+      types?: AlertType[];
     },
   ): Promise<CreditAlert[]> {
+    if (options?.types && options.types.length === 0) {
+      return [];
+    }
+
     let query = supabase
       .from("credit_alerts")
       .select("*")
@@ -371,6 +394,10 @@ class CreditMonitoringService {
 
     if (options?.severity) {
       query = query.eq("severity", options.severity);
+    }
+
+    if (options?.types) {
+      query = query.in("type", options.types);
     }
 
     if (options?.limit) {
