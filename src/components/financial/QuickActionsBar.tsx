@@ -28,21 +28,21 @@ const quickActions: QuickAction[] = [
   {
     label: "Financial Goals",
     href: "/financial/goals",
-    icon: "calculator",
+    icon: "target",
     description: "Track and achieve your goals",
     color: "from-green-500 to-emerald-600",
   },
   {
     label: "Spending Analysis",
     href: "/financial/spending",
-    icon: "target",
+    icon: "chart-bar",
     description: "Analyze spending patterns",
     color: "from-blue-500 to-emerald-600",
   },
   {
     label: "Bills & Negotiation",
     href: "/financial/bills",
-    icon: "sparkles",
+    icon: "document-text",
     description: "Manage and negotiate bills",
     color: "from-orange-500 to-red-600",
   },
@@ -56,7 +56,7 @@ const quickActions: QuickAction[] = [
   {
     label: "Health Score",
     href: "/financial-hub",
-    icon: "wallet",
+    icon: "trending-up",
     description: "View financial health details",
     color: "from-red-500 to-emerald-600",
   },
@@ -84,7 +84,7 @@ export default function QuickActionsBar() {
             ></div>
 
             <div className="relative z-10 text-center">
-              <div className="text-3xl mb-2">{action.icon}</div>
+              <Icon name={action.icon} className="w-8 h-8 mx-auto mb-2" />
               <div className="text-sm font-semibold text-gray-900 dark:text-white mb-1">
                 {action.label}
               </div>
@@ -102,21 +102,21 @@ export default function QuickActionsBar() {
           href="/financial/transactions"
           className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-slate-700 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-200 transition-colors"
         >
-          <span></span>
+          <Icon name="credit-card" className="w-4 h-4" />
           <span>Transactions</span>
         </Link>
         <Link
           href="/financial/reports"
           className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-slate-700 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-200 transition-colors"
         >
-          <span></span>
+          <Icon name="document-chart" className="w-4 h-4" />
           <span>Reports</span>
         </Link>
         <Link
           href="/financial/settings"
           className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-slate-700 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-200 transition-colors"
         >
-          <span></span>
+          <Icon name="cog" className="w-4 h-4" />
           <span>Settings</span>
         </Link>
       </div>

@@ -93,28 +93,28 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => void }) {
         return {
           bg: "bg-emerald-50",
           border: "border-emerald-200",
-          icon: "sparkles",
+          icon: "check",
           iconColor: "text-emerald-500",
         };
       case "error":
         return {
           bg: "bg-red-50",
           border: "border-red-200",
-          icon: "sparkles",
+          icon: "x-circle",
           iconColor: "text-red-500",
         };
       case "warning":
         return {
           bg: "bg-yellow-50",
           border: "border-yellow-200",
-          icon: "sparkles",
+          icon: "exclamation",
           iconColor: "text-yellow-500",
         };
       case "info":
         return {
           bg: "bg-blue-50",
           border: "border-blue-200",
-          icon: "ℹ️",
+          icon: "bell",
           iconColor: "text-blue-500",
         };
     }
@@ -129,7 +129,7 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => void }) {
       }`}
     >
       <div className="flex items-start gap-3">
-        <span className={`text-xl ${styles.iconColor}`}>{styles.icon}</span>
+        <Icon name={styles.icon} className={`w-5 h-5 ${styles.iconColor}`} />
         <div className="flex-1">
           <p className="font-semibold text-gray-900 dark:text-white">
             {toast.title}

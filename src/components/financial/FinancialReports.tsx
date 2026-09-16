@@ -359,7 +359,7 @@ export default function FinancialReports() {
               key={template.name}
               className="bg-white dark:bg-slate-800 rounded-lg p-4 hover:shadow-md transition-shadow cursor-pointer"
             >
-              <div className="text-4xl mb-3">{template.icon}</div>
+              <Icon name={template.icon} className="w-10 h-10 mb-3" />
               <h4 className="font-bold text-gray-900 dark:text-white mb-2">
                 {template.name}
               </h4>

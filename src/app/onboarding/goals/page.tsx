@@ -238,7 +238,7 @@ export default function OnboardingGoalsPage() {
                     onClick={() => setActiveCategory(cat.id)}
                     className={`px-3 py-1.5 text-sm rounded-full flex items-center gap-1.5 transition ${activeCategory === cat.id ? "bg-emerald-100 text-emerald-700 font-medium" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700"}`}
                   >
-                    <span>{cat.icon}</span>
+                    <Icon name={cat.icon} className="w-4 h-4" />
                     {cat.label}
                   </button>
                 ))}

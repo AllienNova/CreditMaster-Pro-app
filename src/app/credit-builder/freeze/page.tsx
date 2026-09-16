@@ -226,14 +226,14 @@ export default function CreditFreezeManager() {
       (b) => b.freezeStatus === "frozen",
     ).length;
     if (frozenCount === 3)
-      return { status: "Protected", color: "green", icon: "sparkles" };
+      return { status: "Protected", color: "green", icon: "shield" };
     if (frozenCount > 0)
       return {
         status: "Partially Protected",
         color: "yellow",
-        icon: "sparkles",
+        icon: "exclamation",
       };
-    return { status: "Unprotected", color: "red", icon: "sparkles" };
+    return { status: "Unprotected", color: "red", icon: "x-circle" };
   };
 
   if (authLoading) {
@@ -282,7 +282,7 @@ export default function CreditFreezeManager() {
                 Identity Protection Status
               </p>
               <p className="text-3xl font-bold flex items-center gap-3">
-                <span>{overallStatus.icon}</span>
+                <Icon name={overallStatus.icon} className="w-7 h-7 shrink-0" />
                 <span>{overallStatus.status}</span>
               </p>
               <p className="text-sm opacity-90 mt-2">

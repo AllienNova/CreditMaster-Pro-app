@@ -340,7 +340,7 @@ export default function JourneyPage() {
                       ) : isLocked ? (
                         <Lock className="w-5 h-5" />
                       ) : (
-                        <span className="text-xl">{waypoint.icon}</span>
+                        <Icon name={waypoint.icon} className="w-6 h-6" />
                       )}
                     </div>
 

@@ -204,7 +204,7 @@ export default function DisputeWizardPage() {
             <p className="text-gray-600 dark:text-slate-300 mb-6">
               Choose which bureau to send your dispute to
             </p>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {bureaus.map((b) => (
                 <button
                   key={b.id}
@@ -212,9 +212,9 @@ export default function DisputeWizardPage() {
                     setBureau(b.id);
                     nextStep();
                   }}
-                  className={`p-6 rounded-xl border-2 transition-all hover:shadow-md ${bureau === b.id ? "border-blue-500 bg-blue-50" : "border-gray-200 dark:border-slate-700"}`}
+                  className={`p-4 sm:p-6 rounded-xl border-2 transition-all hover:shadow-md ${bureau === b.id ? "border-blue-500 bg-blue-50" : "border-gray-200 dark:border-slate-700"}`}
                 >
-                  <div className="text-4xl mb-2">{b.icon}</div>
+                  <Icon name={b.icon} className="w-10 h-10 mx-auto mb-2" />
                   <p className="font-semibold">{b.name}</p>
                 </button>
               ))}

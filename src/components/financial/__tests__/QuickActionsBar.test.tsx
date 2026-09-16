@@ -91,4 +91,35 @@ describe("QuickActionsBar", () => {
       screen.getByText("Track and achieve your goals"),
     ).toBeInTheDocument();
   });
+
+  /**
+   * Regression: every action used to render its icon NAME as text — the words
+   * "calculator" and "wallet" appeared on the dashboard where glyphs belong.
+   *
+   * The existing tests could not see it, because the Icon mock above renders
+   * the name as its own text content, so a bare string and a real <Icon/> read
+   * identically to any assertion based on text. Asserting on the mock's
+   * data-testid is what tells them apart: the broken markup produced a plain
+   * text node with no testid at all.
+   */
+  it("routes every action icon through the Icon component, not raw text", () => {
+    render(<QuickActionsBar />);
+    for (const name of [
+      "calculator",
+      "target",
+      "chart-bar",
+      "document-text",
+      "banknotes",
+      "trending-up",
+    ]) {
+      expect(screen.getByTestId(`icon-${name}`)).toBeInTheDocument();
+    }
+  });
+
+  it("gives the secondary links icons rather than empty spans", () => {
+    render(<QuickActionsBar />);
+    for (const name of ["credit-card", "document-chart", "cog"]) {
+      expect(screen.getByTestId(`icon-${name}`)).toBeInTheDocument();
+    }
+  });
 });

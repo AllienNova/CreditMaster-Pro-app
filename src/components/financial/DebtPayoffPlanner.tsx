@@ -303,7 +303,7 @@ export default function DebtPayoffPlanner() {
                 data-testid={`debt-tab-${tab.id}`}
                 className={`flex items-center gap-2 px-6 py-4 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === tab.id ? "border-blue-500 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-slate-200 dark:hover:text-gray-300"}`}
               >
-                <span>{tab.icon}</span>
+                <Icon name={tab.icon} className="w-4 h-4" />
                 {tab.label}
               </button>
             ))}

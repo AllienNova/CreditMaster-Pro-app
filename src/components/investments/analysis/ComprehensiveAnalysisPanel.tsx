@@ -371,28 +371,28 @@ function OverallSignalCard({ analysis }: { analysis: AnalysisResult }) {
     strong_buy: {
       label: "STRONG BUY",
       color: "bg-green-600",
-      icon: "sparkles",
+      icon: "trending-up",
     },
-    buy: { label: "BUY", color: "bg-green-500", icon: "sparkles" },
-    neutral: { label: "NEUTRAL", color: "bg-gray-600", icon: "sparkles" },
-    sell: { label: "SELL", color: "bg-red-500", icon: "sparkles" },
+    buy: { label: "BUY", color: "bg-green-500", icon: "trending-up" },
+    neutral: { label: "NEUTRAL", color: "bg-gray-600", icon: "scale" },
+    sell: { label: "SELL", color: "bg-red-500", icon: "trending-down" },
     strong_sell: {
       label: "STRONG SELL",
       color: "bg-red-600",
-      icon: "sparkles",
+      icon: "trending-down",
     },
   };
 
   const config = signalConfig[analysis.overallSignal];
 
   const riskConfig = {
-    low: { label: "Low Risk", color: "text-green-400", icon: "sparkles" },
+    low: { label: "Low Risk", color: "text-green-400", icon: "shield" },
     moderate: {
       label: "Moderate Risk",
       color: "text-yellow-400",
-      icon: "sparkles",
+      icon: "exclamation",
     },
-    high: { label: "High Risk", color: "text-orange-400", icon: "sparkles" },
+    high: { label: "High Risk", color: "text-orange-400", icon: "fire" },
     very_high: {
       label: "Very High Risk",
       color: "text-red-400",
@@ -488,7 +488,7 @@ function CompositeScoreGrid({ analysis }: { analysis: AnalysisResult }) {
         {scores.map((score) => (
           <div key={score.label} className="bg-gray-900/50 rounded-lg p-4">
             <div className="text-center mb-2">
-              <div className="text-2xl mb-1">{score.icon}</div>
+              <Icon name={score.icon} className="w-7 h-7 mx-auto mb-1" />
               <div className="text-sm text-gray-400 dark:text-slate-500">
                 {score.label}
               </div>

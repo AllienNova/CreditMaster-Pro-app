@@ -21,7 +21,7 @@ const typeStyles = {
   observation: {
     bg: "bg-blue-50 dark:bg-blue-900/20",
     border: "border-blue-200 dark:border-blue-800",
-    icon: "sparkles",
+    icon: "light-bulb",
     iconBg: "bg-blue-100 dark:bg-blue-800",
   },
   suggestion: {
@@ -33,13 +33,13 @@ const typeStyles = {
   warning: {
     bg: "bg-amber-50 dark:bg-amber-900/20",
     border: "border-amber-200 dark:border-amber-800",
-    icon: "sparkles",
+    icon: "exclamation",
     iconBg: "bg-amber-100 dark:bg-amber-800",
   },
   celebration: {
     bg: "bg-blue-50 dark:bg-blue-900/20",
     border: "border-blue-200 dark:border-blue-800",
-    icon: "sparkles",
+    icon: "trophy",
     iconBg: "bg-blue-100 dark:bg-blue-800",
   },
 };
@@ -75,7 +75,7 @@ export function InsightCard({
       <div className="flex items-start gap-3">
         {/* Icon */}
         <div className={cn("p-2 rounded-lg", style.iconBg)}>
-          <span className="text-xl">{style.icon}</span>
+          <Icon name={style.icon} className="w-6 h-6" />
         </div>
 
         {/* Content */}
