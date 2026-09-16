@@ -485,7 +485,7 @@ export default function DebtStrategyAnalyzer() {
 
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Left Column: Debt Input */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             {/* Debt List */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6">
               <div className="flex justify-between items-center mb-4">
@@ -647,7 +647,7 @@ export default function DebtStrategyAnalyzer() {
                     onChange={(e) =>
                       setMonthlyBudget(parseFloat(e.target.value) || 0)
                     }
-                    className="flex-1 px-4 py-3 border-2 border-gray-300 dark:border-slate-600 rounded-lg text-2xl font-bold focus:ring-2 focus:ring-orange-500"
+                    className="min-w-0 flex-1 px-4 py-3 border-2 border-gray-300 dark:border-slate-600 rounded-lg text-2xl font-bold focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 <input
@@ -674,7 +674,7 @@ export default function DebtStrategyAnalyzer() {
           </div>
 
           {/* Middle Column: Strategy Results */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-6">
             {results.length > 0 && (
               <>
                 {/* Strategy Comparison */}

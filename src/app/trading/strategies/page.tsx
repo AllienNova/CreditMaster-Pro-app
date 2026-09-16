@@ -132,7 +132,7 @@ export default function StrategyLibraryPage() {
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-4 md:p-8">
       {/* Header */}
       <div className="mb-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
               Strategy Library

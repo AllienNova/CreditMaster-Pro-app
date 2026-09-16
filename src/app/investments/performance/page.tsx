@@ -233,7 +233,7 @@ export default function PerformancePage() {
 
         {/* Period Selector */}
         <div className="mt-6 mb-4">
-          <div className="flex gap-1 bg-gray-100 dark:bg-slate-800 rounded-lg p-1 w-fit">
+          <div className="flex gap-1 bg-gray-100 dark:bg-slate-800 rounded-lg p-1 w-fit max-w-full overflow-x-auto">
             {TIME_PERIODS.map((period) => (
               <button
                 key={period.id}

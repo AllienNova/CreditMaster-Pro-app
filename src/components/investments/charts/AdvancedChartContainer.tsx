@@ -360,7 +360,7 @@ function ChartToolbar({
                 : "text-gray-400 dark:text-slate-500 hover:text-white hover:bg-gray-700"
             }`}
           >
-            {ct.icon}
+            <Icon name={ct.icon} className="w-4 h-4" />
           </button>
         ))}
       </div>

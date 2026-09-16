@@ -258,7 +258,7 @@ export default function ZeroBasedBudgetPage() {
 
         {/* Progress Steps */}
         <div className="mb-8">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             {["income", "priorities", "allocate", "review"].map((s, index) => (
               <div key={s} className="flex items-center">
                 <div

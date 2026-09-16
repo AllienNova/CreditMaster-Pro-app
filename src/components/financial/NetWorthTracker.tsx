@@ -912,7 +912,8 @@ export default function NetWorthTracker() {
                 >
                   {ASSET_CATEGORIES.map((cat) => (
                     <option key={cat.value} value={cat.value}>
-                      {cat.icon} {cat.label}
+                      <Icon name={cat.icon} className="w-4 h-4 shrink-0" />{" "}
+                      {cat.label}
                     </option>
                   ))}
                 </select>
@@ -1005,7 +1006,8 @@ export default function NetWorthTracker() {
                 >
                   {LIABILITY_CATEGORIES.map((cat) => (
                     <option key={cat.value} value={cat.value}>
-                      {cat.icon} {cat.label}
+                      <Icon name={cat.icon} className="w-4 h-4 shrink-0" />{" "}
+                      {cat.label}
                     </option>
                   ))}
                 </select>

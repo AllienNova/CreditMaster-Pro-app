@@ -19,7 +19,7 @@ export default function ComprehensiveAnalysisPage() {
       <div className="max-w-7xl mx-auto">
         {/* Page Header */}
         <div className="mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-2">
             Comprehensive Investment Analysis
           </h1>
           <p className="text-gray-400 dark:text-slate-500 text-lg">

@@ -379,7 +379,7 @@ export function TradingChartContainer({
                 }`}
                 title={ct.label}
               >
-                {ct.icon}
+                <Icon name={ct.icon} className="w-4 h-4" />
               </button>
             ))}
           </div>

@@ -239,7 +239,7 @@ export default function WeeklySummaryPage() {
         </motion.div>
 
         {/* Quick Stats Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
             <div className="flex items-center gap-2 mb-2">
               <Wallet className="w-5 h-5 text-blue-500" />

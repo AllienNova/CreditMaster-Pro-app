@@ -334,7 +334,7 @@ export default function CreditBuilderLoanPage() {
               )}
 
               <div className="p-6">
-                <div className="flex items-start justify-between mb-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                   <div>
                     <div className="flex items-center space-x-3 mb-2">
                       <h3 className="text-2xl font-bold text-gray-900 dark:text-white">

@@ -214,7 +214,7 @@ export default function LoansPage() {
 
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
             Loan Recommendations
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-400">

@@ -295,8 +295,8 @@ export default function FinancialReports() {
               key={report.id}
               className="p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-4">
                   <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-500 rounded-lg flex items-center justify-center text-white text-2xl"></div>
                   <div>
                     <h3 className="text-lg font-semibold text-gray-900 dark:text-white">

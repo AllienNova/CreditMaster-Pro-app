@@ -413,7 +413,8 @@ function OverallSignalCard({ analysis }: { analysis: AnalysisResult }) {
             <div
               className={`px-4 py-2 ${config.color} rounded-lg font-bold text-white text-lg`}
             >
-              {config.icon} {config.label}
+              <Icon name={config.icon} className="w-4 h-4 shrink-0" />{" "}
+              {config.label}
             </div>
             <div className="text-gray-300">
               <span className="text-sm">Confidence: </span>
@@ -425,7 +426,8 @@ function OverallSignalCard({ analysis }: { analysis: AnalysisResult }) {
         </div>
         <div className="text-right">
           <div className={`${risk.color} font-semibold mb-1`}>
-            {risk.icon} {risk.label}
+            <Icon name={risk.icon} className="w-4 h-4 shrink-0" />{" "}
+            {risk.label}
           </div>
           <div className="text-sm text-gray-400 dark:text-slate-500">
             Analyzed: {new Date(analysis.analyzedAt).toLocaleString()}
@@ -545,7 +547,8 @@ function CorrelationCard({ analysis }: { analysis: AnalysisResult }) {
       <div className="flex items-center justify-between">
         <div>
           <div className={`text-xl font-semibold ${config.color} mb-2`}>
-            {config.icon} {config.label}
+            <Icon name={config.icon} className="w-4 h-4 shrink-0" />{" "}
+            {config.label}
           </div>
           <p className="text-gray-400 dark:text-slate-500 text-sm">
             Alignment Score:{" "}

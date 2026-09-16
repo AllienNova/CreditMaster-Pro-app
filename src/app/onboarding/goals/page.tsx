@@ -259,7 +259,8 @@ export default function OnboardingGoalsPage() {
                           key={goalId}
                           className="inline-flex items-center gap-1 px-2 py-1 bg-white dark:bg-slate-800 rounded text-xs text-gray-700 dark:text-slate-200"
                         >
-                          {goal.icon} {goal.title}
+                          <Icon name={goal.icon} className="w-4 h-4 shrink-0" />{" "}
+                          {goal.title}
                           <button
                             onClick={() => toggleGoal(goalId)}
                             className="ml-1 text-gray-400 dark:text-slate-500 hover:text-red-500"

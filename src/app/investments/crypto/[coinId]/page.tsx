@@ -149,8 +149,8 @@ function CryptoHeader({ analysis }: CryptoHeaderProps) {
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-4 mb-4">
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
               {analysis.name}

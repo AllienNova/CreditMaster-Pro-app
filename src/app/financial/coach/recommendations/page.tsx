@@ -104,7 +104,7 @@ export default function RecommendationsPage() {
             </ol>
           </nav>
 
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
             Recommendations
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-400">

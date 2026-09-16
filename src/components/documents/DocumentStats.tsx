@@ -101,7 +101,7 @@ export default function DocumentStats() {
               {card.label}
             </span>
             <span className={`text-2xl ${card.color} rounded-lg p-2`}>
-              {card.icon}
+              <Icon name={card.icon} className="w-6 h-6" />
             </span>
           </div>
           <div className="text-3xl font-bold text-gray-900 dark:text-white">

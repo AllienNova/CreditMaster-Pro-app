@@ -26,7 +26,7 @@ export default function PersonaFeaturesPage() {
         {/* Feature Tabs */}
         <div className="mb-8">
           <div className="border-b border-gray-200 dark:border-slate-700">
-            <nav className="-mb-px flex space-x-8" aria-label="Tabs">
+            <nav className="-mb-px flex space-x-8 overflow-x-auto" aria-label="Tabs">
               <a
                 href="#credit-simulator"
                 className="border-blue-500 text-blue-600 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm"

@@ -206,7 +206,8 @@ export default function ImageGenerator({
                     : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 border-gray-300 dark:border-slate-600 hover:border-blue-400"
                 }`}
               >
-                {style.icon} {style.label}
+                <Icon name={style.icon} className="w-4 h-4 shrink-0" />{" "}
+                {style.label}
               </button>
             ))}
           </div>

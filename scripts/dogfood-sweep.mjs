@@ -821,7 +821,9 @@ export async function inspectRoute(
           const worst = measured.offenders[0];
           problems.push(
             `horizontal overflow at ${viewport.width}px: page scrolls ${measured.pageOverflowBy}px` +
-              (worst ? ` — widest of ${measured.offenderCount}: ${worst.selector} (+${worst.overflowBy}px)` : ""),
+              (worst
+                ? ` — widest of ${measured.offenderCount}: ${worst.selector} (+${worst.overflowBy}px${worst.cause ? `, ${worst.cause}` : ""})`
+                : ""),
           );
         }
       } catch (error) {

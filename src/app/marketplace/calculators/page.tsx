@@ -62,7 +62,7 @@ function LoanCalculator() {
           />
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-4 p-4 bg-blue-50 rounded-lg">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 bg-blue-50 rounded-lg">
         <div className="text-center">
           <p className="text-sm text-gray-600 dark:text-slate-300">
             Monthly Payment

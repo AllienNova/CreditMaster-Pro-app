@@ -421,13 +421,13 @@ export default function SubscriptionTrackerPage() {
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="shrink-0 p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
                 <DollarSign className="w-5 h-5 text-blue-600 dark:text-blue-400" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-slate-400">
                   Monthly Spend
                 </p>
@@ -439,11 +439,11 @@ export default function SubscriptionTrackerPage() {
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="shrink-0 p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
                 <Calendar className="w-5 h-5 text-blue-600 dark:text-blue-400" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-slate-400">
                   Annual Spend
                 </p>
@@ -455,11 +455,11 @@ export default function SubscriptionTrackerPage() {
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 dark:bg-green-900 rounded-lg">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="shrink-0 p-2 bg-green-100 dark:bg-green-900 rounded-lg">
                 <BarChart3 className="w-5 h-5 text-green-600 dark:text-green-400" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-slate-400">
                   Active Subscriptions
                 </p>
@@ -471,11 +471,11 @@ export default function SubscriptionTrackerPage() {
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-amber-100 dark:bg-amber-900 rounded-lg">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="shrink-0 p-2 bg-amber-100 dark:bg-amber-900 rounded-lg">
                 <Lightbulb className="w-5 h-5 text-amber-600 dark:text-amber-400" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-slate-400">
                   Potential Savings
                 </p>

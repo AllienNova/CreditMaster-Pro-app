@@ -166,7 +166,7 @@ export default function UtilizationOptimizerPage() {
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="text-center">
               <div className="text-4xl font-bold mb-2">
                 {currentUtilization.toFixed(1)}%
@@ -368,8 +368,8 @@ export default function UtilizationOptimizerPage() {
                 />
               </svg>
             </div>
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white mb-2">
                 AI-Powered Recommendations
               </h2>
               <p className="text-gray-700 dark:text-slate-200">

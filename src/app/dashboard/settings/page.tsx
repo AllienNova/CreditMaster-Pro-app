@@ -75,7 +75,7 @@ export default function UserSettingsPage() {
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Tabs */}
-        <div className="flex space-x-4 mb-6">
+        <div className="flex flex-wrap gap-2 mb-6">
           {["profile", "notifications", "security", "billing"].map((tab) => (
             <button
               key={tab}

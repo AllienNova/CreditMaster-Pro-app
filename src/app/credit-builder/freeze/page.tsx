@@ -276,8 +276,8 @@ export default function CreditFreezeManager() {
         <div
           className={`bg-gradient-to-r from-${overallStatus.color}-600 to-${overallStatus.color}-700 rounded-xl p-6 mb-8 text-white shadow-xl`}
         >
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
               <p className="text-sm opacity-90 mb-1">
                 Identity Protection Status
               </p>
