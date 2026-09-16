@@ -15,8 +15,8 @@ src/app/api/admin/metrics/route.ts,GET,requireRole,inline admin role via require
 src/app/api/admin/settings/route.ts,GET;POST,requireRole,inline admin role via requireRole,withRole(admin),a,deprecated requireRole path - rewrap withRole(admin)
 src/app/api/admin/stats/route.ts,GET,requireRole,inline admin role via requireRole,withRole(admin),a,deprecated requireRole path - rewrap withRole(admin)
 src/app/api/admin/subscriptions/route.ts,DELETE;GET,requireRole,inline admin role via requireRole,withRole(admin),a,deprecated requireRole path - rewrap withRole(admin)
-src/app/api/admin/users/route.ts,GET;PATCH,requireRole,inline admin role via requireRole,withRole(admin),a,deprecated requireRole path - rewrap withRole(admin)
 src/app/api/admin/users/[id]/route.ts,GET,withRole,withRole(admin),withRole(admin),a,admin member-detail read; UUID-validated id; no credit score and no dispute letter body
+src/app/api/admin/users/route.ts,GET;PATCH,requireRole,inline admin role via requireRole,withRole(admin),a,deprecated requireRole path - rewrap withRole(admin)
 src/app/api/affiliate/offers/route.ts,GET;POST,validateFromHeaders,"rbac.hasPermission(""financial:read"")",withPermission(financial:read),f,promote inline permission check to withPermission
 src/app/api/affiliate/webhooks/route.ts,POST,webhook-signature,none,PUBLIC,f,webhook - signature verification stays as the auth
 src/app/api/ai/chat/message/route.ts,POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
@@ -181,6 +181,7 @@ src/app/api/financial/health-score/route.ts,GET;POST,validateFromHeaders,"rbac.h
 src/app/api/financial/health-score/v2/route.ts,GET;POST,validateFromHeaders,inline ownership check,withAuth,c,inline JWT validation + ownership - wrap in withAuth; keep ownership check
 src/app/api/financial/income/detect/route.ts,GET;POST,getUser,none,withAuth,c,bare session read - wrap in withAuth
 src/app/api/financial/income/gig/route.ts,GET;POST,getUser,none,withAuth,c,bare session read - wrap in withAuth
+src/app/api/financial/income/history/route.ts,GET,withPermission,own-rows,withPermission,c,added 2026-09-16 - already guarded with withPermission(financial:read); was missing from inventory
 src/app/api/financial/income/route.ts,DELETE;GET;POST;PUT,getUser,none,withAuth,c,bare session read - wrap in withAuth
 src/app/api/financial/insights/route.ts,GET;PATCH;POST,validateFromHeaders,"rbac.hasPermission(""financial:read"");rbac.hasPermission(""financial:write"")",withPermission(financial:read),c,multiple inline perms - GET financial:read mutations financial:write
 src/app/api/financial/investments/ai-insights/route.ts,GET,validateFromHeaders,"rbac.hasPermission(""financial:read"")",withPermission(financial:read),c,promote inline permission check to withPermission
@@ -225,8 +226,8 @@ src/app/api/financial/transactions/route.ts,GET,validateFromHeaders,"rbac.hasPer
 src/app/api/financial/transactions/search/route.ts,GET,withPermission,own-rows,withPermission,g,"added 2026-08-17 - ilike over name/merchant_name scoped by user_id; wildcards in the query are escaped so a query of % is a literal search not a match-all"
 src/app/api/gamification/achievements/route.ts,GET;POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/gamification/badges/route.ts,GET;POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
-src/app/api/gamification/challenges/route.ts,GET,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/gamification/challenges/[id]/join/route.ts,POST,withAuth,withAuth,withAuth,a,join a community challenge; user id from the guard never the body; 409 on UNIQUE(user_id,challenge_id)
+src/app/api/gamification/challenges/route.ts,GET,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/gamification/events/route.ts,POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/gamification/leaderboard/route.ts,GET,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/gamification/progress/route.ts,GET;POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
