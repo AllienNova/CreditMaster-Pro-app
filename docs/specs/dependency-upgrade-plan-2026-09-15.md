@@ -165,3 +165,58 @@ build config alongside a framework major is two risks priced as one.
   through `msw` (test-only) and should be classified rather than force-fixed.
 - Mobile coverage is 0% against a configured threshold. That is a pre-existing gate
   failure, not caused by any upgrade here.
+
+
+---
+
+## 6. Execution record — 2026-09-16
+
+### Landed
+
+**Stage A** (`d62c95d`): react/react-dom 19.3.0, zod 4.6.5, next-auth 4.24.15,
+jest 30.5.1. tsc 0, lint 0, 935 suites / 18,444 tests, build 20.2s.
+
+jest 30.5.1 needed a real fix rather than a pin. `chat-db-service.test.ts` used
+`jest.fn<any>()` 54 times, and in jest 30.5 that generic is the *function* type,
+so `any` makes `mockResolvedValue` infer `never`. The mocks now declare what
+they are — `(...args: any[]) => Promise<any>` for the query-builder stubs. One,
+`range`, had been typed zero-argument while a test asserted
+`toHaveBeenCalledWith(20, 29)`; the old `<any>` was hiding that.
+
+**Next 15.5.15 → 15.5.25** (`935c0bb`), a security patch, not a feature bump.
+15.5.15 sat inside the vulnerable range for two **unauthenticated RCEs** (Windows
+hosts; Image Optimization API with AVIF), four **Middleware / Proxy bypasses**,
+and two SSRFs. The middleware ones are the sharpest here — this app's
+deny-by-default auth backstop *is* middleware. `npm audit` critical 1 → 0.
+
+### Blocked, with the evidence
+
+**`@supabase/supabase-js` 2.91.0 → 2.116.0 — blocked on MSW 2.x.**
+Two MSW-using suites stop resolving and run to their 10s timeout; the full run
+goes 22s → 81s. Reverting Supabase alone, with every other bump still applied,
+returns those suites to 0.87s — so this is isolated, not inferred. MSW is on
+1.3.5 and cannot intercept what the newer client sends. The unblocker is the
+MSW 1 → 2 migration, whose request/response API changed wholesale.
+
+**Mobile `npm audit fix` — attempted and reverted.**
+It reports 2 critical (`shell-quote`, `tar`) among 51. The non-breaking fix does
+clear both criticals (51 → 34 vulns, critical 2 → 0) and leaves `react-native`
+at 0.76.9 and `expo` at 52.0.49 — but it pulls `@react-native/*` 0.87.1
+sub-packages into an RN 0.76.9 tree. The result is an incoherent dependency
+graph: React Native's test renderer breaks with "Trying to detect host component
+names triggered the following error", taking **633 of 1,695 tests** and 3 type
+errors with it.
+
+That trade is refused. Every mobile finding is in build-time tooling — metro,
+the Expo CLI, `shell-quote` as used by metro — none of it ships in the installed
+bundle. Breaking the app's entire renderer to improve a dev-time audit number is
+the wrong direction. It is genuinely blocked on Stage G (the Expo ladder), which
+needs a device build per rung.
+
+Baselines confirmed before and after the revert: mobile tsc 0, 141 suites /
+1,695 tests, and `expo export --platform ios` producing an 8.85 MB bundle.
+
+### Still open
+
+Next 16 · TypeScript 7 · Tailwind 4 · ESLint 10 · Stripe 22 · Expo 57 ·
+MSW 2 (which gates Supabase).
