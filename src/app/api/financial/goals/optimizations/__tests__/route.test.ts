@@ -192,8 +192,11 @@ describe("GET /api/financial/goals/optimizations", () => {
     const { response, body } = await get();
 
     // Zeroes with no marker would render as a user who has set nothing up.
-    expect(response.status).toBe(200);
+    // 503, so the failure is visible to monitoring rather than hiding behind
+    // an HTTP success.
+    expect(response.status).toBe(503);
     expect(body.degraded).toBe(true);
+    expect(body.success).toBe(false);
     expect(body._meta.fallback).toBe(true);
     expect(body.data.optimizations).toEqual([]);
   });

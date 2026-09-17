@@ -155,22 +155,31 @@ export const GET = withPermission(
         message: error instanceof Error ? error.message : String(error),
       });
 
-      return NextResponse.json({
-        degraded: true,
-        success: true,
-        data: {
-          autoSaveEnabled: false,
-          totalAutoSavings: 0,
-          autoSaveRules: [],
-          optimizations: [],
-          behindSchedule: [],
+      // 503, not 200. The read failed, and an HTTP success would make the
+      // failure invisible to monitoring. `degraded` tells the client to say
+      // so rather than render the empty body as a user with no goals; the
+      // empty body is there so a client that ignores the flag still cannot
+      // show invented figures.
+      return NextResponse.json(
+        {
+          degraded: true,
+          success: false,
+          error: "Goal projections are temporarily unavailable",
+          data: {
+            autoSaveEnabled: false,
+            totalAutoSavings: 0,
+            autoSaveRules: [],
+            optimizations: [],
+            behindSchedule: [],
+          },
+          _meta: {
+            generatedAt: new Date().toISOString(),
+            fallback: true,
+            unsupportedFields: UNSUPPORTED,
+          },
         },
-        _meta: {
-          generatedAt: new Date().toISOString(),
-          fallback: true,
-          unsupportedFields: UNSUPPORTED,
-        },
-      });
+        { status: 503 },
+      );
     }
   },
 );

@@ -50,8 +50,8 @@ export default function AIGoalsOptimizer() {
   const [expanded, setExpanded] = useState(true);
   const [enablingAutoSave, setEnablingAutoSave] = useState(false);
   /**
-   * The route answers 200 with `degraded: true` when its own read failed, so
-   * the HTTP status does not tell us whether these figures are real. Without
+   * The route answers 503 with `degraded: true` when its own read failed.
+   * The flag, not the status, is what distinguishes it from any other 5xx. Without
    * this flag a failed read renders as "Auto-Save: Not enabled, $0, no
    * goals" — indistinguishable from a new account, and the one thing this
    * screen must never say by accident.
@@ -65,16 +65,19 @@ export default function AIGoalsOptimizer() {
       setLoading(true);
       const response = await fetch("/api/financial/goals/optimizations");
 
-      if (!response.ok) {
-        throw new Error("Failed to fetch goal optimizations");
-      }
+      // Parsed before the status check: a degraded read answers 503 so
+      // monitoring can see it, but the body still says what happened, and
+      // that is a better thing to show than a blank card.
+      const result = await response.json().catch(() => null);
 
-      const result = await response.json();
-
-      if (result.degraded) {
+      if (result?.degraded) {
         setDegraded(true);
         setData(null);
         return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch goal optimizations");
       }
 
       setDegraded(false);

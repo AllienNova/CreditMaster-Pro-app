@@ -301,49 +301,109 @@ export const handlers = [
     },
   ),
 
-  // 5. Bills Management - AI Bills Optimizer (used by AIBillsOptimizer component)
+  // 5. Bills Management - real recurring bills (used by AIBillsOptimizer).
+  //    The previous fixture carried estimatedSavings, successProbability,
+  //    usageScore, lastUsed and keep/cancel recommendations — it encoded the
+  //    fabrication the route has since dropped.
   rest.get(`${BASE_URL}/api/financial/bills/optimizations`, (req, res, ctx) => {
     return res(
       ctx.json({
+        success: true,
         data: {
-          negotiationOpportunities: [
+          bills: [
             {
-              id: "1",
-              billName: "Internet Service",
-              category: "Utilities",
-              currentAmount: 89,
-              estimatedSavings: 25,
-              savingsPercentage: 28,
-              difficulty: "easy",
-              successProbability: 85,
-              bestTimeToCall: "Weekday mornings",
-              tips: ["Mention competitor pricing", "Ask for loyalty discount"],
-            },
-          ],
-          subscriptionOptimizations: [
-            {
-              id: "1",
-              name: "Streaming Service",
-              amount: 15,
+              id: "bill-1",
+              name: "Internet Service",
+              category: "utilities",
+              provider: "Example ISP",
+              amount: 89.99,
               frequency: "monthly",
-              lastUsed: "2025-11-15",
-              usageScore: 30,
-              recommendation: "cancel",
-              alternativeSuggestion: "Use free tier",
-              potentialSavings: 15,
+              monthlyAmount: 89.99,
+              dueDay: 1,
+              isVariable: false,
             },
-          ],
-          dueDateOptimizations: [
             {
-              billName: "Credit Card",
-              currentDueDate: 5,
-              recommendedDueDate: 15,
-              reason: "Align with paycheck schedule",
-              benefit: "Better cash flow management",
+              id: "bill-2",
+              name: "Electricity",
+              category: "utilities",
+              provider: "Example Power",
+              amount: 140,
+              frequency: "monthly",
+              monthlyAmount: 140,
+              dueDay: 1,
+              isVariable: true,
+            },
+            {
+              id: "bill-3",
+              name: "Car Insurance",
+              category: "insurance",
+              provider: "Example Mutual",
+              amount: 495,
+              frequency: "quarterly",
+              monthlyAmount: 165,
+              dueDay: 18,
+              isVariable: false,
             },
           ],
-          totalPotentialSavings: 145,
-          optimizationScore: 88,
+          monthlyTotal: 394.99,
+          byCategory: [
+            { category: "utilities", monthlyAmount: 229.99, billCount: 2 },
+            { category: "insurance", monthlyAmount: 165, billCount: 1 },
+          ],
+          dueDateClusters: [
+            {
+              dayOfMonth: 1,
+              billCount: 2,
+              monthlyAmount: 229.99,
+              billNames: ["Internet Service", "Electricity"],
+            },
+          ],
+          amountIncreases: [
+            {
+              id: "bill-2",
+              name: "Electricity",
+              averageAmount: 120,
+              lastPaidAmount: 140,
+              increase: 20,
+              increasePercent: 16.7,
+            },
+          ],
+          variableBills: [
+            {
+              id: "bill-2",
+              name: "Electricity",
+              category: "utilities",
+              provider: "Example Power",
+              amount: 140,
+              frequency: "monthly",
+              monthlyAmount: 140,
+              dueDay: 1,
+              isVariable: true,
+            },
+          ],
+          negotiation: {
+            attempts: 3,
+            successes: 2,
+            successRate: 66.7,
+            totalMonthlySaved: 35,
+          },
+        },
+        _meta: {
+          billsAnalyzed: 3,
+          unreadableFrequencyCount: 0,
+          negotiationsRecorded: 3,
+          dataSourcesUsed: ["recurring_bills", "bill_negotiation_outcomes"],
+          unsupportedFields: [
+            "estimatedSavings",
+            "savingsPercentage",
+            "successProbability",
+            "bestTimeToCall",
+            "tips",
+            "usageScore",
+            "lastUsed",
+            "recommendation",
+            "alternativeSuggestion",
+          ],
         },
       }),
     );

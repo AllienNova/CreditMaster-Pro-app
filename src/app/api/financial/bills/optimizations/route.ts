@@ -1,159 +1,211 @@
-/**
- * Bills Optimization API Route
- *
- * GET /api/financial/bills/optimizations - Get AI-powered bill optimization recommendations
- */
-
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import {
+  analyseBills,
+  type NegotiationOutcomeInput,
+  type RecurringBillInput,
+} from "@/lib/financial/bill-optimization";
 
 /**
  * GET /api/financial/bills/optimizations
- * Get negotiation opportunities, subscription optimizations, and due date recommendations
+ *
+ * Analysis of the caller's own recurring bills.
+ *
+ * This route read nothing. It returned the same object to every user, and the
+ * object gave instructions: phone your ISP, "mention competitor pricing from
+ * Spectrum ($59.99/mo)", note that "you've been a customer for 2+ years", and
+ * expect an 85% chance of success. It also advised cancelling a streaming
+ * service that had a "usageScore" of 25 and was "last used 45 days ago". None
+ * of those facts existed. A user following the advice would quote a rival's
+ * price that may never have been offered, about a tenure nobody checked, on a
+ * bill they may not hold.
+ *
+ * It now reads `recurring_bills` and `bill_negotiation_outcomes` and reports
+ * what those rows support: what each bill costs per month, where bills cluster
+ * in the month, which bills are being charged above their own average, and the
+ * user's real negotiation record.
+ *
+ * **`estimatedSavings`, `successProbability`, `usageScore`, `lastUsed`,
+ * negotiation `tips` and keep/cancel `recommendation` are gone, not emptied.**
+ * The first two need market rates for a named provider in a named area, which
+ * this system does not hold. The rest need usage telemetry that does not
+ * exist. `_meta.unsupportedFields` names them so the client is not left
+ * wondering why an array is empty.
  */
+
+const UNSUPPORTED = [
+  "estimatedSavings",
+  "savingsPercentage",
+  "successProbability",
+  "bestTimeToCall",
+  "tips",
+  "usageScore",
+  "lastUsed",
+  "recommendation",
+  "alternativeSuggestion",
+] as const;
+
+type BillRow = {
+  id: string;
+  name: string | null;
+  category: string | null;
+  amount: number | string | null;
+  frequency: string | null;
+  due_day: number | null;
+  last_paid_amount: number | string | null;
+  average_amount: number | string | null;
+  is_variable: boolean | null;
+  provider: string | null;
+  status: string | null;
+};
+
+type OutcomeRow = {
+  success: boolean | null;
+  savings_achieved: number | string | null;
+  previous_monthly_rate: number | string | null;
+  new_monthly_rate: number | string | null;
+};
+
+/** DECIMAL columns arrive as strings from some drivers. */
+const optionalNum = (v: number | string | null | undefined): number | null => {
+  if (v === null || v === undefined) return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+function toBillInput(row: BillRow): RecurringBillInput {
+  return {
+    id: row.id,
+    name: row.name ?? "Untitled bill",
+    category: row.category,
+    amount: optionalNum(row.amount) ?? NaN,
+    frequency: row.frequency,
+    dueDay: row.due_day,
+    lastPaidAmount: optionalNum(row.last_paid_amount),
+    averageAmount: optionalNum(row.average_amount),
+    isVariable: row.is_variable,
+    provider: row.provider,
+    status: row.status,
+  };
+}
+
+function toOutcomeInput(row: OutcomeRow): NegotiationOutcomeInput {
+  return {
+    success: row.success,
+    savingsAchieved: optionalNum(row.savings_achieved),
+    previousMonthlyRate: optionalNum(row.previous_monthly_rate),
+    newMonthlyRate: optionalNum(row.new_monthly_rate),
+  };
+}
+
 export const GET = withPermission(
   "financial:read",
-  async (_request: NextRequest, _user: AuthedUser) => {
-  try {
-    // Bill optimization data from bill-service with AI analysis
-    // Returns negotiation opportunities, subscription analysis, and due date optimization
+  async (_request: NextRequest, user: AuthedUser) => {
+    try {
+      const supabase = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      );
 
-    const mockData = {
-      negotiationOpportunities: [
-        {
-          id: "neg_1",
-          billName: "Internet Service",
-          category: "Utilities",
-          currentAmount: 89.99,
-          estimatedSavings: 20,
-          savingsPercentage: 22,
-          difficulty: "easy" as const,
-          successProbability: 85,
-          bestTimeToCall: "Weekday mornings (9-11 AM)",
-          tips: [
-            "Mention competitor pricing from Spectrum ($59.99/mo)",
-            "Ask for loyalty discount - you've been a customer for 2+ years",
-            "Request to speak with retention department",
-          ],
-        },
-        {
-          id: "neg_2",
-          billName: "Car Insurance",
-          category: "Insurance",
-          currentAmount: 165,
-          estimatedSavings: 35,
-          savingsPercentage: 21,
-          difficulty: "medium" as const,
-          successProbability: 70,
-          bestTimeToCall: "Tuesday-Thursday afternoons",
-          tips: [
-            "Review your coverage - you may be over-insured",
-            "Ask about safe driver discounts",
-            "Bundle with home insurance for additional savings",
-          ],
-        },
-        {
-          id: "neg_3",
-          billName: "Cell Phone Plan",
-          category: "Utilities",
-          currentAmount: 75,
-          estimatedSavings: 15,
-          savingsPercentage: 20,
-          difficulty: "easy" as const,
-          successProbability: 90,
-          bestTimeToCall: "Anytime - online chat available",
-          tips: [
-            "Switch to unlimited data plan for same price",
-            "Remove unused features (insurance, hotspot)",
-            "Ask about family plan discounts",
-          ],
-        },
-      ],
-      subscriptionOptimizations: [
-        {
-          id: "sub_1",
-          name: "Streaming Service A",
-          amount: 15.99,
-          frequency: "month",
-          lastUsed: "45 days ago",
-          usageScore: 25,
-          recommendation: "cancel" as const,
-          alternativeSuggestion: "Subscribe only when new content releases",
-          potentialSavings: 15.99,
-        },
-        {
-          id: "sub_2",
-          name: "Gym Membership",
-          amount: 49.99,
-          frequency: "month",
-          lastUsed: "3 days ago",
-          usageScore: 85,
-          recommendation: "keep" as const,
-          potentialSavings: 0,
-        },
-        {
-          id: "sub_3",
-          name: "Cloud Storage Pro",
-          amount: 9.99,
-          frequency: "month",
-          lastUsed: "2 days ago",
-          usageScore: 45,
-          recommendation: "downgrade" as const,
-          alternativeSuggestion: "Downgrade to Basic plan ($2.99/mo)",
-          potentialSavings: 7,
-        },
-        {
-          id: "sub_4",
-          name: "Music Streaming",
-          amount: 10.99,
-          frequency: "month",
-          lastUsed: "Today",
-          usageScore: 95,
-          recommendation: "keep" as const,
-          potentialSavings: 0,
-        },
-      ],
-      dueDateOptimizations: [
-        {
-          billName: "Credit Card Payment",
-          currentDueDate: 5,
-          recommendedDueDate: 15,
-          reason: "Align with your paycheck schedule (1st and 15th)",
-          benefit: "Avoid overdraft fees and improve cash flow",
-        },
-        {
-          billName: "Rent/Mortgage",
-          currentDueDate: 1,
-          recommendedDueDate: 3,
-          reason: "Give yourself a 2-day buffer after payday",
-          benefit: "Reduce stress and ensure funds are available",
-        },
-        {
-          billName: "Utilities Bundle",
-          currentDueDate: 28,
-          recommendedDueDate: 20,
-          reason: "Spread bills throughout the month",
-          benefit: "Better cash flow management",
-        },
-      ],
-      totalPotentialSavings: 92.99, // Monthly savings
-      optimizationScore: 65, // 0-100, higher is better
-    };
+      const [billsResult, outcomesResult] = await Promise.all([
+        supabase
+          .from("recurring_bills")
+          .select(
+            "id, name, category, amount, frequency, due_day, last_paid_amount, average_amount, is_variable, provider, status",
+          )
+          .eq("user_id", user.id),
+        supabase
+          .from("bill_negotiation_outcomes")
+          .select(
+            "success, savings_achieved, previous_monthly_rate, new_monthly_rate",
+          )
+          .eq("user_id", user.id),
+      ]);
 
-    return NextResponse.json({
-      success: true,
-      data: mockData,
-    });
-  } catch (error) {
-    console.error("Error fetching bill optimizations:", error);
-    return NextResponse.json(
-      {
-        error: "Failed to fetch bill optimizations",
-        message: error instanceof Error ? error.message : "Unknown error",
-      },
-      { status: 500 },
-    );
-  }
-},
+      // A failed read is not "no bills". Zeroes here would render as a user
+      // with nothing to optimise, which is a different statement entirely.
+      if (billsResult.error) {
+        throw new Error(`Failed to load recurring bills: ${billsResult.error.message}`);
+      }
+      if (outcomesResult.error) {
+        throw new Error(
+          `Failed to load negotiation outcomes: ${outcomesResult.error.message}`,
+        );
+      }
+
+      const bills = ((billsResult.data ?? []) as BillRow[]).map(toBillInput);
+      const outcomes = ((outcomesResult.data ?? []) as OutcomeRow[]).map(
+        toOutcomeInput,
+      );
+      const analysis = analyseBills(bills, outcomes);
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          bills: analysis.bills,
+          monthlyTotal: analysis.monthlyTotal,
+          byCategory: analysis.byCategory,
+
+          // Where the user's own bills bunch up. The old version claimed to
+          // know their paycheck schedule; this only knows their due days.
+          dueDateClusters: analysis.dueDateClusters,
+
+          // Charged above its own rolling average — a fact from the row, not
+          // a comparison against a market rate nobody has.
+          amountIncreases: analysis.amountIncreases,
+
+          variableBills: analysis.variableBills,
+
+          // The user's real record, or null when they have never negotiated.
+          negotiation: analysis.negotiation,
+        },
+        _meta: {
+          generatedAt: new Date().toISOString(),
+          billsAnalyzed: analysis.bills.length,
+          unreadableFrequencyCount: analysis.unreadableFrequencyCount,
+          unusableAmountCount: analysis.unusableAmountCount,
+          negotiationsRecorded: outcomes.length,
+          dataSourcesUsed: ["recurring_bills", "bill_negotiation_outcomes"],
+          unsupportedFields: UNSUPPORTED,
+          unsupportedReason:
+            "Savings estimates and success probabilities need market rates for a named provider, and usage scores need telemetry. This system holds neither, so the figures are absent rather than guessed.",
+        },
+      });
+    } catch (error) {
+      console.error("Error building bill optimizations:", {
+        name: error instanceof Error ? error.name : "UnknownError",
+        message: error instanceof Error ? error.message : String(error),
+      });
+
+      // 503, not 200. The read failed, and an HTTP success would make the
+      // failure invisible to monitoring — it could only ever alert on the
+      // easy case. `degraded` tells the client to say so rather than render
+      // the empty body as a user with no bills; the empty body is there so a
+      // client that ignores the flag still cannot show invented figures.
+      return NextResponse.json(
+        {
+          degraded: true,
+          success: false,
+          error: "Bill analysis is temporarily unavailable",
+          data: {
+            bills: [],
+            monthlyTotal: 0,
+            byCategory: [],
+            dueDateClusters: [],
+            amountIncreases: [],
+            variableBills: [],
+            negotiation: null,
+          },
+          _meta: {
+            generatedAt: new Date().toISOString(),
+            fallback: true,
+            unsupportedFields: UNSUPPORTED,
+          },
+        },
+        { status: 503 },
+      );
+    }
+  },
 );

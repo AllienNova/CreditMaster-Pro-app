@@ -5,45 +5,91 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import Link from "next/link";
 
-interface NegotiationOpportunity {
-  id: string;
-  billName: string;
-  category: string;
-  currentAmount: number;
-  estimatedSavings: number;
-  savingsPercentage: number;
-  difficulty: "easy" | "medium" | "hard";
-  successProbability: number;
-  bestTimeToCall: string;
-  tips: string[];
-}
-
-interface SubscriptionOptimization {
+/**
+ * Mirrors what the server sends.
+ *
+ * The old shape carried `estimatedSavings`, `successProbability`,
+ * `bestTimeToCall`, negotiation `tips`, `usageScore`, `lastUsed` and a
+ * keep/downgrade/cancel `recommendation`. None of it came from anywhere: the
+ * route returned a fixed object, so every user was told to phone their ISP
+ * quoting "competitor pricing from Spectrum ($59.99/mo)" with an 85% chance
+ * of success, and to cancel a streaming service last used "45 days ago".
+ *
+ * Those fields are gone rather than nulled. `null` here means a figure the
+ * server could not compute for this user, and must never render as zero.
+ */
+interface BillMonthly {
   id: string;
   name: string;
+  category: string;
+  provider: string | null;
   amount: number;
-  frequency: string;
-  lastUsed: string;
-  usageScore: number; // 0-100
-  recommendation: "keep" | "downgrade" | "cancel";
-  alternativeSuggestion?: string;
-  potentialSavings: number;
+  frequency: string | null;
+  /** Null when the recorded frequency could not be read. */
+  monthlyAmount: number | null;
+  dueDay: number | null;
+  isVariable: boolean;
 }
 
-interface DueDateOptimization {
-  billName: string;
-  currentDueDate: number; // day of month
-  recommendedDueDate: number;
-  reason: string;
-  benefit: string;
+interface CategoryTotal {
+  category: string;
+  monthlyAmount: number;
+  billCount: number;
+}
+
+interface DueDateCluster {
+  dayOfMonth: number;
+  billCount: number;
+  monthlyAmount: number;
+  billNames: string[];
+}
+
+interface AmountIncrease {
+  id: string;
+  name: string;
+  averageAmount: number;
+  lastPaidAmount: number;
+  increase: number;
+  increasePercent: number;
+}
+
+interface NegotiationRecord {
+  attempts: number;
+  successes: number;
+  successRate: number | null;
+  totalMonthlySaved: number;
 }
 
 interface AIBillsData {
-  negotiationOpportunities: NegotiationOpportunity[];
-  subscriptionOptimizations: SubscriptionOptimization[];
-  dueDateOptimizations: DueDateOptimization[];
-  totalPotentialSavings: number;
-  optimizationScore: number; // 0-100
+  bills: BillMonthly[];
+  monthlyTotal: number;
+  byCategory: CategoryTotal[];
+  dueDateClusters: DueDateCluster[];
+  amountIncreases: AmountIncrease[];
+  variableBills: BillMonthly[];
+  /** Null when the user has never recorded a negotiation. */
+  negotiation: NegotiationRecord | null;
+}
+
+/**
+ * 1st, 2nd, 3rd, 4th … for a day of the month.
+ *
+ * Exported so the 11th-to-13th exception can be tested directly rather than
+ * by rendering the card once per day of the month.
+ */
+export function ordinal(day: number): string {
+  const rem100 = day % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${day}th`;
+  switch (day % 10) {
+    case 1:
+      return `${day}st`;
+    case 2:
+      return `${day}nd`;
+    case 3:
+      return `${day}rd`;
+    default:
+      return `${day}th`;
+  }
 }
 
 export default function AIBillsOptimizer() {
@@ -52,6 +98,13 @@ export default function AIBillsOptimizer() {
   const [data, setData] = useState<AIBillsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(true);
+  /**
+   * The route answers 503 with `degraded: true` when its own read failed.
+   * The flag, not the status, is what distinguishes it from any other 5xx. Without
+   * this a failed read renders as "$0 a month across 0 bills", which reads as
+   * a user who has no bills.
+   */
+  const [degraded, setDegraded] = useState(false);
 
   const fetchOptimizations = useCallback(async () => {
     if (!user) return;
@@ -60,18 +113,28 @@ export default function AIBillsOptimizer() {
       setLoading(true);
       const response = await fetch("/api/financial/bills/optimizations");
 
+      // Parsed before the status check: a degraded read answers 503 so
+      // monitoring can see it, but the body still says what happened, and
+      // that is a better thing to show than a blank card.
+      const result = await response.json().catch(() => null);
+
+      if (result?.degraded) {
+        setDegraded(true);
+        setData(null);
+        return;
+      }
+
       if (!response.ok) {
         throw new Error("Failed to fetch bill optimizations");
       }
 
-      const result = await response.json();
+      setDegraded(false);
       setData(result.data);
-    } catch (_error) {
-      // Error logged
-      toast.error(
-        "Failed to load AI recommendations",
-        "Please try again later",
-      );
+    } catch (error) {
+      console.error("Error fetching bill optimizations:", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      toast.error("Failed to load bill analysis", "Please try again later");
     } finally {
       setLoading(false);
     }
@@ -83,49 +146,44 @@ export default function AIBillsOptimizer() {
     }
   }, [user, fetchOptimizations]);
 
-  const formatCurrency = (amount: number): string => {
-    return new Intl.NumberFormat("en-US", {
+  const formatCurrency = (amount: number): string =>
+    new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      // Cents only when there are cents: a bill normalised from a weekly
+      // charge is rarely a whole number, and rounding it hides the real figure.
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+      maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     }).format(amount);
-  };
-
-  const getDifficultyColor = (difficulty: string) => {
-    switch (difficulty) {
-      case "easy":
-        return "text-green-600 bg-green-100 border-green-200";
-      case "medium":
-        return "text-yellow-600 bg-yellow-100 border-yellow-200";
-      case "hard":
-        return "text-red-600 bg-red-100 border-red-200";
-      default:
-        return "text-gray-600 dark:text-slate-300 bg-gray-100 dark:bg-slate-800 border-gray-200 dark:border-slate-700";
-    }
-  };
-
-  const getRecommendationColor = (rec: string) => {
-    switch (rec) {
-      case "keep":
-        return "text-green-600 bg-green-100 border-green-200";
-      case "downgrade":
-        return "text-yellow-600 bg-yellow-100 border-yellow-200";
-      case "cancel":
-        return "text-red-600 bg-red-100 border-red-200";
-      default:
-        return "text-gray-600 dark:text-slate-300 bg-gray-100 dark:bg-slate-800 border-gray-200 dark:border-slate-700";
-    }
-  };
 
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-teal-500 to-blue-600 rounded-lg shadow-lg p-6 animate-pulse">
-        <div className="h-6 bg-white dark:bg-slate-800/20 rounded w-1/3 mb-4"></div>
+        <div className="h-6 bg-white/20 rounded w-1/3 mb-4"></div>
         <div className="space-y-3">
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-full"></div>
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-5/6"></div>
+          <div className="h-4 bg-white/20 rounded w-full"></div>
+          <div className="h-4 bg-white/20 rounded w-5/6"></div>
         </div>
+      </div>
+    );
+  }
+
+  if (degraded) {
+    return (
+      <div className="bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-lg shadow-lg p-6">
+        <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">
+          Bill Analysis
+        </h3>
+        <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
+          Your bills could not be loaded just now, so nothing here would be
+          accurate. This is not a reading of your account.
+        </p>
+        <button
+          onClick={fetchOptimizations}
+          className="px-4 py-2 bg-teal-600 text-white rounded-lg font-semibold hover:bg-teal-700 transition-colors text-sm"
+        >
+          Try again
+        </button>
       </div>
     );
   }
@@ -138,18 +196,15 @@ export default function AIBillsOptimizer() {
     <div className="bg-gradient-to-br from-teal-500 to-blue-600 rounded-lg shadow-lg p-6 text-white">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <div className="text-3xl"></div>
-          <div>
-            <h3 className="text-xl font-bold">AI Bills Optimizer</h3>
-            <p className="text-sm opacity-90">
-              Negotiation opportunities and subscription optimization
-            </p>
-          </div>
+        <div>
+          <h3 className="text-xl font-bold">Bill Analysis</h3>
+          <p className="text-sm opacity-90">
+            What your recurring bills cost, and where they land in the month
+          </p>
         </div>
         <button
           onClick={() => setExpanded(!expanded)}
-          className="px-4 py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg transition-colors text-sm font-medium"
+          className="px-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg transition-colors text-sm font-medium"
         >
           {expanded ? "Collapse" : "Expand"}
         </button>
@@ -157,239 +212,185 @@ export default function AIBillsOptimizer() {
 
       {expanded && (
         <>
-          {/* Optimization Score & Potential Savings */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-            {/* Optimization Score */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            {/* Monthly total — a sum, not a score. The old card showed an
+                "Optimization Score" out of 100 that nothing computed. */}
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="text-sm font-medium opacity-90 mb-2">
-                Optimization Score
+                Recurring bills, per month
               </div>
               <div className="text-4xl font-bold">
-                {data.optimizationScore}/100
-              </div>
-              <div className="mt-2 w-full bg-white dark:bg-slate-800/20 rounded-full h-2">
-                <div
-                  className={`h-2 rounded-full transition-all duration-500 ${
-                    data.optimizationScore >= 80
-                      ? "bg-green-400"
-                      : data.optimizationScore >= 60
-                        ? "bg-yellow-400"
-                        : "bg-red-400"
-                  }`}
-                  style={{ width: `${data.optimizationScore}%` }}
-                ></div>
+                {formatCurrency(data.monthlyTotal)}
               </div>
               <div className="text-xs opacity-75 mt-2">
-                {data.optimizationScore >= 80
-                  ? "Excellent - Well optimized"
-                  : data.optimizationScore >= 60
-                    ? "Good - Some opportunities"
-                    : "Needs attention - High savings potential"}
+                {`Across ${data.bills.length} active bill${
+                  data.bills.length === 1 ? "" : "s"
+                }, each normalised to a month.`}
               </div>
             </div>
 
-            {/* Potential Savings */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            {/* The user's own negotiation record, or an honest absence. The
+                old card promised "Total Monthly Savings" from bills nobody
+                had and negotiations nobody had made. */}
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="text-sm font-medium opacity-90 mb-2">
-                Total Monthly Savings
+                Your negotiation record
               </div>
-              <div className="text-4xl font-bold">
-                {formatCurrency(data.totalPotentialSavings)}
-              </div>
-              <div className="text-xs opacity-75 mt-2">
-                {formatCurrency(data.totalPotentialSavings * 12)}/year from{" "}
-                {data.negotiationOpportunities.length +
-                  data.subscriptionOptimizations.length}{" "}
-                opportunities
-              </div>
+              {data.negotiation === null ? (
+                <>
+                  <div className="text-2xl font-bold">No attempts yet</div>
+                  <div className="text-xs opacity-75 mt-2">
+                    Once you record a negotiation, its outcome appears here.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-4xl font-bold">
+                    {formatCurrency(data.negotiation.totalMonthlySaved)}
+                  </div>
+                  <div className="text-xs opacity-75 mt-2">
+                    {`Saved per month across ${data.negotiation.successes} successful attempt${
+                      data.negotiation.successes === 1 ? "" : "s"
+                    } of ${data.negotiation.attempts}.`}
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Negotiation Opportunities */}
-          {data.negotiationOpportunities.length > 0 && (
-            <div className="mb-6">
-              <h4 className="text-sm font-semibold mb-3 opacity-90">
-                Bill Negotiation Opportunities
-              </h4>
-              <div className="space-y-3">
-                {data.negotiationOpportunities.slice(0, 3).map((opp) => (
-                  <div
-                    key={opp.id}
-                    className="bg-white dark:bg-slate-800 rounded-lg p-4 text-gray-900 dark:text-white"
-                  >
-                    <div className="flex items-start justify-between gap-4 mb-3">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-2">
-                          <h5 className="font-semibold text-lg">
-                            {opp.billName}
-                          </h5>
-                          <span
-                            className={`text-xs px-2 py-0.5 rounded-full font-medium border ${getDifficultyColor(opp.difficulty)}`}
-                          >
-                            {opp.difficulty}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-4 text-sm mb-2">
-                          <div>
-                            <span className="text-gray-500 dark:text-slate-400">
-                              Current:
-                            </span>{" "}
-                            <span className="font-semibold">
-                              {formatCurrency(opp.currentAmount)}/mo
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-gray-500 dark:text-slate-400">
-                              Potential Savings:
-                            </span>{" "}
-                            <span className="font-semibold text-green-600">
-                              {formatCurrency(opp.estimatedSavings)}/mo
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-gray-500 dark:text-slate-400">
-                              Success Rate:
-                            </span>{" "}
-                            <span className="font-semibold text-blue-600">
-                              {opp.successProbability}%
-                            </span>
-                          </div>
-                        </div>
-                        <div className="text-xs text-gray-600 dark:text-slate-300 mb-2">
-                          <span className="font-medium">
-                            Best time to call:
-                          </span>{" "}
-                          {opp.bestTimeToCall}
-                        </div>
-                        <div className="text-xs text-gray-600 dark:text-slate-300">
-                          <span className="font-medium">Tips:</span>
-                          <ul className="list-disc list-inside mt-1 space-y-0.5">
-                            {opp.tips.slice(0, 2).map((tip, idx) => (
-                              <li key={idx}>{tip}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
-                    </div>
-                    <Link
-                      href="/financial/bills/negotiate"
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors text-sm font-medium"
-                    >
-                      <span>Start Negotiation</span>
-                      <span>→</span>
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Subscription Optimizations */}
-          {data.subscriptionOptimizations.length > 0 && (
-            <div className="mb-6">
-              <h4 className="text-sm font-semibold mb-3 opacity-90">
-                Subscription Optimization
-              </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {data.subscriptionOptimizations.slice(0, 4).map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium">{sub.name}</span>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium border ${getRecommendationColor(sub.recommendation)}`}
-                      >
-                        {sub.recommendation}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline gap-2 mb-1">
-                      <span className="text-xl font-bold">
-                        {formatCurrency(sub.amount)}
-                      </span>
-                      <span className="text-xs opacity-75">
-                        /{sub.frequency}
-                      </span>
-                    </div>
-                    <div className="text-xs opacity-75 mb-2">
-                      Usage Score: {sub.usageScore}/100 • Last used:{" "}
-                      {sub.lastUsed}
-                    </div>
-                    {sub.potentialSavings > 0 && (
-                      <div className="text-xs text-green-300 font-medium">
-                        Save {formatCurrency(sub.potentialSavings)}/mo
-                      </div>
-                    )}
-                    {sub.alternativeSuggestion && (
-                      <div className="text-xs text-blue-200 mt-1">
-                        {sub.alternativeSuggestion}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Due Date Optimizations */}
-          {data.dueDateOptimizations.length > 0 && (
-            <div>
-              <h4 className="text-sm font-semibold mb-3 opacity-90">
-                Smart Due Date Alignment
+          {/* Charged above its own average */}
+          {data.amountIncreases.length > 0 && (
+            <section aria-labelledby="bills-increases" className="mb-6">
+              <h4
+                id="bills-increases"
+                className="text-sm font-semibold mb-3 opacity-90"
+              >
+                Charged more than usual
               </h4>
               <div className="space-y-2">
-                {data.dueDateOptimizations.slice(0, 3).map((opt, idx) => (
+                {data.amountIncreases.slice(0, 4).map((bill) => (
                   <div
-                    key={idx}
-                    className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                    key={bill.id}
+                    className="bg-white dark:bg-slate-800 rounded-lg p-3 text-gray-900 dark:text-white"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1">
-                        <div className="font-medium text-sm mb-1">
-                          {opt.billName}
-                        </div>
-                        <div className="text-xs opacity-90 mb-1">
-                          Move from{" "}
-                          <span className="font-semibold">
-                            {opt.currentDueDate}th
-                          </span>{" "}
-                          to{" "}
-                          <span className="font-semibold">
-                            {opt.recommendedDueDate}th
-                          </span>{" "}
-                          of the month
-                        </div>
-                        <div className="text-xs opacity-75">
-                          <span className="font-medium">Reason:</span>{" "}
-                          {opt.reason}
-                        </div>
-                        <div className="text-xs text-blue-200 mt-1">
-                          {opt.benefit}
-                        </div>
-                      </div>
+                    <div className="font-medium text-sm mb-1">{bill.name}</div>
+                    {/* Compared against the bill's own rolling average — not
+                        against a market rate this system does not have. */}
+                    <div className="text-xs text-gray-600 dark:text-slate-300">
+                      {`Last charged ${formatCurrency(bill.lastPaidAmount)}, against an average of ${formatCurrency(
+                        bill.averageAmount,
+                      )} — up ${formatCurrency(bill.increase)} (${bill.increasePercent}%).`}
                     </div>
                   </div>
                 ))}
               </div>
+            </section>
+          )}
+
+          {/* Where bills bunch up */}
+          {data.dueDateClusters.length > 0 && (
+            <section aria-labelledby="bills-clusters" className="mb-6">
+              <h4
+                id="bills-clusters"
+                className="text-sm font-semibold mb-3 opacity-90"
+              >
+                Days your bills land together
+              </h4>
+              <div className="space-y-2">
+                {data.dueDateClusters.slice(0, 3).map((cluster) => (
+                  <div
+                    key={cluster.dayOfMonth}
+                    className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
+                  >
+                    <div className="font-medium text-sm mb-1">
+                      {`${formatCurrency(cluster.monthlyAmount)} due on the ${ordinal(
+                        cluster.dayOfMonth,
+                      )}`}
+                    </div>
+                    {/* No recommended date: nothing here knows when the user
+                        is paid. The old card claimed to, and named a
+                        "paycheck schedule (1st and 15th)" for everyone. */}
+                    <div className="text-xs opacity-75">
+                      {`${cluster.billCount} bills — ${cluster.billNames.join(", ")}`}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Variable bills */}
+          {data.variableBills.length > 0 && (
+            <section aria-labelledby="bills-variable" className="mb-6">
+              <h4
+                id="bills-variable"
+                className="text-sm font-semibold mb-3 opacity-90"
+              >
+                Bills that change month to month
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {data.variableBills.slice(0, 6).map((bill) => (
+                  <span
+                    key={bill.id}
+                    className="bg-white/10 backdrop-blur-sm rounded-full px-3 py-1 text-xs"
+                  >
+                    {bill.monthlyAmount === null
+                      ? bill.name
+                      : `${bill.name} — ${formatCurrency(bill.monthlyAmount)}/mo`}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* By category */}
+          {data.byCategory.length > 0 && (
+            <section aria-labelledby="bills-categories">
+              <h4
+                id="bills-categories"
+                className="text-sm font-semibold mb-3 opacity-90"
+              >
+                Where the money goes
+              </h4>
+              <div className="space-y-2">
+                {data.byCategory.slice(0, 5).map((row) => (
+                  <div
+                    key={row.category}
+                    className="flex items-center justify-between bg-white/10 backdrop-blur-sm rounded-lg px-3 py-2"
+                  >
+                    <span className="text-sm capitalize">{row.category}</span>
+                    <span className="text-sm font-semibold">
+                      {`${formatCurrency(row.monthlyAmount)}/mo`}
+                      <span className="opacity-75 font-normal">
+                        {` (${row.billCount})`}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {data.bills.length === 0 && (
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4 text-sm">
+              No recurring bills are recorded yet. Once bills are added or
+              detected, their cost and timing appear here.
             </div>
           )}
 
           {/* Action Buttons */}
           <div className="mt-6 flex gap-3 justify-center">
             <Link
-              href="/financial/bills/negotiate"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-teal-600 rounded-lg font-semibold hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
+              href="/budgeting/bills"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-teal-600 rounded-lg font-semibold hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 dark:text-white transition-colors"
             >
-              <span>View All Opportunities</span>
-              <span>→</span>
+              Manage bills
             </Link>
             <button
               onClick={fetchOptimizations}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-white rounded-lg font-semibold hover:bg-white dark:bg-slate-800/30 transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-white/20 text-white rounded-lg font-semibold hover:bg-white/30 dark:bg-slate-800/30 transition-colors"
             >
-              <span>Refresh</span>
-              <span></span>
+              Refresh
             </button>
           </div>
         </>

@@ -1,5 +1,11 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import AIBillsOptimizer from "../AIBillsOptimizer";
+import {
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+  within,
+} from "@testing-library/react";
+import AIBillsOptimizer, { ordinal } from "../AIBillsOptimizer";
 
 // Mock useAuth - arrow function wrapper survives resetMocks
 const mockUser = { id: "user-1", email: "test@test.com" };
@@ -27,52 +33,107 @@ jest.mock("next/link", () => ({
   }) => <a href={href}>{children}</a>,
 }));
 
+/**
+ * Mirrors the server's contract. `estimatedSavings`, `successProbability`,
+ * `bestTimeToCall`, `tips`, `usageScore`, `lastUsed` and the
+ * keep/downgrade/cancel `recommendation` are gone: the route returned all of
+ * them from a hardcoded object, to every user, and this fixture used to
+ * assert each one.
+ */
 const mockData = {
+  success: true,
   data: {
-    negotiationOpportunities: [
+    bills: [
       {
-        id: "opp-1",
-        billName: "Internet Service",
-        category: "Utilities",
-        currentAmount: 100,
-        estimatedSavings: 25,
-        savingsPercentage: 25,
-        difficulty: "easy" as const,
-        successProbability: 80,
-        bestTimeToCall: "Tuesday morning",
-        tips: ["Mention competitor pricing", "Ask for loyalty discount"],
+        id: "bill-1",
+        name: "Internet Service",
+        category: "utilities",
+        provider: "Example ISP",
+        amount: 89.99,
+        frequency: "monthly",
+        monthlyAmount: 89.99,
+        dueDay: 5,
+        isVariable: false,
       },
     ],
-    subscriptionOptimizations: [
+    monthlyTotal: 89.99,
+    byCategory: [
+      { category: "utilities", monthlyAmount: 89.99, billCount: 1 },
+    ],
+    dueDateClusters: [],
+    amountIncreases: [
       {
-        id: "sub-1",
-        name: "Streaming Service",
-        amount: 15,
-        frequency: "month",
-        lastUsed: "2 days ago",
-        usageScore: 40,
-        recommendation: "downgrade" as const,
-        alternativeSuggestion: "Switch to basic plan",
-        potentialSavings: 7,
+        id: "bill-1",
+        name: "Internet Service",
+        averageAmount: 80,
+        lastPaidAmount: 89.99,
+        increase: 9.99,
+        increasePercent: 12.5,
       },
     ],
-    dueDateOptimizations: [
-      {
-        billName: "Electric Bill",
-        currentDueDate: 5,
-        recommendedDueDate: 20,
-        reason: "Aligns with paycheck",
-        benefit: "Better cash flow management",
-      },
-    ],
-    totalPotentialSavings: 32,
-    optimizationScore: 72,
+    variableBills: [],
+    negotiation: {
+      attempts: 2,
+      successes: 1,
+      successRate: 50,
+      totalMonthlySaved: 12,
+    },
   },
 };
+
+const ok = (body: unknown) =>
+  jest.fn(() =>
+    Promise.resolve({ ok: true, json: () => Promise.resolve(body) }),
+  ) as jest.Mock;
+
+describe("ordinal", () => {
+  it.each([
+    [1, "1st"],
+    [2, "2nd"],
+    [3, "3rd"],
+    [4, "4th"],
+    [21, "21st"],
+    [22, "22nd"],
+    [23, "23rd"],
+    [31, "31st"],
+  ])("writes %i as %s", (day, expected) => {
+    expect(ordinal(day)).toBe(expected);
+  });
+
+  it.each([11, 12, 13])("writes the teens as %ith, not %ist/nd/rd", (day) => {
+    expect(ordinal(day)).toBe(`${day}th`);
+  });
+});
 
 describe("AIBillsOptimizer", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("writes one bill and one attempt in the singular", async () => {
+    global.fetch = ok({
+      success: true,
+      data: {
+        ...mockData.data,
+        negotiation: {
+          attempts: 1,
+          successes: 1,
+          successRate: 100,
+          totalMonthlySaved: 12,
+        },
+      },
+    });
+
+    render(<AIBillsOptimizer />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Across 1 active bill, each normalised to a month\./i),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/Saved per month across 1 successful attempt of 1\./i),
+    ).toBeInTheDocument();
   });
 
   it("renders loading skeleton initially", () => {
@@ -96,98 +157,102 @@ describe("AIBillsOptimizer", () => {
     });
   });
 
-  it("displays optimization score and savings when data loads", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
+  it("shows the monthly total, not an invented score", async () => {
+    global.fetch = ok(mockData);
 
     render(<AIBillsOptimizer />);
 
     await waitFor(() => {
-      expect(screen.getByText("AI Bills Optimizer")).toBeInTheDocument();
+      expect(screen.getByText("Bill Analysis")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("72/100")).toBeInTheDocument();
-    expect(screen.getByText("$32")).toBeInTheDocument();
+    expect(screen.getByText("$89.99")).toBeInTheDocument();
+    // The card used to headline "72/100" and "$32" — both hardcoded.
+    expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Optimization Score/i)).not.toBeInTheDocument();
   });
 
-  it("displays negotiation opportunities", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
+  it("compares a bill against its own average, not a competitor's price", async () => {
+    global.fetch = ok(mockData);
 
     render(<AIBillsOptimizer />);
 
     await waitFor(() => {
-      expect(screen.getByText("Internet Service")).toBeInTheDocument();
+      expect(
+        screen.getByRole("region", { name: "Charged more than usual" }),
+      ).toBeInTheDocument();
     });
 
-    expect(screen.getByText("easy")).toBeInTheDocument();
-    expect(screen.getByText("$25/mo")).toBeInTheDocument();
-    expect(screen.getByText("80%")).toBeInTheDocument();
+    const increases = within(
+      screen.getByRole("region", { name: "Charged more than usual" }),
+    );
+    expect(increases.getByText("Internet Service")).toBeInTheDocument();
     expect(
-      screen.getByText("Mention competitor pricing"),
+      increases.getByText(
+        /Last charged \$89\.99, against an average of \$80 — up \$9\.99 \(12\.5%\)\./,
+      ),
+    ).toBeInTheDocument();
+
+    // None of the negotiation fabrications may appear.
+    expect(screen.queryByText("easy")).not.toBeInTheDocument();
+    expect(screen.queryByText("80%")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Mention competitor pricing/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reports the caller's real negotiation record", async () => {
+    global.fetch = ok(mockData);
+
+    render(<AIBillsOptimizer />);
+
+    await waitFor(() => {
+      expect(screen.getByText("$12")).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText(/Saved per month across 1 successful attempt of 2\./i),
     ).toBeInTheDocument();
   });
 
-  it("displays subscription optimizations", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
+  it("refuses to render a degraded read as a user with no bills", async () => {
+    global.fetch = ok({
+      degraded: true,
+      success: true,
+      data: {
+        bills: [],
+        monthlyTotal: 0,
+        byCategory: [],
+        dueDateClusters: [],
+        amountIncreases: [],
+        variableBills: [],
+        negotiation: null,
+      },
+      _meta: { fallback: true },
+    });
 
     render(<AIBillsOptimizer />);
 
     await waitFor(() => {
-      expect(screen.getByText("Streaming Service")).toBeInTheDocument();
+      expect(screen.getByText(/could not be loaded/i)).toBeInTheDocument();
     });
 
-    expect(screen.getByText("downgrade")).toBeInTheDocument();
-    expect(screen.getByText("Switch to basic plan")).toBeInTheDocument();
-  });
-
-  it("displays due date optimizations", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
-
-    render(<AIBillsOptimizer />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Electric Bill")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("Aligns with paycheck")).toBeInTheDocument();
+    expect(screen.queryByText("$0")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /try again/i }),
+    ).toBeInTheDocument();
   });
 
   it("toggles collapse/expand", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
+    global.fetch = ok(mockData);
 
     render(<AIBillsOptimizer />);
 
     await waitFor(() => {
-      expect(screen.getByText("AI Bills Optimizer")).toBeInTheDocument();
+      expect(screen.getByText("Bill Analysis")).toBeInTheDocument();
     });
 
-    const collapseBtn = screen.getByText("Collapse");
-    fireEvent.click(collapseBtn);
-
+    fireEvent.click(screen.getByText("Collapse"));
     expect(screen.queryByText("Internet Service")).not.toBeInTheDocument();
     expect(screen.getByText("Expand")).toBeInTheDocument();
 
@@ -204,7 +269,7 @@ describe("AIBillsOptimizer", () => {
 
     await waitFor(() => {
       expect(mockError).toHaveBeenCalledWith(
-        "Failed to load AI recommendations",
+        "Failed to load bill analysis",
         "Please try again later",
       );
     });
