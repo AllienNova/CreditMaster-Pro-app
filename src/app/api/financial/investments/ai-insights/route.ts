@@ -1,240 +1,186 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import {
+  analysePortfolio,
+  type InsightHolding,
+} from "@/lib/investments/portfolio-insights";
 
 /**
  * GET /api/financial/investments/ai-insights
  *
- * Returns AI-powered investment insights including:
- * - Investment recommendations with confidence scores
- * - Portfolio risk analysis
- * - Diversification suggestions
- * - Market predictions
- * - Performance forecasts
- * - Portfolio health score
+ * Observations about the caller's own holdings.
+ *
+ * This route used to perform no data access and return a fixed object to every
+ * user: "buy AAPL, current $178.25, target $195.50, 82% confidence", a risk
+ * score of 58, a health score of 78. Fabricated investment advice with
+ * specific price targets is the most harmful thing in the tracked mock
+ * baseline, which is why it was taken next.
+ *
+ * It now reads `investment_holdings` and computes concentration, breadth,
+ * sector and asset-class spread, and unrealised gain — arithmetic on columns
+ * the table really stores. Sector is one of them, so the old claim that "45%
+ * of portfolio in technology sector" is now measured instead of asserted.
+ *
+ * **Three fields are returned empty on purpose**, and the response says so
+ * rather than leaving the caller to guess:
+ *
+ * - `recommendations` — buy/sell calls with price targets need an analyst
+ *   feed this product does not have.
+ * - `marketPredictions` and `performanceForecasts` — nothing the system knows
+ *   supports a forecast.
+ *
+ * `src/lib/investments/ai-stock-analyst.ts` looks like it would fill these in,
+ * and has 85 `Math.random()` sites. Using it would relocate the fabrication,
+ * not remove it.
  */
+
+/** Names the response uses for the fields it cannot honestly populate. */
+const UNSUPPORTED = [
+  "recommendations",
+  "marketPredictions",
+  "performanceForecasts",
+] as const;
+
+type HoldingRow = {
+  symbol: string;
+  name: string | null;
+  asset_type: string | null;
+  sector: string | null;
+  quantity: number | string;
+  average_cost: number | string;
+  current_price: number | string | null;
+  current_value: number | string | null;
+};
+
+const num = (v: number | string | null | undefined): number => {
+  if (v === null || v === undefined) return 0;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const optionalNum = (v: number | string | null | undefined): number | null => {
+  if (v === null || v === undefined) return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+function toInsightHolding(row: HoldingRow): InsightHolding {
+  return {
+    symbol: row.symbol,
+    name: row.name,
+    assetType: row.asset_type,
+    sector: row.sector,
+    quantity: num(row.quantity),
+    averageCost: num(row.average_cost),
+    currentPrice: optionalNum(row.current_price),
+    currentValue: optionalNum(row.current_value),
+  };
+}
+
 export const GET = withPermission(
   "financial:read",
-  async (request: NextRequest, _user: AuthedUser) => {
-  try {
+  async (_request: NextRequest, user: AuthedUser) => {
+    try {
+      const supabase = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      );
 
+      const { data, error } = await supabase
+        .from("investment_holdings")
+        .select(
+          "symbol, name, asset_type, sector, quantity, average_cost, current_price, current_value",
+        )
+        .eq("user_id", user.id);
 
-    // AI-powered investment analysis integrating:
-    // - Portfolio holdings and performance data
-    // - Market data from configured providers (Polygon, Alpha Vantage)
-    // - ML prediction engine for market forecasts
-    // - Risk analysis and diversification optimization
-    // Returns recommendations, risk analysis, and forecasts
+      // A failed query is not an empty portfolio. Returning zeros here would
+      // render as "your portfolio is fine and empty", which is a lie twice.
+      if (error) {
+        throw new Error(`Failed to load holdings: ${error.message}`);
+      }
 
-    const mockData = {
-      recommendations: [
-        {
-          id: "rec-1",
-          symbol: "AAPL",
-          name: "Apple Inc.",
-          type: "buy" as const,
-          reasoning:
-            "Strong fundamentals, upcoming product launches, and AI integration expected to drive growth",
-          confidence: 82,
-          targetPrice: 195.5,
-          currentPrice: 178.25,
-          potentialReturn: 9.7,
-          riskLevel: "medium" as const,
-          timeframe: "3-6 months",
-        },
-        {
-          id: "rec-2",
-          symbol: "NVDA",
-          name: "NVIDIA Corporation",
-          type: "hold" as const,
-          reasoning:
-            "Already at high valuation, wait for pullback before adding more exposure",
-          confidence: 75,
-          targetPrice: 520.0,
-          currentPrice: 495.3,
-          potentialReturn: 5.0,
-          riskLevel: "high" as const,
-          timeframe: "6-12 months",
-        },
-        {
-          id: "rec-3",
-          symbol: "VTI",
-          name: "Vanguard Total Stock Market ETF",
-          type: "buy" as const,
-          reasoning:
-            "Broad market exposure with low fees, ideal for long-term diversification",
-          confidence: 88,
-          targetPrice: 265.0,
-          currentPrice: 248.75,
-          potentialReturn: 6.5,
-          riskLevel: "low" as const,
-          timeframe: "12+ months",
-        },
-        {
-          id: "rec-4",
-          symbol: "TSLA",
-          name: "Tesla Inc.",
-          type: "sell" as const,
-          reasoning:
-            "Overvalued relative to fundamentals, consider taking profits and rebalancing",
-          confidence: 68,
-          targetPrice: 180.0,
-          currentPrice: 245.5,
-          potentialReturn: -26.7,
-          riskLevel: "high" as const,
-          timeframe: "1-3 months",
-        },
-      ],
-      riskAnalysis: {
-        overallRisk: "medium" as const,
-        riskScore: 58,
-        factors: [
-          {
-            factor: "Sector Concentration",
-            level: "high" as const,
-            description:
-              "45% of portfolio in technology sector increases volatility risk",
-          },
-          {
-            factor: "Market Volatility",
-            level: "medium" as const,
-            description:
-              "Current VIX levels indicate moderate market uncertainty",
-          },
-          {
-            factor: "Diversification",
-            level: "medium" as const,
-            description:
-              "Portfolio spread across 12 holdings provides moderate diversification",
-          },
-          {
-            factor: "Liquidity Risk",
-            level: "low" as const,
-            description:
-              "All holdings are highly liquid with strong trading volumes",
-          },
-        ],
-        recommendations: [
-          "Reduce technology sector exposure from 45% to 30-35%",
-          "Add international exposure through VXUS or similar ETF",
-          "Consider adding bonds or fixed income for stability",
-          "Implement stop-loss orders on high-risk positions",
-        ],
-      },
-      diversificationSuggestions: [
-        {
-          id: "div-1",
-          assetClass: "International Stocks",
-          currentAllocation: 8,
-          recommendedAllocation: 20,
-          reasoning:
-            "Increase global diversification to reduce US market dependency",
-          impact: "high" as const,
-        },
-        {
-          id: "div-2",
-          assetClass: "Bonds",
-          currentAllocation: 5,
-          recommendedAllocation: 15,
-          reasoning: "Add fixed income to reduce overall portfolio volatility",
-          impact: "medium" as const,
-        },
-        {
-          id: "div-3",
-          assetClass: "Real Estate (REITs)",
-          currentAllocation: 0,
-          recommendedAllocation: 10,
-          reasoning: "REITs provide inflation hedge and income generation",
-          impact: "medium" as const,
-        },
-        {
-          id: "div-4",
-          assetClass: "Technology",
-          currentAllocation: 45,
-          recommendedAllocation: 30,
-          reasoning: "Reduce concentration risk in single sector",
-          impact: "high" as const,
-        },
-      ],
-      marketPredictions: [
-        {
-          timeframe: "1_month" as const,
-          predictedReturn: 2.3,
-          confidence: 72,
-          factors: [
-            "Earnings season momentum",
-            "Fed policy stability",
-            "Technical indicators",
-          ],
-        },
-        {
-          timeframe: "3_months" as const,
-          predictedReturn: 5.8,
-          confidence: 65,
-          factors: [
-            "Economic growth trends",
-            "Corporate earnings",
-            "Seasonal patterns",
-          ],
-        },
-        {
-          timeframe: "6_months" as const,
-          predictedReturn: 8.5,
-          confidence: 58,
-          factors: [
-            "Long-term growth trajectory",
-            "Market cycles",
-            "Historical patterns",
-          ],
-        },
-      ],
-      performanceForecasts: [
-        {
-          period: "1 Month",
-          projectedValue: 52350,
-          projectedReturn: 2.3,
-          confidence: 72,
-        },
-        {
-          period: "3 Months",
-          projectedValue: 54120,
-          projectedReturn: 5.8,
-          confidence: 65,
-        },
-        {
-          period: "6 Months",
-          projectedValue: 55480,
-          projectedReturn: 8.5,
-          confidence: 58,
-        },
-        {
-          period: "1 Year",
-          projectedValue: 58200,
-          projectedReturn: 13.8,
-          confidence: 52,
-        },
-      ],
-      portfolioHealthScore: 78,
-      aiInsights: [
-        "Your portfolio is well-positioned for moderate growth with acceptable risk levels",
-        "Technology sector concentration (45%) is above recommended levels - consider rebalancing",
-        "Adding international exposure could improve risk-adjusted returns by 12-15%",
-        "Current market conditions favor quality stocks with strong fundamentals",
-        "Consider dollar-cost averaging into VTI for consistent long-term growth",
-        "Your risk tolerance aligns well with current 58/100 risk score",
-      ],
-    };
+      const holdings = ((data ?? []) as HoldingRow[]).map(toInsightHolding);
+      const insights = analysePortfolio(holdings);
 
-    return NextResponse.json({
-      success: true,
-      data: mockData,
-    });
-  } catch (error) {
-    console.error("Error fetching AI investment insights:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-},
+      const diversificationSuggestions = [
+        ...insights.sectorAllocations,
+        ...insights.allocations,
+      ].map((slice, index) => ({
+        id: `alloc-${index}`,
+        assetClass: slice.assetClass,
+        currentAllocation: slice.currentAllocation,
+        value: slice.value,
+      }));
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          // Derived from the caller's real holdings.
+          riskAnalysis: {
+            overallRisk: insights.overallRisk,
+            riskScore: Math.max(0, 100 - insights.healthScore),
+            factors: insights.riskFactors,
+            recommendations: insights.observations,
+          },
+          diversificationSuggestions,
+          portfolioHealthScore: insights.healthScore,
+          aiInsights: insights.observations,
+          holdingsSummary: {
+            holdingCount: insights.holdingCount,
+            totalValue: insights.totalValue,
+            totalCost: insights.totalCost,
+            unrealisedGain: insights.unrealisedGain,
+            unrealisedGainPercent: insights.unrealisedGainPercent,
+            largestPositionSymbol: insights.largestPositionSymbol,
+            largestPositionPercent: insights.largestPositionPercent,
+            concentrationIndex: insights.concentrationIndex,
+          },
+
+          // Not derivable. Empty, and declared as unsupported below so the
+          // client renders nothing rather than an empty promise.
+          recommendations: [],
+          marketPredictions: [],
+          performanceForecasts: [],
+        },
+        _meta: {
+          generatedAt: new Date().toISOString(),
+          holdingsAnalyzed: holdings.length,
+          dataSourcesUsed: ["investment_holdings"],
+          unsupportedFields: UNSUPPORTED,
+          unsupportedReason:
+            "Price targets and forecasts require a market-analyst data source this product does not have.",
+        },
+      });
+    } catch (error) {
+      console.error("Error building investment insights:", error);
+
+      // Degraded, and says so: a failure must not be readable as "no risks".
+      return NextResponse.json({
+        degraded: true,
+        success: true,
+        data: {
+          riskAnalysis: {
+            overallRisk: "low" as const,
+            riskScore: 0,
+            factors: [],
+            recommendations: [],
+          },
+          diversificationSuggestions: [],
+          portfolioHealthScore: 0,
+          aiInsights: [],
+          holdingsSummary: null,
+          recommendations: [],
+          marketPredictions: [],
+          performanceForecasts: [],
+        },
+        _meta: {
+          generatedAt: new Date().toISOString(),
+          fallback: true,
+          unsupportedFields: UNSUPPORTED,
+        },
+      });
+    }
+  },
 );

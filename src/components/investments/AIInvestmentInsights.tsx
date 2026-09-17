@@ -215,7 +215,11 @@ export default function AIInvestmentInsights() {
             </p>
           </div>
 
-          {/* AI Investment Recommendations */}
+          {/* AI Investment Recommendations — hidden when the server has
+              none. Price targets need an analyst feed the product does not
+              have, and a heading over an empty list reads as a failure to
+              load rather than a capability that does not exist. */}
+          {data.recommendations.length > 0 && (
           <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl"></span>
@@ -264,6 +268,7 @@ export default function AIInvestmentInsights() {
               ))}
             </div>
           </div>
+          )}
 
           {/* Risk Analysis */}
           <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
@@ -361,6 +366,8 @@ export default function AIInvestmentInsights() {
           </div>
 
           {/* Market Predictions & Performance Forecasts */}
+          {(data.marketPredictions.length > 0 ||
+            data.performanceForecasts.length > 0) && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Market Predictions */}
             <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
@@ -420,8 +427,10 @@ export default function AIInvestmentInsights() {
               </div>
             </div>
           </div>
+          )}
 
           {/* AI Insights */}
+          {data.aiInsights.length > 0 && (
           <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3">Key AI Insights</h3>
             <ul className="space-y-2">
@@ -436,6 +445,7 @@ export default function AIInvestmentInsights() {
               ))}
             </ul>
           </div>
+          )}
         </div>
       )}
     </div>

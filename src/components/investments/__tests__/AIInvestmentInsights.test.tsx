@@ -50,38 +50,17 @@ describe("AIInvestmentInsights", () => {
         { timeout: 3000 },
       );
 
-      // Score of 78/100 from mock data
-      expect(screen.getByText(/78\/100/)).toBeInTheDocument();
+      // 62 is derived from breadth and concentration, not a fixed 78.
+      expect(screen.getByText(/62\/100/)).toBeInTheDocument();
     });
 
-    it("should display investment recommendations", async () => {
-      renderWithProviders(<AIInvestmentInsights />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/AI Investment Recommendations/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for stock symbol
-      expect(screen.getByText(/AAPL/i)).toBeInTheDocument();
-
-      // Check for recommendation type - use getAllByText since "buy" may appear multiple times
-      const buyElements = screen.getAllByText(/buy/i);
-      expect(buyElements.length).toBeGreaterThan(0);
-
-      // Check for confidence - 85% from mock data
-      const confidenceElements = screen.getAllByText(/85%/i);
-      expect(confidenceElements.length).toBeGreaterThan(0);
-
-      // Check for potential return - 11.1% from mock data
-      expect(screen.getByText(/\+11\.1%/i)).toBeInTheDocument();
-    });
-
-    it("should display risk analysis", async () => {
+    /**
+     * The server no longer sends buy/sell calls, price targets, market
+     * predictions or performance forecasts: they cannot be computed from a
+     * holdings table, and inventing them was the defect. These assert the
+     * sections stay hidden rather than rendering a heading over nothing.
+     */
+    it("does not show investment recommendations the server cannot support", async () => {
       renderWithProviders(<AIInvestmentInsights />);
 
       await waitFor(
@@ -93,18 +72,55 @@ describe("AIInvestmentInsights", () => {
         { timeout: 3000 },
       );
 
-      // Check for overall risk - use getAllByText since "medium" appears multiple times
-      const mediumElements = screen.getAllByText(/medium/i);
-      expect(mediumElements.length).toBeGreaterThan(0);
-
-      // Check for risk score - 65 from mock data
-      expect(screen.getByText(/65\/100/)).toBeInTheDocument();
-
-      // Check for risk factor - "Market Volatility" from mock data
-      expect(screen.getByText(/Market Volatility/i)).toBeInTheDocument();
+      expect(
+        screen.queryByText(/AI Investment Recommendations/i),
+      ).not.toBeInTheDocument();
+      // The figures the hardcoded route shipped to every user.
+      expect(screen.queryByText(/AAPL Target/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/\$195\.50/)).not.toBeInTheDocument();
     });
 
-    it("should display diversification suggestions", async () => {
+    it("does not show market predictions or performance forecasts", async () => {
+      renderWithProviders(<AIInvestmentInsights />);
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByText(/Portfolio Risk Analysis/i),
+          ).toBeInTheDocument();
+        },
+        { timeout: 3000 },
+      );
+
+      expect(screen.queryByText(/Market Predictions/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Performance Forecasts/i),
+      ).not.toBeInTheDocument();
+    });
+
+    it("should display risk analysis derived from real holdings", async () => {
+      renderWithProviders(<AIInvestmentInsights />);
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByText(/Portfolio Risk Analysis/i),
+          ).toBeInTheDocument();
+        },
+        { timeout: 3000 },
+      );
+
+      expect(screen.getByText(/38\/100/)).toBeInTheDocument();
+      // Factors name a measurable property of the portfolio, not market mood.
+      expect(
+        screen.getByText(/Single-position concentration/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Number of holdings/i)).toBeInTheDocument();
+      // "Market Volatility" was a fabricated factor with no data behind it.
+      expect(screen.queryByText(/Market Volatility/i)).not.toBeInTheDocument();
+    });
+
+    it("should display the portfolio's real allocation breakdown", async () => {
       renderWithProviders(<AIInvestmentInsights />);
 
       await waitFor(
@@ -116,56 +132,23 @@ describe("AIInvestmentInsights", () => {
         { timeout: 3000 },
       );
 
-      // Check for asset class - "Bonds" from mock data - use getAllByText since it appears multiple times
-      const bondsElements = screen.getAllByText(/Bonds/i);
-      expect(bondsElements.length).toBeGreaterThan(0);
-
-      // Check for allocation percentages - use getAllByText since numbers may appear multiple times
-      const currentElements = screen.getAllByText(/20%/i);
-      expect(currentElements.length).toBeGreaterThan(0);
-
-      const recommendedElements = screen.getAllByText(/30%/i);
-      expect(recommendedElements.length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Technology/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Healthcare/i).length).toBeGreaterThan(0);
     });
 
-    it("should display market predictions", async () => {
+    it("surfaces concentration as an insight, naming the real position", async () => {
       renderWithProviders(<AIInvestmentInsights />);
 
       await waitFor(
         () => {
-          expect(screen.getByText(/Market Predictions/i)).toBeInTheDocument();
+          expect(screen.getByText(/Key AI Insights/i)).toBeInTheDocument();
         },
         { timeout: 3000 },
       );
 
-      // Check for timeframe - "3 Months" from mock data
-      expect(screen.getByText(/3 Months/i)).toBeInTheDocument();
-
-      // Check for predicted return - 5.5% from mock data
-      expect(screen.getByText(/\+5\.5%/i)).toBeInTheDocument();
-
-      // Check for confidence - 75% from mock data
-      const confidenceElements = screen.getAllByText(/75%/i);
-      expect(confidenceElements.length).toBeGreaterThan(0);
-    });
-
-    it("should display performance forecasts", async () => {
-      renderWithProviders(<AIInvestmentInsights />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/Performance Forecasts/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for projected value - 105000 from mock data displays as "$105.0K"
-      expect(screen.getByText(/\$105\.0K/i)).toBeInTheDocument();
-
-      // Check for projected return - 8.5% from mock data
-      expect(screen.getByText(/\+8\.5%/i)).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/31\.4% of the portfolio/i).length,
+      ).toBeGreaterThan(0);
     });
   });
 
@@ -207,16 +190,18 @@ describe("AIInvestmentInsights", () => {
     it("should display risk level badges", async () => {
       renderWithProviders(<AIInvestmentInsights />);
 
+      // Badges now hang off the risk factors, which are computed from the
+      // portfolio. This used to wait on the recommendations section, which no
+      // longer renders because the server cannot honestly populate it.
       await waitFor(
         () => {
           expect(
-            screen.getByText(/AI Investment Recommendations/i),
+            screen.getByText(/Portfolio Risk Analysis/i),
           ).toBeInTheDocument();
         },
         { timeout: 3000 },
       );
 
-      // Check for risk level (medium from mock data) - use getAllByText since it appears multiple times
       const mediumElements = screen.getAllByText(/medium/i);
       expect(mediumElements.length).toBeGreaterThan(0);
     });

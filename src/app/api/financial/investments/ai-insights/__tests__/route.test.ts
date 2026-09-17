@@ -1,5 +1,12 @@
 /**
  * Tests for /api/financial/investments/ai-insights
+ *
+ * The previous version of this file asserted the fabrication: that the route
+ * returned recommendations "with expected structure", meaning symbol, target
+ * price and confidence — for a route that read no data at all. Those
+ * assertions are gone. What is asserted now is that the response is derived
+ * from the caller's own holdings, and that the fields which cannot be derived
+ * come back empty and declared.
  */
 
 import { NextRequest } from "next/server";
@@ -11,19 +18,39 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 }));
 jest.mock("@/lib/auth/rbac");
 
+const mockEq = jest.fn();
+jest.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({
+    from: () => ({ select: () => ({ eq: mockEq }) }),
+  }),
+}));
+
 import { GET } from "../route";
 import { jwtValidation } from "@/lib/auth/jwt-validation";
 import { rbac } from "@/lib/auth/rbac";
 
 const mockUser = { id: "user-123", email: "test@example.com", role: "premium" };
 
-function createMockRequest(url: string) {
-  const parsedUrl = new URL(url);
+/** Columns match what the route selects from `investment_holdings`. */
+const row = (over: Record<string, unknown> = {}) => ({
+  symbol: "AAPL",
+  name: "Apple Inc.",
+  asset_type: "stock",
+  sector: "Technology",
+  quantity: 10,
+  average_cost: 100,
+  current_price: 150,
+  current_value: 1500,
+  ...over,
+});
+
+function createMockRequest() {
+  const url = "http://localhost:3000/api/financial/investments/ai-insights";
   return {
     url,
     method: "GET",
     headers: new Headers(),
-    nextUrl: parsedUrl,
+    nextUrl: new URL(url),
   } as unknown as NextRequest;
 }
 
@@ -36,7 +63,14 @@ describe("GET /api/financial/investments/ai-insights", () => {
       valid: true,
       user: mockUser,
     });
-    (rbac.hasPermission as jest.Mock).mockReturnValue(true);
+    mockEq.mockResolvedValue({
+      data: [
+        row({ symbol: "AAPL", current_value: 7000 }),
+        row({ symbol: "JNJ", sector: "Healthcare", current_value: 2000 }),
+        row({ symbol: "XOM", sector: "Energy", current_value: 1000 }),
+      ],
+      error: null,
+    });
   });
 
   describe("negative-auth", () => {
@@ -45,65 +79,79 @@ describe("GET /api/financial/investments/ai-insights", () => {
         valid: false,
         user: null,
       });
-      const request = createMockRequest(
-        "http://localhost:3000/api/financial/investments/ai-insights",
-      );
-      const response = await GET(request);
-      expect(response.status).toBe(401);
+      expect((await GET(createMockRequest())).status).toBe(401);
     });
 
-    it("should return 403 for user without financial:read permission", async () => {
+    it("should return 403 for a user without the permission", async () => {
       (rbac.hasPermission as jest.Mock).mockReturnValue(false);
-      const request = createMockRequest(
-        "http://localhost:3000/api/financial/investments/ai-insights",
-      );
-      const response = await GET(request);
-      expect(response.status).toBe(403);
+      expect((await GET(createMockRequest())).status).toBe(403);
     });
   });
 
-  it("should return investment AI insights successfully", async () => {
-    const request = createMockRequest(
-      "http://localhost:3000/api/financial/investments/ai-insights",
-    );
-    const response = await GET(request);
-    const data = await response.json();
+  it("derives risk and allocation from the caller's own holdings", async () => {
+    const response = await GET(createMockRequest());
+    const body = await response.json();
+
     expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(data.data.recommendations).toBeDefined();
-    expect(data.data.recommendations.length).toBeGreaterThan(0);
-    expect(data.data.riskAnalysis).toBeDefined();
-    expect(data.data.riskAnalysis.riskScore).toBe(58);
-    expect(data.data.diversificationSuggestions).toBeDefined();
-    expect(data.data.marketPredictions).toBeDefined();
-    expect(data.data.performanceForecasts).toBeDefined();
-    expect(data.data.portfolioHealthScore).toBe(78);
-    expect(data.data.aiInsights).toBeDefined();
+    expect(body.success).toBe(true);
+    expect(body._meta.holdingsAnalyzed).toBe(3);
+    expect(body._meta.dataSourcesUsed).toContain("investment_holdings");
+
+    expect(body.data.holdingsSummary.totalValue).toBe(10000);
+    expect(body.data.holdingsSummary.largestPositionSymbol).toBe("AAPL");
+    expect(body.data.holdingsSummary.largestPositionPercent).toBe(70);
+    // 70% in one name is a real concentration risk and should be said.
+    expect(body.data.aiInsights.join(" ")).toMatch(/AAPL is 70% of the portfolio/);
   });
 
-  it("should return recommendations with expected structure", async () => {
-    const request = createMockRequest(
-      "http://localhost:3000/api/financial/investments/ai-insights",
-    );
-    const response = await GET(request);
-    const data = await response.json();
-    const rec = data.data.recommendations[0];
-    expect(rec).toHaveProperty("id");
-    expect(rec).toHaveProperty("symbol");
-    expect(rec).toHaveProperty("type");
-    expect(rec).toHaveProperty("confidence");
-    expect(rec).toHaveProperty("targetPrice");
-    expect(rec).toHaveProperty("riskLevel");
+  it("returns nothing for the fields it cannot compute, and declares them", async () => {
+    const response = await GET(createMockRequest());
+    const body = await response.json();
+
+    expect(body.data.recommendations).toEqual([]);
+    expect(body.data.marketPredictions).toEqual([]);
+    expect(body.data.performanceForecasts).toEqual([]);
+    expect(body._meta.unsupportedFields).toEqual([
+      "recommendations",
+      "marketPredictions",
+      "performanceForecasts",
+    ]);
+    expect(body._meta.unsupportedReason).toMatch(/analyst/i);
   });
 
-  it("should return 500 on unexpected error", async () => {
-    mockResolveRoleFromDb.mockRejectedValue(
-        new Error("Role resolution failed"),
-      );
-    const request = createMockRequest(
-      "http://localhost:3000/api/financial/investments/ai-insights",
-    );
-    const response = await GET(request);
-    expect(response.status).toBe(503);
+  it("never names a security the caller does not hold", async () => {
+    const response = await GET(createMockRequest());
+    const serialized = JSON.stringify((await response.json()).data);
+    // The figures the hardcoded route shipped to every user.
+    expect(serialized).not.toContain("178.25");
+    expect(serialized).not.toContain("195.5");
+    expect(serialized).not.toContain("Apple Inc. is expected");
+  });
+
+  it("reports an empty portfolio as empty, not as healthy", async () => {
+    mockEq.mockResolvedValue({ data: [], error: null });
+    const response = await GET(createMockRequest());
+    const body = await response.json();
+
+    expect(body.data.portfolioHealthScore).toBe(0);
+    expect(body.data.riskAnalysis.factors).toEqual([]);
+    expect(body.data.holdingsSummary.holdingCount).toBe(0);
+    expect(body.degraded).toBeUndefined();
+  });
+
+  it("marks a query failure as degraded rather than as an empty portfolio", async () => {
+    mockEq.mockResolvedValue({ data: null, error: { message: "timeout" } });
+    const response = await GET(createMockRequest());
+    const body = await response.json();
+
+    // An outage and "you hold nothing" must not render identically.
+    expect(body.degraded).toBe(true);
+    expect(body._meta.fallback).toBe(true);
+    expect(body.data.holdingsSummary).toBeNull();
+  });
+
+  it("fails closed when role resolution fails", async () => {
+    mockResolveRoleFromDb.mockRejectedValue(new Error("Role resolution failed"));
+    expect((await GET(createMockRequest())).status).toBe(503);
   });
 });

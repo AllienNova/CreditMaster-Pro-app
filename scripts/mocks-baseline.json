@@ -93,8 +93,7 @@
     "src/app/api/financial/credit/ai-insights/route.ts",
     "src/app/api/financial/credit-builder/ai-roadmap/route.ts",
     "src/app/api/financial/credit-repair/ai-strategy/route.ts",
-    "src/app/api/financial/goals/optimizations/route.ts",
-    "src/app/api/financial/investments/ai-insights/route.ts"
+    "src/app/api/financial/goals/optimizations/route.ts"
   ],
   "constantRoutesWhy": {
     "_comment": "Routes that perform NO data access and answer with a hardcoded data set. Surfaced 2026-09-15 when detector 4 was widened to match an object of arrays (const mockData = {) and not only an array of objects (const X = [{). Every one of these returns the same invented figures to every user on every request. This list is SHRINK-ONLY and nothing new may join it. It exists so the widened detector stays switched on while these are worked off, NOT because any entry is acceptable. src/app/api/financial/spending/ai-insights/route.ts was the eighth and is fixed rather than listed.",
@@ -102,7 +101,6 @@
     "src/app/api/financial/credit/ai-insights/route.ts": "Invents credit insights. Presented as analysis of the user own credit file.",
     "src/app/api/financial/credit-builder/ai-roadmap/route.ts": "Invents a credit-building roadmap with steps and timelines.",
     "src/app/api/financial/credit-repair/ai-strategy/route.ts": "Invents a dispute strategy. credit-repair-service exists and is already partly baselined for stubs.",
-    "src/app/api/financial/goals/optimizations/route.ts": "Invents goal optimisations and contribution figures.",
-    "src/app/api/financial/investments/ai-insights/route.ts": "Invents investment insights. Regulated-adjacent surface; treat as the highest-risk item after disputes."
+    "src/app/api/financial/goals/optimizations/route.ts": "Invents goal optimisations and contribution figures."
   }
 }

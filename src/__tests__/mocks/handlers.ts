@@ -654,79 +654,69 @@ export const handlers = [
   ),
 
   // 8. Investments - AI Investment Insights
+  //
+  // Mirrors what the route actually returns. It used to answer with AAPL
+  // buy calls and price targets, which the server no longer invents:
+  // `recommendations`, `marketPredictions` and `performanceForecasts` are
+  // empty and declared unsupported, because price targets need an analyst
+  // feed this product does not have. A handler that keeps sending them would
+  // let the component tests pass against a contract nothing honours.
   rest.get(
     `${BASE_URL}/api/financial/investments/ai-insights`,
     (req, res, ctx) => {
       return res(
         ctx.json({
+          success: true,
           data: {
-            portfolioHealthScore: 78,
-            recommendations: [
-              {
-                id: "1",
-                symbol: "AAPL",
-                name: "Apple Inc.",
-                type: "buy",
-                reasoning: "Strong fundamentals and growth potential",
-                confidence: 85,
-                targetPrice: 200,
-                currentPrice: 180,
-                potentialReturn: 11.1,
-                riskLevel: "medium",
-                timeframe: "6-12 months",
-              },
-            ],
+            portfolioHealthScore: 62,
             riskAnalysis: {
               overallRisk: "medium",
-              riskScore: 65,
+              riskScore: 38,
               factors: [
                 {
-                  factor: "Market Volatility",
+                  factor: "Single-position concentration",
                   level: "medium",
-                  description:
-                    "Current market conditions show moderate volatility",
+                  description: "The largest holding is 31.4% of the portfolio.",
+                },
+                {
+                  factor: "Number of holdings",
+                  level: "medium",
+                  description: "6 holdings.",
                 },
               ],
               recommendations: [
-                "Consider diversifying into bonds",
-                "Maintain emergency fund",
+                "AAPL is 31.4% of the portfolio — a loss there moves the whole balance.",
               ],
             },
             diversificationSuggestions: [
-              {
-                id: "1",
-                assetClass: "Bonds",
-                currentAllocation: 20,
-                recommendedAllocation: 30,
-                reasoning:
-                  "Reduce portfolio volatility and improve risk-adjusted returns",
-                impact: "high",
-              },
+              { id: "alloc-0", assetClass: "Technology", currentAllocation: 54.2, value: 27100 },
+              { id: "alloc-1", assetClass: "Healthcare", currentAllocation: 24.6, value: 12300 },
             ],
-            marketPredictions: [
-              {
-                timeframe: "3_months",
-                predictedReturn: 5.5,
-                confidence: 75,
-                factors: [
-                  "Economic growth",
-                  "Interest rates",
-                  "Corporate earnings",
-                ],
-              },
-            ],
-            performanceForecasts: [
-              {
-                period: "1 Year",
-                projectedValue: 105000,
-                projectedReturn: 8.5,
-                confidence: 70,
-              },
-            ],
+            holdingsSummary: {
+              holdingCount: 6,
+              totalValue: 50000,
+              totalCost: 44000,
+              unrealisedGain: 6000,
+              unrealisedGainPercent: 13.64,
+              largestPositionSymbol: "AAPL",
+              largestPositionPercent: 31.4,
+              concentrationIndex: 2140,
+            },
             aiInsights: [
-              "Your portfolio is well-diversified across sectors",
-              "Consider rebalancing to maintain target allocations",
-              "Market conditions favor defensive stocks",
+              "AAPL is 31.4% of the portfolio — a loss there moves the whole balance.",
+              "54.2% of the portfolio is in Technology.",
+            ],
+            recommendations: [],
+            marketPredictions: [],
+            performanceForecasts: [],
+          },
+          _meta: {
+            holdingsAnalyzed: 6,
+            dataSourcesUsed: ["investment_holdings"],
+            unsupportedFields: [
+              "recommendations",
+              "marketPredictions",
+              "performanceForecasts",
             ],
           },
         }),
