@@ -4,26 +4,29 @@ import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
 
+/**
+ * Mirrors what the server sends. `confidence`, `probability` and `riskFactors`
+ * are gone: the server can divide a remaining balance by a contribution, but it
+ * has no model of income stability with which to attach a likelihood to the
+ * answer. `null` means "not configured" and must not render as zero.
+ */
 interface GoalOptimization {
   goalId: string;
   goalName: string;
-  currentContribution: number;
-  recommendedContribution: number;
-  projectedCompletion: string;
-  optimizedCompletion: string;
-  monthsSaved: number;
-  confidence: number;
+  currentContribution: number | null;
+  requiredContribution: number | null;
+  projectedCompletion: string | null;
+  targetDate: string | null;
+  monthsAtCurrentRate: number | null;
+  monthsBehind: number | null;
 }
 
 interface AutoSaveRule {
   id: string;
   name: string;
-  type: "round_up" | "percentage" | "fixed";
-  amount: number;
   linkedGoalId?: string;
   linkedGoalName?: string;
-  isActive: boolean;
-  estimatedMonthlySavings: number;
+  monthlyAmount: number | null;
 }
 
 interface AIGoalsData {
@@ -31,12 +34,11 @@ interface AIGoalsData {
   autoSaveRules: AutoSaveRule[];
   totalAutoSavings: number;
   optimizations: GoalOptimization[];
-  achievementPredictions: {
+  behindSchedule: {
     goalId: string;
     goalName: string;
-    probability: number;
-    projectedDate: string;
-    riskFactors: string[];
+    monthsBehind: number | null;
+    requiredContribution: number | null;
   }[];
 }
 
@@ -47,6 +49,14 @@ export default function AIGoalsOptimizer() {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(true);
   const [enablingAutoSave, setEnablingAutoSave] = useState(false);
+  /**
+   * The route answers 200 with `degraded: true` when its own read failed, so
+   * the HTTP status does not tell us whether these figures are real. Without
+   * this flag a failed read renders as "Auto-Save: Not enabled, $0, no
+   * goals" — indistinguishable from a new account, and the one thing this
+   * screen must never say by accident.
+   */
+  const [degraded, setDegraded] = useState(false);
 
   const fetchOptimizations = useCallback(async () => {
     if (!user) return;
@@ -60,6 +70,14 @@ export default function AIGoalsOptimizer() {
       }
 
       const result = await response.json();
+
+      if (result.degraded) {
+        setDegraded(true);
+        setData(null);
+        return;
+      }
+
+      setDegraded(false);
       setData(result.data);
     } catch (error) {
       console.error("Error fetching goal optimizations:", error);
@@ -114,9 +132,34 @@ export default function AIGoalsOptimizer() {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      // Cents only when there are cents. A $350 target reads "$350", but a
+      // weekly rule normalised to $4.35/mo must not round to "$4" — this is a
+      // figure the user may budget against, and rounding it down under-funds
+      // the goal the line is telling them how to reach.
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+      maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     }).format(amount);
+  };
+
+  /**
+   * One text node, not six, so it reads as a sentence to a screen reader and
+   * can be matched as one string in a test.
+   *
+   * A goal with nothing going in has no finite number of months to report —
+   * it says so, rather than printing "0 months late" or being dropped.
+   */
+  const behindSentence = (
+    monthsBehind: number | null,
+    required: number | null,
+  ): string => {
+    const remedy =
+      required === null ? "" : ` — ${formatCurrency(required)}/mo would hit it`;
+    if (monthsBehind === null) {
+      return `Nothing is being contributed${remedy}.`;
+    }
+    return `${monthsBehind} month${
+      monthsBehind === 1 ? "" : "s"
+    } late at the current contribution${remedy}.`;
   };
 
   const formatDate = (dateString: string): string => {
@@ -138,6 +181,26 @@ export default function AIGoalsOptimizer() {
     );
   }
 
+  if (degraded) {
+    return (
+      <div className="bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-lg shadow-lg p-6">
+        <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">
+          AI Goals Optimizer
+        </h3>
+        <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
+          Your goals could not be loaded just now, so nothing here would be
+          accurate. This is not a reading of your account.
+        </p>
+        <button
+          onClick={fetchOptimizations}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors text-sm"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   if (!data) {
     return null;
   }
@@ -155,9 +218,11 @@ export default function AIGoalsOptimizer() {
             </p>
           </div>
         </div>
+        {/* Needs its own text colour: the card sets `text-white`, so a white
+            button inherits it and the label disappears. */}
         <button
           onClick={() => setExpanded(!expanded)}
-          className="px-4 py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg transition-colors text-sm font-medium"
+          className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 rounded-lg transition-colors text-sm font-medium"
         >
           {expanded ? "Collapse" : "Expand"}
         </button>
@@ -197,8 +262,10 @@ export default function AIGoalsOptimizer() {
               {data.autoSaveEnabled && (
                 <div className="text-sm">
                   <span className="opacity-75">Active rules:</span>{" "}
+                  {/* Every rule the server sends has a contribution actually
+                      configured, so the count is the length. */}
                   <span className="font-semibold">
-                    {data.autoSaveRules.filter((r) => r.isActive).length}
+                    {data.autoSaveRules.length}
                   </span>
                 </div>
               )}
@@ -212,21 +279,27 @@ export default function AIGoalsOptimizer() {
               <div className="text-4xl font-bold">
                 {formatCurrency(data.totalAutoSavings)}
               </div>
+              {/* This is the sum of the auto-save amounts the user configured,
+                  normalised to a month. It was labelled "based on your
+                  spending patterns", which described an analysis that never
+                  ran. */}
               <div className="text-xs opacity-75 mt-2">
-                Based on your spending patterns
+                Total of your active auto-save rules
               </div>
             </div>
           </div>
 
           {/* Auto-Save Rules */}
           {data.autoSaveEnabled && data.autoSaveRules.length > 0 && (
-            <div className="mb-6">
-              <h4 className="text-sm font-semibold mb-3 opacity-90">
+            <section aria-labelledby="goals-autosave-rules" className="mb-6">
+              <h4
+                id="goals-autosave-rules"
+                className="text-sm font-semibold mb-3 opacity-90"
+              >
                 Active Auto-Save Rules
               </h4>
               <div className="space-y-2">
                 {data.autoSaveRules
-                  .filter((r) => r.isActive)
                   .slice(0, 3)
                   .map((rule) => (
                     <div
@@ -237,17 +310,15 @@ export default function AIGoalsOptimizer() {
                         <div className="flex-1">
                           <div className="font-medium text-sm">{rule.name}</div>
                           <div className="text-xs opacity-75 mt-1">
-                            {rule.type === "round_up" && "Round up purchases"}
-                            {rule.type === "percentage" &&
-                              `${rule.amount}% of income`}
-                            {rule.type === "fixed" &&
-                              `${formatCurrency(rule.amount)} per month`}
+                            Auto-save
                             {rule.linkedGoalName && ` → ${rule.linkedGoalName}`}
                           </div>
                         </div>
                         <div className="text-right">
                           <div className="font-semibold">
-                            {formatCurrency(rule.estimatedMonthlySavings)}
+                            {rule.monthlyAmount === null
+                              ? "—"
+                              : formatCurrency(rule.monthlyAmount)}
                           </div>
                           <div className="text-xs opacity-75">per month</div>
                         </div>
@@ -255,13 +326,16 @@ export default function AIGoalsOptimizer() {
                     </div>
                   ))}
               </div>
-            </div>
+            </section>
           )}
 
           {/* Goal Optimizations */}
           {data.optimizations.length > 0 && (
-            <div className="mb-6">
-              <h4 className="text-sm font-semibold mb-3 opacity-90">
+            <section aria-labelledby="goals-optimizations" className="mb-6">
+              <h4
+                id="goals-optimizations"
+                className="text-sm font-semibold mb-3 opacity-90"
+              >
                 Goal Optimization Recommendations
               </h4>
               <div className="space-y-3">
@@ -278,98 +352,103 @@ export default function AIGoalsOptimizer() {
                         <div className="grid grid-cols-2 gap-4 text-sm mb-2">
                           <div>
                             <span className="text-gray-500 dark:text-slate-400">
-                              Current:
+                              Contributing:
                             </span>{" "}
                             <span className="font-semibold">
-                              {formatCurrency(optimization.currentContribution)}
-                              /mo
+                              {optimization.currentContribution === null
+                                ? "nothing set up"
+                                : `${formatCurrency(optimization.currentContribution)}/mo`}
                             </span>
                           </div>
                           <div>
                             <span className="text-gray-500 dark:text-slate-400">
-                              Recommended:
+                              To hit the target date:
                             </span>{" "}
                             <span className="font-semibold text-blue-600">
-                              {formatCurrency(
-                                optimization.recommendedContribution,
-                              )}
-                              /mo
+                              {optimization.requiredContribution === null
+                                ? "no target date set"
+                                : `${formatCurrency(optimization.requiredContribution)}/mo`}
                             </span>
                           </div>
                           <div>
                             <span className="text-gray-500 dark:text-slate-400">
-                              Current completion:
+                              At this rate:
                             </span>{" "}
                             <span className="font-semibold">
-                              {formatDate(optimization.projectedCompletion)}
+                              {optimization.projectedCompletion
+                                ? formatDate(optimization.projectedCompletion)
+                                : "not on track to complete"}
                             </span>
                           </div>
                           <div>
                             <span className="text-gray-500 dark:text-slate-400">
-                              Optimized:
+                              Target date:
                             </span>{" "}
                             <span className="font-semibold text-green-600">
-                              {formatDate(optimization.optimizedCompletion)}
+                              {optimization.targetDate
+                                ? formatDate(optimization.targetDate)
+                                : "—"}
                             </span>
                           </div>
                         </div>
-                        <div className="text-sm text-green-600 font-medium">
-                          Achieve {optimization.monthsSaved} months faster!
-                        </div>
-                        <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                          {optimization.confidence}% confidence
-                        </div>
+                        {/* Stated as the arithmetic it is. There is no
+                            confidence figure, because a division does not come
+                            with one. */}
+                        {optimization.monthsBehind !== null &&
+                          optimization.monthsBehind > 0 && (
+                            <div className="text-sm text-amber-600 font-medium">
+                              {`${optimization.monthsBehind} month${
+                                optimization.monthsBehind === 1 ? "" : "s"
+                              } late at the current contribution.`}
+                            </div>
+                          )}
+                        {optimization.monthsBehind !== null &&
+                          optimization.monthsBehind <= 0 && (
+                            <div className="text-sm text-green-600 font-medium">
+                              On track to reach the target on time.
+                            </div>
+                          )}
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
           )}
 
-          {/* Achievement Predictions */}
-          {data.achievementPredictions.length > 0 && (
-            <div>
-              <h4 className="text-sm font-semibold mb-3 opacity-90">
-                Achievement Predictions
+          {/* Goals that will miss their date.
+              This replaced an "Achievement Predictions" panel showing a
+              probability per goal. A likelihood needs a model of income
+              stability and follow-through that nothing here has; whether the
+              configured contribution arrives before the chosen date is simply
+              arithmetic, and that is what is shown. */}
+          {data.behindSchedule.length > 0 && (
+            <section aria-labelledby="goals-behind-schedule">
+              <h4
+                id="goals-behind-schedule"
+                className="text-sm font-semibold mb-3 opacity-90"
+              >
+                Behind the target date
               </h4>
               <div className="space-y-2">
-                {data.achievementPredictions.slice(0, 3).map((prediction) => (
+                {data.behindSchedule.slice(0, 3).map((goal) => (
                   <div
-                    key={prediction.goalId}
+                    key={goal.goalId}
                     className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="font-medium text-sm">
-                        {prediction.goalName}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="text-xs opacity-75">Probability:</div>
-                        <div
-                          className={`text-sm font-bold ${
-                            prediction.probability >= 80
-                              ? "text-green-300"
-                              : prediction.probability >= 60
-                                ? "text-yellow-300"
-                                : "text-red-300"
-                          }`}
-                        >
-                          {prediction.probability}%
-                        </div>
-                      </div>
+                    <div className="font-medium text-sm mb-1">
+                      {goal.goalName}
                     </div>
                     <div className="text-xs opacity-75">
-                      Projected: {formatDate(prediction.projectedDate)}
+                      {behindSentence(
+                        goal.monthsBehind,
+                        goal.requiredContribution,
+                      )}
                     </div>
-                    {prediction.riskFactors.length > 0 && (
-                      <div className="mt-2 text-xs opacity-75">
-                        Risk: {prediction.riskFactors[0]}
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
           )}
 
           {/* Action Buttons */}
@@ -381,12 +460,13 @@ export default function AIGoalsOptimizer() {
               <span>Manage Auto-Save Rules</span>
               <span>→</span>
             </a>
+            {/* Was `bg-white text-white hover:bg-white` — invisible, and
+                clickable, which is worse than absent. */}
             <button
               onClick={fetchOptimizations}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-white rounded-lg font-semibold hover:bg-white dark:bg-slate-800/30 transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-blue-700 rounded-lg font-semibold hover:bg-blue-50 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 transition-colors"
             >
-              <span>Refresh</span>
-              <span></span>
+              Refresh
             </button>
           </div>
         </>

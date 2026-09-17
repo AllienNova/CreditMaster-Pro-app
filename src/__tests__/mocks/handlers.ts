@@ -113,45 +113,67 @@ export const handlers = [
   ),
 
   // 3. Goals Management - AI Goals Optimizer (used by AIGoalsOptimizer component)
+  // Mirrors the route. No `probability`, `confidence` or `riskFactors`: those
+  // need a model of income stability the system does not have. Dates here are
+  // arithmetic on the contribution the user actually configured.
   rest.get(`${BASE_URL}/api/financial/goals/optimizations`, (req, res, ctx) => {
     return res(
       ctx.json({
+        success: true,
         data: {
           autoSaveEnabled: true,
+          totalAutoSavings: 450,
           autoSaveRules: [
             {
-              id: "1",
-              name: "Round Up Savings",
-              type: "round_up",
-              amount: 1,
+              id: "goal-1",
+              name: "Emergency Fund",
               linkedGoalId: "goal-1",
               linkedGoalName: "Emergency Fund",
-              isActive: true,
-              estimatedMonthlySavings: 50,
+              monthlyAmount: 200,
+            },
+            {
+              id: "goal-2",
+              name: "Vacation Fund",
+              linkedGoalId: "goal-2",
+              linkedGoalName: "Vacation Fund",
+              monthlyAmount: 250,
             },
           ],
-          totalAutoSavings: 50,
           optimizations: [
             {
               goalId: "goal-1",
               goalName: "Emergency Fund",
               currentContribution: 200,
-              recommendedContribution: 300,
-              projectedCompletion: "2026-12-31",
-              optimizedCompletion: "2026-08-31",
-              monthsSaved: 4,
-              confidence: 85,
+              requiredContribution: 320,
+              projectedCompletion: "2028-03-01T00:00:00.000Z",
+              targetDate: "2027-06-01T00:00:00.000Z",
+              monthsAtCurrentRate: 18,
+              monthsBehind: 9,
+            },
+            {
+              goalId: "goal-2",
+              goalName: "Vacation Fund",
+              currentContribution: 250,
+              requiredContribution: 200,
+              projectedCompletion: "2027-01-01T00:00:00.000Z",
+              targetDate: "2027-04-01T00:00:00.000Z",
+              monthsAtCurrentRate: 4,
+              monthsBehind: -3,
             },
           ],
-          achievementPredictions: [
+          behindSchedule: [
             {
               goalId: "goal-1",
               goalName: "Emergency Fund",
-              probability: 85,
-              projectedDate: "2026-08-31",
-              riskFactors: ["Irregular income", "High expenses"],
+              monthsBehind: 9,
+              requiredContribution: 320,
             },
           ],
+        },
+        _meta: {
+          goalsAnalyzed: 2,
+          dataSourcesUsed: ["financial_goals"],
+          unsupportedFields: ["probability", "confidence", "riskFactors"],
         },
       }),
     );
