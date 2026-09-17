@@ -359,111 +359,88 @@ export const handlers = [
   }),
 
   // 6. Credit Monitoring - AI Credit Insights
+  // Mirrors what the route actually returns. `predictions` is empty: a future
+  // credit score cannot be computed from an account snapshot, so the server
+  // sends none and declares the field unsupported. A handler that kept sending
+  // predicted scores would let component tests pass against a contract nothing
+  // honours.
   rest.get(`${BASE_URL}/api/financial/credit/ai-insights`, (req, res, ctx) => {
     return res(
       ctx.json({
         success: true,
         data: {
-          overallHealthScore: 78,
-          predictions: [
-            {
-              timeframe: "30_days",
-              predictedScore: 665,
-              confidence: 85,
-              factors: [
-                "Reduced credit utilization",
-                "On-time payments",
-                "Account age",
-              ],
-            },
-            {
-              timeframe: "90_days",
-              predictedScore: 680,
-              confidence: 78,
-              factors: [
-                "Continued on-time payments",
-                "Lower utilization",
-                "Account age growth",
-              ],
-            },
-          ],
+          overallHealthScore: 65,
+          predictions: [],
           factorAnalysis: [
             {
-              factor: "Payment History",
-              currentImpact: "positive",
-              impactScore: 35,
-              description:
-                "Your payment history is excellent with 100% on-time payments",
-              recommendation: "Continue making all payments on time",
-              potentialImprovement: 0,
+              factor: "Payment history",
+              currentImpact: "negative",
+              impactScore: -35,
+              description: "75% of reported payment periods were on time.",
+              recommendation:
+                "Bringing every account current is the single largest factor available to you.",
+              measured: 75,
+              unit: "percent",
             },
             {
-              factor: "Credit Utilization",
-              currentImpact: "neutral",
-              impactScore: 0,
+              factor: "Amounts owed",
+              currentImpact: "negative",
+              impactScore: -30,
+              description: "Revolving utilisation is 42% of the total limit.",
+              recommendation:
+                "Utilisation above 30% weighs against the score; paying balances down below that line is the usual next step.",
+              measured: 42,
+              unit: "percent",
+            },
+            {
+              factor: "Length of credit history",
+              currentImpact: "positive",
+              impactScore: 15,
               description:
-                "Your credit utilization is at 32%, slightly above the recommended 30%",
-              recommendation: "Pay down balances to below 30% utilization",
-              potentialImprovement: 15,
+                "Oldest account is 9.4 years old; the average is 5.1 years.",
+              recommendation: null,
+              measured: 9.4,
+              unit: "years",
             },
           ],
           improvementOpportunities: [
             {
-              id: "1",
-              title: "Reduce credit utilization",
+              id: "factor-0",
+              factor: "Payment history",
               description:
-                "Lower your credit card balances to below 30% utilization",
-              difficulty: "medium",
-              timeframe: "30-60 days",
-              potentialIncrease: 25,
-              steps: [
-                "Pay down high-balance cards first",
-                "Request credit limit increases",
-                "Avoid new charges",
-              ],
-              priority: "high",
-            },
-            {
-              id: "2",
-              title: "Become an authorized user",
-              description:
-                "Ask a family member with excellent credit to add you as an authorized user",
-              difficulty: "easy",
-              timeframe: "30-45 days",
-              potentialIncrease: 15,
-              steps: [
-                "Find someone with excellent credit history",
-                "Request to be added as authorized user",
-                "Ensure they have low utilization",
-              ],
-              priority: "medium",
+                "Bringing every account current is the single largest factor available to you.",
+              weight: 35,
             },
           ],
           alerts: [
             {
-              id: "1",
-              type: "utilization_spike",
+              id: "alert-1",
+              type: "new_inquiry",
               severity: "medium",
-              title: "Credit Utilization Alert",
-              description: "Credit utilization increased by 15%",
-              date: "2025-12-25",
-              actionable: true,
-            },
-            {
-              id: "2",
-              type: "new_account",
-              severity: "low",
-              title: "New Account Opened",
-              description: "A new credit card account was opened",
-              date: "2025-12-20",
+              title: "New hard inquiry",
+              description: "A lender checked your credit file.",
+              date: "2026-09-10T00:00:00.000Z",
               actionable: false,
             },
           ],
           recommendedActions: [
-            "Pay down credit card balances",
-            "Set up automatic payments",
-            "Monitor credit reports monthly",
+            "Bringing every account current is the single largest factor available to you.",
+            "Utilisation above 30% weighs against the score; paying balances down below that line is the usual next step.",
           ],
+          measurements: {
+            accountsAnalyzed: 4,
+            utilizationPercent: 42,
+            onTimePercent: 75,
+            oldestAccountYears: 9.4,
+            averageAccountYears: 5.1,
+            accountTypeCount: 2,
+            recentlyOpenedCount: 0,
+          },
+        },
+        _meta: {
+          accountsAnalyzed: 4,
+          dataSourcesUsed: ["credit_accounts", "credit_alerts"],
+          unsupportedFields: ["predictions"],
         },
       }),
     );

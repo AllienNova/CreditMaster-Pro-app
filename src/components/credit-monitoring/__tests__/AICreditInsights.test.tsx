@@ -49,9 +49,10 @@ describe("AICreditInsights", () => {
         { timeout: 3000 },
       );
 
-      expect(
-        screen.getByText(/Score predictions and improvement strategies/i),
-      ).toBeInTheDocument();
+      // The header used to promise "Score predictions", which the product
+      // cannot produce. It now describes what the screen actually shows.
+      expect(screen.getByText(/Your credit factors, measured/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Score Predictions/i)).not.toBeInTheDocument();
     });
 
     it("should display credit health score", async () => {
@@ -64,27 +65,27 @@ describe("AICreditInsights", () => {
         { timeout: 3000 },
       );
 
-      // Score of 78/100 from mock data
-      expect(screen.getByText(/78\/100/)).toBeInTheDocument();
+      // Derived from the weighted factors, not a fixed 78.
+      expect(screen.getByText(/65\/100/)).toBeInTheDocument();
     });
 
-    it("should display score predictions", async () => {
+    /**
+     * The predictions section is gone, not restyled. A future credit score
+     * cannot be computed from an account snapshot, so the server sends none
+     * and the section stays hidden rather than showing an empty heading.
+     */
+    it("does not show score predictions the product cannot make", async () => {
       renderWithProviders(<AICreditInsights />);
 
       await waitFor(
         () => {
-          expect(screen.getByText(/30-Day Prediction/i)).toBeInTheDocument();
+          expect(screen.getByText(/Credit Health Score/i)).toBeInTheDocument();
         },
         { timeout: 3000 },
       );
 
-      // Check for predicted score - use getAllByText since it may appear multiple times
-      const scoreElements = screen.getAllByText(/665/);
-      expect(scoreElements.length).toBeGreaterThan(0);
-
-      // Check for confidence
-      const confidenceElements = screen.getAllByText(/85%/i);
-      expect(confidenceElements.length).toBeGreaterThan(0);
+      expect(screen.queryByText(/30-Day Prediction/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Score Predictions/i)).not.toBeInTheDocument();
     });
 
     it("should display factor impacts", async () => {
@@ -103,13 +104,11 @@ describe("AICreditInsights", () => {
       const paymentHistoryElements = screen.getAllByText(/Payment History/i);
       expect(paymentHistoryElements.length).toBeGreaterThan(0);
 
-      // Check for impact score - use getAllByText since numbers may appear multiple times
-      const impactElements = screen.getAllByText(/\+35/);
-      expect(impactElements.length).toBeGreaterThan(0);
-
-      // Check for positive impact arrow (↑)
-      const arrowElements = screen.getAllByText(/↑/);
-      expect(arrowElements.length).toBeGreaterThan(0);
+      // 35 is FICO's published weight for payment history. It reads negative
+      // here because the measured on-time rate is 75%, not because the number
+      // was chosen — which is the whole change.
+      expect(screen.getAllByText(/35/).length).toBeGreaterThan(0);
+      expect(screen.getByText(/75% of reported payment periods/i)).toBeInTheDocument();
     });
 
     it("should display improvement opportunities", async () => {
@@ -124,13 +123,15 @@ describe("AICreditInsights", () => {
         { timeout: 3000 },
       );
 
-      // Check for opportunity title
+      // The same recommendation appears against the factor and again as the
+      // opportunity, which is correct — they are two views of one finding.
       expect(
-        screen.getByText(/Reduce credit utilization/i),
-      ).toBeInTheDocument();
+        screen.getAllByText(/Utilisation above 30%/i).length,
+      ).toBeGreaterThan(0);
 
-      // Check for score impact
-      expect(screen.getByText(/\+25/i)).toBeInTheDocument();
+      // No "+25 points" claim: the size of a score change from an action is
+      // not computable, and asserting one was part of the fabrication.
+      expect(screen.queryByText(/\+25 points/i)).not.toBeInTheDocument();
     });
 
     it("should display credit alerts", async () => {
@@ -143,9 +144,9 @@ describe("AICreditInsights", () => {
         { timeout: 3000 },
       );
 
-      // Check for alert message
+      // Sourced from the credit_alerts table rather than written inline.
       expect(
-        screen.getByText(/Credit utilization increased by 15%/i),
+        screen.getByText(/A lender checked your credit file/i),
       ).toBeInTheDocument();
 
       // Check for severity - use getAllByText since "medium" may appear multiple times

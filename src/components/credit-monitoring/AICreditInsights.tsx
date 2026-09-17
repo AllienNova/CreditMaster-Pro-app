@@ -153,7 +153,7 @@ export default function AICreditInsights() {
           <div>
             <h3 className="text-xl font-bold">AI Credit Intelligence</h3>
             <p className="text-sm opacity-90">
-              Score predictions and improvement strategies
+              Your credit factors, measured
             </p>
           </div>
         </div>
@@ -220,7 +220,11 @@ export default function AICreditInsights() {
             )}
           </div>
 
-          {/* Score Predictions */}
+          {/* Score Predictions — hidden unless the server sends any. A
+              future score cannot be computed from an account snapshot, so it
+              sends none; a heading over an empty grid would read as a load
+              failure rather than a capability that does not exist. */}
+          {data.predictions.length > 0 && (
           <div className="mb-6">
             <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
               <span></span>
@@ -249,6 +253,7 @@ export default function AICreditInsights() {
               ))}
             </div>
           </div>
+          )}
 
           {/* Factor Impact Analysis */}
           <div className="mb-6">
