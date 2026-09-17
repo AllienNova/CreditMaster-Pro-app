@@ -39,6 +39,58 @@ export type Certification =
   | "FFC"
   | "other";
 
+/**
+ * What an adviser may change about their own profile.
+ *
+ * The omissions are the point. `status` and `verifiedAt` belong to
+ * verification — an adviser who could set them would verify themselves.
+ * `totalSessions`, `averageRating`, `reviewCount` and `responseRate` are
+ * earned by the booking and review flows, and an adviser who could write them
+ * would be writing their own reputation. `id` and `userId` identify the row.
+ * None of them are editable here, and `Partial<Expert>` was.
+ */
+export interface ExpertProfileEdit {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  avatarUrl?: string;
+  bio?: string;
+  headline?: string;
+  certifications?: ExpertCertification[];
+  yearsExperience?: number;
+  licenseNumber?: string;
+  firmName?: string;
+  specialties?: Specialty[];
+  timezone?: string;
+  hourlyRate?: number;
+  offersFreeConsult?: boolean;
+  freeConsultMinutes?: number;
+}
+
+/**
+ * camelCase field to snake_case column. The update path cannot reuse
+ * `expertToDb`, which mints a fresh `id` and `created_at` for inserts.
+ */
+const EDITABLE_PROFILE_COLUMNS: Record<keyof ExpertProfileEdit, string> = {
+  firstName: "first_name",
+  lastName: "last_name",
+  email: "email",
+  phone: "phone",
+  avatarUrl: "avatar_url",
+  bio: "bio",
+  headline: "headline",
+  certifications: "certifications",
+  yearsExperience: "years_experience",
+  licenseNumber: "license_number",
+  firmName: "firm_name",
+  specialties: "specialties",
+  timezone: "timezone",
+  hourlyRate: "hourly_rate",
+  offersFreeConsult: "offers_free_consult",
+  freeConsultMinutes: "free_consult_minutes",
+};
+
 export interface Expert {
   id: string;
   userId: string;
@@ -356,8 +408,20 @@ export class ExpertSessionsService {
   }
 
   // Expert Profiles
+
+  /**
+   * A directory profile, read by the people considering booking the adviser —
+   * so it is cross-user by design and must not carry a user_id filter.
+   *
+   * Directive: this returns the WHOLE row, which includes `email`, `phone` and
+   * `license_number`. `getExperts` exists for anything user-facing and selects
+   * only public columns. Do not hand this method's result to a client
+   * response without narrowing it first.
+   */
   async getExpert(expertId: string): Promise<Expert | null> {
     const { data } = await this.supabase
+      // idor-audit: cross-user — an adviser's profile is read by prospective
+      //   clients, not only by its owner; getExperts is the public-column view.
       .from("experts")
       .select("*")
       .eq("id", expertId)
@@ -369,6 +433,9 @@ export class ExpertSessionsService {
     filters?: ExpertDirectoryFilters,
   ): Promise<ExpertDirectoryEntry[]> {
     let query = this.supabase
+      // idor-audit: cross-user — the public adviser directory. Restricted to
+      //   verified advisers and to public columns; email, phone, licence
+      //   number and user_id are deliberately not in the select list.
       .from("experts")
       .select(
         "id, first_name, last_name, avatar_url, headline, bio, firm_name, certifications, specialties, years_experience, hourly_rate, currency, offers_free_consult, free_consult_minutes, total_sessions, average_rating, review_count, response_rate",
@@ -412,14 +479,33 @@ export class ExpertSessionsService {
     );
   }
 
+  /**
+   * Scoped by `user_id`, not by a caller-supplied expert id.
+   *
+   * `experts.user_id` is UNIQUE and references auth.users, so identifying the
+   * row by the authenticated user is both exact and unforgeable. The previous
+   * signature took `(expertId, updates: Partial<Expert>)` and wrote
+   * `.eq("id", expertId)` on the service-role client, so any caller who could
+   * reach it could rewrite any adviser's row — including `status`, i.e. self
+   * verification. It also spread camelCase keys (`firstName`) into a
+   * snake_case table, so it would have thrown on the first real call.
+   */
   async updateExpertProfile(
-    expertId: string,
-    updates: Partial<Expert>,
+    userId: string,
+    edit: ExpertProfileEdit,
   ): Promise<Expert> {
+    const patch: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+    for (const [field, column] of Object.entries(EDITABLE_PROFILE_COLUMNS)) {
+      const value = edit[field as keyof ExpertProfileEdit];
+      if (value !== undefined) patch[column] = value;
+    }
+
     const { data, error } = await this.supabase
       .from("experts")
-      .update({ ...updates, updated_at: new Date().toISOString() })
-      .eq("id", expertId)
+      .update(patch)
+      .eq("user_id", userId)
       .select()
       .single();
     if (error) throw error;
@@ -427,13 +513,19 @@ export class ExpertSessionsService {
   }
 
   async setAvailability(
-    expertId: string,
+    userId: string,
     slots: AvailabilitySlot[],
   ): Promise<void> {
-    await this.supabase
+    // The error was previously discarded, so a rejected write reported
+    // success and the adviser's calendar silently kept its old slots.
+    const { error } = await this.supabase
       .from("experts")
-      .update({ available_slots: slots })
-      .eq("id", expertId);
+      .update({
+        available_slots: slots,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+    if (error) throw error;
   }
 
   // Sessions
@@ -522,6 +614,9 @@ export class ExpertSessionsService {
       const expert = await this.getExpert(session.expertId);
       if (expert) {
         await this.supabase
+          // idor-audit: cross-user — completing a session increments the
+          //   ADVISER's counter, and the adviser is not the caller. The id
+          //   comes from the session row, never from request input.
           .from("experts")
           .update({ total_sessions: expert.totalSessions + 1 })
           .eq("id", expert.id);
@@ -574,6 +669,9 @@ export class ExpertSessionsService {
     const avgRating =
       reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
     await this.supabase
+      // idor-audit: cross-user — a reviewer updates the ADVISER's aggregate.
+      //   Recomputed from every public review rather than incremented, so
+      //   there is no read-modify-write to lose.
       .from("experts")
       .update({ average_rating: avgRating, review_count: reviews.length })
       .eq("id", expertId);

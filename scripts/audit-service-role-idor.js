@@ -539,6 +539,16 @@ function main() {
         `\n  // idor-audit: pk-owner-checked — <where the id was owner-resolved>` +
         `\n  // idor-audit: cross-user — <why this must span users>`,
     );
+    // Named, not just counted. The lists printed above interleave baselined
+    // debt with new holes, so "6 queries" left the operator to diff 100+
+    // findings against the baseline by hand to learn which 6 to fix.
+    console.log("\nTHE BLOCKING QUERIES:");
+    for (const f of blocking) {
+      const via = f.kind === "pk" ? "via id" : f.via ? `via ${f.via}` : "unscoped";
+      console.log(
+        `  ${f.op.padEnd(6)} ${f.table.padEnd(28)} ${String(via).padEnd(16)} ${f.file}:${f.line}`,
+      );
+    }
   }
   if (stale.length > 0) {
     console.log(
