@@ -194,7 +194,7 @@ export function GamifiedDashboard({ className }: GamifiedDashboardProps) {
         {/* Daily Check-in Button */}
         <button
           onClick={handleCheckIn}
-          className="mt-4 w-full py-3 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg font-semibold transition-colors"
+          className="mt-4 w-full py-3 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg font-semibold transition-colors"
         >
           Daily Check-In (+10 XP)
         </button>

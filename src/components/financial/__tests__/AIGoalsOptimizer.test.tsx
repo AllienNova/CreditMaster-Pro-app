@@ -504,7 +504,7 @@ describe("AIGoalsOptimizer", () => {
     ).toBeInTheDocument();
   });
 
-  it("labels its buttons in a colour that is not the card's own", async () => {
+  it("does not paint its buttons as an opaque white block", async () => {
     global.fetch = jest.fn(() =>
       Promise.resolve({
         ok: true,
@@ -519,15 +519,17 @@ describe("AIGoalsOptimizer", () => {
     });
 
     // Both of these shipped as white-on-white: present, clickable, invisible.
-    // Checked as class tokens, because `dark:text-white` is correct here — it
-    // pairs with `dark:bg-slate-800`. Only a bare `text-white` is the defect.
+    // The card sets `text-white`, so an opaque `bg-white` hides the label; the
+    // translucent overlay is the design this card was written with. The same
+    // defect was found on 21 elements including the landing-page CTAs, so the
+    // general rule lives in eslint-rules/no-invisible-on-white.js — this only
+    // pins the two buttons on this card.
     for (const name of [/collapse/i, /refresh/i]) {
       const tokens = screen
         .getByRole("button", { name })
         .className.split(/\s+/);
-      expect(tokens).not.toContain("text-white");
-      expect(tokens).toContain("text-blue-700");
-      expect(tokens).toContain("bg-white");
+      expect(tokens).not.toContain("bg-white");
+      expect(tokens).toContain("bg-white/20");
     }
   });
 

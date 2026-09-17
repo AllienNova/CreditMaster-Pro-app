@@ -164,7 +164,7 @@ export default function AISpendingInsights() {
         </div>
         <button
           onClick={() => setExpanded(!expanded)}
-          className="px-4 py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg transition-colors text-sm font-medium"
+          className="px-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg transition-colors text-sm font-medium"
         >
           {expanded ? "Collapse" : "Expand"}
         </button>
@@ -404,7 +404,7 @@ export default function AISpendingInsights() {
             </a>
             <button
               onClick={fetchInsights}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-white rounded-lg font-semibold hover:bg-white dark:bg-slate-800/30 transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-white/20 text-white rounded-lg font-semibold hover:bg-white/30 dark:bg-slate-800/30 transition-colors"
             >
               <span>Refresh</span>
               <span></span>

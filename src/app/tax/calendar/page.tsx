@@ -484,7 +484,7 @@ export default function TaxCalendarPage() {
                 Get reminders via email or push notification before important
                 tax dates.
               </p>
-              <button className="w-full px-4 py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg text-sm font-medium transition-colors">
+              <button className="w-full px-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg text-sm font-medium transition-colors">
                 Set Up Reminders
               </button>
             </div>

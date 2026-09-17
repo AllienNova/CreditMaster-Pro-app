@@ -640,7 +640,7 @@ export default function BillCalendarPage() {
               <p className="text-sm text-green-100 mb-4">
                 Get notified before bills are due so you never miss a payment.
               </p>
-              <button className="w-full py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg font-medium transition-colors">
+              <button className="w-full py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg font-medium transition-colors">
                 Manage Reminders
               </button>
             </div>

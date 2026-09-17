@@ -543,7 +543,7 @@ export default function DashboardPage() {
                 />
                 <Link
                   href="/rewards"
-                  className="px-4 py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg text-sm font-medium transition-colors"
+                  className="px-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg text-sm font-medium transition-colors"
                 >
                   View Rewards →
                 </Link>

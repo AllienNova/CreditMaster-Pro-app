@@ -362,7 +362,7 @@ export default function PricingPage() {
       <section className="py-20 bg-gradient-to-b from-gray-900 to-gray-800">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="text-center mb-12">
-            <div className="inline-flex items-center gap-2 bg-white dark:bg-slate-800/10 text-white px-4 py-2 rounded-full text-sm font-medium mb-6">
+            <div className="inline-flex items-center gap-2 bg-white/10 dark:bg-slate-800/10 text-white px-4 py-2 rounded-full text-sm font-medium mb-6">
               <span>Why Choose Fynvita?</span>
             </div>
             <h2 className="text-4xl sm:text-5xl font-bold text-white tracking-tight mb-4">
@@ -770,7 +770,7 @@ export default function PricingPage() {
             </Link>
             <Link
               href="/demo/asset-allocation"
-              className="inline-block bg-white text-white border-2 border-white/30 px-8 py-4 rounded-lg font-bold hover:bg-white dark:bg-slate-800/20 transition-all"
+              className="inline-block bg-white/20 text-white border-2 border-white/30 px-8 py-4 rounded-lg font-bold hover:bg-white/30 dark:bg-slate-800/20 transition-all"
             >
               Watch Demo
             </Link>

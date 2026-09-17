@@ -218,11 +218,12 @@ export default function AIGoalsOptimizer() {
             </p>
           </div>
         </div>
-        {/* Needs its own text colour: the card sets `text-white`, so a white
-            button inherits it and the label disappears. */}
+        {/* `bg-white/20`, not `bg-white`: this sits on a gradient card that
+            sets `text-white`, so an opaque white surface hides its own label.
+            See eslint-rules/no-invisible-on-white.js. */}
         <button
           onClick={() => setExpanded(!expanded)}
-          className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 rounded-lg transition-colors text-sm font-medium"
+          className="px-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg transition-colors text-sm font-medium"
         >
           {expanded ? "Collapse" : "Expand"}
         </button>
@@ -464,7 +465,7 @@ export default function AIGoalsOptimizer() {
                 clickable, which is worse than absent. */}
             <button
               onClick={fetchOptimizations}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-blue-700 rounded-lg font-semibold hover:bg-blue-50 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-white/20 text-white rounded-lg font-semibold hover:bg-white/30 dark:bg-slate-800/30 transition-colors"
             >
               Refresh
             </button>

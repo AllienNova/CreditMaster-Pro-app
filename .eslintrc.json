@@ -13,6 +13,7 @@
     "no-math-random-in-prod": "warn",
     "no-raw-number-on-money-fields": "warn",
     "no-direct-aiml-service": "error",
+    "no-invisible-on-white": "error",
     "no-restricted-imports": [
       "warn",
       {

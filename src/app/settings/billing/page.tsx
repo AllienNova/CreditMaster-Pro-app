@@ -185,7 +185,7 @@ function BillingContent({ data }: { data: BillingApiResponse }) {
           >
             Upgrade Plan
           </Link>
-          <button className="px-4 py-2 bg-white text-white rounded-lg text-sm font-medium hover:bg-white dark:bg-slate-800/30 transition">
+          <button className="px-4 py-2 bg-white/20 text-white rounded-lg text-sm font-medium hover:bg-white/30 dark:bg-slate-800/30 transition">
             Cancel Subscription
           </button>
         </div>

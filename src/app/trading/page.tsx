@@ -433,7 +433,7 @@ export default function TradingDashboardPage() {
                 <button
                   aria-label="Execute trade"
                   title="Execute trade"
-                  className="w-full mt-4 py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg text-sm font-medium transition-colors"
+                  className="w-full mt-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg text-sm font-medium transition-colors"
                 >
                   Execute Trade
                 </button>

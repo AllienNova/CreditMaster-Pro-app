@@ -663,7 +663,7 @@ export default function SubscriptionTrackerPage() {
                   <span className="text-sm font-medium">-5% vs last month</span>
                 </div>
               </div>
-              <button className="w-full mt-4 py-2 bg-white hover:bg-white dark:bg-slate-800/30 rounded-lg font-medium transition-colors">
+              <button className="w-full mt-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg font-medium transition-colors">
                 View Full Report
               </button>
             </div>
