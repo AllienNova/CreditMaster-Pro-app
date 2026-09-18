@@ -47,6 +47,7 @@
     "test:no-mock-fallback": "jest --testPathPatterns='\\.no-mock-fallback\\.test\\.'",
     "test:compliance": "jest --testPathPatterns='\\.compliance\\.test\\.'",
     "audit:cascade": "node scripts/audit-cascade.mjs",
+    "audit:duplicate-tables": "node scripts/audit-duplicate-tables.mjs --self-test && node scripts/audit-duplicate-tables.mjs",
     "audit:links": "node scripts/audit-dead-links.mjs --self-test && node scripts/audit-dead-links.mjs",
     "audit:reachability": "node scripts/audit-reachability.mjs",
     "audit:web-api": "node scripts/audit-web-api.mjs --self-test && node scripts/audit-web-api.mjs",
