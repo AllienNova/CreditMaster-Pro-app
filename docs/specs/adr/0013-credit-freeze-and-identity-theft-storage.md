@@ -1,8 +1,10 @@
 # ADR-0013 — Storage for the credit-freeze and identity-theft surfaces
 
-- **Status:** Proposed — needs an owner decision before any route is written
-- **Date:** 2026-08-17
-- **Blocks:** 6 of the 8 entries in `scripts/web-api-baseline.json`
+- **Status:** **Accepted 2026-09-21.** All three recommendations taken as
+  written. Implemented in `supabase/migrations/20260921000000_credit_freeze_and_identity_theft.sql`.
+- **Date:** proposed 2026-08-17, decided 2026-09-21
+- **Blocked:** 6 of the 8 entries in `scripts/web-api-baseline.json`; the
+  baseline is now down to 2, neither of them identity-related.
 - **Related:** task #51
 
 ## Context
@@ -83,10 +85,29 @@ vocabulary rather than building a second document table with its own S3 handling
 to keep in sync. `/api/credit-builder/identity-theft/documents` becomes a filter
 over `documents`, not a new store.
 
-## Proposed schema, if D1 = option 1 and D2 = self-reported
+## The decisions
 
-Not applied. No migration file is added by this ADR, deliberately — a file in
-`supabase/migrations/` gets applied, and this is a proposal.
+**D1 — option 1. Fynvita does not store the PIN.** The argument in favour is
+one-sided: the product never places or lifts a freeze, so no code path needs
+the credential, and holding it would make this table's compromise worse than
+leaking the report. Option 2's encryption-plus-audit cost only buys something
+if we later automate lifting, and that is a much larger decision about acting
+on a user's credit file — it can be reopened then. The `pin` field is off the
+`Bureau` interface, the modal no longer asks for it, and the screen no longer
+prints it. Two tests assert no response and no write can carry one.
+
+**D2 — self-reported, and labelled.** The freeze card now reads "Based on
+what you have recorded here — Fynvita cannot read your freeze status from the
+bureaus." Both routes return `selfReported: true`. The column is
+`reported_at`, not `verified_at`, so the schema cannot quietly start implying
+otherwise.
+
+**D3 — reuse `documents`.** The six identity-theft types were added to
+`documents_type_check` in the same migration. Without that widening every
+identity-theft upload failed the existing CHECK, which is what made a second
+table look necessary in the first place.
+
+## Schema as applied
 
 ```sql
 -- Self-reported freeze state, one row per user per bureau.
@@ -158,10 +179,14 @@ behaviour — it caught a dropped table once already.
 
 ## Consequences
 
-- Until D1–D3 are answered, six endpoints stay in the `audit:web-api` baseline
-  as tracked 404s with these reasons attached. The pages render empty states.
-- If D1 lands on option 1, the `pin` field must come off the `Bureau` interface
-  in `credit-builder/freeze/page.tsx` — the UI currently implies we hold it.
+- Four routes now exist: `freeze-status` (GET and PUT), `freeze-history`,
+  `identity-theft/accounts`, `identity-theft/documents`. The `audit:web-api`
+  baseline drops from 8 to 2.
+- The freeze page previously only set local state, so a user who marked all
+  three bureaus frozen saw "Unprotected" again on the next load. `PUT` now
+  persists, and the page refuses to show a state it failed to save.
+- The `pin` field is gone from the `Bureau` interface, the modal and the
+  rendered card.
 - `/api/credit-builder/budget` is deliberately excluded here. It needs
   incomes/expenses/savings-goals, and only `income_sources` exists; it is a
   budgeting-model decision, not an identity one, and deserves its own ADR.

@@ -17,7 +17,10 @@ interface Bureau {
   logo: string;
   freezeStatus: "frozen" | "unfrozen" | "unknown";
   lastUpdated?: Date;
-  pin?: string;
+  // No `pin`. The PIN is the credential that LIFTS a freeze, and Fynvita never
+  // places or lifts one — every action here links out to the bureau. Holding
+  // it would buy nothing and make this screen's data worth stealing (ADR-0013
+  // D1). `confirmationNumber` is the bureau's receipt, not a credential.
   confirmationNumber?: string;
   website: string;
   phone: string;
@@ -89,7 +92,7 @@ export default function CreditFreezeManager() {
   const [alertsStatus, setAlertsStatus] = useState<IdentityAlertsResult["status"] | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
-  const [tempPin, setTempPin] = useState("");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [tempConfirmation, setTempConfirmation] = useState("");
   const [showGuide, setShowGuide] = useState(false);
   const [selectedAction, setSelectedAction] = useState<
@@ -141,34 +144,36 @@ export default function CreditFreezeManager() {
     setIdentityAlerts(result.status === "ok" ? result.alerts : []);
   };
 
-  const updateBureauStatus = (
+  // This used to set local state and nothing else, so a user who marked all
+  // three bureaus frozen saw "Unprotected" again on the next page load. The
+  // route it needed did not exist until ADR-0013 was decided.
+  const updateBureauStatus = async (
     bureauId: string,
     status: "frozen" | "unfrozen",
-    pin?: string,
     confirmation?: string,
   ) => {
-    setBureaus((prev) =>
-      prev.map((b) =>
-        b.id === bureauId
-          ? {
-              ...b,
-              freezeStatus: status,
-              pin,
-              confirmationNumber: confirmation,
-              lastUpdated: new Date(),
-            }
-          : b,
-      ),
-    );
+    setSaveError(null);
+    try {
+      const response = await fetch("/api/credit-builder/freeze-status", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bureau: bureauId,
+          status,
+          confirmationNumber: confirmation,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error("save failed");
+      }
+    } catch {
+      // Showing the new state after a failed save is how a tracker starts
+      // lying to the person relying on it.
+      setSaveError("We couldn't save that. Please try again.");
+      return;
+    }
 
-    // Add to history
-    const newHistoryEntry: FreezeHistory = {
-      id: Date.now().toString(),
-      bureau: bureauId,
-      action: status === "frozen" ? "freeze" : "unfreeze",
-      timestamp: new Date(),
-    };
-    setFreezeHistory((prev) => [newHistoryEntry, ...prev]);
+    await Promise.all([fetchFreezeStatus(), fetchHistory()]);
   };
 
   const handleFreezeAction = (
@@ -180,19 +185,17 @@ export default function CreditFreezeManager() {
     setShowPinModal(true);
   };
 
-  const confirmAction = () => {
+  const confirmAction = async () => {
     if (!selectedBureau) return;
 
     const status = selectedAction === "freeze" ? "frozen" : "unfrozen";
-    updateBureauStatus(
+    await updateBureauStatus(
       selectedBureau.id,
       status,
-      tempPin || undefined,
       tempConfirmation || undefined,
     );
 
     setShowPinModal(false);
-    setTempPin("");
     setTempConfirmation("");
     setSelectedBureau(null);
   };
@@ -264,6 +267,15 @@ export default function CreditFreezeManager() {
           </p>
         </div>
 
+        {saveError && (
+          <div
+            role="alert"
+            className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200"
+          >
+            {saveError}
+          </div>
+        )}
+
         {/* Overall Status Card */}
         <div
           className={`bg-gradient-to-r from-${overallStatus.color}-600 to-${overallStatus.color}-700 rounded-xl p-6 mb-8 text-white shadow-xl`}
@@ -280,6 +292,13 @@ export default function CreditFreezeManager() {
               <p className="text-sm opacity-90 mt-2">
                 {bureaus.filter((b) => b.freezeStatus === "frozen").length} of 3
                 bureaus frozen
+              </p>
+              {/* No bureau API here reports freeze state, so this is the
+                  user's own record. A badge implying we had checked with
+                  Experian would be a false claim about their credit file. */}
+              <p className="text-xs opacity-80 mt-1">
+                Based on what you have recorded here — Fynvita cannot read your
+                freeze status from the bureaus.
               </p>
             </div>
             <div className="text-right">
@@ -504,17 +523,6 @@ export default function CreditFreezeManager() {
 
               {/* Bureau Details */}
               <div className="p-4">
-                {bureau.pin && (
-                  <div className="mb-3 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                    <p className="text-xs font-semibold text-yellow-900 mb-1">
-                      Your PIN
-                    </p>
-                    <p className="text-sm font-mono text-yellow-800">
-                      {bureau.pin}
-                    </p>
-                  </div>
-                )}
-
                 {bureau.confirmationNumber && (
                   <div className="mb-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                     <p className="text-xs font-semibold text-blue-900 mb-1">
@@ -639,24 +647,17 @@ export default function CreditFreezeManager() {
 
               <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
                 After completing the {selectedAction} on {selectedBureau.name}'s
-                website, enter your PIN and confirmation number here for
-                tracking.
+                website, record the confirmation number here so this tracker
+                matches what you actually did.
+              </p>
+
+              <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
+                Keep your PIN somewhere safe of your own — you will need it to
+                lift the freeze. Fynvita does not ask for it and does not store
+                it.
               </p>
 
               <div className="space-y-4 mb-6">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-1">
-                    PIN / Password
-                  </label>
-                  <input
-                    type="text"
-                    value={tempPin}
-                    onChange={(e) => setTempPin(e.target.value)}
-                    className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-cyan-500"
-                    placeholder="Enter PIN from bureau"
-                  />
-                </div>
-
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-1">
                     Confirmation Number (Optional)
@@ -675,7 +676,6 @@ export default function CreditFreezeManager() {
                 <button
                   onClick={() => {
                     setShowPinModal(false);
-                    setTempPin("");
                     setTempConfirmation("");
                   }}
                   className="flex-1 py-2 bg-gray-100 text-gray-700 dark:text-slate-200 font-semibold rounded-lg hover:bg-gray-200 dark:bg-slate-700 transition-colors"
