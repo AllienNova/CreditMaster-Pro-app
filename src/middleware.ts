@@ -17,6 +17,7 @@ import { isPublicApiRoute } from "@/lib/auth/PUBLIC_ROUTES";
 import { isFlagEnabledEdge } from "@/lib/flags/edge";
 import { resolveRoleFromDb } from "@/lib/auth/resolve-role";
 import { supabaseConnectSrc } from "@/lib/security/csp";
+import { s3FrameSrc } from "@/lib/security/s3-frame-src";
 
 // Define public routes that don't require authentication
 const publicRoutes = [
@@ -97,7 +98,14 @@ function addSecurityHeaders(response: NextResponse): NextResponse {
         ? " http://127.0.0.1:54321 http://localhost:54321 ws://127.0.0.1:54321 ws://localhost:54321"
         : ""
     }`,
-    "frame-src 'self' https://js.stripe.com https://cdn.plaid.com",
+    // Document previews are iframed straight from the bucket. Derived from
+    // the configured bucket, not wildcarded — see s3-frame-src.js.
+    [
+      "frame-src 'self' https://js.stripe.com https://cdn.plaid.com",
+      s3FrameSrc(),
+    ]
+      .filter(Boolean)
+      .join(" "),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

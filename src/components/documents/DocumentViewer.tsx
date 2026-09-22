@@ -19,6 +19,15 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
   const [showMetadataModal, setShowMetadataModal] = useState(false);
   const [newTags, setNewTags] = useState("");
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  /**
+   * A short-lived URL, minted for this view.
+   *
+   * `document.url` is the SEVEN-DAY presigned link cached in `s3_url`. Putting
+   * that in the DOM leaves a week-long bearer credential to someone's tax
+   * return in the page source, the browser history and any referrer. The
+   * download route already mints a five-minute one; the preview uses that.
+   */
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const fetchDocument = useCallback(async () => {
     if (!user) return;
@@ -47,6 +56,27 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
       void fetchDocument();
     }
   }, [documentId, authLoading, user, fetchDocument]);
+
+  useEffect(() => {
+    if (!document) return;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const response = await fetch(`/api/documents/${documentId}/download`);
+        if (!response.ok) return;
+        const link = (await response.json()) as { url?: string };
+        if (!cancelled && typeof link.url === "string") setPreviewUrl(link.url);
+      } catch {
+        // The preview pane falls back to "cannot preview"; the document
+        // metadata already rendered and is not affected.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [document, documentId]);
 
   const handleDownload = () => {
     if (document) {
@@ -280,15 +310,15 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
               </h2>
             </div>
             <div className="p-6">
-              {isPDF(document.mimeType) ? (
+              {isPDF(document.mimeType) && previewUrl ? (
                 <iframe
-                  src={document.url}
+                  src={previewUrl}
                   className="w-full h-[600px] border border-gray-300 dark:border-slate-600 rounded"
                   title={document.originalName}
                 />
-              ) : isImage(document.mimeType) ? (
+              ) : isImage(document.mimeType) && previewUrl ? (
                 <img
-                  src={document.url}
+                  src={previewUrl}
                   alt={document.originalName}
                   className="w-full h-auto rounded border border-gray-300 dark:border-slate-600"
                 />

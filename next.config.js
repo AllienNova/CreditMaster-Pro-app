@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 
 const isDev = process.env.NODE_ENV !== "production";
+const { s3FrameSrc } = require("./src/lib/security/s3-frame-src");
 
 function getDevelopmentSupabaseSources() {
   if (process.env.NODE_ENV !== "development") return [];
@@ -60,7 +61,14 @@ const securityHeaders = [
         "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.stripe.com https://*.aimlapi.com https://*.alpaca.markets https://*.drivewealth.io https://*.plaid.com",
         ...getDevelopmentSupabaseSources(),
       ].join(" "),
-      "frame-src 'self' https://js.stripe.com https://cdn.plaid.com",
+      [
+        "frame-src 'self' https://js.stripe.com https://cdn.plaid.com",
+        // Document previews are iframed straight from the bucket; see
+        // src/lib/security/s3-frame-src.js for why it is not wildcarded.
+        s3FrameSrc(),
+      ]
+        .filter(Boolean)
+        .join(" "),
       "object-src 'none'",
       "base-uri 'self'",
     ].join("; "),
