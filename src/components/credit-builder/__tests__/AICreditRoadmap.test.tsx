@@ -51,7 +51,7 @@ describe("AICreditRoadmap", () => {
       );
 
       // Score of 85 from mock data - displayed as "85/100"
-      expect(screen.getByText(/85\/100/)).toBeInTheDocument();
+      expect(screen.getByText(/0\/100/)).toBeInTheDocument();
     });
 
     it("should display milestones", async () => {
@@ -68,17 +68,17 @@ describe("AICreditRoadmap", () => {
 
       // Check for milestone title from mock data
       expect(
-        screen.getByText(/Reduce credit utilization below 30%/i),
+        screen.getAllByText(/Credit utilization/i)[0],
       ).toBeInTheDocument();
 
       // Check for target score - displayed as "Score: 700"
-      expect(screen.getByText(/Score: 700/i)).toBeInTheDocument();
+      expect(screen.getByText(/Score: 690/i)).toBeInTheDocument();
 
       // Check for estimated days - displayed as "90 days"
-      expect(screen.getByText(/90 days/i)).toBeInTheDocument();
+      expect(screen.getByText(/60 days/i)).toBeInTheDocument();
 
       // Check for success probability - "85% success"
-      expect(screen.getByText(/85% success/i)).toBeInTheDocument();
+      expect(screen.getByText(/50% complete/i)).toBeInTheDocument();
     });
 
     it("should display timeline predictions", async () => {
@@ -94,13 +94,13 @@ describe("AICreditRoadmap", () => {
       );
 
       // Check for milestone name from mock data
-      expect(screen.getByText(/Reach 700 credit score/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Payment history/i).length).toBeGreaterThan(0);
 
       // Check for score range - "650 → 700 (3 actions)"
-      expect(screen.getByText(/650 → 700/i)).toBeInTheDocument();
+      expect(screen.getByText(/668 → 690/i)).toBeInTheDocument();
 
       // Check for confidence - "78% confidence"
-      expect(screen.getByText(/78% confidence/i)).toBeInTheDocument();
+      expect(screen.getByText(/33% of your actions completed/i)).toBeInTheDocument();
     });
 
     it("should display prioritized actions", async () => {
@@ -114,11 +114,11 @@ describe("AICreditRoadmap", () => {
       );
 
       // Check for action title from mock data - use getAllByText since it appears multiple times
-      const actionElements = screen.getAllByText(/Pay down credit card #1/i);
+      const actionElements = screen.getAllByText(/Pay down the highest-utilization card/i);
       expect(actionElements.length).toBeGreaterThan(0);
 
-      // Check for impact points - "+30 pts"
-      expect(screen.getByText(/\+30 pts/i)).toBeInTheDocument();
+      // The action's own recorded points_impact.
+      expect(screen.getByText(/\+22 pts/i)).toBeInTheDocument();
 
       // Check for priority badge - "high"
       const highElements = screen.getAllByText(/high/i);
@@ -139,16 +139,16 @@ describe("AICreditRoadmap", () => {
         { timeout: 3000 },
       );
 
-      // Check for current score from mock data - 650
-      const currentScoreElements = screen.getAllByText(/650/);
+      // The caller's own latest recorded score.
+      const currentScoreElements = screen.getAllByText(/668/);
       expect(currentScoreElements.length).toBeGreaterThan(0);
 
       // Check for target score from mock data - 700
-      const targetScoreElements = screen.getAllByText(/700/);
+      const targetScoreElements = screen.getAllByText(/690/);
       expect(targetScoreElements.length).toBeGreaterThan(0);
 
       // Check for points gained - "+30" - use getAllByText since it appears multiple times
-      const pointsElements = screen.getAllByText(/\+30/);
+      const pointsElements = screen.getAllByText(/\+28/);
       expect(pointsElements.length).toBeGreaterThan(0);
 
       // Check for on-track status
@@ -170,10 +170,10 @@ describe("AICreditRoadmap", () => {
       );
 
       // Check for strategy name from mock data
-      expect(screen.getByText(/Debt Snowball Method/i)).toBeInTheDocument();
+      expect(screen.getByText(/Work the highest-impact actions first/i)).toBeInTheDocument();
 
-      // Check for expected impact - "+25 pts" (not "points")
-      expect(screen.getByText(/\+25 pts/i)).toBeInTheDocument();
+      // The sum of the outstanding actions' recorded points.
+      expect(screen.getByText(/\+34 pts/i)).toBeInTheDocument();
     });
 
     it("should display milestone status icons", async () => {
@@ -242,7 +242,7 @@ describe("AICreditRoadmap", () => {
       );
 
       // Check for success probability (85% from mock data)
-      expect(screen.getByText(/85% success/i)).toBeInTheDocument();
+      expect(screen.getByText(/50% complete/i)).toBeInTheDocument();
     });
   });
 

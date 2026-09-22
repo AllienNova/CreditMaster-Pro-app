@@ -841,84 +841,135 @@ export const handlers = [
   ),
 
   // 9. Credit Builder - AI Credit Roadmap
+  //
+  // Realigned with the route, which now derives everything from the caller's
+  // own `credit_builder_actions`, `credit_scores` and `credit_accounts`. The
+  // old handler answered with the route's former fabricated payload — a 665
+  // target, "Pay $1,200 toward Chase card", an 85 roadmapScore — so any test
+  // written against it was asserting invented data.
+  //
+  // The two percentages are what the module actually computes: a milestone's
+  // is the share of ITS OWN actions completed, and a prediction's is the
+  // caller's completion rate across all of them. Neither forecasts a bureau.
   rest.get(
     `${BASE_URL}/api/financial/credit-builder/ai-roadmap`,
     (req, res, ctx) => {
       return res(
         ctx.json({
+          success: true,
           data: {
-            roadmapScore: 85,
             milestones: [
               {
-                id: "1",
-                title: "Reduce credit utilization below 30%",
-                description:
-                  "Lower your credit card balances to improve your credit score",
-                targetScore: 700,
-                estimatedDays: 90,
+                id: "milestone-utilization",
+                title: "Credit utilization",
+                description: "2 recorded actions in this area.",
+                targetScore: 690,
+                estimatedDays: 30,
                 actions: [
-                  "Pay down credit card #1",
-                  "Request credit limit increase",
-                  "Avoid new charges",
+                  "Pay down the highest-utilization card",
+                  "Set a balance alert at 30%",
                 ],
                 priority: "high",
                 status: "in_progress",
-                successProbability: 85,
+                successProbability: 50,
+              },
+              {
+                id: "milestone-payment_history",
+                title: "Payment history",
+                description: "1 recorded action in this area.",
+                targetScore: 702,
+                estimatedDays: 30,
+                actions: ["Set up autopay on every card"],
+                priority: "medium",
+                status: "upcoming",
+                successProbability: 0,
               },
             ],
             timelinePredictions: [
               {
-                milestone: "Reach 700 credit score",
-                currentScore: 650,
-                targetScore: 700,
-                estimatedDate: "2025-06-30",
-                confidence: 78,
-                requiredActions: 3,
+                milestone: "Credit utilization",
+                currentScore: 668,
+                targetScore: 690,
+                estimatedDate: "2026-10-21T00:00:00.000Z",
+                confidence: 33,
+                requiredActions: 2,
               },
             ],
             prioritizedActions: [
               {
-                id: "1",
-                title: "Pay down credit card #1",
-                description: "Reduce balance on Chase Sapphire card",
-                impact: 30,
+                id: "act-1",
+                title: "Pay down the highest-utilization card",
+                description: "Credit utilization \u2014 worth 22 points on your report.",
+                impact: 22,
                 difficulty: "medium",
-                timeToComplete: "30-60 days",
-                priority: "high",
+                timeToComplete: "30 days",
+                priority: "medium",
                 category: "utilization",
                 completed: false,
               },
+              {
+                id: "act-2",
+                title: "Set up autopay on every card",
+                description: "Payment history \u2014 worth 12 points on your report.",
+                impact: 12,
+                difficulty: "medium",
+                timeToComplete: "30 days",
+                priority: "medium",
+                category: "payment_history",
+                completed: false,
+              },
+              {
+                id: "act-3",
+                title: "Set a balance alert at 30%",
+                description: "Credit utilization \u2014 worth 0 points on your report.",
+                impact: 0,
+                difficulty: "easy",
+                timeToComplete: "30 days",
+                priority: "low",
+                category: "utilization",
+                completed: true,
+              },
             ],
             progressMetrics: {
-              currentScore: 650,
-              startingScore: 620,
-              targetScore: 700,
-              pointsGained: 30,
-              daysElapsed: 45,
-              estimatedDaysRemaining: 90,
-              completionPercentage: 33,
+              currentScore: 668,
+              startingScore: 640,
+              targetScore: 702,
+              pointsGained: 28,
+              daysElapsed: 90,
+              estimatedDaysRemaining: 60,
+              completionPercentage: 0,
               onTrack: true,
             },
             strategyRecommendations: [
               {
-                id: "1",
-                strategy: "Debt Snowball Method",
-                description: "Pay off smallest debts first for quick wins",
-                expectedImpact: 25,
-                timeframe: "3-6 months",
-                difficulty: "easy",
+                id: "strategy-highest-impact",
+                strategy: "Work the highest-impact actions first",
+                description:
+                  "Your 2 outstanding actions are worth 34 points in total.",
+                expectedImpact: 34,
+                timeframe: "60 days",
+                difficulty: "hard",
                 steps: [
-                  "List all debts",
-                  "Pay minimums on all",
-                  "Extra payments to smallest debt",
+                  "Pay down the highest-utilization card",
+                  "Set up autopay on every card",
                 ],
               },
             ],
+            roadmapScore: 0,
             nextSteps: [
-              "Pay down credit card #1",
-              "Set up automatic payments",
-              "Monitor credit reports monthly",
+              "Pay down the highest-utilization card",
+              "Set up autopay on every card",
             ],
+          },
+          _meta: {
+            dataSourcesUsed: [
+              "credit_builder_actions",
+              "credit_scores",
+              "credit_accounts",
+            ],
+            actionsRead: 3,
+            accountsRead: 1,
+            scoreOnFile: true,
           },
         }),
       );

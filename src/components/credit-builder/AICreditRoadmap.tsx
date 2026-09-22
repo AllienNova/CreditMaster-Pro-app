@@ -11,6 +11,12 @@ interface RoadmapMilestone {
   actions: string[];
   priority: "high" | "medium" | "low";
   status: "completed" | "in_progress" | "upcoming";
+  /**
+   * The share of this milestone's own actions already completed.
+   *
+   * Rendered as "% complete", not "% success": nothing here forecasts what a
+   * bureau will do, and the old label said it did — over an invented number.
+   */
   successProbability: number; // 0-100
 }
 
@@ -19,6 +25,7 @@ interface TimelinePrediction {
   currentScore: number;
   targetScore: number;
   estimatedDate: string;
+  /** The caller's own completion rate on past actions. Not a forecast. */
   confidence: number; // 0-100
   requiredActions: number;
 }
@@ -313,7 +320,7 @@ export default function AICreditRoadmap() {
                         {milestone.estimatedDays} days
                       </div>
                       <div className="text-xs text-green-200">
-                        {milestone.successProbability}% success
+                        {milestone.successProbability}% complete
                       </div>
                     </div>
                   </div>
@@ -362,7 +369,7 @@ export default function AICreditRoadmap() {
                   <div className="text-right">
                     <div className="font-medium">{pred.estimatedDate}</div>
                     <div className="text-xs text-green-200">
-                      {pred.confidence}% confidence
+                      {pred.confidence}% of your actions completed
                     </div>
                   </div>
                 </div>

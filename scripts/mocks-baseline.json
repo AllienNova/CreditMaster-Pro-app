@@ -88,11 +88,8 @@
     "src/lib/trading/fractional/auto-invest-scheduler.ts": 1,
     "src/lib/trading/fractional/drip-service.ts": 2
   },
-  "constantRoutes": [
-    "src/app/api/financial/credit-builder/ai-roadmap/route.ts"
-  ],
+  "constantRoutes": [],
   "constantRoutesWhy": {
-    "_comment": "Routes that perform NO data access and answer with a hardcoded data set. Surfaced 2026-09-15 when detector 4 was widened to match an object of arrays (const mockData = {) and not only an array of objects (const X = [{). Every one of these returns the same invented figures to every user on every request. This list is SHRINK-ONLY and nothing new may join it. It exists so the widened detector stays switched on while these are worked off, NOT because any entry is acceptable. src/app/api/financial/spending/ai-insights/route.ts was the eighth and is fixed rather than listed.",
-    "src/app/api/financial/credit-builder/ai-roadmap/route.ts": "Invents a credit-building roadmap with steps and timelines."
+    "_comment": "Routes that perform NO data access and answer with a hardcoded data set. Surfaced 2026-09-15 when detector 4 was widened to match an object of arrays (const mockData = {) and not only an array of objects (const X = [{). Every one of these returns the same invented figures to every user on every request. This list is SHRINK-ONLY and nothing new may join it. It exists so the widened detector stays switched on while these are worked off, NOT because any entry is acceptable. src/app/api/financial/spending/ai-insights/route.ts was the eighth and is fixed rather than listed. Emptied 2026-09-21: the last two (credit-repair/ai-strategy, credit-builder/ai-roadmap) now read the caller's own rows. The list stays so the detector keeps failing on a NEW one."
   }
 }
