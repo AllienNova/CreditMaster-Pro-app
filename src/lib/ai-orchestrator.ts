@@ -52,6 +52,18 @@ export interface DisputeGenerationInput {
   additionalContext?: string;
 }
 
+export interface GoodwillLetterInput {
+  creditorName: string;
+  /** Formatted for the letter, not parsed — the caller owns the locale. */
+  latePaymentDate: string;
+  reason: string;
+  userInfo: {
+    name: string;
+    address?: string;
+    accountNumber?: string;
+  };
+}
+
 export interface CreditAnalysisInput {
   creditReport: CreditReport;
   creditScore?: number;
@@ -207,6 +219,75 @@ Generate the complete dispute letter now.`;
     });
 
     return response.choices[0].message.content || "";
+  }
+
+  /**
+   * Generate a goodwill adjustment letter.
+   *
+   * A goodwill letter asks a creditor to remove an accurately-reported late
+   * payment as a courtesy. It is NOT a dispute — nothing is alleged to be
+   * wrong — so it routes through `DOCUMENT_GENERATION` rather than
+   * `DISPUTE_GENERATION`. Both map to the same models today; the distinction
+   * keeps dispute routing and any metric keyed on it honest.
+   *
+   * `negotiation-service` used to hold this prompt and answer with the literal
+   * string "[AI-generated letter would appear here based on the prompt]",
+   * which the goodwill route then SAVED as the user's letter and returned 201
+   * for. Prompts for domain workflows live here, next to the model choice and
+   * the token budget that make them work.
+   */
+  async generateGoodwillLetter(input: GoodwillLetterInput): Promise<string> {
+    const model = this.router.getModel(TaskType.DOCUMENT_GENERATION);
+
+    const systemPrompt = `You are an expert consumer credit advocate who writes goodwill adjustment letters.
+
+A goodwill letter asks a creditor to remove an accurately-reported late payment as a courtesy. It is not a dispute: the debt and the lateness are not contested.
+
+Write letters that:
+1. Open by acknowledging the late payment honestly
+2. Explain the circumstance without excuse-making or self-pity
+3. Point to the customer's otherwise positive history with the creditor
+4. Ask plainly for the adjustment as a courtesy, not as an entitlement
+5. Commit to on-time payment going forward
+6. Stay warm and respectful — a person reads this and chooses whether to help
+
+Never claim the reporting is inaccurate, never cite FCRA dispute rights, and never threaten. Those belong in a dispute letter and they make a goodwill request fail.`;
+
+    const userPrompt = `Write a goodwill adjustment letter.
+
+**Creditor:** ${input.creditorName}
+**Late payment date:** ${input.latePaymentDate}
+**Reason for the late payment:** ${input.reason}
+**Customer name:** ${input.userInfo.name}
+${input.userInfo.address ? `**Customer address:** ${input.userInfo.address}` : ""}
+${input.userInfo.accountNumber ? `**Account number:** ${input.userInfo.accountNumber}` : ""}
+
+**Requirements:**
+- Professional business letter format
+- One page maximum
+- Address only the facts given above; invent no account history, no dates, and no dollar amounts
+- End with a clear, single request
+
+Write the complete letter now.`;
+
+    const messages: ChatMessage[] = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ];
+
+    const response = await this.aiml.chat(model, messages, {
+      temperature: 0.7,
+      max_tokens: 2500,
+    });
+
+    // An empty completion saved as a draft is the same defect as the
+    // placeholder this replaces: the user ends up holding a letter that is not
+    // one. Fail instead.
+    const letter = response.choices[0]?.message?.content?.trim() ?? "";
+    if (!letter) {
+      throw new Error("Goodwill letter generation returned an empty letter");
+    }
+    return letter;
   }
 
   /**

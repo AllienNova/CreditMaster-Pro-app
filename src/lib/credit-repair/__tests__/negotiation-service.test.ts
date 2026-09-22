@@ -1,15 +1,37 @@
 /**
  * Tests for NegotiationService
  *
- * Pure logic service -- no external mocks needed.
- * Tests cover: goodwill letters, negotiation scripts, settlement calculation,
- * pay-for-delete agreements, validation letters, and edge cases.
+ * The scripts and agreements are pure string composition. The goodwill letter
+ * is not: it goes to the model, so the AI layer is mocked here — an external
+ * HTTP service, the one thing these tests are allowed to stand in for.
+ *
+ * The goodwill assertions used to be `letter.length > 0`, which passed because
+ * the service returned the literal placeholder "[AI-generated letter would
+ * appear here based on the prompt]". A test that a placeholder satisfies is
+ * not testing anything, so they now assert the letter is what the orchestrator
+ * returned and that the orchestrator was given the caller's own data.
  *
  * Note: NegotiationUserInfo is NOT exported from negotiation-service.ts,
  * so we inline the type shape here.
  */
 
+const mockGenerateGoodwillLetter = jest.fn();
+jest.mock("@/lib/ai-orchestrator", () => ({
+  getAIOrchestrator: () => ({
+    generateGoodwillLetter: (...args: unknown[]) =>
+      mockGenerateGoodwillLetter(...args),
+  }),
+}));
+
 import { negotiationService } from "../negotiation-service";
+
+const GENERATED_LETTER =
+  "Dear Chase Bank,\n\nI am writing to request a goodwill adjustment...";
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGenerateGoodwillLetter.mockResolvedValue(GENERATED_LETTER);
+});
 
 // ============================================================================
 // HELPERS
@@ -38,7 +60,7 @@ describe("NegotiationService", () => {
   // --------------------------------------------------------------------------
 
   describe("generateGoodwillLetter", () => {
-    it("should generate a goodwill letter with all required fields", async () => {
+    it("returns the letter the model generated", async () => {
       const result = await negotiationService.generateGoodwillLetter(
         "acc-123",
         "Chase Bank",
@@ -47,10 +69,42 @@ describe("NegotiationService", () => {
         defaultUser,
       );
 
-      expect(result).toBeDefined();
-      expect(result.letter).toBeDefined();
-      expect(typeof result.letter).toBe("string");
-      expect(result.letter.length).toBeGreaterThan(0);
+      expect(result.letter).toBe(GENERATED_LETTER);
+      expect(result.letter).not.toContain("would appear here");
+    });
+
+    it("passes the caller's own creditor, date and reason to the model", async () => {
+      await negotiationService.generateGoodwillLetter(
+        "acc-123",
+        "Chase Bank",
+        new Date("2024-06-15"),
+        "Medical emergency",
+        defaultUser,
+      );
+
+      expect(mockGenerateGoodwillLetter).toHaveBeenCalledWith(
+        expect.objectContaining({
+          creditorName: "Chase Bank",
+          reason: "Medical emergency",
+          userInfo: { name: defaultUser.name },
+        }),
+      );
+    });
+
+    it("fails rather than returning a letter when generation fails", async () => {
+      // The route SAVES this letter and answers 201. Anything returned here
+      // becomes the document the user believes they are sending a creditor.
+      mockGenerateGoodwillLetter.mockRejectedValue(new Error("model down"));
+
+      await expect(
+        negotiationService.generateGoodwillLetter(
+          "acc-123",
+          "Chase Bank",
+          new Date("2024-06-15"),
+          "Medical emergency",
+          defaultUser,
+        ),
+      ).rejects.toThrow("model down");
     });
 
     it("should include subject line", async () => {

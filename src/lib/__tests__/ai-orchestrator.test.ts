@@ -259,6 +259,87 @@ describe("AIOrchestrator", () => {
   // generateDispute
   // -----------------------------------------------------------------------
 
+  describe("generateGoodwillLetter", () => {
+    const input = {
+      creditorName: "Everyday Bank",
+      latePaymentDate: "6/15/2024",
+      reason: "A medical emergency",
+      userInfo: { name: "Jane Smith" },
+    };
+
+    it("routes to DOCUMENT_GENERATION, not the dispute tier", async () => {
+      // A goodwill letter contests nothing. Both task types map to the same
+      // models today, so this is about keeping dispute routing — and anything
+      // keyed on it — describing actual disputes.
+      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+
+      await orchestrator.generateGoodwillLetter(input);
+
+      expect(mockGetModel).toHaveBeenCalledWith(TaskType.DOCUMENT_GENERATION);
+    });
+
+    it("allows a full page, not the 500-token quick-response budget", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+
+      await orchestrator.generateGoodwillLetter(input);
+
+      const [, messages, options] = mockChat.mock.calls[0];
+      expect(messages).toHaveLength(2);
+      expect(options).toEqual({ temperature: 0.7, max_tokens: 2500 });
+    });
+
+    it("gives the model only the facts the caller supplied", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+
+      await orchestrator.generateGoodwillLetter(input);
+
+      const [, messages] = mockChat.mock.calls[0];
+      const userPrompt = messages[1].content as string;
+      expect(userPrompt).toContain("Everyday Bank");
+      expect(userPrompt).toContain("A medical emergency");
+      expect(userPrompt).toContain("invent no account history");
+      // The prompt this replaced instructed the model to assume the customer
+      // "has been a good customer" — a claim about a relationship nobody read,
+      // in a letter the user signs and sends to that creditor.
+      expect(userPrompt).not.toMatch(/good customer|generally positive/i);
+    });
+
+    it("tells the model not to allege inaccuracy or cite dispute rights", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+
+      await orchestrator.generateGoodwillLetter(input);
+
+      const systemPrompt = mockChat.mock.calls[0][1][0].content as string;
+      expect(systemPrompt).toMatch(/never claim the reporting is inaccurate/i);
+      expect(systemPrompt).toMatch(/never threaten/i);
+    });
+
+    it("returns the generated letter", async () => {
+      const letter = "Dear Everyday Bank,\n\nI am writing to ask...";
+      mockChat.mockResolvedValueOnce(chatResponse(letter));
+
+      expect(await orchestrator.generateGoodwillLetter(input)).toBe(letter);
+    });
+
+    it("throws rather than returning an empty letter", async () => {
+      // The caller's route saves whatever comes back as the user's letter and
+      // answers 201, so "" would be the placeholder defect in a new costume.
+      mockChat.mockResolvedValueOnce(chatResponse(null as unknown as string));
+
+      await expect(orchestrator.generateGoodwillLetter(input)).rejects.toThrow(
+        /empty letter/i,
+      );
+    });
+
+    it("throws when the model returns only whitespace", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse("   \n  "));
+
+      await expect(orchestrator.generateGoodwillLetter(input)).rejects.toThrow(
+        /empty letter/i,
+      );
+    });
+  });
+
   describe("generateDispute", () => {
     it("should call router.getModel with DISPUTE_GENERATION", async () => {
       mockChat.mockResolvedValueOnce(chatResponse("Dear Sir/Madam, ..."));

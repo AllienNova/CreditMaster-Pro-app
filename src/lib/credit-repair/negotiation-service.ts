@@ -6,6 +6,7 @@
  */
 
 import type { LetterGenerationResponse } from "./types";
+import { getAIOrchestrator } from "@/lib/ai-orchestrator";
 
 interface NegotiationUserInfo {
   name: string;
@@ -31,30 +32,25 @@ class NegotiationService {
     userInfo: NegotiationUserInfo,
   ): Promise<LetterGenerationResponse> {
     try {
-      // Create personalized goodwill letter using AI
-      const prompt = `
-Generate a professional goodwill letter to request removal of a late payment.
-
-Creditor: ${creditorName}
-Late Payment Date: ${latePaymentDate.toLocaleDateString()}
-Reason for Late Payment: ${reason}
-Customer Name: ${userInfo.name}
-Account History: Generally positive (assume customer has been a good customer)
-
-The letter should:
-1. Be professional and respectful
-2. Acknowledge the late payment
-3. Explain the reason (without making excuses)
-4. Emphasize the customer's otherwise positive history
-5. Request removal as a courtesy
-6. Express commitment to future on-time payments
-
-Tone: Professional but warm, humble but confident
-Length: 1 page maximum
-      `.trim();
-
-      // Generate letter using AI (would use aiOrchestrator in production)
-      const letter = await this.generateLetterWithAI(prompt);
+      // The prompt lives in the orchestrator with the model choice and token
+      // budget, matching generateDispute. What stood here composed a good
+      // prompt and then threw it away: `generateLetterWithAI` ignored its
+      // argument and returned the literal string "[AI-generated letter would
+      // appear here based on the prompt]", which the goodwill route saved to
+      // the database as the user's letter and answered 201 for.
+      //
+      // One instruction did not survive the move. The old prompt told the
+      // model "Account History: Generally positive (assume customer has been a
+      // good customer)" — an instruction to assert something about the
+      // creditor relationship that nobody had read. In a letter the user signs
+      // and sends to that same creditor, a false claim about their history is
+      // the fastest way to have the request refused.
+      const letter = await getAIOrchestrator().generateGoodwillLetter({
+        creditorName,
+        latePaymentDate: latePaymentDate.toLocaleDateString(),
+        reason,
+        userInfo: { name: userInfo.name },
+      });
 
       // Generate tips
       const tips = [
@@ -377,14 +373,6 @@ IMPORTANT: Send via certified mail with return receipt requested.
     };
   }
 
-  // Private helper methods
-
-  private async generateLetterWithAI(prompt: string): Promise<string> {
-    void prompt;
-    // In production, would use aiOrchestrator
-    // For now, return a template
-    return `[AI-generated letter would appear here based on the prompt]`;
-  }
 }
 
 // Export singleton instance
