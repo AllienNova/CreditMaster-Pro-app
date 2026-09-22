@@ -139,6 +139,19 @@ export default function CreditMonitoringPage() {
     {},
   );
   const [alerts, setAlerts] = useState<CreditAlert[]>([]);
+  /**
+   * Why this is separate from `alerts`.
+   *
+   * `body()` below returns null for a 403, for a 500 and for unparseable JSON
+   * alike, so every one of them became `[]` and rendered as "No alerts on your
+   * account." A user on a tier without credit monitoring was told their
+   * identity was clear. That is a false reassurance about identity theft, and
+   * it is the same distinction `identity-alerts-view` already draws for the
+   * credit-freeze screen.
+   */
+  const [alertsState, setAlertsState] = useState<
+    "ok" | "not-entitled" | "failed"
+  >("ok");
   const [services, setServices] = useState<MonitoringService[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -165,6 +178,15 @@ export default function CreditMonitoringPage() {
 
     setScores(
       (scoresJson?.data as Partial<Record<BureauKey, BureauScore>>) ?? {},
+    );
+    const alertsStatus =
+      alertsRes.status === "fulfilled" ? alertsRes.value.status : 0;
+    setAlertsState(
+      alertsStatus === 403
+        ? "not-entitled"
+        : Array.isArray(alertsJson?.data)
+          ? "ok"
+          : "failed",
     );
     setAlerts(
       Array.isArray(alertsJson?.data) ? (alertsJson.data as CreditAlert[]) : [],
@@ -275,7 +297,27 @@ export default function CreditMonitoringPage() {
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Alerts
         </h2>
-        {alerts.length === 0 ? (
+        {alertsState === "not-entitled" ? (
+          <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-gray-200 dark:border-slate-700">
+            <p className="text-sm font-medium text-gray-900 dark:text-white">
+              Credit alerts are not included on your plan
+            </p>
+            <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
+              This section shows bureau alerts once credit monitoring is active
+              — it is not reporting that you have none.
+            </p>
+          </div>
+        ) : alertsState === "failed" ? (
+          <div
+            role="alert"
+            className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-red-200 dark:border-red-800"
+          >
+            <p className="text-sm text-red-800 dark:text-red-200">
+              We could not load your alerts. This is not a report that you have
+              none — please try again in a moment.
+            </p>
+          </div>
+        ) : alerts.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-gray-200 dark:border-slate-700">
             <p className="text-sm text-gray-600 dark:text-slate-300">
               No alerts on your account. We will tell you here when a bureau

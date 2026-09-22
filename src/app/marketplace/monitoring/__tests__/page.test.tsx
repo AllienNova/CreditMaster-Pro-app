@@ -137,6 +137,58 @@ describe("Monitoring — real alerts", () => {
   });
 });
 
+describe("Monitoring — an unavailable alert feed is not an all-clear", () => {
+  it("says alerts are not on the plan when the route answers 403", async () => {
+    // Every non-200 used to collapse to `[]` and render "No alerts on your
+    // account." A user without credit monitoring was told their identity was
+    // clear, which is a false reassurance about identity theft.
+    server.use(
+      rest.get(ALERTS, (_req, res, ctx) =>
+        res(ctx.status(403), ctx.json({ success: false, error: "not entitled" })),
+      ),
+    );
+
+    render(<CreditMonitoringPage />);
+
+    expect(
+      await screen.findByText(/not included on your plan/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/No alerts on your account/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says the feed failed when the route errors, not that there are none", async () => {
+    server.use(
+      rest.get(ALERTS, (_req, res, ctx) =>
+        res(ctx.status(500), ctx.json({ success: false, error: "down" })),
+      ),
+    );
+
+    render(<CreditMonitoringPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /not a report that you have none/i,
+    );
+    expect(
+      screen.queryByText(/No alerts on your account/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still says there are none when the route really returns none", async () => {
+    serve({ alerts: [] });
+
+    render(<CreditMonitoringPage />);
+
+    expect(
+      await screen.findByText(/No alerts on your account/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/not included on your plan/i),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("Monitoring — the price comparison has no mock fallback", () => {
   it("renders the real catalogue when there is one", async () => {
     serve();
