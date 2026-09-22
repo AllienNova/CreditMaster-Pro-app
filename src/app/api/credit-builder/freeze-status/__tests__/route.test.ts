@@ -195,6 +195,22 @@ describe("/api/credit-builder/freeze-status", () => {
       expect(mockRpc).not.toHaveBeenCalled();
     });
 
+    // `null` is valid JSON, so it clears the parse guard above and used to fail
+    // on the first property read — a 500 that blamed the server for a bad
+    // request. The scalar and array cases reached a 400 only because reading a
+    // property off them yields `undefined` rather than throwing.
+    it.each([
+      ["null", null],
+      ["a bare string", "frozen"],
+      ["a number", 7],
+      ["an array", [{ bureau: "experian", status: "frozen" }]],
+    ])("rejects %s body with 400, not 500", async (_label, body) => {
+      const response = await PUT(putRequest(body));
+
+      expect(response.status).toBe(400);
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
     it("rejects an unknown bureau", async () => {
       const response = await PUT(
         putRequest({ bureau: "schufa", status: "frozen" }),

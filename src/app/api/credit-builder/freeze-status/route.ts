@@ -91,13 +91,9 @@ export const GET = withAuth(
 );
 
 export const PUT = withAuth(async (request: NextRequest, user: AuthedUser) => {
-  let body: {
-    bureau?: unknown;
-    status?: unknown;
-    confirmationNumber?: unknown;
-  };
+  let parsed: unknown;
   try {
-    body = await request.json();
+    parsed = await request.json();
   } catch {
     // Unparseable JSON is the caller's mistake, not a server fault; letting it
     // fall into the catch below reported it as a 500.
@@ -106,6 +102,24 @@ export const PUT = withAuth(async (request: NextRequest, user: AuthedUser) => {
       { status: 400 },
     );
   }
+
+  // `null` is VALID JSON, so it survives the parse above and only fails on the
+  // first property read — which the catch below would have reported as a 500,
+  // blaming the server for a malformed request. Arrays and bare scalars read as
+  // `undefined` rather than throwing, so they reached a 400 by accident; being
+  // explicit means the shape is checked where it is stated, not inferred from
+  // what a property access happens to do.
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return NextResponse.json(
+      { success: false, error: "Request body must be a JSON object" },
+      { status: 400 },
+    );
+  }
+  const body = parsed as {
+    bureau?: unknown;
+    status?: unknown;
+    confirmationNumber?: unknown;
+  };
 
   try {
     const bureau = body.bureau as Bureau;

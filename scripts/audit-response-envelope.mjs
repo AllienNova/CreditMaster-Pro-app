@@ -30,7 +30,7 @@
  * not covered. Better a gate nobody learns to ignore.
  *
  * Usage:
- *   node scripts/audit-response-envelope.mjs [--self-test] [--verbose]
+ *   node scripts/audit-response-envelope.mjs [--self-test]
  */
 
 import { readFileSync, readdirSync, statSync } from "fs";
@@ -97,14 +97,67 @@ function walk(dir, match, out = []) {
  * a comment to a single space shifts every index after it, which silently
  * attributes one call site's reads to a different route — this gate reported
  * exactly that on its first run.
+ *
+ * SINGLE PASS, for a second reason. Doing it as a chain of regexes ran the
+ * line-comment rule before the string rule, so the `//` inside a perfectly
+ * ordinary `const url = "https://example.com/x"` was read as the start of a
+ * comment and the rest of that line was blanked. A `fetch` after it on the
+ * same line became unbindable, and the gate skipped a real mismatch — a
+ * verifier that fails open is worse than no verifier.
  */
 export function stripNoise(src) {
-  const blank = (m) => m.replace(/[^\n]/g, " ");
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, blank)
-    .replace(/\/\/[^\n]*/g, blank)
-    .replace(/"(?:[^"\\\n]|\\.)*"/g, blank)
-    .replace(/'(?:[^'\\\n]|\\.)*'/g, blank);
+  let out = "";
+  let i = 0;
+  const n = src.length;
+  // Blank a run, preserving newlines so line numbers and indices both hold.
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) out += src[k] === "\n" ? "\n" : " ";
+  };
+
+  while (i < n) {
+    const ch = src[i];
+    const next = src[i + 1];
+
+    if (ch === "/" && next === "*") {
+      const end = src.indexOf("*/", i + 2);
+      const stop = end === -1 ? n : end + 2;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      let stop = src.indexOf("\n", i);
+      if (stop === -1) stop = n;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'" || ch === "`") {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === ch) break;
+        // An unterminated quote would otherwise eat the rest of the file; a
+        // newline ends the scan for the two line-oriented quote characters.
+        if (src[j] === "\n" && ch !== "`") break;
+        j++;
+      }
+      const stop = Math.min(j + 1, n);
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+
+  return out;
 }
 
 /** Body of the object literal whose `{` is at `open`, plus the index of its `}`. */
@@ -417,20 +470,47 @@ function selfTest() {
     ),
     { keys: [], bound: false }
   );
-  check(
-    "the trailing fetch of a Promise.all is refused too",
-    reads(
+  {
+    // Deliberately the SECOND fetch. `reads()` starts at the first one, so
+    // using it here re-ran the leading-position case and would have passed
+    // even with the trailing-position guard removed.
+    const src =
       "const [a, b] = await Promise.all([fetch('/api/x'), fetch('/api/y')]);\n" +
-        "const aj = await a.json(); use(aj.one);"
-    ).keys.length === 0
-      ? { keys: [], bound: false }
-      : { keys: ["LEAKED"], bound: true },
-    { keys: [], bound: false }
-  );
+      "const bj = await b.json(); use(bj.two);";
+    const second = src.indexOf("fetch(", src.indexOf("fetch(") + 1);
+    const r = keysReadFrom(stripNoise(src), second);
+    check(
+      "the trailing fetch of a Promise.all is refused too",
+      { keys: [...r.keys].sort(), bound: r.bound },
+      { keys: [], bound: false }
+    );
+  }
   check(
     "an unparsed response reports nothing rather than guessing",
     reads("const r = await fetch('/api/x'); if (!r.ok) return;"),
     { keys: [], bound: false }
+  );
+  check(
+    "a URL in a string is not a line comment",
+    reads(
+      "const base = \"https://example.com/api\"; const r = await fetch('/api/x');\n" +
+        "const d = await r.json(); use(d.missing);"
+    ),
+    { keys: ["missing"], bound: true }
+  );
+  check(
+    "a protocol-relative URL does not blank the rest of the line either",
+    reads(
+      "const cdn = '//cdn.example.com'; const r = await fetch('/api/x'); const d = await r.json(); use(d.one);"
+    ),
+    { keys: ["one"], bound: true }
+  );
+  check(
+    "a template literal is blanked like any other string",
+    reads(
+      "const t = `https://x/${y}`; const r = await fetch('/api/x'); const d = await r.json(); use(d.two);"
+    ),
+    { keys: ["two"], bound: true }
   );
   check(
     "a key in a comment is not a read",
@@ -442,7 +522,7 @@ function selfTest() {
     console.error(`SELF-TEST FAILED (${fail.length})\n\n  ${fail.join("\n\n  ")}\n`);
     process.exit(2);
   }
-  console.log("self-test: 16 passed");
+  console.log("self-test: 19 passed");
 }
 
 function main() {

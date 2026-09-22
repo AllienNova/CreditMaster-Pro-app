@@ -571,8 +571,21 @@ DECLARE
   v_previous text;
   v_now timestamptz := now();
 BEGIN
-  -- FOR UPDATE so two concurrent PUTs for the same bureau cannot both read the
-  -- old status and both decide they changed it.
+  -- An advisory lock, NOT `FOR UPDATE` alone.
+  --
+  -- `SELECT ... FOR UPDATE` locks rows that exist. On the very first call for
+  -- a (user, bureau) pair there is no row to lock, so two concurrent PUTs both
+  -- read v_previous as NULL, both pass the IS DISTINCT FROM test below, and
+  -- both append a `freeze` event for one action — in the append-only log
+  -- ADR-0013 says a user can show a lender. A double-click before the first
+  -- response lands is enough, and an earlier comment here claimed FOR UPDATE
+  -- already prevented it. Reproduced against this database: the version
+  -- without the lock below wrote 2 events for one double-click, this one 1.
+  --
+  -- The advisory lock is held for the transaction and keyed on the same pair,
+  -- so the read-then-decide below is serialised whether or not a row exists.
+  PERFORM pg_advisory_xact_lock(hashtext(p_user_id::text || ':' || p_bureau));
+
   SELECT s.status INTO v_previous
   FROM credit_freeze_status s
   WHERE s.user_id = p_user_id AND s.bureau = p_bureau
