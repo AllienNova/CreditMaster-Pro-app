@@ -99,15 +99,17 @@ export default function CreditsSettingsPage() {
 
       const data = await res.json();
 
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-        return;
+      if (!data.checkoutUrl) {
+        // The route answers {checkoutUrl, sessionId} or an error status — it
+        // has no branch that credits an account inline. The success message
+        // that used to sit here read `data.newBalance`, which the route has
+        // never returned, so it could only ever have rendered "Added 500
+        // credits. New balance: undefined." while nothing had been bought.
+        throw new Error("Purchase could not be started");
       }
 
-      setPurchaseResult({
-        type: "success",
-        message: `Added ${CREDIT_PACKS.find((p) => p.type === packType)?.credits.toLocaleString()} credits. New balance: ${data.newBalance?.toLocaleString()}.`,
-      });
+      // Credits are added by the Stripe webhook after payment, not here.
+      window.location.href = data.checkoutUrl;
     } catch (err) {
       setPurchaseResult({
         type: "error",

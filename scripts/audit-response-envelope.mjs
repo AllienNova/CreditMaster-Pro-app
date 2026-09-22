@@ -106,58 +106,133 @@ function walk(dir, match, out = []) {
  * verifier that fails open is worse than no verifier.
  */
 export function stripNoise(src) {
-  let out = "";
-  let i = 0;
   const n = src.length;
-  // Blank a run, preserving newlines so line numbers and indices both hold.
+  const out = src.split("");
   const blank = (from, to) => {
-    for (let k = from; k < to; k++) out += src[k] === "\n" ? "\n" : " ";
+    for (let k = from; k < to && k < n; k++) if (src[k] !== "\n") out[k] = " ";
   };
 
-  while (i < n) {
-    const ch = src[i];
-    const next = src[i + 1];
+  /** Index just past the closing quote (or the newline that ends it). */
+  function scanString(quote, start) {
+    let j = start + 1;
+    while (j < n) {
+      if (src[j] === "\\") {
+        j += 2;
+        continue;
+      }
+      if (src[j] === quote) return j + 1;
+      if (src[j] === "\n") return j; // unterminated; do not eat the file
+      j++;
+    }
+    return n;
+  }
 
-    if (ch === "/" && next === "*") {
-      const end = src.indexOf("*/", i + 2);
-      const stop = end === -1 ? n : end + 2;
+  /**
+   * Blanks a template literal's TEXT but keeps each `${...}` expression, which
+   * is ordinary code. `` `Found ${result.accountsCount} accounts` `` is a read
+   * of `accountsCount`; blanking the literal whole made it invisible, and that
+   * is how most components display a fetched value.
+   */
+  function scanTemplate(start) {
+    blank(start, start + 1);
+    let j = start + 1;
+    while (j < n) {
+      if (src[j] === "\\") {
+        blank(j, j + 2);
+        j += 2;
+        continue;
+      }
+      if (src[j] === "`") {
+        blank(j, j + 1);
+        return j + 1;
+      }
+      if (src[j] === "$" && src[j + 1] === "{") {
+        j = scanExpr(j + 2); // `${` and `}` are left in place
+        continue;
+      }
+      blank(j, j + 1);
+      j++;
+    }
+    return n;
+  }
+
+  /** Inside `${ ... }`: full rules again, code kept, to the matching brace. */
+  function scanExpr(start) {
+    let j = start;
+    let depth = 0;
+    while (j < n) {
+      const c = src[j];
+      if (c === "/" && src[j + 1] === "*") {
+        const e = src.indexOf("*/", j + 2);
+        const stop = e === -1 ? n : e + 2;
+        blank(j, stop);
+        j = stop;
+        continue;
+      }
+      if (c === "/" && src[j + 1] === "/") {
+        let stop = src.indexOf("\n", j);
+        if (stop === -1) stop = n;
+        blank(j, stop);
+        j = stop;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        const e = scanString(c, j);
+        blank(j, e);
+        j = e;
+        continue;
+      }
+      if (c === "`") {
+        j = scanTemplate(j);
+        continue;
+      }
+      if (c === "{") {
+        depth++;
+        j++;
+        continue;
+      }
+      if (c === "}") {
+        if (depth === 0) return j + 1;
+        depth--;
+        j++;
+        continue;
+      }
+      j++;
+    }
+    return n;
+  }
+
+  let i = 0;
+  while (i < n) {
+    const c = src[i];
+    if (c === "/" && src[i + 1] === "*") {
+      const e = src.indexOf("*/", i + 2);
+      const stop = e === -1 ? n : e + 2;
       blank(i, stop);
       i = stop;
       continue;
     }
-
-    if (ch === "/" && next === "/") {
+    if (c === "/" && src[i + 1] === "/") {
       let stop = src.indexOf("\n", i);
       if (stop === -1) stop = n;
       blank(i, stop);
       i = stop;
       continue;
     }
-
-    if (ch === '"' || ch === "'" || ch === "`") {
-      let j = i + 1;
-      while (j < n) {
-        if (src[j] === "\\") {
-          j += 2;
-          continue;
-        }
-        if (src[j] === ch) break;
-        // An unterminated quote would otherwise eat the rest of the file; a
-        // newline ends the scan for the two line-oriented quote characters.
-        if (src[j] === "\n" && ch !== "`") break;
-        j++;
-      }
-      const stop = Math.min(j + 1, n);
-      blank(i, stop);
-      i = stop;
+    if (c === '"' || c === "'") {
+      const e = scanString(c, i);
+      blank(i, e);
+      i = e;
       continue;
     }
-
-    out += ch;
+    if (c === "`") {
+      i = scanTemplate(i);
+      continue;
+    }
     i++;
   }
 
-  return out;
+  return out.join("");
 }
 
 /** Body of the object literal whose `{` is at `open`, plus the index of its `}`. */
@@ -253,6 +328,20 @@ function normalisePath(p) {
  * Binds to the variable actually assigned from `.json()` and stops at the end
  * of that variable's enclosing block, so a later unrelated `fetch` in the same
  * function cannot contribute its reads to this one.
+ *
+ * A response is often parsed TWICE — once on the error branch, once on the
+ * success branch:
+ *
+ *     if (!response.ok) { const error = await response.json(); throw ... }
+ *     const result = await response.json();
+ *
+ * Binding only the first of those checked `error.error` and never looked at
+ * `result.<anything>`, which is where the real mismatches live: the error
+ * branch reads `.error`, and almost every route does return an `error` key, so
+ * the gate agreed with itself and moved on. Every `.json()` taken off the same
+ * response now contributes, which is how the shape below was found —
+ * /api/credit-bureau/report answers {success, data} and CreditReportImport
+ * read `result.accountsCount`, rendering "Found undefined accounts."
  */
 export function keysReadFrom(clean, fetchIndex) {
   // A fetch inside `Promise.all([...])` cannot be bound to a parse by position
@@ -267,61 +356,83 @@ export function keysReadFrom(clean, fetchIndex) {
   }
 
   const after = clean.slice(fetchIndex, fetchIndex + 1500);
-  const parse =
-    /(?:const|let|var)\s+(\{[^}]*\}|[A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:await\s+)?[A-Za-z_$][\w$]*\.json\(\)/.exec(
-      after
-    );
-  if (!parse) return { keys: new Set(), bound: false };
+
+  // Which variable holds this response? `const response = await fetch(...)`.
+  // Knowing it lets us match only `.json()` calls made on THIS response, so a
+  // second parse of it is ours and a neighbouring fetch's parse is not.
+  const holder = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:await\s+)?$/.exec(
+    before
+  );
+  const holderName = holder ? holder[1] : null;
+
+  const parseRe = holderName
+    ? new RegExp(
+        `(?:const|let|var)\\s+(\\{[^}]*\\}|[A-Za-z_$][\\w$]*)\\s*(?::[^=]+)?=\\s*(?:await\\s+)?${holderName}\\s*\\.json\\(\\)`,
+        "g"
+      )
+    : /(?:const|let|var)\s+(\{[^}]*\}|[A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:await\s+)?[A-Za-z_$][\w$]*\.json\(\)/g;
 
   // `Promise.all([fetch(a), fetch(b)])` then destructured: the first `.json()`
   // after fetch(b) belongs to fetch(a), so the binding is a guess. Refuse it.
   // The slice starts past our own `fetch(` token, which is at index 0.
   const OWN_TOKEN = "fetch(".length;
-  if (/\bfetch\s*\(/.test(after.slice(OWN_TOKEN, parse.index))) {
-    return { keys: new Set(), bound: false };
-  }
 
-  const target = parse[1].trim();
   const keys = new Set();
-
-  if (target.startsWith("{")) {
-    for (const part of topLevelParts(target.slice(1, -1))) {
-      const name = part.split(":")[0].split("=")[0].trim().replace(/^\.\.\./, "");
-      if (/^[A-Za-z_$][\w$]*$/.test(name)) keys.add(name);
+  let bound = false;
+  let parse;
+  while ((parse = parseRe.exec(after)) !== null) {
+    if (/\bfetch\s*\(/.test(after.slice(OWN_TOKEN, parse.index))) {
+      // Another fetch got between us and this parse. If it happened before we
+      // bound anything the whole call site is unreadable; if we already have a
+      // binding, stop rather than attribute someone else's reads to it.
+      if (!bound) return { keys: new Set(), bound: false };
+      break;
     }
-    return { keys, bound: true };
-  }
 
-  // Named binding: scan to the end of its enclosing block.
-  const start = fetchIndex + parse.index + parse[0].length;
-  let depth = 0;
-  let end = clean.length;
-  for (let i = start; i < clean.length; i++) {
-    const ch = clean[i];
-    if (ch === "{") depth++;
-    else if (ch === "}") {
-      if (depth === 0) {
-        end = i;
-        break;
+    const target = parse[1].trim();
+    bound = true;
+
+    if (target.startsWith("{")) {
+      for (const part of topLevelParts(target.slice(1, -1))) {
+        const name = part.split(":")[0].split("=")[0].trim().replace(/^\.\.\./, "");
+        if (/^[A-Za-z_$][\w$]*$/.test(name)) keys.add(name);
       }
-      depth--;
+      continue;
     }
-  }
-  const scope = clean.slice(start, end);
-  const read = new RegExp(`\\b${target}\\s*(?:\\?\\.|\\.)\\s*([A-Za-z_$][\\w$]*)`, "g");
-  let r;
-  while ((r = read.exec(scope)) !== null) keys.add(r[1]);
 
-  const destructure = new RegExp(
-    `(?:const|let|var)\\s*\\{([^}]*)\\}\\s*=\\s*${target}\\b`,
-    "g"
-  );
-  while ((r = destructure.exec(scope)) !== null) {
-    for (const part of topLevelParts(r[1])) {
-      const name = part.split(":")[0].split("=")[0].trim().replace(/^\.\.\./, "");
-      if (/^[A-Za-z_$][\w$]*$/.test(name)) keys.add(name);
+    // Named binding: scan to the end of its enclosing block.
+    const start = fetchIndex + parse.index + parse[0].length;
+    let depth = 0;
+    let end = clean.length;
+    for (let i = start; i < clean.length; i++) {
+      const ch = clean[i];
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+        depth--;
+      }
+    }
+    const scope = clean.slice(start, end);
+    const read = new RegExp(`\\b${target}\\s*(?:\\?\\.|\\.)\\s*([A-Za-z_$][\\w$]*)`, "g");
+    let r;
+    while ((r = read.exec(scope)) !== null) keys.add(r[1]);
+
+    const destructure = new RegExp(
+      `(?:const|let|var)\\s*\\{([^}]*)\\}\\s*=\\s*${target}\\b`,
+      "g"
+    );
+    while ((r = destructure.exec(scope)) !== null) {
+      for (const part of topLevelParts(r[1])) {
+        const name = part.split(":")[0].split("=")[0].trim().replace(/^\.\.\./, "");
+        if (/^[A-Za-z_$][\w$]*$/.test(name)) keys.add(name);
+      }
     }
   }
+
+  if (!bound) return { keys: new Set(), bound: false };
   return { keys, bound: true };
 }
 
@@ -439,6 +550,43 @@ function selfTest() {
     return { keys: [...r.keys].sort(), bound: r.bound };
   };
 
+  // Both of these were silently unreadable, and each cost a real finding:
+  // .reportId hid behind the error-branch parse, .accountsCount behind a
+  // template literal. A gate that cannot see a read cannot flag it.
+  check(
+    "a response parsed on BOTH the error and success branch contributes both",
+    reads(
+      "const response = await fetch('/api/x');\n" +
+        "if (!response.ok) { const error = await response.json(); throw new Error(error.error); }\n" +
+        "const result = await response.json(); use(result.reportId);"
+    ),
+    { keys: ["error", "reportId"], bound: true }
+  );
+  check(
+    "a read inside a template interpolation counts",
+    reads(
+      "const r = await fetch('/api/x'); const d = await r.json();\n" +
+        "msg(`Found ${d.accountsCount} accounts`);"
+    ),
+    { keys: ["accountsCount"], bound: true }
+  );
+  check(
+    "the literal text around an interpolation still does not count",
+    reads(
+      "const r = await fetch('/api/x'); const d = await r.json();\n" +
+        "msg(`d.notARead and https://x/y`); use(d.real);"
+    ),
+    { keys: ["real"], bound: true }
+  );
+  check(
+    "a nested template inside an interpolation is handled",
+    reads(
+      "const r = await fetch('/api/x'); const d = await r.json();\n" +
+        "msg(`outer ${cond ? `inner ${d.nested}` : ''} end`);"
+    ),
+    { keys: ["nested"], bound: true }
+  );
+
   check(
     "reads bind to the parsed variable",
     reads("const r = await fetch('/api/x'); const data = await r.json(); use(data.goal);"),
@@ -522,7 +670,7 @@ function selfTest() {
     console.error(`SELF-TEST FAILED (${fail.length})\n\n  ${fail.join("\n\n  ")}\n`);
     process.exit(2);
   }
-  console.log("self-test: 19 passed");
+  console.log("self-test: 23 passed");
 }
 
 function main() {

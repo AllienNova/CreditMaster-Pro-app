@@ -146,14 +146,35 @@ export default function CreditReportImport({
         throw new Error(error.error || "Import failed");
       }
 
-      const result = await response.json();
+      // The route answers 200 with `success: false` when the bureau call
+      // fails, so HTTP status alone does not mean a report arrived. Checking
+      // only `response.ok` announced a successful import of nothing — and it
+      // read `result.accountsCount` / `result.reportId`, which the route has
+      // never returned at the top level, so the message rendered "Found
+      // undefined accounts." That was invisible while a mock fallback stood in
+      // for every failed bureau call; with the fallback gone it is what an
+      // unconfigured bureau produces on the first click.
+      const body = (await response.json()) as {
+        success?: boolean;
+        data?: {
+          success?: boolean;
+          error?: string;
+          data?: { id?: string; accounts?: unknown[] };
+        };
+      };
 
+      const report = body.data?.data;
+      if (!body.success || !report) {
+        throw new Error(body.data?.error || "Import failed");
+      }
+
+      const accountsFound = report.accounts?.length ?? 0;
       setSuccessMessage(
-        `Credit report imported successfully! Found ${result.accountsCount} accounts.`,
+        `Credit report imported successfully! Found ${accountsFound} accounts.`,
       );
 
-      if (onImportComplete) {
-        onImportComplete(result.reportId);
+      if (onImportComplete && report.id) {
+        onImportComplete(report.id);
       }
 
       // Reset after 3 seconds
