@@ -1,10 +1,10 @@
 /**
  * Auto-generated OpenAPI 3.0 Specification
  *
- * Generated: 2026-03-01
- * Routes: 275
- * Operations: 444
- * Tags: 65
+ * Generated: 2026-09-22
+ * Routes: 363
+ * Operations: 582
+ * Tags: 77
  *
  * DO NOT EDIT — regenerate with: npx tsx scripts/generate-openapi.ts
  */
@@ -43,8 +43,20 @@ export const generatedOpenAPISpec: OpenAPISpec = {
       "description": "AI-powered analysis, coaching, and orchestration"
     },
     {
+      "name": "Activity",
+      "description": "Activity operations"
+    },
+    {
+      "name": "Addons",
+      "description": "Addons operations"
+    },
+    {
       "name": "Admin",
       "description": "Platform administration, metrics, and user management"
+    },
+    {
+      "name": "Affiliate",
+      "description": "Affiliate operations"
     },
     {
       "name": "Analytics",
@@ -87,6 +99,10 @@ export const generatedOpenAPISpec: OpenAPISpec = {
       "description": "Credit Report operations"
     },
     {
+      "name": "Credits",
+      "description": "Credits operations"
+    },
+    {
       "name": "Cron",
       "description": "Scheduled background tasks and maintenance jobs"
     },
@@ -105,6 +121,10 @@ export const generatedOpenAPISpec: OpenAPISpec = {
     {
       "name": "Email",
       "description": "Email preferences and unsubscribe management"
+    },
+    {
+      "name": "Experts",
+      "description": "Experts operations"
     },
     {
       "name": "Federal",
@@ -135,6 +155,10 @@ export const generatedOpenAPISpec: OpenAPISpec = {
       "description": "Budget creation, analysis, and recommendations"
     },
     {
+      "name": "Financial - Connections",
+      "description": "Financial - Connections operations"
+    },
+    {
       "name": "Financial - Context",
       "description": "Aggregated financial context and summaries"
     },
@@ -149,6 +173,10 @@ export const generatedOpenAPISpec: OpenAPISpec = {
     {
       "name": "Financial - Credit Repair",
       "description": "Financial - Credit Repair operations"
+    },
+    {
+      "name": "Financial - Crypto",
+      "description": "Financial - Crypto operations"
     },
     {
       "name": "Financial - Dashboard",
@@ -199,6 +227,10 @@ export const generatedOpenAPISpec: OpenAPISpec = {
       "description": "Plaid bank integration"
     },
     {
+      "name": "Financial - Real Estate",
+      "description": "Financial - Real Estate operations"
+    },
+    {
       "name": "Financial - Savings",
       "description": "Savings goals, automation, and analysis"
     },
@@ -207,8 +239,16 @@ export const generatedOpenAPISpec: OpenAPISpec = {
       "description": "Spending analysis, trends, and forecasting"
     },
     {
+      "name": "Financial - Subscriptions",
+      "description": "Financial - Subscriptions operations"
+    },
+    {
       "name": "Financial - Tax",
       "description": "Financial - Tax operations"
+    },
+    {
+      "name": "Financial - Transaction Rules",
+      "description": "Financial - Transaction Rules operations"
     },
     {
       "name": "Financial - Transactions",
@@ -217,6 +257,10 @@ export const generatedOpenAPISpec: OpenAPISpec = {
     {
       "name": "Gamification",
       "description": "Achievements, badges, and rewards"
+    },
+    {
+      "name": "Goals",
+      "description": "Goals operations"
     },
     {
       "name": "Health",
@@ -253,6 +297,10 @@ export const generatedOpenAPISpec: OpenAPISpec = {
     {
       "name": "Performance",
       "description": "Performance operations"
+    },
+    {
+      "name": "Privacy",
+      "description": "Privacy operations"
     },
     {
       "name": "Profile",
@@ -336,6 +384,220 @@ export const generatedOpenAPISpec: OpenAPISpec = {
     }
   },
   "paths": {
+    "/api/activity": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "List Activity",
+        "description": "List Activity. Requires authentication.",
+        "operationId": "getActivity",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/addons/cancel": {
+      "post": {
+        "tags": [
+          "Addons"
+        ],
+        "summary": "Create Cancel",
+        "description": "Create Cancel. Requires authentication.",
+        "operationId": "postAddonsCancel",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/addons/list": {
+      "get": {
+        "tags": [
+          "Addons"
+        ],
+        "summary": "List List",
+        "description": "List List. Requires authentication.",
+        "operationId": "getAddonsList",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/addons/subscribe": {
+      "post": {
+        "tags": [
+          "Addons"
+        ],
+        "summary": "Create Subscribe",
+        "description": "Create Subscribe. Requires authentication.",
+        "operationId": "postAddonsSubscribe",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/affiliate/revenue": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List Affiliate Revenue",
+        "description": "List Affiliate Revenue. Requires authentication.",
+        "operationId": "getAdminAffiliateRevenue",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin role required"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/admin/analytics": {
       "get": {
         "tags": [
@@ -501,6 +763,65 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/admin/compliance/breach": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Create Compliance Breach",
+        "description": "Create Compliance Breach. Requires authentication.",
+        "operationId": "postAdminComplianceBreach",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin role required"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/disputes": {
       "get": {
         "tags": [
@@ -582,6 +903,42 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             }
           }
         }
+      }
+    },
+    "/api/admin/health": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List Health",
+        "description": "List Health. Requires authentication.",
+        "operationId": "getAdminHealth",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin role required"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/admin/logs": {
@@ -855,6 +1212,56 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/admin/users/{id}": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Get Users by ID",
+        "description": "Get Users by ID. Requires authentication.",
+        "operationId": "getAdminUsersById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin role required"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -928,6 +1335,149 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ],
         "requestBody": {
           "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/affiliate/offers": {
+      "get": {
+        "tags": [
+          "Affiliate"
+        ],
+        "summary": "List Offers",
+        "description": "List Offers. Requires authentication.",
+        "operationId": "getAffiliateOffers",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Affiliate"
+        ],
+        "summary": "Create Offers",
+        "description": "Create Offers. Requires authentication.",
+        "operationId": "postAffiliateOffers",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/affiliate/webhooks": {
+      "post": {
+        "tags": [
+          "Affiliate"
+        ],
+        "summary": "Create Webhooks",
+        "description": "Create Webhooks. Requires authentication.",
+        "operationId": "postAffiliateWebhooks",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -3004,6 +3554,213 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/auth/backup-codes/redeem": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Create Backup Codes Redeem",
+        "description": "Create Backup Codes Redeem. Requires authentication.",
+        "operationId": "postAuthBackupCodesRedeem",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/backup-codes": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "List Backup Codes",
+        "description": "List Backup Codes. Requires authentication.",
+        "operationId": "getAuthBackupCodes",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Create Backup Codes",
+        "description": "Create Backup Codes. Requires authentication.",
+        "operationId": "postAuthBackupCodes",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sessions": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "List Sessions",
+        "description": "List Sessions. Requires authentication.",
+        "operationId": "getAuthSessions",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Delete Sessions",
+        "description": "Delete Sessions. Requires authentication.",
+        "operationId": "deleteAuthSessions",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/auth/webauthn/authenticate": {
       "post": {
         "tags": [
@@ -3642,6 +4399,71 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "description": "The id of the resource"
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Create Financial Sessions Messages",
+        "description": "Create Financial Sessions Messages. Requires authentication.",
+        "operationId": "postChatFinancialSessionsByIdMessages",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
       }
     },
     "/api/chat/financial/sessions/{id}": {
@@ -3689,6 +4511,61 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "description": "The id of the resource"
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Update Financial Sessions",
+        "description": "Update Financial Sessions. Requires authentication.",
+        "operationId": "patchChatFinancialSessionsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
       },
       "delete": {
         "tags": [
@@ -3823,6 +4700,215 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/credit-builder/debts": {
+      "get": {
+        "tags": [
+          "Credit Builder"
+        ],
+        "summary": "List Debts",
+        "description": "List Debts. Requires authentication.",
+        "operationId": "getCreditBuilderDebts",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/credit-builder/freeze-history": {
+      "get": {
+        "tags": [
+          "Credit Builder"
+        ],
+        "summary": "List Freeze History",
+        "description": "List Freeze History. Requires authentication.",
+        "operationId": "getCreditBuilderFreezeHistory",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/credit-builder/freeze-status": {
+      "get": {
+        "tags": [
+          "Credit Builder"
+        ],
+        "summary": "List Freeze Status",
+        "description": "List Freeze Status. Requires authentication.",
+        "operationId": "getCreditBuilderFreezeStatus",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Credit Builder"
+        ],
+        "summary": "Update Freeze Status",
+        "description": "Update Freeze Status. Requires authentication.",
+        "operationId": "putCreditBuilderFreezeStatus",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/credit-builder/identity-theft/accounts": {
+      "get": {
+        "tags": [
+          "Credit Builder"
+        ],
+        "summary": "List Identity Theft Accounts",
+        "description": "List Identity Theft Accounts. Requires authentication.",
+        "operationId": "getCreditBuilderIdentityTheftAccounts",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/credit-builder/identity-theft/documents": {
+      "get": {
+        "tags": [
+          "Credit Builder"
+        ],
+        "summary": "List Identity Theft Documents",
+        "description": "List Identity Theft Documents. Requires authentication.",
+        "operationId": "getCreditBuilderIdentityTheftDocuments",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/credit-builder/loans": {
       "get": {
         "tags": [
@@ -3897,6 +4983,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "List Recommendations",
         "description": "List Recommendations. Requires authentication.",
         "operationId": "getCreditBuilderRecommendations",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/credit-builder/rent-payments": {
+      "get": {
+        "tags": [
+          "Credit Builder"
+        ],
+        "summary": "List Rent Payments",
+        "description": "List Rent Payments. Requires authentication.",
+        "operationId": "getCreditBuilderRentPayments",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -4307,93 +5426,6 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
-    "/api/credit-bureau/test-import": {
-      "get": {
-        "tags": [
-          "Credit Bureau"
-        ],
-        "summary": "List Test Import",
-        "description": "List Test Import. Requires authentication.",
-        "operationId": "getCreditBureauTestImport",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "Credit Bureau"
-        ],
-        "summary": "Create Test Import",
-        "description": "Create Test Import. Requires authentication.",
-        "operationId": "postCreditBureauTestImport",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Resource created successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/credit-monitoring/alerts": {
       "get": {
         "tags": [
@@ -4701,6 +5733,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/credit-repair/accounts": {
+      "get": {
+        "tags": [
+          "Credit Repair"
+        ],
+        "summary": "List Accounts",
+        "description": "List Accounts. Requires authentication.",
+        "operationId": "getCreditRepairAccounts",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/credit-repair/cards/{id}": {
       "get": {
         "tags": [
@@ -4933,6 +5998,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             }
           }
         }
+      }
+    },
+    "/api/credit-repair/disputable-items": {
+      "get": {
+        "tags": [
+          "Credit Repair"
+        ],
+        "summary": "List Disputable Items",
+        "description": "List Disputable Items. Requires authentication.",
+        "operationId": "getCreditRepairDisputableItems",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/credit-repair/disputes/{id}": {
@@ -5457,6 +6555,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             }
           }
         }
+      }
+    },
+    "/api/credit-repair/inquiries": {
+      "get": {
+        "tags": [
+          "Credit Repair"
+        ],
+        "summary": "List Inquiries",
+        "description": "List Inquiries. Requires authentication.",
+        "operationId": "getCreditRepairInquiries",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/credit-repair/negotiate/{id}": {
@@ -6199,6 +7330,128 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/credits/balance": {
+      "get": {
+        "tags": [
+          "Credits"
+        ],
+        "summary": "List Balance",
+        "description": "List Balance. Requires authentication.",
+        "operationId": "getCreditsBalance",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/credits/history": {
+      "get": {
+        "tags": [
+          "Credits"
+        ],
+        "summary": "List History",
+        "description": "List History. Requires authentication.",
+        "operationId": "getCreditsHistory",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/credits/purchase": {
+      "post": {
+        "tags": [
+          "Credits"
+        ],
+        "summary": "Create Purchase",
+        "description": "Create Purchase. Requires authentication.",
+        "operationId": "postCreditsPurchase",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cron/check-dispute-status": {
       "get": {
         "tags": [
@@ -6273,6 +7526,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "List Dispute Followups",
         "description": "List Dispute Followups. Requires authentication.",
         "operationId": "getCronDisputeFollowups",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/cron/financial-snapshots": {
+      "get": {
+        "tags": [
+          "Cron"
+        ],
+        "summary": "List Financial Snapshots",
+        "description": "List Financial Snapshots. Requires authentication.",
+        "operationId": "getCronFinancialSnapshots",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -6770,6 +8056,62 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/disputes/recommend-strategy": {
+      "post": {
+        "tags": [
+          "Disputes"
+        ],
+        "summary": "Create Recommend Strategy",
+        "description": "Create Recommend Strategy. Requires authentication.",
+        "operationId": "postDisputesRecommendStrategy",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/disputes": {
       "get": {
         "tags": [
@@ -6965,6 +8307,53 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/disputes/strategies/{id}": {
+      "get": {
+        "tags": [
+          "Disputes"
+        ],
+        "summary": "Get Strategies by ID",
+        "description": "Get Strategies by ID. Requires authentication.",
+        "operationId": "getDisputesStrategiesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      }
+    },
     "/api/disputes/strategies": {
       "get": {
         "tags": [
@@ -6994,6 +8383,53 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "security": [
           {
             "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/disputes/templates/{id}": {
+      "get": {
+        "tags": [
+          "Disputes"
+        ],
+        "summary": "Get Templates by ID",
+        "description": "Get Templates by ID. Requires authentication.",
+        "operationId": "getDisputesTemplatesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
           }
         ]
       }
@@ -7083,6 +8519,145 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             }
           }
         }
+      }
+    },
+    "/api/documents/{id}/download": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Get Download by ID",
+        "description": "Get Download by ID. Requires authentication.",
+        "operationId": "getDocumentsByIdDownload",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Get Documents by ID",
+        "description": "Get Documents by ID. Requires authentication.",
+        "operationId": "getDocumentsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Delete Documents",
+        "description": "Delete Documents. Requires authentication.",
+        "operationId": "deleteDocumentsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
       }
     },
     "/api/documents": {
@@ -7475,6 +9050,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/experts": {
+      "get": {
+        "tags": [
+          "Experts"
+        ],
+        "summary": "List Experts",
+        "description": "List Experts. Requires authentication.",
+        "operationId": "getExperts",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/federal-programs": {
       "get": {
         "tags": [
@@ -7809,6 +9417,120 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/accounts/{accountId}": {
+      "get": {
+        "tags": [
+          "Financial - Accounts"
+        ],
+        "summary": "Get Accounts by ID",
+        "description": "Get Accounts by ID. Requires authentication.",
+        "operationId": "getFinancialAccountsByAccountId",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The accountId of the resource"
+          }
+        ]
+      }
+    },
+    "/api/financial/accounts/{accountId}/sync": {
+      "post": {
+        "tags": [
+          "Financial - Accounts"
+        ],
+        "summary": "Create Accounts Sync",
+        "description": "Create Accounts Sync. Requires authentication.",
+        "operationId": "postFinancialAccountsByAccountIdSync",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The accountId of the resource"
           }
         ],
         "requestBody": {
@@ -8908,6 +10630,60 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "bearerAuth": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Financial - Budgets"
+        ],
+        "summary": "Create Budgets Adjust",
+        "description": "Create Budgets Adjust. Requires authentication.",
+        "operationId": "postFinancialBudgetsAdjust",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
       }
     },
     "/api/financial/budgets/alerts": {
@@ -9020,6 +10796,62 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/financial/budgets/apply-recommendation": {
+      "post": {
+        "tags": [
+          "Financial - Budgets"
+        ],
+        "summary": "Create Budgets Apply Recommendation",
+        "description": "Create Budgets Apply Recommendation. Requires authentication.",
+        "operationId": "postFinancialBudgetsApplyRecommendation",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/financial/budgets/generate": {
       "post": {
         "tags": [
@@ -9028,6 +10860,62 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "Create Budgets Generate",
         "description": "Create Budgets Generate. Requires authentication.",
         "operationId": "postFinancialBudgetsGenerate",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/budgets/generate/zero-based": {
+      "post": {
+        "tags": [
+          "Financial - Budgets"
+        ],
+        "summary": "Create Budgets Generate Zero Based",
+        "description": "Create Budgets Generate Zero Based. Requires authentication.",
+        "operationId": "postFinancialBudgetsGenerateZeroBased",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -9393,6 +11281,86 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/financial/connections/{connectionId}": {
+      "delete": {
+        "tags": [
+          "Financial - Connections"
+        ],
+        "summary": "Delete Connections",
+        "description": "Delete Connections. Requires authentication.",
+        "operationId": "deleteFinancialConnectionsByConnectionId",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The connectionId of the resource"
+          }
+        ]
+      }
+    },
+    "/api/financial/connections": {
+      "get": {
+        "tags": [
+          "Financial - Connections"
+        ],
+        "summary": "List Connections",
+        "description": "List Connections. Requires authentication.",
+        "operationId": "getFinancialConnections",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/financial/context": {
       "get": {
         "tags": [
@@ -9699,6 +11667,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/financial/crypto": {
+      "get": {
+        "tags": [
+          "Financial - Crypto"
+        ],
+        "summary": "List Crypto",
+        "description": "List Crypto. Requires authentication.",
+        "operationId": "getFinancialCrypto",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/financial/dashboard": {
       "get": {
         "tags": [
@@ -9728,6 +11729,108 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "security": [
           {
             "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/financial/debt/{id}": {
+      "patch": {
+        "tags": [
+          "Financial - Debt"
+        ],
+        "summary": "Update Debt",
+        "description": "Update Debt. Requires authentication.",
+        "operationId": "patchFinancialDebtById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Financial - Debt"
+        ],
+        "summary": "Delete Debt",
+        "description": "Delete Debt. Requires authentication.",
+        "operationId": "deleteFinancialDebtById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
           }
         ]
       }
@@ -9937,6 +12040,120 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "security": [
           {
             "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/financial/goals/{id}/contribute": {
+      "post": {
+        "tags": [
+          "Financial - Goals"
+        ],
+        "summary": "Create Goals Contribute",
+        "description": "Create Goals Contribute. Requires authentication.",
+        "operationId": "postFinancialGoalsByIdContribute",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/goals/{id}/investment": {
+      "get": {
+        "tags": [
+          "Financial - Goals"
+        ],
+        "summary": "Get Goals Investment by ID",
+        "description": "Get Goals Investment by ID. Requires authentication.",
+        "operationId": "getFinancialGoalsByIdInvestment",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
           }
         ]
       }
@@ -10556,6 +12773,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/financial/income/history": {
+      "get": {
+        "tags": [
+          "Financial - Income"
+        ],
+        "summary": "List Income History",
+        "description": "List Income History. Requires authentication.",
+        "operationId": "getFinancialIncomeHistory",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/financial/income": {
       "get": {
         "tags": [
@@ -10943,6 +13193,62 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/financial/plaid/enrich": {
+      "post": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "Create Plaid Enrich",
+        "description": "Create Plaid Enrich. Requires authentication.",
+        "operationId": "postFinancialPlaidEnrich",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/financial/plaid/exchange-token": {
       "post": {
         "tags": [
@@ -10999,6 +13305,269 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/financial/plaid/hosted-link": {
+      "post": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "Create Plaid Hosted Link",
+        "description": "Create Plaid Hosted Link. Requires authentication.",
+        "operationId": "postFinancialPlaidHostedLink",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/plaid/income": {
+      "get": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "List Plaid Income",
+        "description": "List Plaid Income. Requires authentication.",
+        "operationId": "getFinancialPlaidIncome",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "Create Plaid Income",
+        "description": "Create Plaid Income. Requires authentication.",
+        "operationId": "postFinancialPlaidIncome",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/plaid/investments": {
+      "get": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "List Plaid Investments",
+        "description": "List Plaid Investments. Requires authentication.",
+        "operationId": "getFinancialPlaidInvestments",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "Create Plaid Investments",
+        "description": "Create Plaid Investments. Requires authentication.",
+        "operationId": "postFinancialPlaidInvestments",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/plaid/liabilities": {
+      "get": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "List Plaid Liabilities",
+        "description": "List Plaid Liabilities. Requires authentication.",
+        "operationId": "getFinancialPlaidLiabilities",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/financial/plaid/link-token": {
       "post": {
         "tags": [
@@ -11053,6 +13622,95 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             }
           }
         }
+      }
+    },
+    "/api/financial/plaid/webhooks": {
+      "post": {
+        "tags": [
+          "Financial - Plaid"
+        ],
+        "summary": "Create Plaid Webhooks",
+        "description": "Create Plaid Webhooks. Requires authentication.",
+        "operationId": "postFinancialPlaidWebhooks",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/real-estate": {
+      "get": {
+        "tags": [
+          "Financial - Real Estate"
+        ],
+        "summary": "List Real Estate",
+        "description": "List Real Estate. Requires authentication.",
+        "operationId": "getFinancialRealEstate",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/financial/savings/analyze": {
@@ -11975,6 +14633,138 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/financial/subscriptions/cancellation-info": {
+      "get": {
+        "tags": [
+          "Financial - Subscriptions"
+        ],
+        "summary": "List Subscriptions Cancellation Info",
+        "description": "List Subscriptions Cancellation Info. Requires authentication.",
+        "operationId": "getFinancialSubscriptionsCancellationInfo",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/financial/subscriptions/insights": {
+      "get": {
+        "tags": [
+          "Financial - Subscriptions"
+        ],
+        "summary": "List Subscriptions Insights",
+        "description": "List Subscriptions Insights. Requires authentication.",
+        "operationId": "getFinancialSubscriptionsInsights",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/financial/subscriptions": {
+      "get": {
+        "tags": [
+          "Financial - Subscriptions"
+        ],
+        "summary": "List Subscriptions",
+        "description": "List Subscriptions. Requires authentication.",
+        "operationId": "getFinancialSubscriptions",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/financial/subscriptions/stats": {
+      "get": {
+        "tags": [
+          "Financial - Subscriptions"
+        ],
+        "summary": "List Subscriptions Stats",
+        "description": "List Subscriptions Stats. Requires authentication.",
+        "operationId": "getFinancialSubscriptionsStats",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/financial/tax/retirement": {
       "get": {
         "tags": [
@@ -12062,6 +14852,285 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/financial/transaction-rules/{id}": {
+      "patch": {
+        "tags": [
+          "Financial - Transaction Rules"
+        ],
+        "summary": "Update Transaction Rules",
+        "description": "Update Transaction Rules. Requires authentication.",
+        "operationId": "patchFinancialTransactionRulesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Financial - Transaction Rules"
+        ],
+        "summary": "Delete Transaction Rules",
+        "description": "Delete Transaction Rules. Requires authentication.",
+        "operationId": "deleteFinancialTransactionRulesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      }
+    },
+    "/api/financial/transaction-rules": {
+      "get": {
+        "tags": [
+          "Financial - Transaction Rules"
+        ],
+        "summary": "List Transaction Rules",
+        "description": "List Transaction Rules. Requires authentication.",
+        "operationId": "getFinancialTransactionRules",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financial - Transaction Rules"
+        ],
+        "summary": "Create Transaction Rules",
+        "description": "Create Transaction Rules. Requires authentication.",
+        "operationId": "postFinancialTransactionRules",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/transactions/{id}": {
+      "patch": {
+        "tags": [
+          "Financial - Transactions"
+        ],
+        "summary": "Update Transactions",
+        "description": "Update Transactions. Requires authentication.",
+        "operationId": "patchFinancialTransactionsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/financial/transactions/categories": {
+      "get": {
+        "tags": [
+          "Financial - Transactions"
+        ],
+        "summary": "List Transactions Categories",
+        "description": "List Transactions Categories. Requires authentication.",
+        "operationId": "getFinancialTransactionsCategories",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/financial/transactions": {
       "get": {
         "tags": [
@@ -12093,6 +15162,126 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/financial/transactions/search": {
+      "get": {
+        "tags": [
+          "Financial - Transactions"
+        ],
+        "summary": "List Transactions Search",
+        "description": "List Transactions Search. Requires authentication.",
+        "operationId": "getFinancialTransactionsSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/gamification/achievements": {
+      "get": {
+        "tags": [
+          "Gamification"
+        ],
+        "summary": "List Achievements",
+        "description": "List Achievements. Requires authentication.",
+        "operationId": "getGamificationAchievements",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Gamification"
+        ],
+        "summary": "Create Achievements",
+        "description": "Create Achievements. Requires authentication.",
+        "operationId": "postGamificationAchievements",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
       }
     },
     "/api/gamification/badges": {
@@ -12180,6 +15369,106 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             }
           }
         }
+      }
+    },
+    "/api/gamification/challenges/{id}/join": {
+      "post": {
+        "tags": [
+          "Gamification"
+        ],
+        "summary": "Create Challenges Join",
+        "description": "Create Challenges Join. Requires authentication.",
+        "operationId": "postGamificationChallengesByIdJoin",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gamification/challenges": {
+      "get": {
+        "tags": [
+          "Gamification"
+        ],
+        "summary": "List Challenges",
+        "description": "List Challenges. Requires authentication.",
+        "operationId": "getGamificationChallenges",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/gamification/events": {
@@ -12445,6 +15734,39 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/goals/shared": {
+      "get": {
+        "tags": [
+          "Goals"
+        ],
+        "summary": "List Shared",
+        "description": "List Shared. Requires authentication.",
+        "operationId": "getGoalsShared",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -12555,6 +15877,50 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ],
         "requestBody": {
           "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Update Alerts",
+        "description": "Update Alerts. Requires authentication.",
+        "operationId": "patchInvestmentsAlerts",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -13362,6 +16728,86 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/investments/dividends": {
+      "get": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "List Dividends",
+        "description": "List Dividends. Requires authentication.",
+        "operationId": "getInvestmentsDividends",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/investments/historical/{symbol}": {
+      "get": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Get Historical by ID",
+        "description": "Get Historical by ID. Requires authentication.",
+        "operationId": "getInvestmentsHistoricalBySymbol",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The symbol of the resource"
+          }
+        ]
+      }
+    },
     "/api/investments/holdings/{id}": {
       "get": {
         "tags": [
@@ -13857,6 +17303,72 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/investments/portfolio/default": {
+      "get": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "List Portfolio Default",
+        "description": "List Portfolio Default. Requires authentication.",
+        "operationId": "getInvestmentsPortfolioDefault",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/investments/portfolio/performance": {
+      "get": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "List Portfolio Performance",
+        "description": "List Portfolio Performance. Requires authentication.",
+        "operationId": "getInvestmentsPortfolioPerformance",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/investments/portfolio": {
       "get": {
         "tags": [
@@ -13865,6 +17377,86 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "List Portfolio",
         "description": "List Portfolio. Requires authentication.",
         "operationId": "getInvestmentsPortfolio",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/investments/quote/{symbol}": {
+      "get": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Get Quote by ID",
+        "description": "Get Quote by ID. Requires authentication.",
+        "operationId": "getInvestmentsQuoteBySymbol",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The symbol of the resource"
+          }
+        ]
+      }
+    },
+    "/api/investments/quotes": {
+      "get": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "List Quotes",
+        "description": "List Quotes. Requires authentication.",
+        "operationId": "getInvestmentsQuotes",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -14112,6 +17704,62 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/investments/signals/generate": {
+      "post": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Create Signals Generate",
+        "description": "Create Signals Generate. Requires authentication.",
+        "operationId": "postInvestmentsSignalsGenerate",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/investments/signals/performance": {
       "get": {
         "tags": [
@@ -14277,6 +17925,226 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "description": "The id of the resource"
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Products",
+        "description": "Create Products. Requires authentication.",
+        "operationId": "postMarketplaceProductsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Products",
+        "description": "Update Products. Requires authentication.",
+        "operationId": "putMarketplaceProductsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Products",
+        "description": "Update Products. Requires authentication.",
+        "operationId": "patchMarketplaceProductsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Products",
+        "description": "Delete Products. Requires authentication.",
+        "operationId": "deleteMarketplaceProductsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
       }
     },
     "/api/marketplace/products/categories": {
@@ -14287,6 +18155,179 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "List Products Categories",
         "description": "List Products Categories. Requires authentication.",
         "operationId": "getMarketplaceProductsCategories",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Products Categories",
+        "description": "Create Products Categories. Requires authentication.",
+        "operationId": "postMarketplaceProductsCategories",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Products Categories",
+        "description": "Update Products Categories. Requires authentication.",
+        "operationId": "putMarketplaceProductsCategories",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Products Categories",
+        "description": "Update Products Categories. Requires authentication.",
+        "operationId": "patchMarketplaceProductsCategories",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Products Categories",
+        "description": "Delete Products Categories. Requires authentication.",
+        "operationId": "deleteMarketplaceProductsCategories",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -14430,6 +18471,179 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "bearerAuth": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Products Search",
+        "description": "Create Products Search. Requires authentication.",
+        "operationId": "postMarketplaceProductsSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Products Search",
+        "description": "Update Products Search. Requires authentication.",
+        "operationId": "putMarketplaceProductsSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Products Search",
+        "description": "Update Products Search. Requires authentication.",
+        "operationId": "patchMarketplaceProductsSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Products Search",
+        "description": "Delete Products Search. Requires authentication.",
+        "operationId": "deleteMarketplaceProductsSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/marketplace/providers/{id}": {
@@ -14440,6 +18654,226 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "Get Providers by ID",
         "description": "Get Providers by ID. Requires authentication.",
         "operationId": "getMarketplaceProvidersById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Providers",
+        "description": "Create Providers. Requires authentication.",
+        "operationId": "postMarketplaceProvidersById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Providers",
+        "description": "Update Providers. Requires authentication.",
+        "operationId": "putMarketplaceProvidersById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Providers",
+        "description": "Update Providers. Requires authentication.",
+        "operationId": "patchMarketplaceProvidersById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Providers",
+        "description": "Delete Providers. Requires authentication.",
+        "operationId": "deleteMarketplaceProvidersById",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -14510,6 +18944,179 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "bearerAuth": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Providers",
+        "description": "Create Providers. Requires authentication.",
+        "operationId": "postMarketplaceProviders",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Providers",
+        "description": "Update Providers. Requires authentication.",
+        "operationId": "putMarketplaceProviders",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Providers",
+        "description": "Update Providers. Requires authentication.",
+        "operationId": "patchMarketplaceProviders",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Providers",
+        "description": "Delete Providers. Requires authentication.",
+        "operationId": "deleteMarketplaceProviders",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/marketplace/providers/search": {
@@ -14520,6 +19127,179 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "List Providers Search",
         "description": "List Providers Search. Requires authentication.",
         "operationId": "getMarketplaceProvidersSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Providers Search",
+        "description": "Create Providers Search. Requires authentication.",
+        "operationId": "postMarketplaceProvidersSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Providers Search",
+        "description": "Update Providers Search. Requires authentication.",
+        "operationId": "putMarketplaceProvidersSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Providers Search",
+        "description": "Update Providers Search. Requires authentication.",
+        "operationId": "patchMarketplaceProvidersSearch",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Providers Search",
+        "description": "Delete Providers Search. Requires authentication.",
+        "operationId": "deleteMarketplaceProvidersSearch",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -14811,6 +19591,226 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "description": "The id of the resource"
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Tradelines",
+        "description": "Create Tradelines. Requires authentication.",
+        "operationId": "postMarketplaceTradelinesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Tradelines",
+        "description": "Update Tradelines. Requires authentication.",
+        "operationId": "putMarketplaceTradelinesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Tradelines",
+        "description": "Update Tradelines. Requires authentication.",
+        "operationId": "patchMarketplaceTradelinesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Tradelines",
+        "description": "Delete Tradelines. Requires authentication.",
+        "operationId": "deleteMarketplaceTradelinesById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
       }
     },
     "/api/marketplace/tradelines": {
@@ -14821,6 +19821,179 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "List Tradelines",
         "description": "List Tradelines. Requires authentication.",
         "operationId": "getMarketplaceTradelines",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create Tradelines",
+        "description": "Create Tradelines. Requires authentication.",
+        "operationId": "postMarketplaceTradelines",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Tradelines",
+        "description": "Update Tradelines. Requires authentication.",
+        "operationId": "putMarketplaceTradelines",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Update Tradelines",
+        "description": "Update Tradelines. Requires authentication.",
+        "operationId": "patchMarketplaceTradelines",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Delete Tradelines",
+        "description": "Delete Tradelines. Requires authentication.",
+        "operationId": "deleteMarketplaceTradelines",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -15291,60 +20464,6 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "bearerAuth": []
           }
         ]
-      },
-      "post": {
-        "tags": [
-          "Notifications"
-        ],
-        "summary": "Create Preferences",
-        "description": "Create Preferences. Requires authentication.",
-        "operationId": "postNotificationsPreferences",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Resource created successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        }
       },
       "put": {
         "tags": [
@@ -15878,6 +20997,62 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         ]
       }
     },
+    "/api/onboarding/complete": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Create Complete",
+        "description": "Create Complete. Requires authentication.",
+        "operationId": "postOnboardingComplete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/onboarding/progress": {
       "get": {
         "tags": [
@@ -16205,6 +21380,182 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "Delete Performance",
         "description": "Delete Performance. Requires authentication.",
         "operationId": "deletePerformance",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/privacy/consent": {
+      "get": {
+        "tags": [
+          "Privacy"
+        ],
+        "summary": "List Consent",
+        "description": "List Consent. Requires authentication.",
+        "operationId": "getPrivacyConsent",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Privacy"
+        ],
+        "summary": "Create Consent",
+        "description": "Create Consent. Requires authentication.",
+        "operationId": "postPrivacyConsent",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/privacy/delete": {
+      "post": {
+        "tags": [
+          "Privacy"
+        ],
+        "summary": "Create Delete",
+        "description": "Create Delete. Requires authentication.",
+        "operationId": "postPrivacyDelete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/privacy/export": {
+      "get": {
+        "tags": [
+          "Privacy"
+        ],
+        "summary": "List Export",
+        "description": "List Export. Requires authentication.",
+        "operationId": "getPrivacyExport",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -16645,6 +21996,153 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/student-loans/{id}": {
+      "get": {
+        "tags": [
+          "Student Loans"
+        ],
+        "summary": "Get Student Loans by ID",
+        "description": "Get Student Loans by ID. Requires authentication.",
+        "operationId": "getStudentLoansById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Student Loans"
+        ],
+        "summary": "Update Student Loans",
+        "description": "Update Student Loans. Requires authentication.",
+        "operationId": "patchStudentLoansById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Student Loans"
+        ],
+        "summary": "Delete Student Loans",
+        "description": "Delete Student Loans. Requires authentication.",
+        "operationId": "deleteStudentLoansById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      }
+    },
     "/api/student-loans/analyze": {
       "get": {
         "tags": [
@@ -16908,6 +22406,542 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         }
       }
     },
+    "/api/tax/brackets": {
+      "post": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Create Brackets",
+        "description": "Create Brackets. Requires authentication.",
+        "operationId": "postTaxBrackets",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/calendar": {
+      "get": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "List Calendar",
+        "description": "List Calendar. Requires authentication.",
+        "operationId": "getTaxCalendar",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/tax/deductions/{id}": {
+      "patch": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Update Deductions",
+        "description": "Update Deductions. Requires authentication.",
+        "operationId": "patchTaxDeductionsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Delete Deductions",
+        "description": "Delete Deductions. Requires authentication.",
+        "operationId": "deleteTaxDeductionsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      }
+    },
+    "/api/tax/deductions/categories": {
+      "get": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "List Deductions Categories",
+        "description": "List Deductions Categories. Requires authentication.",
+        "operationId": "getTaxDeductionsCategories",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/tax/deductions": {
+      "get": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "List Deductions",
+        "description": "List Deductions. Requires authentication.",
+        "operationId": "getTaxDeductions",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Create Deductions",
+        "description": "Create Deductions. Requires authentication.",
+        "operationId": "postTaxDeductions",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/deductions/summary": {
+      "get": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "List Deductions Summary",
+        "description": "List Deductions Summary. Requires authentication.",
+        "operationId": "getTaxDeductionsSummary",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/tax/documents/{id}": {
+      "get": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Get Documents by ID",
+        "description": "Get Documents by ID. Requires authentication.",
+        "operationId": "getTaxDocumentsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Delete Documents",
+        "description": "Delete Documents. Requires authentication.",
+        "operationId": "deleteTaxDocumentsById",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ]
+      }
+    },
+    "/api/tax/documents/{id}/verify": {
+      "post": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Create Documents Verify",
+        "description": "Create Documents Verify. Requires authentication.",
+        "operationId": "postTaxDocumentsByIdVerify",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/documents/checklist": {
+      "get": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "List Documents Checklist",
+        "description": "List Documents Checklist. Requires authentication.",
+        "operationId": "getTaxDocumentsChecklist",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/tax/documents": {
       "get": {
         "tags": [
@@ -16980,6 +23014,285 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "Create Documents Upload",
         "description": "Create Documents Upload. Requires authentication.",
         "operationId": "postTaxDocumentsUpload",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/recommendations/{id}/complete": {
+      "post": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Create Recommendations Complete",
+        "description": "Create Recommendations Complete. Requires authentication.",
+        "operationId": "postTaxRecommendationsByIdComplete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/recommendations/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Create Recommendations Dismiss",
+        "description": "Create Recommendations Dismiss. Requires authentication.",
+        "operationId": "postTaxRecommendationsByIdDismiss",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the resource"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/recommendations": {
+      "get": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "List Recommendations",
+        "description": "List Recommendations. Requires authentication.",
+        "operationId": "getTaxRecommendations",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/tax/scenarios/calculate": {
+      "post": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Create Scenarios Calculate",
+        "description": "Create Scenarios Calculate. Requires authentication.",
+        "operationId": "postTaxScenariosCalculate",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/scenarios/compare": {
+      "post": {
+        "tags": [
+          "Tax"
+        ],
+        "summary": "Create Scenarios Compare",
+        "description": "Create Scenarios Compare. Requires authentication.",
+        "operationId": "postTaxScenariosCompare",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -18310,6 +24623,62 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/trading/paper/positions/close": {
+      "post": {
+        "tags": [
+          "Trading"
+        ],
+        "summary": "Create Paper Positions Close",
+        "description": "Create Paper Positions Close. Requires authentication.",
+        "operationId": "postTradingPaperPositionsClose",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resource created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
       }
     },
     "/api/trading/paper/positions": {

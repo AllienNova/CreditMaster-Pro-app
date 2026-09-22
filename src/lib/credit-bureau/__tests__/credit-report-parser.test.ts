@@ -321,10 +321,58 @@ describe("CreditReportParser", () => {
       expect(result.personalInfo.firstName).toBeTruthy();
     });
 
-    it("detects mock format with personalInfo + accounts", async () => {
+    // Was named "detects mock format with personalInfo + accounts", which is not
+    // what it does. `buildMockReport()` has an ARRAY of accounts, so
+    // `isParsedReport` returns it unchanged before `detectFormat` is ever
+    // called — the same path the test above already covers. The mock branch of
+    // detectFormat stayed uncovered behind a name that said otherwise.
+    it("returns a payload with array accounts unchanged, without consulting detectFormat", async () => {
       const raw = buildMockReport() as unknown as CreditBureauRawPayload;
       const result = await parser.parseReport(raw, "experian");
       expect(result.personalInfo.firstName).toBe("John");
+      expect(result).toBe(raw);
+    });
+
+    // Two separate guards decide whether real data survives this parser, and
+    // they do NOT agree on what "has accounts" means:
+    //
+    //   parseReport      -> isParsedReport:  personalInfo && Array.isArray(accounts)
+    //   parseMockReport  -> its own guard:   personalInfo && accounts  (truthy)
+    //
+    // detectFormat sits between them and calls anything carrying both fields
+    // "mock", so a payload whose `accounts` is an object rather than an array
+    // misses the first guard, is labelled mock, and is then saved by the
+    // second. It comes back untouched rather than replaced by generated data.
+    //
+    // Pinned because the outcome rests entirely on that second guard. Drop it
+    // and the same payload reaches generateMockCreditReport(), which ignores
+    // the accounts and returns a plausible credit report made of random rows —
+    // silent substitution of invented data for a caller's real credit file.
+    // Nothing calls parseReport today; whoever wires up the file-upload import
+    // that currently 404s inherits this.
+    it("passes a report through even when accounts is an object, not an array", async () => {
+      const raw = {
+        personalInfo: { firstName: "Real", lastName: "Person" },
+        accounts: { "0": { creditorName: "Everyday Bank", balance: 1234 } },
+      } as unknown as CreditBureauRawPayload;
+
+      const result = await parser.parseReport(raw, "experian");
+
+      expect(JSON.stringify(result)).toContain("Everyday Bank");
+      expect(result.personalInfo.firstName).toBe("Real");
+    });
+
+    // The generator runs only when handed generator OPTIONS — no personalInfo,
+    // no accounts, just counts — which is the case the route that used to POST
+    // here supplied. It never fires on something already shaped like a report.
+    it("generates only when the payload carries no report data of its own", async () => {
+      const result = await parser.parseReport(
+        { isMock: true, accountCount: 2 } as CreditBureauRawPayload,
+        "experian",
+      );
+
+      expect(result.accounts).toHaveLength(2);
+      expect(result.personalInfo.firstName).toBeTruthy();
     });
 
     it("throws for Plaid format", async () => {

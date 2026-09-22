@@ -62,6 +62,10 @@ src/app/api/chat/financial/sessions/[id]/messages/route.ts,GET,getUser,none,with
 src/app/api/chat/financial/sessions/[id]/route.ts,DELETE;GET,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/chat/financial/sessions/route.ts,GET;POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/credit-builder/debts/route.ts,GET,withAuth,own-rows,withAuth,g,added 2026-08-17 - built this session; replaced a client-side fallback that invented 3 debts and ran a payoff simulation on them
+src/app/api/credit-builder/freeze-history/route.ts,GET,withAuth,own-rows,withAuth,g,"added 2026-09-21 - ADR-0013. Append-only log of self-reported freeze actions; the page can show it to a lender, so a duplicate entry is a correctness bug not a cosmetic one"
+src/app/api/credit-builder/freeze-status/route.ts,GET;PUT,withAuth,own-rows,withAuth,g,"added 2026-09-21 - ADR-0013. Holds no PIN by design: the PIN lifts a freeze, and Fynvita never places or lifts one. PUT writes through record_freeze_status, which takes an advisory lock so a double-click cannot append two events"
+src/app/api/credit-builder/identity-theft/accounts/route.ts,GET,withAuth,own-rows,withAuth,g,"added 2026-09-21 - ADR-0013. Reads fraudulent_accounts; no writer exists yet, recorded as an open consequence in the ADR"
+src/app/api/credit-builder/identity-theft/documents/route.ts,GET,withAuth,own-rows,withAuth,g,"added 2026-09-21 - ADR-0013. Reads identity_theft_documents through the widened documents_type_check"
 src/app/api/credit-builder/loans/route.ts,GET,getUser,none,withAuth,c,bare session read - wrap in withAuth
 src/app/api/credit-builder/progress/route.ts,GET,getUser,none,withAuth,c,bare session read - wrap in withAuth
 src/app/api/credit-builder/recommendations/route.ts,GET,getUser,none,withAuth,c,bare session read - wrap in withAuth
@@ -73,7 +77,6 @@ src/app/api/credit-bureau/connect/route.ts,GET;POST,validateFromHeaders,"rbac.ha
 src/app/api/credit-bureau/dispute/route.ts,POST,validateFromHeaders,"rbac.hasPermission(""disputes:create"")",withPermission(disputes:create),c,promote inline permission check to withPermission
 src/app/api/credit-bureau/report/route.ts,GET;POST,validateFromHeaders,"rbac.hasPermission(""credit:read"")",withPermission(credit:read),c,promote inline permission check to withPermission
 src/app/api/credit-bureau/score-history/route.ts,GET,validateFromHeaders,"rbac.hasPermission(""credit:read"")",withPermission(credit:read),c,promote inline permission check to withPermission
-src/app/api/credit-bureau/test-import/route.ts,GET;POST,none,none,withAuth,c,unauthenticated test-import accepting userId from body - SECURITY: test route should be removed or gated
 src/app/api/credit-monitoring/alerts/route.ts,GET;PATCH,validateFromHeaders,"rbac.hasPermission(""credit:alerts"")",withPermission(credit:alerts),c,promote inline permission check to withPermission
 src/app/api/credit-monitoring/history/route.ts,GET,none,none,withAuth,c,unauthenticated - wrap in withAuth
 src/app/api/credit-monitoring/route.ts,GET;POST,none,none,withAuth,c,unauthenticated - accepts userId from query/body (IDOR) - wrap in withAuth
