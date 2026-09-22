@@ -20,6 +20,14 @@ export type PushPermissionStatus =
 export interface UseWebPushNotificationsReturn {
   /** Whether push notifications are supported in this browser */
   isSupported: boolean;
+  /**
+   * Whether this deployment holds a VAPID key. `null` while unknown.
+   *
+   * Distinct from `isSupported`: the browser can be perfectly capable and the
+   * server still have nothing to sign with, and telling a user to change their
+   * browser settings in that case sends them after the wrong problem.
+   */
+  isConfigured: boolean | null;
   /** Current permission status */
   permission: PushPermissionStatus;
   /** Whether the user is currently subscribed */
@@ -47,6 +55,16 @@ export function useWebPushNotifications(
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
+  /**
+   * Whether the server actually holds a VAPID key.
+   *
+   * `null` until the fetch settles, so the UI can hold rather than flash
+   * "unavailable" on every load. When the key is unconfigured the route answers
+   * 503, and this hook used to swallow that silently: the toggle went on
+   * offering to enable notifications, and the user only learned the service was
+   * not configured after clicking a switch that could never work.
+   */
+  const [isConfigured, setIsConfigured] = useState<boolean | null>(null);
 
   // Check support and initial permission on mount
   useEffect(() => {
@@ -65,12 +83,21 @@ export function useWebPushNotifications(
     async function fetchVapidKey() {
       try {
         const response = await fetch("/api/notifications/push/vapid-key");
-        if (response.ok) {
-          const data = await response.json();
-          setVapidPublicKey(data.publicKey);
+        if (!response.ok) {
+          // 503 means this deployment has no VAPID key. That is a fact about
+          // the install, not something the user can fix in their browser.
+          setIsConfigured(false);
+          return;
         }
-      } catch (err) {
-        // Failed to fetch VAPID key
+        const data = (await response.json()) as { publicKey?: string };
+        const key =
+          typeof data.publicKey === "string" && data.publicKey.length > 0
+            ? data.publicKey
+            : null;
+        setVapidPublicKey(key);
+        setIsConfigured(key !== null);
+      } catch {
+        setIsConfigured(false);
       }
     }
 
@@ -235,6 +262,7 @@ export function useWebPushNotifications(
 
   return {
     isSupported,
+    isConfigured,
     permission,
     isSubscribed,
     isLoading,

@@ -36,6 +36,7 @@ export function PushNotificationToggle({
 
   const {
     isSupported,
+    isConfigured,
     permission,
     isSubscribed,
     isLoading,
@@ -86,6 +87,30 @@ export function PushNotificationToggle({
           </p>
           <p className="text-xs text-gray-500 dark:text-slate-400">
             Your browser doesn&apos;t support push notifications.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // The server has no VAPID key, so there is nothing to subscribe to. Shown
+  // before the permission branch on purpose: "enable notifications in your
+  // browser settings" is advice the user cannot act on when the problem is
+  // that this deployment was never configured, and it used to be the only
+  // thing they saw. `null` means the check has not settled yet — hold.
+  if (isConfigured === false) {
+    return (
+      <div
+        className={`flex items-center gap-3 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg ${className}`}
+      >
+        <BellOff className="w-5 h-5 text-gray-400 dark:text-slate-500" />
+        <div>
+          <p className="text-sm font-medium text-gray-700 dark:text-slate-200">
+            Push notifications are unavailable
+          </p>
+          <p className="text-xs text-gray-500 dark:text-slate-400">
+            This is a server-side setting, not something you can change here.
+            Nothing is wrong with your browser.
           </p>
         </div>
       </div>
