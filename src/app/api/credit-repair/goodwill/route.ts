@@ -145,6 +145,9 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         new Date(latePaymentDate),
         reason,
         { name: user.email, email: user.email },
+        // The route has read this from the body all along and passed it to
+        // createGoodwillLetter without ever giving it to the letter itself.
+        accountNumber,
       );
       letterContent = letterResult.letter;
     }

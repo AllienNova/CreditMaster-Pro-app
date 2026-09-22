@@ -86,9 +86,51 @@ describe("NegotiationService", () => {
         expect.objectContaining({
           creditorName: "Chase Bank",
           reason: "Medical emergency",
-          userInfo: { name: defaultUser.name },
+          // Not the day before. `new Date("2024-06-15")` is UTC midnight, and
+          // formatting it in local time on a server west of UTC cites a late
+          // payment that happened on a different day than the one recorded.
+          latePaymentDate: "6/15/2024",
+          userInfo: expect.objectContaining({ name: defaultUser.name }),
         }),
       );
+    });
+
+    it("gives the creditor a return address and an account number", async () => {
+      // Without these the creditor cannot reply by mail and cannot match the
+      // account, which is most of what makes a goodwill letter actionable.
+      await negotiationService.generateGoodwillLetter(
+        "internal-row-id",
+        "Chase Bank",
+        new Date("2024-06-15"),
+        "Medical emergency",
+        defaultUser,
+        "****4821",
+      );
+
+      const [input] = mockGenerateGoodwillLetter.mock.calls[0];
+      expect(input.userInfo.address).toContain("123 Main St");
+      expect(input.userInfo.address).toContain("Springfield, IL");
+      expect(input.userInfo.address).toContain("62701");
+      expect(input.userInfo.accountNumber).toBe("****4821");
+      // `accountId` is our own row id and means nothing to the creditor.
+      expect(JSON.stringify(input)).not.toContain("internal-row-id");
+    });
+
+    it("omits the address entirely rather than sending a placeholder", async () => {
+      // The sibling script builders substitute "[Your Address]" when they have
+      // nothing. Handing that to a model puts the literal text in the letter.
+      await negotiationService.generateGoodwillLetter(
+        "acc-123",
+        "Chase Bank",
+        new Date("2024-06-15"),
+        "Medical emergency",
+        minimalUser,
+      );
+
+      const [input] = mockGenerateGoodwillLetter.mock.calls[0];
+      expect(input.userInfo.address).toBeUndefined();
+      expect(input.userInfo.accountNumber).toBeUndefined();
+      expect(JSON.stringify(input)).not.toContain("[Your Address]");
     });
 
     it("fails rather than returning a letter when generation fails", async () => {

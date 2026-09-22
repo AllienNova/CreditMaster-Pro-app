@@ -297,8 +297,16 @@ export class CreditBureauService {
             signal: controller.signal,
           });
           clearTimeout(timer);
-          // Accept 2xx or 404 (endpoint may not exist in sandbox, but auth was checked)
-          if (!resp.ok && resp.status !== 404) {
+          // 2xx only. This used to accept 404 as well, reasoning that "the
+          // endpoint may not exist in sandbox, but auth was checked" — an
+          // assumption about middleware order that the response cannot
+          // support. Gateways routinely route before they authenticate, so a
+          // 404 is equally consistent with credentials that were never looked
+          // at. The result was `valid: true` recorded against unverified keys
+          // and a bureau shown as connected until the first real call failed.
+          // Experian's case below has always required 2xx; it exchanges an
+          // OAuth token, which is an actual credential check.
+          if (!resp.ok) {
             throw new Error(`Equifax health endpoint returned ${resp.status}`);
           }
           break;
@@ -314,7 +322,8 @@ export class CreditBureauService {
             signal: controller.signal,
           });
           clearTimeout(timer);
-          if (!resp.ok && resp.status !== 404) {
+          // 2xx only, for the reason given in the Equifax case above.
+          if (!resp.ok) {
             throw new Error(
               `TransUnion health endpoint returned ${resp.status}`,
             );

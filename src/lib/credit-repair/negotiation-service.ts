@@ -30,6 +30,11 @@ class NegotiationService {
     latePaymentDate: Date,
     reason: string,
     userInfo: NegotiationUserInfo,
+    /**
+     * The creditor's account number, NOT `accountId`. `accountId` is our own
+     * row id and means nothing to the creditor reading the letter.
+     */
+    accountNumber?: string,
   ): Promise<LetterGenerationResponse> {
     try {
       // The prompt lives in the orchestrator with the model choice and token
@@ -45,11 +50,35 @@ class NegotiationService {
       // creditor relationship that nobody had read. In a letter the user signs
       // and sends to that same creditor, a false claim about their history is
       // the fastest way to have the request refused.
+      // A goodwill letter with no return address cannot be replied to, and one
+      // with no account number cannot be matched to an account — the two
+      // things that make it actionable for the creditor. Built only from the
+      // parts we actually have: a placeholder like "[Your Address]" would be
+      // copied into the letter verbatim by the model.
+      const addressLine = [
+        userInfo.address,
+        [userInfo.city, userInfo.state].filter(Boolean).join(", "),
+        userInfo.zip,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
       const letter = await getAIOrchestrator().generateGoodwillLetter({
         creditorName,
-        latePaymentDate: latePaymentDate.toLocaleDateString(),
+        // Formatted in UTC on purpose. The route builds this with
+        // `new Date(body.latePaymentDate)`, and a date-only string like
+        // "2024-06-15" parses as UTC midnight — so a plain
+        // toLocaleDateString() on a server west of UTC renders 6/14/2024 and
+        // the letter cites a late payment on the wrong day. Observed in test.
+        latePaymentDate: latePaymentDate.toLocaleDateString("en-US", {
+          timeZone: "UTC",
+        }),
         reason,
-        userInfo: { name: userInfo.name },
+        userInfo: {
+          name: userInfo.name,
+          ...(addressLine ? { address: addressLine } : {}),
+          ...(accountNumber ? { accountNumber } : {}),
+        },
       });
 
       // Generate tips

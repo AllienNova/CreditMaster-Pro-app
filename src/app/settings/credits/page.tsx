@@ -4,7 +4,11 @@ import { useState, useEffect, useCallback } from "react";
 import CreditBalance from "@/components/credits/CreditBalance";
 import CreditUsageHistory from "@/components/credits/CreditUsageHistory";
 import { CREDIT_PACKS, ADDON_BUNDLES } from "@/lib/credits/credit-costs";
-import type { CreditPackType, CreditAction } from "@/lib/credits/types";
+import type {
+  CreditPackType,
+  CreditAction,
+  AddonBundleType,
+} from "@/lib/credits/types";
 
 interface UsageByAction {
   action: CreditAction;
@@ -36,6 +40,9 @@ const ACTION_COLORS: Record<string, string> = {
 
 export default function CreditsSettingsPage() {
   const [purchasing, setPurchasing] = useState<CreditPackType | null>(null);
+  const [subscribing, setSubscribing] = useState<AddonBundleType | null>(
+    null,
+  );
   const [purchaseResult, setPurchaseResult] = useState<{
     type: "success" | "error";
     message: string;
@@ -80,6 +87,44 @@ export default function CreditsSettingsPage() {
   useEffect(() => {
     fetchUsageBreakdown();
   }, [fetchUsageBreakdown]);
+
+  /**
+   * `/api/addons/subscribe` has existed all along; the Subscribe button was
+   * never given an onClick, so the add-on section rendered three priced
+   * bundles that could not be bought and gave no sign of it — a click did
+   * nothing at all, which reads as a broken app rather than an unfinished one.
+   */
+  const handleSubscribe = async (bundleType: AddonBundleType) => {
+    setSubscribing(bundleType);
+    setPurchaseResult(null);
+
+    try {
+      const res = await fetch("/api/addons/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bundleType }),
+      });
+
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error || "Subscription failed");
+      }
+
+      const bundle = ADDON_BUNDLES.find((b) => b.type === bundleType);
+      setPurchaseResult({
+        type: "success",
+        message: `${bundle?.name ?? "Add-on"} subscribed. Its credits arrive at the start of each period.`,
+      });
+      await fetchUsageBreakdown();
+    } catch (err) {
+      setPurchaseResult({
+        type: "error",
+        message: err instanceof Error ? err.message : "Subscription failed",
+      });
+    } finally {
+      setSubscribing(null);
+    }
+  };
 
   const handlePurchase = async (packType: CreditPackType) => {
     setPurchasing(packType);
@@ -280,8 +325,12 @@ export default function CreditsSettingsPage() {
               <p className="text-xs text-emerald-600 dark:text-emerald-400 mb-4">
                 +{bundle.creditsPerPeriod.toLocaleString()} credits/month
               </p>
-              <button className="w-full py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 transition-all">
-                Subscribe
+              <button
+                onClick={() => handleSubscribe(bundle.type)}
+                disabled={!!subscribing || !!purchasing}
+                className="w-full py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              >
+                {subscribing === bundle.type ? "Subscribing..." : "Subscribe"}
               </button>
             </div>
           ))}

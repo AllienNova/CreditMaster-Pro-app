@@ -463,9 +463,32 @@ describe("CreditBureauService", () => {
       expect(result.bureau).toBe("equifax");
     });
 
-    it("should accept 404 from Equifax health endpoint as valid (sandbox)", async () => {
-      process.env.EQUIFAX_API_KEY = "eqf-key";
-      process.env.EQUIFAX_API_SECRET = "eqf-secret";
+    // Was "should accept 404 from Equifax health endpoint as valid (sandbox)",
+    // asserting that a 404 proved the credentials good on the reasoning that
+    // "the endpoint may not exist in sandbox, but auth was checked". The
+    // response cannot support that: gateways routinely route before they
+    // authenticate, so a 404 is equally consistent with credentials nobody
+    // looked at — and `valid: true` is what the UI shows as a connected bureau.
+    it.each([404, 401, 403, 500])(
+      "treats HTTP %i from the Equifax health endpoint as a failed check",
+      async (status) => {
+        process.env.EQUIFAX_API_KEY = "eqf-key";
+        process.env.EQUIFAX_API_SECRET = "eqf-secret";
+        CreditBureauService.flushCredentialCache();
+
+        (global.fetch as jest.Mock).mockResolvedValueOnce({
+          ok: false,
+          status,
+        });
+
+        const result = await CreditBureauService.validateCredentials("equifax");
+        expect(result.valid).toBe(false);
+      },
+    );
+
+    it("treats a 404 from the TransUnion health endpoint as a failed check", async () => {
+      process.env.TRANSUNION_API_KEY = "tu-key";
+      process.env.TRANSUNION_API_SECRET = "tu-secret";
       CreditBureauService.flushCredentialCache();
 
       (global.fetch as jest.Mock).mockResolvedValueOnce({
@@ -473,8 +496,9 @@ describe("CreditBureauService", () => {
         status: 404,
       });
 
-      const result = await CreditBureauService.validateCredentials("equifax");
-      expect(result.valid).toBe(true);
+      const result =
+        await CreditBureauService.validateCredentials("transunion");
+      expect(result.valid).toBe(false);
     });
 
     it("should return valid when TransUnion health endpoint responds 200", async () => {
