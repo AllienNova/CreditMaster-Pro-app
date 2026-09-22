@@ -11,7 +11,6 @@ import { getServiceRoleClient } from "@/lib/supabase/service-role";
 import { ExperianClient } from "./experian-client";
 import { EquifaxClient } from "./equifax-client";
 import { TransUnionClient } from "./transunion-client";
-import { MockCreditBureauAdapter } from "./mock-credit-bureau-adapter";
 import type {
   BureauCredentials,
   BureauApiEnvironment,
@@ -566,15 +565,31 @@ export class CreditBureauService {
   /**
    * Get credit report from a specific bureau.
    *
-   * When `enableFallback` is true (default) and the live bureau API call
-   * fails, a `MockCreditBureauAdapter` is used to return realistic mock
-   * data so the UX remains functional during development or outages.
+   * A failed bureau call returns a failed response. It used to return a
+   * GENERATED one instead, through a `MockCreditBureauAdapter`, under an
+   * `enableFallback` parameter that defaulted to true and that no caller ever
+   * set — so every path through the app got it. The docstring justified it as
+   * keeping "the UX functional during development or outages".
+   *
+   * What it actually did: when a bureau answered with an error, the caller
+   * received a fabricated credit report marked `success: true`, and the block
+   * below saved it — `saveCreditReport` plus `saveScoreHistory`, so an
+   * invented score entered the user's score history permanently and fed every
+   * chart and roadmap computed from it. The only marker was a `fallback_`
+   * prefix on `reference_id`, which nothing reads.
+   *
+   * A bureau outage is not a credit report, in the same way a query failure is
+   * not "no freeze on file". Showing someone a manufactured credit score is a
+   * false statement about their finances, and here it was a durable one.
+   *
+   * Development still has `MockCreditBureauAdapter` — but it is chosen at
+   * initialization, deliberately, not substituted at the moment something
+   * breaks.
    */
   static async getCreditReport(
     userId: string,
     bureau: Bureau,
     reportType: "full" | "monitoring" | "score_only" = "full",
-    enableFallback = true,
   ): Promise<BureauResponse<CreditReport>> {
     this.ensureInitialized();
 
@@ -617,18 +632,9 @@ export class CreditBureauService {
           throw new Error(`Unknown bureau: ${bureau}`);
       }
 
-      // Graceful fallback: if the live call failed and fallback is enabled,
-      // use MockCreditBureauAdapter to return realistic data
-      if (!response.success && enableFallback) {
-        const mockAdapter = new MockCreditBureauAdapter({
-          simulatedBureau: bureau,
-        });
-        response = await mockAdapter.getCreditReport(request, userPII);
-        // Tag the response so callers know it came from mock
-        response.reference_id = `fallback_${response.reference_id ?? "unknown"}`;
-      }
-
-      // Save to database if successful
+      // Save to database if successful. Only a real bureau response reaches
+      // here now, which is the point: this block is what made the former
+      // fallback durable rather than merely wrong on screen.
       if (response.success && response.data) {
         await this.saveCreditReport(response.data);
         // Also save score to history
@@ -642,37 +648,11 @@ export class CreditBureauService {
 
       return response;
     } catch (error) {
-      // If the entire call chain threw and fallback is enabled, try mock
-      if (enableFallback) {
-        try {
-          const request: CreditReportRequest = {
-            user_id: userId,
-            bureau,
-            report_type: reportType,
-            consumer_consent: true,
-            permissible_purpose: "ACCOUNT_REVIEW",
-          };
-          const mockPII: UserPII = {
-            firstName: "User",
-            lastName: userId,
-            ssn: "",
-            dateOfBirth: "",
-            addresses: [],
-          };
-          const mockAdapter = new MockCreditBureauAdapter({
-            simulatedBureau: bureau,
-          });
-          const fallbackResponse = await mockAdapter.getCreditReport(
-            request,
-            mockPII,
-          );
-          fallbackResponse.reference_id = `fallback_${fallbackResponse.reference_id ?? "unknown"}`;
-          return fallbackResponse;
-        } catch {
-          // Fallback also failed — fall through to error response
-        }
-      }
-
+      // An unconfigured client throws from the switch above, so before this
+      // change a deployment with no bureau credentials — which is every
+      // environment today — answered every credit-report request with
+      // generated data. The feature looked built because the fallback was
+      // doing the work.
       // CreditBureauService error: Error getting credit report
       return {
         success: false,

@@ -741,7 +741,6 @@ describe("CreditBureauService", () => {
         "user-1",
         "unknown_bureau" as Bureau,
         "full",
-        false, // disable fallback to test error path
       );
       expect(result.success).toBe(false);
       expect(result.error).toContain("Unknown bureau");
@@ -758,7 +757,6 @@ describe("CreditBureauService", () => {
         "nonexistent-user",
         "experian",
         "full",
-        false, // disable fallback to test error path
       );
       expect(result.success).toBe(false);
       expect(result.error).toContain("User profile not found");
@@ -1516,45 +1514,21 @@ describe("CreditBureauService", () => {
   // Graceful fallback in getCreditReport
   // -----------------------------------------------------------------------
 
-  describe("getCreditReport — fallback", () => {
+  // These three used to assert the opposite: that a failing bureau produced a
+  // `success: true` response with a generated report and a `fallback_`
+  // reference id, and one of them mocked the `saveScoreHistory` insert with
+  // the comment "called by mock fallback path" — the suite recorded that the
+  // invented score was being written to the user's history, and passed.
+  //
+  // They were not wrong about the behaviour. They were wrong about it being
+  // correct, so they are rewritten rather than deleted.
+  describe("getCreditReport — a bureau failure is reported, not manufactured", () => {
     beforeEach(() => {
       const config = makeSandboxConfig();
       CreditBureauService.initializeFromConfig(config);
     });
 
-    it("should fallback to mock when live bureau call fails and fallback is enabled", async () => {
-      // Make the live client return failure
-      const clientInstance = (ExperianClient as jest.Mock).mock.results.slice(
-        -1,
-      )[0]?.value;
-      if (clientInstance) {
-        clientInstance.getCreditReport.mockResolvedValueOnce({
-          success: false,
-          error: "Bureau API down",
-          bureau: "experian",
-          timestamp: new Date().toISOString(),
-        });
-      }
-
-      // Mock the saveScoreHistory insert (called by mock fallback path)
-      (mockSupabase.insert as jest.Mock)
-        .mockResolvedValueOnce({ error: null }) // saveCreditReport
-        .mockResolvedValueOnce({ error: null }); // saveScoreHistory
-
-      const result = await CreditBureauService.getCreditReport(
-        "user-1",
-        "experian",
-        "full",
-        true, // enableFallback
-      );
-
-      expect(result.success).toBe(true);
-      expect(result.reference_id).toMatch(/^fallback_/);
-      expect(result.data).toBeDefined();
-      expect(result.data?.bureau).toBe("experian");
-    });
-
-    it("should NOT fallback when enableFallback is false", async () => {
+    it("returns the bureau's failure instead of a generated report", async () => {
       const clientInstance = (ExperianClient as jest.Mock).mock.results.slice(
         -1,
       )[0]?.value;
@@ -1571,14 +1545,39 @@ describe("CreditBureauService", () => {
         "user-1",
         "experian",
         "full",
-        false, // enableFallback disabled
       );
 
       expect(result.success).toBe(false);
       expect(result.error).toBe("Bureau API down");
+      expect(result.data).toBeUndefined();
+      expect(result.reference_id).toBeUndefined();
     });
 
-    it("should fallback when the entire call chain throws", async () => {
+    it("writes nothing to the report or score tables when the bureau fails", async () => {
+      const clientInstance = (ExperianClient as jest.Mock).mock.results.slice(
+        -1,
+      )[0]?.value;
+      if (clientInstance) {
+        clientInstance.getCreditReport.mockResolvedValueOnce({
+          success: false,
+          error: "Bureau API down",
+          bureau: "experian",
+          timestamp: new Date().toISOString(),
+        });
+      }
+      const insertsBefore = (mockSupabase.insert as jest.Mock).mock.calls.length;
+
+      await CreditBureauService.getCreditReport("user-1", "experian", "full");
+
+      // The durable half of the defect: the old path reached saveCreditReport
+      // and saveScoreHistory with fabricated data, so a single outage left a
+      // permanent invented score behind every chart drawn from that history.
+      expect((mockSupabase.insert as jest.Mock).mock.calls.length).toBe(
+        insertsBefore,
+      );
+    });
+
+    it("reports the failure when the whole call chain throws", async () => {
       // Make getUserPII throw
       (mockSupabase.single as jest.Mock).mockResolvedValueOnce({
         data: null,
@@ -1589,12 +1588,11 @@ describe("CreditBureauService", () => {
         "unknown-user",
         "equifax",
         "full",
-        true, // enableFallback
       );
 
-      // The catch block fallback should kick in
-      expect(result.success).toBe(true);
-      expect(result.reference_id).toMatch(/^fallback_/);
+      expect(result.success).toBe(false);
+      expect(result.bureau).toBe("equifax");
+      expect(result.reference_id).toBeUndefined();
     });
 
     it("should save score history on successful report", async () => {
