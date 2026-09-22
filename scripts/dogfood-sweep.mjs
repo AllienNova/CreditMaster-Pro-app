@@ -18,7 +18,8 @@
  *
  * Usage:
  *   node scripts/dogfood-sweep.mjs --base http://127.0.0.1:3100 \
- *     [--email <user>] [--limit N] [--out report.json]
+ *     [--email <user>] [--skip N] [--limit N] [--match <substring>]
+ *     [--retry-from report.json] [--out report.json]
  */
 
 import { chromium } from "playwright";
@@ -82,6 +83,16 @@ const SEEDS = arg("seeds", "scripts/dogfood-seeds.json");
  * drop them either.
  */
 const RETRY_FROM = arg("retry-from");
+
+/**
+ * Sweep only routes whose path contains this substring.
+ *
+ * Sharding is by index, which is the right tool for "walk all 200 without
+ * killing the server" and the wrong one for "I changed four screens, show me
+ * those four". Finding a route's ordinal by hand to build a --skip/--limit
+ * window is how a targeted re-check gets skipped instead.
+ */
+const MATCH = arg("match");
 
 /** Every page route Next.js will serve, derived from the filesystem. */
 function collectRoutes(dir = "src/app", prefix = "") {
@@ -961,6 +972,19 @@ async function main() {
     testable = testable.filter((t) => rerun.has(t.route));
     console.log(
       `retrying ${testable.length} route(s) that failed or warned in ${RETRY_FROM}`,
+    );
+  }
+
+  if (MATCH) {
+    const before = testable.length;
+    testable = testable.filter((t) => t.route.includes(MATCH));
+    if (!testable.length) {
+      throw new Error(
+        `--match ${MATCH} selected none of the ${before} testable route(s).`,
+      );
+    }
+    console.log(
+      `--match ${MATCH} selected ${testable.length} of ${before} route(s)`,
     );
   }
 
