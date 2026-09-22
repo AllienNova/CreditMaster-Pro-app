@@ -30,16 +30,40 @@
 -- existing CHECK — which is the whole reason a second document table looked
 -- necessary. Widening the vocabulary is cheaper than a second store with its
 -- own S3 handling to keep in sync.
-ALTER TABLE public.documents DROP CONSTRAINT IF EXISTS documents_type_check;
-ALTER TABLE public.documents ADD CONSTRAINT documents_type_check CHECK (
-  type = ANY (ARRAY[
-    -- Pre-existing vocabulary, preserved exactly.
+-- Dropping and re-adding is not free: between the two statements there is no
+-- constraint, and the ADD fails outright if any existing row holds a type
+-- outside the new list — which would abort the migration on a database whose
+-- vocabulary drifted. So: one transaction, and refuse loudly with the offending
+-- values rather than with Postgres's generic violation message.
+DO $$
+DECLARE
+  v_unknown text[];
+BEGIN
+  SELECT array_agg(DISTINCT type) INTO v_unknown
+  FROM public.documents
+  WHERE type <> ALL (ARRAY[
     'credit_report', 'id', 'proof_of_address', 'supporting_doc',
-    -- ADR-0013 D3.
     'police_report', 'ftc_report', 'affidavit', 'dispute_letter',
     'correspondence', 'evidence'
-  ]::text[])
-);
+  ]::text[]);
+
+  IF v_unknown IS NOT NULL THEN
+    RAISE EXCEPTION
+      'documents.type holds values outside the ADR-0013 vocabulary: %. Widen the list or migrate the rows before re-running.',
+      v_unknown;
+  END IF;
+
+  ALTER TABLE public.documents DROP CONSTRAINT IF EXISTS documents_type_check;
+  ALTER TABLE public.documents ADD CONSTRAINT documents_type_check CHECK (
+    type = ANY (ARRAY[
+      -- Pre-existing vocabulary, preserved exactly.
+      'credit_report', 'id', 'proof_of_address', 'supporting_doc',
+      -- ADR-0013 D3.
+      'police_report', 'ftc_report', 'affidavit', 'dispute_letter',
+      'correspondence', 'evidence'
+    ]::text[])
+  );
+END $$;
 
 -- Self-reported freeze state, one row per user per bureau.
 CREATE TABLE public.credit_freeze_status (
@@ -50,7 +74,12 @@ CREATE TABLE public.credit_freeze_status (
   -- NO pin column. See D1.
   -- The bureau's receipt for the action. Not a credential: it cannot lift a
   -- freeze, and the user may need it to prove to a lender that they froze.
-  confirmation_number text,
+  -- Capped: a bureau receipt is a short reference, and an uncapped text column
+  -- on a user-writable row lets one caller store an arbitrary amount and bloat
+  -- every later SELECT. The route rejects anything longer with a 400.
+  confirmation_number text CHECK (
+    confirmation_number IS NULL OR char_length(confirmation_number) <= 64
+  ),
   reported_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, bureau)
@@ -499,3 +528,82 @@ END;
 $function$
 
 ;
+
+-- `CREATE OR REPLACE FUNCTION` preserves an existing ACL, so on this database
+-- the cascade is already `{postgres, service_role}` and `authenticated` cannot
+-- execute it — verified with has_function_privilege, not assumed. But that is
+-- a property of the function already existing: run this migration against a
+-- fresh database and PostgreSQL's default EXECUTE-to-PUBLIC would apply to a
+-- SECURITY DEFINER function that deletes any user's data by uuid. Stated
+-- explicitly so the migration is correct standalone rather than by history.
+REVOKE ALL ON FUNCTION public.delete_user_data_cascade(uuid, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_user_data_cascade(uuid, text)
+  TO service_role;
+
+-- Record a self-reported freeze in ONE statement.
+--
+-- The route used to upsert the status and then insert the event as two
+-- service-role calls. Two failure modes followed, and both corrupt a log the
+-- ADR says a user can show a lender or a court:
+--
+--   - a re-submit of a state the user is already in (double-click, a re-PUT on
+--     focus) appended a second `freeze` event for an action that happened once;
+--   - the event insert could fail after the status upsert committed, so the
+--     route returned 500 with the status already saved, and the retry appended
+--     the event a second time.
+--
+-- A single function call is one transaction, and the event is written only when
+-- the status actually changed. An event is a record of something that happened;
+-- re-confirming a state is not an action.
+CREATE OR REPLACE FUNCTION public.record_freeze_status(
+  p_user_id uuid,
+  p_bureau text,
+  p_status text,
+  p_confirmation text DEFAULT NULL
+)
+RETURNS TABLE (status_changed boolean, reported_at timestamptz)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_previous text;
+  v_now timestamptz := now();
+BEGIN
+  -- FOR UPDATE so two concurrent PUTs for the same bureau cannot both read the
+  -- old status and both decide they changed it.
+  SELECT s.status INTO v_previous
+  FROM credit_freeze_status s
+  WHERE s.user_id = p_user_id AND s.bureau = p_bureau
+  FOR UPDATE;
+
+  INSERT INTO credit_freeze_status AS t
+    (user_id, bureau, status, confirmation_number, reported_at, updated_at)
+  VALUES (p_user_id, p_bureau, p_status, p_confirmation, v_now, v_now)
+  ON CONFLICT (user_id, bureau) DO UPDATE
+    SET status = EXCLUDED.status,
+        confirmation_number = EXCLUDED.confirmation_number,
+        reported_at = EXCLUDED.reported_at,
+        updated_at = EXCLUDED.updated_at;
+
+  -- 'unknown' is the absence of a claim, not an action taken.
+  IF p_status <> 'unknown' AND v_previous IS DISTINCT FROM p_status THEN
+    INSERT INTO credit_freeze_events (user_id, bureau, action, occurred_at)
+    VALUES (
+      p_user_id,
+      p_bureau,
+      CASE WHEN p_status = 'frozen' THEN 'freeze' ELSE 'unfreeze' END,
+      v_now
+    );
+    RETURN QUERY SELECT true, v_now;
+  ELSE
+    RETURN QUERY SELECT false, v_now;
+  END IF;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.record_freeze_status(uuid, text, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_freeze_status(uuid, text, text, text)
+  TO service_role;

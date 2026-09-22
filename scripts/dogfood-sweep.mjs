@@ -613,6 +613,54 @@ export function markArrival(results) {
  * Proves the arrival check can tell the two cases apart before it is trusted
  * on 204 real routes — the same discipline the other audit gates use.
  */
+/**
+ * A cancelled request is not a failed one.
+ *
+ * React StrictMode mounts every effect twice in dev, so a component that
+ * correctly aborts its in-flight read on cleanup — the AbortController pattern
+ * this codebase uses deliberately — emits `net::ERR_ABORTED` on EVERY page
+ * load. That is the abort working, and it says nothing whatever about the
+ * server: no request reached it, so no verdict about it is available.
+ *
+ * Reported separately rather than dropped, and ONLY this one error text is
+ * reclassified: a refused connection, a DNS failure, a timeout and a bare
+ * `net::ERR_FAILED` all still fail the route. A page that also failed to
+ * render its own content still fails on the arrival check regardless.
+ */
+export function classifyRequestFailure(errorText) {
+  return /net::ERR_ABORTED/.test(errorText ?? "") ? "cancelled" : "failed";
+}
+
+function selfTestRequestClassification() {
+  const cases = [
+    ["net::ERR_ABORTED", "cancelled"],
+    ["net::ERR_ABORTED; maybe frame was detached?", "cancelled"],
+    ["net::ERR_CONNECTION_REFUSED", "failed"],
+    ["net::ERR_NAME_NOT_RESOLVED", "failed"],
+    ["net::ERR_FAILED", "failed"],
+    ["net::ERR_CONNECTION_TIMED_OUT", "failed"],
+    ["Request failed", "failed"],
+    [undefined, "failed"],
+    ["", "failed"],
+  ];
+  const failures = [];
+  for (const [input, want] of cases) {
+    const got = classifyRequestFailure(input);
+    if (got !== want) {
+      failures[failures.length] = `${JSON.stringify(input)}: want ${want}, got ${got}`;
+    }
+  }
+  if (failures.length) {
+    console.error(
+      `dogfood-sweep request-classification self-test FAILED:\n  ${failures.join("\n  ")}`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `dogfood-sweep request-classification self-test PASSED — ${cases.length}/${cases.length} cases correct.`,
+  );
+}
+
 function selfTestArrival() {
   const nav = ["Fynvita", "Overview", "Credit", "Financial", "Sign Out"];
   const rows = [];
@@ -722,6 +770,7 @@ export async function inspectRoute(
   const page = await context.newPage();
   const consoleErrors = [];
   const failedRequests = [];
+  const cancelledRequests = [];
   const problems = [];
   const relativeUrl = (url) => url.replace(base, "").slice(0, 160);
   const onConsole = (message) => {
@@ -731,7 +780,13 @@ export async function inspectRoute(
     consoleErrors.push(`Unhandled page error: ${error.message.slice(0, 300)}`);
   };
   const onRequestFailed = (request) => {
-    failedRequests.push(`${request.failure()?.errorText ?? "Request failed"} ${relativeUrl(request.url())}`);
+    const errorText = request.failure()?.errorText ?? "Request failed";
+    const entry = `${errorText} ${relativeUrl(request.url())}`;
+    if (classifyRequestFailure(errorText) === "cancelled") {
+      cancelledRequests[cancelledRequests.length] = entry;
+      return;
+    }
+    failedRequests[failedRequests.length] = entry;
   };
   const onResponse = (response) => {
     if (response.status() >= 400) failedRequests.push(`${response.status()} ${relativeUrl(response.url())}`);
@@ -838,6 +893,7 @@ export async function inspectRoute(
       head: body.head, lines: body.lines, contentLines: body.contentLines,
       consoleErrors: [...new Set(consoleErrors)],
       failedRequests: [...new Set(failedRequests)],
+      cancelledRequests: [...new Set(cancelledRequests)],
       overflow,
       problems,
       ok: false, // Arrival is finalized across the complete sweep.
@@ -870,6 +926,7 @@ async function main() {
   }
   const status = localStatus();
   selfTestArrival();
+  selfTestRequestClassification();
   // Proven on every run, not only under --selftest. A layout detector that
   // silently answers "no overflow" for all 204 routes reads exactly like a
   // clean sweep, which is the failure mode this whole document is about.
@@ -1041,12 +1098,17 @@ async function main() {
       sinceRecycle++;
       const result = await inspectRoute(context, { route, pattern }, { base: BASE });
       results.push(result);
-      const { problems, failedRequests, consoleErrors } = result;
+      const { problems, failedRequests, consoleErrors, cancelledRequests } = result;
       const mark = problems.length || failedRequests.length || consoleErrors.length ? "FAIL" : "SEEN";
+      // Cancelled requests are printed but never promote a route to FAIL:
+      // StrictMode aborts every in-flight read once on mount, and that is the
+      // abort working. Visible so a real cancellation storm is still readable.
+      const cancelled = cancelledRequests?.length
+        ? `  (${cancelledRequests.length} cancelled)` : "";
       console.log(
         `  ${mark} ${route}${problems.length ? "  <- " + problems.join(", ") : ""}${
           !problems.length && failedRequests.length
-            ? "  <- " + failedRequests.length + " failed request(s)" : ""}`,
+            ? "  <- " + failedRequests.length + " failed request(s)" : ""}${cancelled}`,
       );
     }
   } finally {
@@ -1135,6 +1197,7 @@ if (
 ) {
   if (process.argv.includes("--selftest")) {
     selfTestArrival();
+    selfTestRequestClassification();
     await selfTestOverflow();
   } else {
     main().catch((error) => {

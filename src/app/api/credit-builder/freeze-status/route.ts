@@ -29,6 +29,9 @@ type Bureau = (typeof BUREAUS)[number];
 const STATUSES = ["frozen", "unfrozen", "unknown"] as const;
 type FreezeStatus = (typeof STATUSES)[number];
 
+/** Matches the column's CHECK. A bureau receipt is a short reference. */
+const MAX_CONFIRMATION_LENGTH = 64;
+
 interface FreezeRow {
   bureau: string;
   status: string;
@@ -88,13 +91,23 @@ export const GET = withAuth(
 );
 
 export const PUT = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  let body: {
+    bureau?: unknown;
+    status?: unknown;
+    confirmationNumber?: unknown;
+  };
   try {
-    const body = (await request.json()) as {
-      bureau?: unknown;
-      status?: unknown;
-      confirmationNumber?: unknown;
-    };
+    body = await request.json();
+  } catch {
+    // Unparseable JSON is the caller's mistake, not a server fault; letting it
+    // fall into the catch below reported it as a 500.
+    return NextResponse.json(
+      { success: false, error: "Request body must be valid JSON" },
+      { status: 400 },
+    );
+  }
 
+  try {
     const bureau = body.bureau as Bureau;
     const status = body.status as FreezeStatus;
     if (!BUREAUS.includes(bureau) || !STATUSES.includes(status)) {
@@ -104,50 +117,49 @@ export const PUT = withAuth(async (request: NextRequest, user: AuthedUser) => {
       );
     }
 
-    const confirmationNumber =
-      typeof body.confirmationNumber === "string" && body.confirmationNumber.trim()
+    const rawConfirmation =
+      typeof body.confirmationNumber === "string"
         ? body.confirmationNumber.trim()
-        : null;
-
-    const supabase = serviceClient();
-    const now = new Date().toISOString();
-
-    const { error: upsertError } = await supabase
-      .from("credit_freeze_status")
-      .upsert(
+        : "";
+    if (rawConfirmation.length > MAX_CONFIRMATION_LENGTH) {
+      return NextResponse.json(
         {
-          user_id: user.id,
-          bureau,
-          status,
-          confirmation_number: confirmationNumber,
-          reported_at: now,
-          updated_at: now,
+          success: false,
+          error: `confirmationNumber must be ${MAX_CONFIRMATION_LENGTH} characters or fewer`,
         },
-        { onConflict: "user_id,bureau" },
+        { status: 400 },
       );
+    }
+    const confirmationNumber = rawConfirmation || null;
 
-    if (upsertError) {
-      throw new Error(`Failed to save freeze status: ${upsertError.message}`);
+    // One statement, one transaction. Writing the status and appending the
+    // event separately meant a re-submit of a state the user was already in
+    // appended a second event, and a failure between the two left the status
+    // ahead of the log — in a log the ADR says a user can show a lender.
+    const { data, error } = await serviceClient().rpc("record_freeze_status", {
+      p_user_id: user.id,
+      p_bureau: bureau,
+      p_status: status,
+      p_confirmation: confirmationNumber,
+    });
+
+    if (error) {
+      throw new Error(`Failed to save freeze status: ${error.message}`);
     }
 
-    // The log is what the user can show a lender or a court, so an unknown
-    // status records no event rather than an invented one.
-    if (status !== "unknown") {
-      const { error: eventError } = await supabase
-        .from("credit_freeze_events")
-        .insert({
-          user_id: user.id,
-          bureau,
-          action: status === "frozen" ? "freeze" : "unfreeze",
-          occurred_at: now,
-        });
+    const row = (Array.isArray(data) ? data[0] : data) as
+      | { status_changed?: boolean; reported_at?: string }
+      | null;
 
-      if (eventError) {
-        throw new Error(`Failed to record freeze event: ${eventError.message}`);
-      }
-    }
-
-    return NextResponse.json({ success: true, bureau, status, reportedAt: now });
+    return NextResponse.json({
+      success: true,
+      bureau,
+      status,
+      reportedAt: row?.reported_at ?? new Date().toISOString(),
+      // False when the caller re-confirmed a state they were already in, so a
+      // client can tell "saved" from "nothing happened".
+      statusChanged: row?.status_changed ?? false,
+    });
   } catch (error) {
     console.error("[credit-builder/freeze-status] PUT failed", error);
     return NextResponse.json(

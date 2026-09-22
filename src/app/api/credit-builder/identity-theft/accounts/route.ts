@@ -33,7 +33,15 @@ interface FraudRow {
 function toAmount(value: number | string | null): number | undefined {
   if (value === null) return undefined;
   const n = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(n) ? n : undefined;
+  if (Number.isFinite(n)) return n;
+  // Postgres `numeric` cannot hold NaN or Infinity, so reaching here means the
+  // column's type drifted. Dropping it silently would hide that; the caller
+  // still gets `undefined` rather than a rendered NaN.
+  console.warn(
+    "[identity-theft/accounts] amount_owed was not numeric — column type drift?",
+    { received: value },
+  );
+  return undefined;
 }
 
 export const GET = withAuth(async (_request: NextRequest, user: AuthedUser) => {

@@ -21,15 +21,11 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 jest.mock("@/lib/auth/rbac");
 
 const mockSelectEq = jest.fn();
-const mockUpsert = jest.fn();
-const mockInsert = jest.fn();
+const mockRpc = jest.fn();
 jest.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    from: (table: string) => ({
-      select: () => ({ eq: mockSelectEq }),
-      upsert: (...args: unknown[]) => mockUpsert(table, ...args),
-      insert: (...args: unknown[]) => mockInsert(table, ...args),
-    }),
+    from: () => ({ select: () => ({ eq: mockSelectEq }) }),
+    rpc: (...args: unknown[]) => mockRpc(...args),
   }),
 }));
 
@@ -70,8 +66,10 @@ describe("/api/credit-builder/freeze-status", () => {
       user: mockUser,
     });
     mockSelectEq.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: null });
-    mockInsert.mockResolvedValue({ error: null });
+    mockRpc.mockResolvedValue({
+      data: [{ status_changed: true, reported_at: "2026-09-21T00:00:00.000Z" }],
+      error: null,
+    });
   });
 
   describe("negative-auth", () => {
@@ -179,13 +177,31 @@ describe("/api/credit-builder/freeze-status", () => {
   });
 
   describe("PUT", () => {
+    it("rejects a body that is not JSON with 400, not 500", async () => {
+      const url = "http://localhost:3000/api/credit-builder/freeze-status";
+      const bad = {
+        url,
+        method: "PUT",
+        headers: new Headers(),
+        nextUrl: new URL(url),
+        json: async () => {
+          throw new SyntaxError("Unexpected token");
+        },
+      } as unknown as NextRequest;
+
+      const response = await PUT(bad);
+
+      expect(response.status).toBe(400);
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
     it("rejects an unknown bureau", async () => {
       const response = await PUT(
         putRequest({ bureau: "schufa", status: "frozen" }),
       );
 
       expect(response.status).toBe(400);
-      expect(mockUpsert).not.toHaveBeenCalled();
+      expect(mockRpc).not.toHaveBeenCalled();
     });
 
     it("rejects an unknown status", async () => {
@@ -194,7 +210,36 @@ describe("/api/credit-builder/freeze-status", () => {
       ).toBe(400);
     });
 
-    it("upserts the caller's own row and logs an event", async () => {
+    it("rejects a confirmation number longer than the column allows", async () => {
+      // Uncapped, a single caller could store an arbitrary amount here and
+      // bloat every later SELECT of this table.
+      const response = await PUT(
+        putRequest({
+          bureau: "experian",
+          status: "frozen",
+          confirmationNumber: "A".repeat(65),
+        }),
+      );
+
+      expect(response.status).toBe(400);
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
+    it("accepts a confirmation number exactly at the limit", async () => {
+      const response = await PUT(
+        putRequest({
+          bureau: "experian",
+          status: "frozen",
+          confirmationNumber: "A".repeat(64),
+        }),
+      );
+
+      expect(response.status).toBe(200);
+    });
+
+    it("writes status and event in one call, not two", async () => {
+      // Two service-role calls meant the event insert could fail after the
+      // status upsert committed, leaving the log behind the state it records.
       const response = await PUT(
         putRequest({
           bureau: "experian",
@@ -204,52 +249,51 @@ describe("/api/credit-builder/freeze-status", () => {
       );
 
       expect(response.status).toBe(200);
-      expect(mockUpsert).toHaveBeenCalledWith(
-        "credit_freeze_status",
-        expect.objectContaining({
-          user_id: mockUser.id,
-          bureau: "experian",
-          status: "frozen",
-          confirmation_number: "CONF-7",
-        }),
-        { onConflict: "user_id,bureau" },
-      );
-      expect(mockInsert).toHaveBeenCalledWith(
-        "credit_freeze_events",
-        expect.objectContaining({
-          user_id: mockUser.id,
-          bureau: "experian",
-          action: "freeze",
-        }),
-      );
+      expect(mockRpc).toHaveBeenCalledTimes(1);
+      expect(mockRpc).toHaveBeenCalledWith("record_freeze_status", {
+        p_user_id: mockUser.id,
+        p_bureau: "experian",
+        p_status: "frozen",
+        p_confirmation: "CONF-7",
+      });
     });
 
-    it("never writes a pin, even when one is sent", async () => {
+    it("reports when nothing changed, so a re-confirm is not a new action", async () => {
+      // The append-only log is what a user shows a lender; a double-click must
+      // not read as two freezes.
+      mockRpc.mockResolvedValue({
+        data: [
+          { status_changed: false, reported_at: "2026-09-21T00:00:00.000Z" },
+        ],
+        error: null,
+      });
+
+      const body = await (
+        await PUT(putRequest({ bureau: "experian", status: "frozen" }))
+      ).json();
+
+      expect(body.success).toBe(true);
+      expect(body.statusChanged).toBe(false);
+    });
+
+    it("never sends a pin, even when one is in the body", async () => {
       await PUT(
         putRequest({ bureau: "experian", status: "frozen", pin: "1234" }),
       );
 
-      const written = JSON.stringify(mockUpsert.mock.calls[0]);
-      expect(written).not.toContain("1234");
-      expect(written.toLowerCase()).not.toContain("pin");
+      const sent = JSON.stringify(mockRpc.mock.calls[0]);
+      expect(sent).not.toContain("1234");
+      expect(sent.toLowerCase()).not.toContain("pin");
     });
 
-    it("logs an unfreeze as an unfreeze", async () => {
-      await PUT(putRequest({ bureau: "transunion", status: "unfrozen" }));
-
-      expect(mockInsert).toHaveBeenCalledWith(
-        "credit_freeze_events",
-        expect.objectContaining({ action: "unfreeze" }),
-      );
-    });
-
-    it("records no event for an unknown status", async () => {
-      // The log is what a user shows a lender; "I stopped being sure" is not
-      // an action that happened.
+    it("passes an unknown status through for the RPC to handle", async () => {
+      // 'unknown' is the absence of a claim; the RPC records no event for it.
       await PUT(putRequest({ bureau: "equifax", status: "unknown" }));
 
-      expect(mockUpsert).toHaveBeenCalled();
-      expect(mockInsert).not.toHaveBeenCalled();
+      expect(mockRpc).toHaveBeenCalledWith(
+        "record_freeze_status",
+        expect.objectContaining({ p_status: "unknown" }),
+      );
     });
 
     it("stores no confirmation number when only whitespace is sent", async () => {
@@ -261,23 +305,14 @@ describe("/api/credit-builder/freeze-status", () => {
         }),
       );
 
-      expect(mockUpsert).toHaveBeenCalledWith(
-        "credit_freeze_status",
-        expect.objectContaining({ confirmation_number: null }),
-        expect.anything(),
+      expect(mockRpc).toHaveBeenCalledWith(
+        "record_freeze_status",
+        expect.objectContaining({ p_confirmation: null }),
       );
     });
 
     it("reports a failed write rather than claiming success", async () => {
-      mockUpsert.mockResolvedValue({ error: { message: "disk full" } });
-
-      expect(
-        (await PUT(putRequest({ bureau: "experian", status: "frozen" }))).status,
-      ).toBe(500);
-    });
-
-    it("reports a failed event write too", async () => {
-      mockInsert.mockResolvedValue({ error: { message: "disk full" } });
+      mockRpc.mockResolvedValue({ data: null, error: { message: "disk full" } });
 
       expect(
         (await PUT(putRequest({ bureau: "experian", status: "frozen" }))).status,

@@ -187,6 +187,16 @@ behaviour — it caught a dropped table once already.
   persists, and the page refuses to show a state it failed to save.
 - The `pin` field is gone from the `Bureau` interface, the modal and the
   rendered card.
+- **`fraudulent_accounts` has no writer.** The GET route and the table are real,
+  but `credit-builder/identity-theft/page.tsx` only reads — there is no create,
+  edit or delete path, so nothing can populate the table through the product.
+  Raised by the review panel on 2026-09-21 and left open deliberately: the
+  missing piece is a form and three handlers, which is a feature slice, not the
+  storage decision this ADR settles. The route is honest about what is there;
+  it is just always empty until someone can file one.
+- **`temporary_lift` has no writer either.** The table, the CHECK and the
+  rendering path exist; the modal's "Temporary Lift" action still resolves to
+  unfreeze, so the `duration_days` column is unexercised outside unit tests.
 - `/api/credit-builder/budget` is deliberately excluded here. It needs
   incomes/expenses/savings-goals, and only `income_sources` exists; it is a
   budgeting-model decision, not an identity one, and deserves its own ADR.
