@@ -17,76 +17,31 @@ export default function UserDisputesPage() {
   const [disputes, setDisputes] = useState<Dispute[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState("all");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchDisputes = async () => {
       try {
         const response = await fetch("/api/disputes");
-        if (response.ok) {
-          const data = await response.json();
-          setDisputes(data.disputes || []);
-        } else {
-          // Mock data
-          setDisputes([
-            {
-              id: "1",
-              bureau: "experian",
-              status: "resolved",
-              item_type: "Late Payment",
-              item_description: "Capital One late payment March 2023",
-              created_at: "2024-10-15T10:00:00Z",
-              outcome: "removed",
-            },
-            {
-              id: "2",
-              bureau: "equifax",
-              status: "under_review",
-              item_type: "Collection",
-              item_description: "Medical collection ABC Collections",
-              created_at: "2024-11-01T09:15:00Z",
-              outcome: null,
-            },
-            {
-              id: "3",
-              bureau: "transunion",
-              status: "sent",
-              item_type: "Inquiry",
-              item_description: "Unauthorized hard inquiry XYZ Lender",
-              created_at: "2024-11-10T16:45:00Z",
-              outcome: null,
-            },
-            {
-              id: "4",
-              bureau: "experian",
-              status: "draft",
-              item_type: "Balance Error",
-              item_description: "Incorrect balance on Chase card",
-              created_at: "2024-11-15T11:20:00Z",
-              outcome: null,
-            },
-          ]);
+        if (!response.ok) {
+          throw new Error("Failed to load disputes");
         }
+        // `/api/disputes` answers `{ success, data: { items, total, … } }`.
+        // This read `.disputes`, which the route has never returned, so the
+        // list was empty on every successful load.
+        const body = (await response.json()) as {
+          data?: { items?: Dispute[] };
+        } | null;
+        setDisputes(body?.data?.items ?? []);
       } catch {
-        setDisputes([
-          {
-            id: "1",
-            bureau: "experian",
-            status: "resolved",
-            item_type: "Late Payment",
-            item_description: "Capital One late payment March 2023",
-            created_at: "2024-10-15T10:00:00Z",
-            outcome: "removed",
-          },
-          {
-            id: "2",
-            bureau: "equifax",
-            status: "under_review",
-            item_type: "Collection",
-            item_description: "Medical collection ABC Collections",
-            created_at: "2024-11-01T09:15:00Z",
-            outcome: null,
-          },
-        ]);
+        // Both branches used to substitute four invented disputes naming real
+        // creditors — "Capital One late payment March 2023", "Medical
+        // collection ABC Collections", "Incorrect balance on Chase card".
+        // On a credit-repair product that is not a placeholder, it is telling
+        // a user they have filed disputes they have not filed. An empty list
+        // and a visible error is the honest failure.
+        setError("We couldn't load your disputes. Please try again.");
+        setDisputes([]);
       } finally {
         setLoading(false);
       }
@@ -159,6 +114,15 @@ export default function UserDisputesPage() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200"
+          >
+            {error}
+          </div>
+        )}
+
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
           {["all", "draft", "sent", "under_review", "resolved"].map(

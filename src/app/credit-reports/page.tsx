@@ -6,6 +6,7 @@ import CreditScoreCard from "@/components/credit-bureau/CreditScoreCard";
 import CreditReportViewer from "@/components/credit-bureau/CreditReportViewer";
 import CreditReportImport from "@/components/credit-bureau/CreditReportImport";
 import type { CreditReport } from "@/types/credit-bureau";
+import { parseReports } from "@/lib/credit-bureau/parse-reports";
 
 export default function CreditReportsPage() {
   const [reports, setReports] = useState<CreditReport[]>([]);
@@ -25,8 +26,7 @@ export default function CreditReportsPage() {
     try {
       const response = await fetch("/api/credit-bureau/report");
       if (response.ok) {
-        const data = await response.json();
-        const nextReports: CreditReport[] = data.reports || [];
+        const nextReports = parseReports(await response.json());
         setReports(nextReports);
         if (nextReports.length > 0) {
           const preferredMatch = preferredReportId

@@ -110,6 +110,18 @@ describe("goal detail page", () => {
     expect(screen.queryByText("Rainy Day Fund")).not.toBeInTheDocument();
   });
 
+  it("treats a 200 with no `data` as a failure, not as an empty goal", async () => {
+    // The old code fell through to assigning the envelope here, which is how
+    // `goal.status.charAt(0)` came to throw. A broken contract is an error.
+    respondWith({ success: true });
+
+    await renderPage();
+
+    expect(
+      await screen.findByText(/failed to load goal details/i)
+    ).toBeInTheDocument();
+  });
+
   it("shows progress computed from the unwrapped goal, not from the envelope", async () => {
     respondWith({ success: true, data: goal() });
 

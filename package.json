@@ -53,6 +53,7 @@
     "audit:web-api": "node scripts/audit-web-api.mjs --self-test && node scripts/audit-web-api.mjs",
     "audit:reachable-services": "node scripts/audit-reachable-services.mjs --self-test && node scripts/audit-reachable-services.mjs --baseline scripts/reachable-services-baseline.json",
     "audit:rls": "node scripts/audit-rls.mjs --self-test && node scripts/audit-rls.mjs",
+    "audit:response-envelope": "node scripts/audit-response-envelope.mjs --self-test && node scripts/audit-response-envelope.mjs",
     "dogfood:mobile": "node scripts/mobile-render-sweep.mjs"
   },
   "dependencies": {

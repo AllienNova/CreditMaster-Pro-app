@@ -42,8 +42,14 @@ export default function DisputeList() {
         throw new Error("Failed to fetch disputes");
       }
 
-      const data = await response.json();
-      setDisputes(data.disputes || []);
+      // `/api/disputes` answers `{ success, data: { items, total, page, … } }`.
+      // This read `.disputes`, a key it has never returned, so the list was
+      // unconditionally empty — and "no disputes yet" is a plausible enough
+      // screen that nothing looked broken.
+      const body = (await response.json()) as {
+        data?: { items?: Dispute[] };
+      } | null;
+      setDisputes(body?.data?.items ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {

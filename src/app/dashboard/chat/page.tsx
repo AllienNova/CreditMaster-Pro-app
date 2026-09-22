@@ -53,13 +53,21 @@ export default function AIChatPage() {
         body: JSON.stringify({ message: input }),
       });
 
-      const data = await response.json();
+      // `/api/ai/chat` answers `{ success, data: { content, model, usage } }`.
+      // This read `.response`, which the route has never returned, so `content`
+      // fell through to the apology on EVERY successful reply — the assistant
+      // had never once shown what it actually said. The credit for the call
+      // was still deducted server-side before the answer was thrown away.
+      const body = (await response.json()) as {
+        data?: { content?: string | null };
+      } | null;
+      const content = body?.data?.content;
 
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
         content:
-          data.response ||
+          content ||
           "I apologize, but I couldn't process your request. Please try again.",
         timestamp: new Date(),
       };

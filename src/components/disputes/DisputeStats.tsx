@@ -1,27 +1,48 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { DisputeStats as DisputeStatsType } from "@/lib/disputes/dispute-service";
 import { useAuth } from "@/hooks/useAuth";
 import { Icon } from "@/components/ui/Icon";
 
+/**
+ * What `GET /api/disputes/stats` actually sends.
+ *
+ * Deliberately NOT `DisputeStats` from dispute-service: the route renames
+ * `averageResolutionDays` to `avgResolutionDays` on the way out, so borrowing
+ * the service type would assert a field the response does not carry.
+ */
+interface DisputeStatsPayload {
+  total: number;
+  active: number;
+  resolved: number;
+  successRate: number;
+  avgResolutionDays: number;
+}
+
 export default function DisputeStats() {
   const { user, loading: authLoading } = useAuth();
-  const [stats, setStats] = useState<DisputeStatsType | null>(null);
+  const [stats, setStats] = useState<DisputeStatsPayload | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchStats = useCallback(async () => {
     if (!user) return;
 
     try {
-      const response = await fetch(`/api/disputes`);
+      // This asked `/api/disputes` — the paginated LIST — for `.stats`, a key
+      // it has never returned. `stats` stayed null, and the guard below renders
+      // null when it is, so the entire stats row was silently absent from the
+      // disputes page. The stats route it should have been calling was already
+      // here.
+      const response = await fetch("/api/disputes/stats");
 
       if (!response.ok) {
         throw new Error("Failed to fetch stats");
       }
 
-      const data = await response.json();
-      setStats(data.stats);
+      const body = (await response.json()) as {
+        data?: DisputeStatsPayload;
+      } | null;
+      setStats(body?.data ?? null);
     } catch (_error) {
       // Error logged
     } finally {

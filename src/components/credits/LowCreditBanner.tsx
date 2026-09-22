@@ -3,8 +3,11 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
+import { parseBalance } from "./CreditBalance";
+
 const DISMISS_KEY = "fynvita_low_credit_dismissed";
 const DISMISS_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
+const LOW_CREDIT_PERCENT = 20;
 
 export default function LowCreditBanner() {
   const [visible, setVisible] = useState(false);
@@ -21,15 +24,22 @@ export default function LowCreditBanner() {
     try {
       const res = await fetch("/api/credits/balance");
       if (!res.ok) return;
-      const data = await res.json();
 
-      const totalAllowance =
-        data.subscriptionAllowance + data.purchasedCredits;
+      // These three fields live under `balance`, not at the top level. Read
+      // flat, they were all undefined: `undefined + undefined` is NaN,
+      // `NaN > 0` is false, so remainingPercent fell to the 100 default and
+      // this banner could never fire — no crash, no error, just a low-credit
+      // warning that had never once been shown. `parseBalance` is the
+      // validated reader its sibling already uses for the same endpoint.
+      const data = parseBalance(await res.json());
+      if (!data) return;
+
+      const totalAllowance = data.subscriptionAllowance + data.purchasedCredits;
       const remainingCredits = data.creditBalance;
       const remainingPercent =
         totalAllowance > 0 ? (remainingCredits / totalAllowance) * 100 : 100;
 
-      if (remainingPercent < 20) {
+      if (remainingPercent < LOW_CREDIT_PERCENT) {
         setRemaining(remainingCredits);
         setVisible(true);
       }

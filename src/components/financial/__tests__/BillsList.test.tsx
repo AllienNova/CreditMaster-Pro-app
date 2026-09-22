@@ -55,7 +55,10 @@ describe("BillsList", () => {
     global.fetch = jest.fn(() =>
       Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ data: mockBills }),
+        // `/api/financial/bills` answers `{ bills }`. This mock used to
+        // send `{ data }` — the shape the component wrongly believed — so
+        // the suite stayed green while the real screen was always empty.
+        json: () => Promise.resolve({ bills: mockBills }),
       }),
     ) as jest.Mock;
   });
@@ -96,11 +99,34 @@ describe("BillsList", () => {
     });
   });
 
+  it("shows No Bills Found when the response carries no bills key", async () => {
+    // Guards the `?? []` fallback. Before the envelope fix the component read
+    // `.data` and took this path on EVERY load, which is why "no bills" was
+    // the only screen it could reach.
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({}),
+      }),
+    ) as jest.Mock;
+
+    render(
+      <BillsList
+        onSelectBill={mockOnSelectBill}
+        onNegotiate={mockOnNegotiate}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No Bills Found")).toBeInTheDocument();
+    });
+  });
+
   it("shows No Bills Found when bill list is empty", async () => {
     global.fetch = jest.fn(() =>
       Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ data: [] }),
+        json: () => Promise.resolve({ bills: [] }),
       }),
     ) as jest.Mock;
 

@@ -50,8 +50,11 @@ export default function BillsList({
       const response = await fetch("/api/financial/bills");
       if (!response.ok) throw new Error("Failed to fetch bills");
 
-      const data = await response.json();
-      setBills(data.data || []);
+      // The route answers `{ bills }`, not `{ data }`. Read as `.data` the
+      // list was always empty, and an empty bills screen reads as "no bills
+      // yet" rather than as a bug.
+      const body = (await response.json()) as { bills?: Bill[] } | null;
+      setBills(body?.bills ?? []);
     } catch (error) {
       console.error("Error fetching bills:", error);
     } finally {
