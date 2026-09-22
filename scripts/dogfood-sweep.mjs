@@ -642,6 +642,86 @@ export function classifyRequestFailure(errorText) {
   return /net::ERR_ABORTED/.test(errorText ?? "") ? "cancelled" : "failed";
 }
 
+/**
+ * A 4xx is not automatically a defect. Three different things arrive as one:
+ *
+ *   - **403 / 402 — a decision.** The server was asked, understood, and said
+ *     no on entitlement. `/credit-builder/freeze` on a free-tier account gets
+ *     403 from `/api/credit-monitoring/alerts` and renders "Identity alerts
+ *     are not included on your plan ... it is not reporting that you have
+ *     none." That is the behaviour we want, and failing the route for it
+ *     trains everyone to ignore the FAIL column.
+ *   - **401 — NOT a decision.** The sweep is signed in. A 401 means the
+ *     session broke or the route rejects a valid bearer, which is exactly the
+ *     class of bug this sweep exists to find. Stays a failure.
+ *   - **404 / 5xx** — the page asked for something that does not exist, or the
+ *     server fell over. Always a failure.
+ *
+ * Gated responses are still reported, as WARN, because a 403 the page SWALLOWS
+ * is a real defect — it is just not one the status code alone can prove.
+ */
+export function classifyResponseStatus(status) {
+  if (status < 400) return "ok";
+  if (status === 402 || status === 403) return "gated";
+  return "failed";
+}
+
+/** The browser logs its own error line for a gated response; not a second defect. */
+export function isGatedConsoleEcho(text) {
+  return /Failed to load resource:.*status of (402|403)\b/.test(text ?? "");
+}
+
+function selfTestResponseClassification() {
+  const cases = [
+    // A decision, not a defect.
+    [403, "gated"],
+    [402, "gated"],
+    // The sweep is signed in; a 401 means the session broke or the route
+    // rejects a valid bearer. That is the bug this sweep exists to find.
+    [401, "failed"],
+    [404, "failed"],
+    [400, "failed"],
+    [409, "failed"],
+    [500, "failed"],
+    [503, "failed"],
+    [200, "ok"],
+    [204, "ok"],
+    [302, "ok"],
+    [399, "ok"],
+  ];
+  const failures = [];
+  for (const [input, want] of cases) {
+    const got = classifyResponseStatus(input);
+    if (got !== want) {
+      failures[failures.length] = `${input}: want ${want}, got ${got}`;
+    }
+  }
+  const echoes = [
+    ["Failed to load resource: the server responded with a status of 403 (Forbidden)", true],
+    ["Failed to load resource: the server responded with a status of 402 (Payment Required)", true],
+    ["Failed to load resource: the server responded with a status of 401 (Unauthorized)", false],
+    ["Failed to load resource: the server responded with a status of 404 (Not Found)", false],
+    ["Failed to load resource: the server responded with a status of 4030 (Nonsense)", false],
+    ["TypeError: Cannot read properties of undefined", false],
+    [undefined, false],
+  ];
+  for (const [input, want] of echoes) {
+    const got = isGatedConsoleEcho(input);
+    if (got !== want) {
+      failures[failures.length] = `echo ${JSON.stringify(input)}: want ${want}, got ${got}`;
+    }
+  }
+  if (failures.length) {
+    console.error(
+      `dogfood-sweep response-classification self-test FAILED:\n  ${failures.join("\n  ")}`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `dogfood-sweep response-classification self-test PASSED — ${cases.length + echoes.length}/${cases.length + echoes.length} cases correct.`,
+  );
+}
+
 function selfTestRequestClassification() {
   const cases = [
     ["net::ERR_ABORTED", "cancelled"],
@@ -782,10 +862,14 @@ export async function inspectRoute(
   const consoleErrors = [];
   const failedRequests = [];
   const cancelledRequests = [];
+  const gatedRequests = [];
   const problems = [];
   const relativeUrl = (url) => url.replace(base, "").slice(0, 160);
   const onConsole = (message) => {
-    if (message.type() === "error") consoleErrors.push(message.text().slice(0, 300));
+    if (message.type() !== "error") return;
+    const text = message.text().slice(0, 300);
+    if (isGatedConsoleEcho(text)) return;
+    consoleErrors.push(text);
   };
   const onPageError = (error) => {
     consoleErrors.push(`Unhandled page error: ${error.message.slice(0, 300)}`);
@@ -800,7 +884,12 @@ export async function inspectRoute(
     failedRequests[failedRequests.length] = entry;
   };
   const onResponse = (response) => {
-    if (response.status() >= 400) failedRequests.push(`${response.status()} ${relativeUrl(response.url())}`);
+    const status = response.status();
+    const kind = classifyResponseStatus(status);
+    if (kind === "ok") return;
+    const entry = `${status} ${relativeUrl(response.url())}`;
+    if (kind === "gated") gatedRequests.push(entry);
+    else failedRequests.push(entry);
   };
   page.on("console", onConsole);
   page.on("pageerror", onPageError);
@@ -904,6 +993,7 @@ export async function inspectRoute(
       head: body.head, lines: body.lines, contentLines: body.contentLines,
       consoleErrors: [...new Set(consoleErrors)],
       failedRequests: [...new Set(failedRequests)],
+      gatedRequests: [...new Set(gatedRequests)],
       cancelledRequests: [...new Set(cancelledRequests)],
       overflow,
       problems,
@@ -938,6 +1028,7 @@ async function main() {
   const status = localStatus();
   selfTestArrival();
   selfTestRequestClassification();
+  selfTestResponseClassification();
   // Proven on every run, not only under --selftest. A layout detector that
   // silently answers "no overflow" for all 204 routes reads exactly like a
   // clean sweep, which is the failure mode this whole document is about.
@@ -1122,17 +1213,26 @@ async function main() {
       sinceRecycle++;
       const result = await inspectRoute(context, { route, pattern }, { base: BASE });
       results.push(result);
-      const { problems, failedRequests, consoleErrors, cancelledRequests } = result;
-      const mark = problems.length || failedRequests.length || consoleErrors.length ? "FAIL" : "SEEN";
+      const { problems, failedRequests, consoleErrors, cancelledRequests } =
+        result;
+      const gated = result.gatedRequests ?? [];
+      const mark =
+        problems.length || failedRequests.length || consoleErrors.length
+          ? "FAIL"
+          : gated.length
+            ? "WARN"
+            : "SEEN";
       // Cancelled requests are printed but never promote a route to FAIL:
       // StrictMode aborts every in-flight read once on mount, and that is the
       // abort working. Visible so a real cancellation storm is still readable.
       const cancelled = cancelledRequests?.length
         ? `  (${cancelledRequests.length} cancelled)` : "";
+      // Named, not counted: which endpoint said no is the whole question.
+      const gatedNote = gated.length ? `  <- gated: ${gated.join(", ")}` : "";
       console.log(
         `  ${mark} ${route}${problems.length ? "  <- " + problems.join(", ") : ""}${
           !problems.length && failedRequests.length
-            ? "  <- " + failedRequests.length + " failed request(s)" : ""}${cancelled}`,
+            ? "  <- " + failedRequests.length + " failed request(s)" : ""}${gatedNote}${cancelled}`,
       );
     }
   } finally {
@@ -1152,7 +1252,12 @@ async function main() {
       result.consoleErrors.length === 0;
   }
   const { failing, unmeasured, passed } = summarizeSweep(all, results);
-  const warning = [];
+  // A route that is otherwise clean but was told "no" on entitlement. Worth a
+  // look — a 403 the page swallows is a real defect — but not a failure, and
+  // `warning` had been hardcoded empty since the column was introduced.
+  const warning = results.filter(
+    (r) => r.ok && (r.gatedRequests?.length ?? 0) > 0,
+  );
   process.exitCode = passed ? 0 : 1;
   const arrived = results.filter((r) => r.arrived);
   const notArrived = results.filter((r) => !r.arrived);
@@ -1222,6 +1327,7 @@ if (
   if (process.argv.includes("--selftest")) {
     selfTestArrival();
     selfTestRequestClassification();
+  selfTestResponseClassification();
     await selfTestOverflow();
   } else {
     main().catch((error) => {
