@@ -134,12 +134,15 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
       if (!response.ok) {
         throw new Error("Failed to load goal details");
       }
-      const data: unknown = await response.json();
-      if (data && typeof data === "object" && "goal" in data) {
-        setGoal((data as { goal: GoalDetail }).goal);
-      } else {
-        setGoal(data as GoalDetail);
-      }
+      const body: unknown = await response.json();
+      // The route answers `{ success, data: GoalDetail }`. This looked for a
+      // `goal` key the route has never returned, then fell through to
+      // assigning the envelope itself — so `goal.status` was undefined and
+      // `.charAt(0)` threw. The page showed "We couldn't load your financial
+      // data" for a goal that had loaded perfectly. The `as GoalDetail` cast
+      // is what kept tsc quiet about it.
+      const envelope = body as { data?: GoalDetail; goal?: GoalDetail } | null;
+      setGoal(envelope?.data ?? envelope?.goal ?? (body as GoalDetail));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "An unexpected error occurred"
@@ -295,8 +298,10 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
                     <span
                       className={`inline-block text-xs px-2 py-1 rounded-full font-medium ${getStatusBadgeClass(goal.status)}`}
                     >
-                      {goal.status.charAt(0).toUpperCase() +
-                        goal.status.slice(1)}
+                      {goal.status
+                        ? goal.status.charAt(0).toUpperCase() +
+                          goal.status.slice(1)
+                        : "Unknown"}
                     </span>
                   </div>
                 </div>
