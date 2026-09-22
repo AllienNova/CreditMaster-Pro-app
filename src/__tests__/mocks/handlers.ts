@@ -926,161 +926,125 @@ export const handlers = [
   ),
 
   // 10. Credit Repair - AI Credit Repair Strategy
+  //
+  // Realigned with the route, which now derives everything from the caller's
+  // own accounts. The old handler answered with the route's former fabricated
+  // payload — a Capital One late payment at 85%, a Chase card at 78%
+  // utilization, repairScore 88 — so any component test written against it was
+  // asserting invented data. Names are generic on purpose: a fixture that
+  // names a real creditor reads as real to whoever edits it next.
   rest.get(
     `${BASE_URL}/api/financial/credit-repair/ai-strategy`,
     (req, res, ctx) => {
       return res(
         ctx.json({
+          success: true,
           data: {
-            repairScore: 88,
-            quickWins: [
-              "Pay down Chase card from 78% to 20% utilization",
-              "Dispute duplicate account on Experian report",
-              "Set up autopay for all credit cards to prevent future late payments",
-            ],
             prioritizedActions: [
               {
-                id: "1",
-                title: "Dispute inaccurate late payment",
-                description:
-                  "Challenge the late payment mark on your Capital One account from March 2024",
+                id: "acct-collection",
+                title: "Dispute collection account",
+                description: "Collection reported by Example Collections",
                 category: "dispute",
-                impact: 45,
-                successProbability: 85,
-                timeframe: "30-45 days",
+                impact: 22,
+                successProbability: 68,
+                timeframe: "30 days",
                 difficulty: "medium",
                 priority: "critical",
                 steps: [
-                  "Gather proof of on-time payment (bank statements, confirmation emails)",
-                  "File dispute with all three credit bureaus online",
-                  "Follow up every 10 days until resolved",
+                  "Request validation of the debt",
+                  "File a dispute with the reporting bureau",
                 ],
-                estimatedCost: "$0 (DIY) or $50-100 (professional letter)",
+                estimatedCost: "$0",
+                timeframeDays: 30,
               },
               {
-                id: "2",
-                title: "Negotiate pay-for-delete with collection agency",
-                description:
-                  "Contact ABC Collections to remove $450 medical debt in exchange for payment",
-                category: "negotiation",
-                impact: 35,
-                successProbability: 65,
-                timeframe: "45-60 days",
+                id: "utilization",
+                title: "Reduce revolving utilization to 10%",
+                description: "Pay down $3,500 across 1 revolving account",
+                category: "utilization",
+                impact: 18,
+                successProbability: 90,
+                timeframe: "60 days",
                 difficulty: "medium",
                 priority: "high",
-                steps: [
-                  "Request debt validation letter",
-                  "Negotiate settlement at 50-70% of balance",
-                  "Get pay-for-delete agreement in writing before paying",
-                ],
-                estimatedCost: "$225-315 (50-70% of $450)",
+                steps: ["Pay $3,500 before the next statement close"],
+                estimatedCost: "$3,500",
+                timeframeDays: 60,
               },
             ],
             impactPredictions: [
               {
-                action: "Pay down utilization to 10%",
-                currentScore: 620,
-                predictedScore: 675,
-                scoreIncrease: 55,
-                confidence: 90,
-                timeToImpact: "30-45 days",
+                action: "Dispute collection account",
+                currentScore: 640,
+                predictedScore: 662,
+                scoreIncrease: 22,
+                confidence: 70,
+                timeToImpact: "30 days",
               },
               {
-                action: "Remove late payment",
-                currentScore: 620,
-                predictedScore: 665,
-                scoreIncrease: 45,
-                confidence: 75,
-                timeToImpact: "60-90 days",
+                action: "Reduce revolving utilization to 10%",
+                currentScore: 640,
+                predictedScore: 658,
+                scoreIncrease: 18,
+                confidence: 90,
+                timeToImpact: "60 days",
               },
             ],
             timelineEstimates: [
               {
-                phase: "Immediate Actions (0-30 days)",
+                phase: "Phase 1: Immediate actions (0-30 days)",
                 duration: "30 days",
-                actions: [
-                  "Pay down credit card balances",
-                  "Set up autopay",
-                  "File disputes for inaccurate items",
-                ],
-                expectedScoreRange: {
-                  min: 620,
-                  max: 645,
-                },
-                milestones: [
-                  "Utilization below 30%",
-                  "All disputes filed",
-                  "Autopay confirmed",
-                ],
+                actions: ["Dispute collection account"],
+                expectedScoreRange: { min: 640, max: 662 },
+                milestones: ["Dispute collection account — 30 days"],
               },
               {
-                phase: "Short-term Progress (30-90 days)",
-                duration: "60 days",
-                actions: [
-                  "Follow up on disputes",
-                  "Negotiate pay-for-delete agreements",
-                  "Maintain low utilization",
-                ],
-                expectedScoreRange: {
-                  min: 645,
-                  max: 685,
-                },
-                milestones: [
-                  "First dispute resolved",
-                  "Collection account removed",
-                  "Utilization below 10%",
-                ],
+                phase: "Phase 2: Follow-through (30-60 days)",
+                duration: "30 days",
+                actions: ["Reduce revolving utilization to 10%"],
+                expectedScoreRange: { min: 662, max: 680 },
+                milestones: ["Reduce revolving utilization to 10% — 60 days"],
               },
             ],
             successMetrics: {
-              overallSuccessProbability: 82,
-              estimatedScoreIncrease: 100,
-              estimatedTimeframe: "90-120 days",
-              confidenceLevel: "high",
+              overallSuccessProbability: 68,
+              estimatedScoreIncrease: 40,
+              estimatedTimeframe: "60 days",
+              confidenceLevel: "medium",
               riskFactors: [
-                "Collection agency may not agree to pay-for-delete",
-                "Disputes may be rejected if insufficient evidence",
-                "New late payments would significantly harm progress",
+                "Bureau may verify the collection as reported",
               ],
             },
             strategyOptimizations: [
               {
-                id: "1",
-                strategy: "Aggressive Dispute Strategy",
+                id: "strategy-dispute",
+                strategy: "Dispute-led repair",
                 description:
-                  "Challenge all negative items simultaneously for maximum impact",
+                  "Challenge the 1 disputable item on your report under the FCRA.",
                 pros: [
-                  "Fastest potential score improvement",
-                  "Multiple items may be removed due to bureau errors",
+                  "Costs nothing — the bureaus must investigate at their own expense",
                 ],
                 cons: [
-                  "May trigger closer scrutiny of your credit file",
-                  "Could be seen as frivolous if items are accurate",
+                  "An accurate item that is verified will stay on the report",
                 ],
-                bestFor: [
-                  "Accounts with known inaccuracies",
-                  "Time-sensitive credit needs (mortgage, car loan)",
-                ],
-                expectedOutcome: "+45-65 points in 60-90 days",
-                successRate: 78,
-              },
-              {
-                id: "2",
-                strategy: "Conservative Negotiation Strategy",
-                description: "Focus on pay-for-delete and goodwill adjustments",
-                pros: [
-                  "Lower risk approach",
-                  "Builds positive relationships with creditors",
-                ],
-                cons: ["Slower results", "May cost more money upfront"],
-                bestFor: [
-                  "Accurate negative items",
-                  "Long-term credit building",
-                ],
-                expectedOutcome: "+30-50 points in 90-120 days",
-                successRate: 85,
+                bestFor: ["Reports carrying items you believe are inaccurate"],
+                expectedOutcome: "Up to 22 points in about 30 days",
+                successRate: 68,
               },
             ],
+            repairScore: 54,
+            quickWins: ["Pay $3,500 before the next statement close"],
+          },
+          _meta: {
+            dataSourcesUsed: [
+              "credit_accounts",
+              "credit_scores",
+              "ai-dispute-analyzer",
+              "credit-score-simulator",
+            ],
+            accountsRead: 2,
+            scoreOnFile: true,
           },
         }),
       );

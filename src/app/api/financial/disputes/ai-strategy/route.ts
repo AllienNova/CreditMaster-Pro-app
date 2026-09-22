@@ -9,9 +9,10 @@ import {
   type DisputeStrategy,
 } from "@/lib/credit-repair/ai-dispute-analyzer";
 import {
+  bureauOf,
   describeItem,
   toCreditReportItem,
-  type CreditAccountRow,
+  type AccountJoinRow,
 } from "@/lib/credit-repair/credit-account-items";
 
 /**
@@ -42,21 +43,6 @@ const NO_STRATEGY_STEPS = [
   "Link a credit report so disputable items can be identified",
   "Once accounts are imported, this page ranks them by success probability",
 ];
-
-type AccountJoinRow = CreditAccountRow & {
-  credit_reports: { bureau: string | null } | { bureau: string | null }[] | null;
-};
-
-/** Supabase returns an embedded row as an object or a one-element array. */
-function bureauOf(row: AccountJoinRow): CreditReportItem["bureau"] | null {
-  const embedded = Array.isArray(row.credit_reports)
-    ? row.credit_reports[0]
-    : row.credit_reports;
-  const value = (embedded?.bureau ?? "").trim().toLowerCase();
-  return value === "experian" || value === "equifax" || value === "transunion"
-    ? value
-    : null;
-}
 
 function toDifficulty(confidence: number): "easy" | "medium" | "hard" {
   if (confidence >= 0.75) return "easy";

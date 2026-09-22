@@ -29,6 +29,29 @@ export interface CreditAccountRow {
   payment_history: unknown;
 }
 
+/** A `credit_accounts` row selected with `credit_reports!inner(bureau)`. */
+export type AccountJoinRow = CreditAccountRow & {
+  credit_reports: { bureau: string | null } | { bureau: string | null }[] | null;
+};
+
+/**
+ * Bureau from the embedded parent row, or null.
+ *
+ * Supabase returns an embedded one-to-one as an object on some queries and as a
+ * one-element array on others, so both are handled. An unrecognised or absent
+ * bureau yields null and the caller drops the account — see the note above on
+ * why there is no defensible default.
+ */
+export function bureauOf(row: AccountJoinRow): CreditReportItem["bureau"] | null {
+  const embedded = Array.isArray(row.credit_reports)
+    ? row.credit_reports[0]
+    : row.credit_reports;
+  const value = (embedded?.bureau ?? "").trim().toLowerCase();
+  return value === "experian" || value === "equifax" || value === "transunion"
+    ? value
+    : null;
+}
+
 /** Statuses that represent real adverse reporting, not merely "not current". */
 const ADVERSE_STATUSES = new Set([
   "charged_off",

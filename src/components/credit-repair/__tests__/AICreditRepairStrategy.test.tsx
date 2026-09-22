@@ -51,7 +51,7 @@ describe("AICreditRepairStrategy", () => {
       );
 
       // Score of 88/100 from mock data
-      expect(screen.getByText(/88\/100/)).toBeInTheDocument();
+      expect(screen.getByText(/54\/100/)).toBeInTheDocument();
     });
 
     it("should display success metrics", async () => {
@@ -68,18 +68,18 @@ describe("AICreditRepairStrategy", () => {
 
       // Check for success probability
       expect(screen.getByText(/Success Probability/i)).toBeInTheDocument();
-      expect(screen.getByText(/82%/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/68%/i).length).toBeGreaterThan(0);
 
       // Check for estimated score increase
       expect(screen.getByText(/Expected Increase/i)).toBeInTheDocument();
-      expect(screen.getByText(/\+100 pts/i)).toBeInTheDocument();
+      expect(screen.getByText(/\+40 pts/i)).toBeInTheDocument();
 
       // Check for timeframe - use getAllByText since it appears multiple times
-      const timeframeElements = screen.getAllByText(/90-120 days/i);
+      const timeframeElements = screen.getAllByText(/60 days/i);
       expect(timeframeElements.length).toBeGreaterThan(0);
 
       // Check for confidence level
-      expect(screen.getByText(/HIGH CONFIDENCE/i)).toBeInTheDocument();
+      expect(screen.getByText(/MEDIUM CONFIDENCE/i)).toBeInTheDocument();
     });
 
     it("should display quick wins", async () => {
@@ -96,8 +96,9 @@ describe("AICreditRepairStrategy", () => {
 
       // Check for quick win description
       expect(
-        screen.getByText(/Pay down Chase card from 78% to 20% utilization/i),
-      ).toBeInTheDocument();
+        screen.getAllByText(/Pay \$3,500 before the next statement close/i)
+          .length,
+      ).toBeGreaterThan(0);
     });
 
     it("should display prioritized actions", async () => {
@@ -114,15 +115,15 @@ describe("AICreditRepairStrategy", () => {
 
       // Check for action title
       expect(
-        screen.getByText(/Dispute inaccurate late payment/i),
-      ).toBeInTheDocument();
+        screen.getAllByText(/Dispute collection account/i).length,
+      ).toBeGreaterThan(0);
 
       // Check for impact - use getAllByText since +45 appears multiple times
-      const impactElements = screen.getAllByText(/\+45/i);
+      const impactElements = screen.getAllByText(/\+22/i);
       expect(impactElements.length).toBeGreaterThan(0);
 
       // Check for success probability - use getAllByText since it appears multiple times
-      const successElements = screen.getAllByText(/85% success/i);
+      const successElements = screen.getAllByText(/90%/i);
       expect(successElements.length).toBeGreaterThan(0);
 
       // Check for priority
@@ -143,14 +144,14 @@ describe("AICreditRepairStrategy", () => {
 
       // Check for action name
       expect(
-        screen.getByText(/Pay down utilization to 10%/i),
-      ).toBeInTheDocument();
+        screen.getAllByText(/Reduce revolving utilization to 10%/i).length,
+      ).toBeGreaterThan(0);
 
       // Check for score transition (620 → 675)
-      expect(screen.getByText(/620 → 675/)).toBeInTheDocument();
+      expect(screen.getByText(/640 → 662/)).toBeInTheDocument();
 
       // Check for score increase
-      expect(screen.getByText(/\+55 pts/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/\+22 pts/i).length).toBeGreaterThan(0);
     });
 
     it("should display timeline estimates", async () => {
@@ -169,7 +170,7 @@ describe("AICreditRepairStrategy", () => {
       ).toBeInTheDocument();
 
       // Check for expected score range
-      expect(screen.getByText(/620 - 645/i)).toBeInTheDocument();
+      expect(screen.getByText(/640 - 662/i)).toBeInTheDocument();
     });
 
     it("should display strategy optimizations", async () => {
@@ -186,15 +187,15 @@ describe("AICreditRepairStrategy", () => {
 
       // Check for strategy name
       expect(
-        screen.getByText(/Aggressive Dispute Strategy/i),
+        screen.getByText(/Dispute-led repair/i),
       ).toBeInTheDocument();
 
       // Check for success rate
-      expect(screen.getByText(/78% success/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/68% success/i).length).toBeGreaterThan(0);
 
       // Check for expected outcome
       expect(
-        screen.getByText(/\+45-65 points in 60-90 days/i),
+        screen.getByText(/Up to 22 points in about 30 days/i),
       ).toBeInTheDocument();
     });
 
@@ -212,7 +213,7 @@ describe("AICreditRepairStrategy", () => {
 
       // Check for risk factor
       expect(
-        screen.getByText(/Collection agency may not agree to pay-for-delete/i),
+        screen.getByText(/Bureau may verify the collection as reported/i),
       ).toBeInTheDocument();
     });
   });
