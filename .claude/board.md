@@ -1986,3 +1986,67 @@ Scope: ADR 0015 M0 and M0.5 isolated local verification environment, migration r
 ### [CC-3ba124@aliennovastudio] 2026-09-15T13:43:01Z — START
 cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
 plan: (session started)
+
+### [CC-3ba124@aliennovastudio] 2026-09-15T16:27:13Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-3ba124@aliennovastudio] 2026-09-17T01:43:42Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-3ba124@aliennovastudio] 2026-09-18T01:58:22Z — END
+summary: (session ended; see files for changes); recent commits: 2065d45 chore: shard driver for the web visual sweep, plus a session handoff|8fce7a2 fix(schema): `subscriptions` is two tables wearing one name, and 16 more are declared twice
+files: .claude/.board.last-seen, .claude/board.md, .claude/settings.local.json, TASK_TRACKER.md, context-recovery.md, docs/specs/evidence/local-seed-verification.json
+
+### [CC-c8a878@aliennovastudio] 2026-09-21T20:56:26Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-c8a878@aliennovastudio] 2026-09-21T21:17:47Z — END
+summary: (session ended; see files for changes)
+files: .claude/.board.last-seen, .claude/board.md, .claude/settings.local.json, TASK_TRACKER.md, context-recovery.md, docs/specs/evidence/local-seed-verification.json
+
+### [CC-3ba124@aliennovastudio] 2026-09-21T21:20:58Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-3ba124@aliennovastudio] 2026-09-21T21:40:22Z — END
+summary: (session ended; see files for changes)
+files: .claude/.board.last-seen, .claude/board.md, .claude/settings.local.json, TASK_TRACKER.md, context-recovery.md, docs/specs/evidence/local-seed-verification.json
+
+### [CC-3ba124@aliennovastudio] 2026-09-21T22:29:12Z — END
+summary: (session ended; see files for changes)
+files: .claude/.board.last-seen, .claude/board.md, .claude/settings.local.json, TASK_TRACKER.md, context-recovery.md, docs/specs/evidence/local-seed-verification.json
+
+### [CC-3ba124@aliennovastudio] 2026-09-21T22:35:30Z — END
+summary: (session ended; see files for changes)
+files: .claude/.board.last-seen, .claude/board.md, .claude/settings.local.json, TASK_TRACKER.md, context-recovery.md, docs/specs/evidence/local-seed-verification.json
+
+### [CC-3ba124@aliennovastudio] 2026-09-21T22:44:20Z — END
+summary: (session ended; see files for changes)
+files: .claude/.board.last-seen, .claude/board.md, .claude/settings.local.json, TASK_TRACKER.md, context-recovery.md, docs/specs/evidence/local-seed-verification.json
+
+### [CC-3ba124@aliennovastudio] 2026-09-21T23:11:25Z — END
+summary: (session ended; see files for changes)
+files: .claude/.board.last-seen, .claude/board.md, .claude/settings.local.json, TASK_TRACKER.md, context-recovery.md, docs/specs/evidence/local-seed-verification.json
+
+### [CC-3ba124@aliennovastudio] 2026-09-22T01:19:31Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-3ba124@aliennovastudio] 2026-09-22T02:59:48Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-f1ef17@aliennovastudio] 2026-10-22T21:48:22Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-3ba124@aliennovastudio] 2026-10-22T21:58:31Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
+
+### [CC-171ead@aliennovastudio] 2026-10-22T21:59:29Z — START
+cwd: /Users/kimalhonourdjam/Documents/Projects/Github Projects/Fynvita
+plan: (session started)
