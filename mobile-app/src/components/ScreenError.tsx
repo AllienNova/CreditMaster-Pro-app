@@ -66,6 +66,8 @@ export function ScreenError({
             style={styles.retryButton}
             onPress={onRetry}
             testID="screen-error-retry"
+            accessibilityRole="button"
+            accessibilityLabel="Try again"
           >
             {/* "Try Again", not "Try again": that is the copy these 17
                 screens already used and that their tests assert. Changing it

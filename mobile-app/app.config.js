@@ -24,7 +24,12 @@ export default {
     orientation: "portrait",
     icon: "./assets/icon.png",
     scheme: "fynvita",
-    userInterfaceStyle: "automatic",
+    // Light only until screens adopt useTheme(). 199 screens import
+    // `lightTheme as theme` directly, so under system dark mode the root
+    // header and status bar went dark while most screens stayed white, with
+    // light status-bar text on a white background. Flip back to "automatic"
+    // once the lightTheme → useTheme() migration lands.
+    userInterfaceStyle: "light",
     splash: {
       image: "./assets/splash.png",
       resizeMode: "contain",

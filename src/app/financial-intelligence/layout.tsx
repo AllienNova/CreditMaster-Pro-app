@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Disclosure } from "@/components/compliance/Disclosure";
 
 export const metadata: Metadata = {
   title: {
@@ -14,5 +15,10 @@ export default function FinancialIntelligenceLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return (
+    <>
+      {children}
+      <Disclosure variant="advice" />
+    </>
+  );
 }

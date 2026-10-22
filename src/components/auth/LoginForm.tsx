@@ -7,11 +7,18 @@ import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase/client";
 import PasskeyLoginButton from "./PasskeyLoginButton";
 import { BrandMark } from "@/components/brand";
+import { MfaChallengeStep } from "./MfaChallengeStep";
+import { safeRedirectPath } from "@/lib/navigation/safe-redirect";
 
 export default function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { signIn, loading, error: authError } = useAuth();
+  const [needsMfa, setNeedsMfa] = useState(false);
+
+  // Only ever navigate to a same-origin path (no open redirect via ?redirect=).
+  const goToDestination = () =>
+    router.push(safeRedirectPath(searchParams.get("redirect")));
 
   const [formData, setFormData] = useState({
     email: "",
@@ -35,9 +42,15 @@ export default function LoginForm() {
     const success = await signIn(formData);
 
     if (success) {
-      // Redirect to the page they were trying to access, or dashboard
-      const redirect = searchParams.get("redirect") || "/dashboard";
-      router.push(redirect);
+      // Users with a verified authenticator sign in at aal1 and must step up
+      // to aal2 before any protected API will answer them.
+      const supabase = createClient();
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+        setNeedsMfa(true);
+        return;
+      }
+      goToDestination();
     } else {
       setError(authError || "Failed to sign in");
     }
@@ -74,6 +87,23 @@ export default function LoginForm() {
       setOauthLoading(null);
     }
   };
+
+  if (needsMfa) {
+    return (
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-8 w-full max-w-md border border-gray-100 dark:border-slate-700">
+        <MfaChallengeStep
+          onVerified={goToDestination}
+          onCancel={async () => {
+            // Sign out of the half-finished (aal1) session without navigating,
+            // so ?redirect= survives for the next attempt.
+            await createClient().auth.signOut();
+            setNeedsMfa(false);
+            setFormData({ email: formData.email, password: "" });
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-8 w-full max-w-md border border-gray-100 dark:border-slate-700">
@@ -290,9 +320,8 @@ export default function LoginForm() {
           email={formData.email || undefined}
           disabled={loading || oauthLoading !== null}
           onSuccess={async (result) => {
-            // User authenticated with passkey, redirect to dashboard
-            const redirect = searchParams.get("redirect") || "/dashboard";
-            router.push(redirect);
+            // User authenticated with passkey
+            goToDestination();
           }}
           onError={(errorMsg) => {
             setError(errorMsg);

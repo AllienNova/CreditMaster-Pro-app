@@ -120,9 +120,9 @@ export default function PricingPage() {
           </div>
           <p className="text-sm text-gray-500 dark:text-slate-400">
             <strong className="text-emerald-600 dark:text-emerald-400">
-              30-day money-back guarantee
+              Start free
             </strong>{" "}
-            — Not satisfied? Get a full refund.
+            — upgrade or cancel anytime.
           </p>
         </div>
       </section>
@@ -326,7 +326,7 @@ export default function PricingPage() {
                     clipRule="evenodd"
                   />
                 </svg>
-                <span>SOC 2 Type II certified</span>
+                <span>Encrypted in transit &amp; at rest</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg
@@ -351,7 +351,7 @@ export default function PricingPage() {
                 >
                   <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                 </svg>
-                <span>50,000+ satisfied users</span>
+                <span>Free plan, no card required</span>
               </div>
             </div>
           </div>
@@ -728,7 +728,7 @@ export default function PricingPage() {
               },
               {
                 q: "Is my financial data secure?",
-                a: "Yes. We use bank-level 256-bit encryption, are SOC 2 Type II certified, and fully compliant with GDPR and CCPA. We never sell your personal data or use it for advertising.",
+                a: "Yes. We encrypt your data in transit and at rest, and we support your GDPR and CCPA rights to access, export and delete it. We never sell your personal data or use it for advertising.",
               },
               {
                 q: "What makes the Family plan worth it?",
@@ -758,8 +758,7 @@ export default function PricingPage() {
             Ready for complete financial vitality?
           </h2>
           <p className="text-xl text-white/80 mb-8">
-            Join 50,000+ users who&apos;ve transformed their financial lives
-            with Fynvita.
+            Start free and see where your money and credit stand in minutes.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link

@@ -112,6 +112,11 @@ const rolePermissions: Record<Role, Permission[]> = {
     "documents:upload",
     "documents:delete",
     "billing:read",
+    // Every user must be able to buy, change or cancel THEIR OWN plan. Without
+    // this, POST /api/payment/billing/plan (the only route that checks it, and
+    // it acts only on the caller's own subscription) answered 403 to every
+    // free user trying to upgrade — and nothing ever grants the premium role.
+    "billing:update",
     "credit:read",
     "credit:update_settings",
     "credit:analyze",

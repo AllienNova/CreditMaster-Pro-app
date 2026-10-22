@@ -11,6 +11,7 @@ import {
   ArrowTrendingUpIcon,
 } from "@heroicons/react/24/outline";
 import { Icon } from "@/components/ui/Icon";
+import { readIntendedPlan } from "@/lib/billing/intended-plan";
 
 const analysisSteps = [
   { id: 1, label: "Analyzing credit reports", duration: 2000 },
@@ -37,32 +38,11 @@ function calculateInitialVitalityScore(currentScore: string): {
 
   const creditScore = scoreMap[currentScore] || 60;
 
-  // Estimate other components based on credit score correlation
-  const spending = Math.min(
-    100,
-    Math.max(30, creditScore - 10 + Math.random() * 20),
-  );
-  const savings = Math.min(
-    100,
-    Math.max(25, creditScore - 15 + Math.random() * 20),
-  );
-  const debt = Math.min(
-    100,
-    Math.max(35, creditScore - 5 + Math.random() * 15),
-  );
-  const investments = Math.min(
-    100,
-    Math.max(20, creditScore - 20 + Math.random() * 25),
-  );
-
-  // Calculate weighted overall score
-  const overall = Math.round(
-    creditScore * 0.25 +
-      spending * 0.2 +
-      savings * 0.2 +
-      debt * 0.2 +
-      investments * 0.15,
-  );
+  // Only the credit component is grounded in anything the user told us (their
+  // self-reported score range). Spending, savings, debt and investment
+  // components used to be invented with Math.random(); they are omitted until
+  // real account data exists.
+  const overall = Math.round(creditScore);
 
   // Determine grade
   let grade = "F";
@@ -78,31 +58,31 @@ function calculateInitialVitalityScore(currentScore: string): {
     grade,
     components: {
       credit: Math.round(creditScore),
-      spending: Math.round(spending),
-      savings: Math.round(savings),
-      debt: Math.round(debt),
-      investments: Math.round(investments),
     },
   };
 }
 
+// What to look for once a report is pulled. These are NOT findings: no report
+// has been pulled at this point, so no counts and no point estimates. (This
+// list used to read "3 Late Payments", "2 Collection Accounts" with "+20-40
+// pts" — invented findings presented as discovered on the user's report.)
 const quickWins = [
   {
-    title: "3 Late Payments",
-    description: "Eligible for goodwill removal",
-    impact: "+15-25 pts",
+    title: "Isolated late payments",
+    description: "A goodwill letter can ask a lender to remove one",
+    impact: "Check after first pull",
     icon: "banknotes",
   },
   {
-    title: "2 Collection Accounts",
-    description: "Can be disputed for deletion",
-    impact: "+20-40 pts",
+    title: "Inaccurate collections",
+    description: "Errors on your report can be disputed with the bureau",
+    impact: "Check after first pull",
     icon: "user",
   },
   {
-    title: "High Utilization",
-    description: "Pay down to 30% for quick boost",
-    impact: "+10-20 pts",
+    title: "High utilization",
+    description: "Paying balances below 30% of limits often helps quickly",
+    impact: "Check after first pull",
     icon: "document-text",
   },
 ];
@@ -145,6 +125,13 @@ export default function OnboardingCompletePage() {
   // Get payday info
   const connectData = progress.form_data?.step_4 || {};
   const hasPaydaySetup = connectData.payFrequency && connectData.nextPayDate;
+
+  // Plan chosen on /pricing before signup, carried here so the user can
+  // finish what they came for instead of landing on Free.
+  const [intendedPlan, setIntendedPlan] = useState<string | null>(null);
+  useEffect(() => {
+    setIntendedPlan(readIntendedPlan());
+  }, []);
 
   useEffect(() => {
     if (currentStep < analysisSteps.length) {
@@ -284,15 +271,16 @@ export default function OnboardingCompletePage() {
                 <div className="inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-800/20 rounded-full mb-4">
                   <ArrowTrendingUpIcon className="w-5 h-5" />
                   <span className="font-semibold">
-                    Your Financial Vitality Score
+                    Your starting estimate
                   </span>
                 </div>
                 <h2 className="text-3xl font-bold mb-2">
                   Grade: {vitalityScore.grade}
                 </h2>
                 <p className="text-white/80 max-w-md">
-                  This is your starting point. Follow our personalized plan to
-                  improve your financial health across all areas.
+                  Based only on the credit range you selected. Connect your
+                  accounts to see your full Financial Vitality Score across
+                  spending, savings, debt and investments.
                 </p>
               </div>
             </div>
@@ -300,7 +288,7 @@ export default function OnboardingCompletePage() {
             {/* Component Breakdown */}
             <div className="mt-8 pt-6 border-t border-white/20">
               <p className="text-sm text-white/70 mb-4">Score Breakdown</p>
-              <div className="grid grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
                 {Object.entries(vitalityScore.components).map(
                   ([key, value]) => (
                     <div key={key} className="text-center">
@@ -383,10 +371,11 @@ export default function OnboardingCompletePage() {
         <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-6">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
             <span></span>
-            Your Quick Wins
+            Common quick wins
           </h2>
           <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
-            We found these opportunities that can boost your score quickly:
+            Once your report is in, these are the first things we&apos;ll
+            check for you:
           </p>
           <div className="space-y-3">
             {quickWins.map((win, i) => (
@@ -405,13 +394,34 @@ export default function OnboardingCompletePage() {
                     </p>
                   </div>
                 </div>
-                <span className="text-emerald-600 font-bold text-lg">
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium text-sm">
                   {win.impact}
                 </span>
               </div>
             ))}
           </div>
         </div>
+
+        {intendedPlan && (
+          <div className="rounded-xl border-2 border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="font-semibold text-gray-900 dark:text-white">
+                Finish activating your{" "}
+                <span className="capitalize">{intendedPlan.replace(/[-_]/g, " ")}</span>{" "}
+                plan
+              </p>
+              <p className="text-sm text-gray-600 dark:text-slate-300">
+                You picked it before signing up. Checkout takes about a minute.
+              </p>
+            </div>
+            <Link
+              href={`/billing/subscription?plan=${encodeURIComponent(intendedPlan)}`}
+              className="min-h-[44px] inline-flex items-center justify-center px-5 py-2 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700"
+            >
+              Continue to checkout
+            </Link>
+          </div>
+        )}
 
         {/* Personalized Action Plan */}
         {selectedGoals.length > 0 && (
@@ -463,7 +473,6 @@ export default function OnboardingCompletePage() {
         <div className="flex items-center gap-4 mt-4 text-xs text-gray-400 dark:text-slate-500">
           <span>No credit card required</span>
           <span>Cancel anytime</span>
-          <span>30-day money-back guarantee</span>
         </div>
       </div>
     </div>

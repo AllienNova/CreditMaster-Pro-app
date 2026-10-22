@@ -128,7 +128,7 @@ export default function LoansScreen() {
           {
             icon: "trending-down",
             label: "Refinance",
-            route: "/loans/refinance",
+            route: "/recommendations/loans",
           },
         ].map((action, i) => (
           <TouchableOpacity
@@ -173,7 +173,7 @@ export default function LoansScreen() {
         <TouchableOpacity
           key={loan.id}
           style={styles.loanCard}
-          onPress={() => router.push(`/loans/${loan.id}` as never)}
+          onPress={() => router.push(`/student-loans/${loan.id}`)}
         >
           <View style={styles.loanHeader}>
             <View>

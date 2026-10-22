@@ -61,6 +61,7 @@ function makeChain(opts: {
   chain.delete = jest.fn().mockReturnValue(chain);
   chain.eq = jest.fn().mockReturnValue(chain);
   chain.in = jest.fn().mockReturnValue(chain);
+  chain.is = jest.fn().mockReturnValue(chain);
   chain.order = jest.fn().mockReturnValue(chain);
   chain.limit = jest.fn().mockReturnValue(chain);
   chain.single = jest.fn().mockImplementation(() => {
@@ -325,5 +326,70 @@ describe("SubscriptionService › handleSubscriptionCreated — WBH-04 throw on 
 
     // tierFromPriceId must NOT be called — we returned early
     expect(mockTierFromPriceId).not.toHaveBeenCalled();
+  });
+});
+
+
+// ── ensureStripeCustomer (lazy customer for a first upgrade) ─────────────────
+
+describe("ensureStripeCustomer", () => {
+  const row = (stripe: string | null) => ({
+    id: "u1",
+    full_name: "Ada L",
+    subscription_tier: "free",
+    subscription_status: "active",
+    stripe_customer_id: stripe,
+    created_at: "2026-01-01",
+    updated_at: "2026-01-01",
+  });
+
+  it("returns the existing customer without calling Stripe", async () => {
+    const createCustomer = jest.fn();
+    const svc = await loadSvc({
+      supabaseChain: makeChain({ singleResults: [{ data: row("cus_old"), error: null }] }),
+      mockStripeService: { createCustomer },
+    });
+    await expect(svc.ensureStripeCustomer("u1", "a@x.com")).resolves.toBe("cus_old");
+    expect(createCustomer).not.toHaveBeenCalled();
+  });
+
+  it("creates one idempotently and saves it only if still unset", async () => {
+    const createCustomer = jest.fn().mockResolvedValue({ id: "cus_new" });
+    const chain = makeChain({
+      singleResults: [{ data: row(null), error: null }],
+      updateResult: { data: [{ stripe_customer_id: "cus_new" }], error: null },
+    });
+    const svc = await loadSvc({ supabaseChain: chain, mockStripeService: { createCustomer } });
+
+    await expect(svc.ensureStripeCustomer("u1", "a@x.com")).resolves.toBe("cus_new");
+    expect(createCustomer).toHaveBeenCalledWith("a@x.com", "Ada L", { userId: "u1" }, {
+      idempotencyKey: "fynvita-customer-u1",
+    });
+    expect(chain.is).toHaveBeenCalledWith("stripe_customer_id", null);
+  });
+
+  it("uses the winner's id when a concurrent request saved first", async () => {
+    const createCustomer = jest.fn().mockResolvedValue({ id: "cus_mine" });
+    const chain = makeChain({
+      singleResults: [
+        { data: row(null), error: null },
+        { data: row("cus_winner"), error: null },
+      ],
+      updateResult: { data: [], error: null },
+    });
+    const svc = await loadSvc({ supabaseChain: chain, mockStripeService: { createCustomer } });
+    await expect(svc.ensureStripeCustomer("u1", "a@x.com")).resolves.toBe("cus_winner");
+  });
+
+  it("refuses when there is no profile row to save the customer to", async () => {
+    const createCustomer = jest.fn();
+    const svc = await loadSvc({
+      supabaseChain: makeChain({
+        singleResults: [{ data: null, error: { code: "PGRST116", message: "no rows" } }],
+      }),
+      mockStripeService: { createCustomer },
+    });
+    await expect(svc.ensureStripeCustomer("u1", "a@x.com")).rejects.toThrow(/Profile not found/);
+    expect(createCustomer).not.toHaveBeenCalled();
   });
 });

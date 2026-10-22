@@ -32,7 +32,17 @@ const publicRoutes = [
   "/about",
   "/contact",
   "/credit/factors",
+  // Legal + marketing pages must be readable before signup: the signup form's
+  // "I agree to the Terms" checkbox links here, and consent to a document the
+  // visitor cannot open is not informed consent.
+  "/terms",
+  "/privacy-policy",
+  "/features",
 ];
+
+// Marketing landing pages matched EXACTLY. Prefix-matching "/credit" or
+// "/loans" would also make the signed-in app pages beneath them public.
+const publicExactRoutes = ["/credit", "/invest", "/financial-hub", "/loans"];
 
 // Define admin-only routes
 const adminRoutes = ["/admin"];
@@ -212,7 +222,8 @@ export async function middleware(request: NextRequest) {
   if (
     publicRoutes.some(
       (route) => pathname === route || pathname.startsWith(`${route}/`),
-    )
+    ) ||
+    publicExactRoutes.includes(pathname)
   ) {
     const response = NextResponse.next();
     return addSecurityHeaders(handleCORS(request, response));

@@ -66,11 +66,6 @@ export default function SettingsScreen() {
       title: "Preferences",
       items: [
         {
-          icon: "color-palette",
-          title: "Appearance",
-          route: "/settings/appearance",
-        },
-        {
           icon: "git-compare",
           title: "Transaction Rules",
           route: "/settings/transaction-rules",
@@ -78,7 +73,7 @@ export default function SettingsScreen() {
         {
           icon: "download",
           title: "Export Data",
-          route: "/settings/data-export",
+          route: "/settings/privacy",
         },
       ],
     },

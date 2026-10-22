@@ -18,14 +18,14 @@ import Image from "next/image";
 import type { Metadata } from "next";
 import Header from "@/components/ui/Header";
 import Footer from "@/components/ui/Footer";
-import { FadeIn, StaggerList, ScrollReveal, AnimatedNumber } from "@/components/ui/animations";
+import { FadeIn, StaggerList, ScrollReveal } from "@/components/ui/animations";
 import { LaptopFrame, PhoneFrame, LaptopScreenMockup, MobileScreenMockup } from "@/components/ui/DeviceMockup";
 
 export const metadata: Metadata = {
   title:
     "Fynvita - The Premier Financial Wellness Platform | AI-Powered Credit, Wealth & Investment Intelligence",
   description:
-    "Industry-leading financial wellness technology. AI-powered credit optimization, real-time financial health monitoring, and institutional-grade investment intelligence. Trusted by 50,000+ users.",
+    "Industry-leading financial wellness technology. AI-powered credit optimization, real-time financial health monitoring, and institutional-grade investment intelligence.",
   openGraph: {
     title: "Fynvita - Your Financial Vitality",
     description:
@@ -320,7 +320,7 @@ export default function LandingPage() {
                     Bank-Level Security
                   </p>
                   <p className="text-xs text-gray-500 dark:text-slate-400">
-                    SOC 2 Type II Certified
+                    Encrypted in transit &amp; at rest
                   </p>
                 </div>
               </div>
@@ -336,10 +336,10 @@ export default function LandingPage() {
                 </div>
                 <div className="text-left">
                   <p className="font-bold text-gray-900 dark:text-white">
-                    50,000+ Users
+                    Free plan
                   </p>
                   <p className="text-xs text-gray-500 dark:text-slate-400">
-                    Trusted worldwide
+                    No credit card required
                   </p>
                 </div>
               </div>
@@ -355,66 +355,15 @@ export default function LandingPage() {
                 </div>
                 <div className="text-left">
                   <p className="font-bold text-gray-900 dark:text-white">
-                    4.9/5 Rating
+                    You stay in control
                   </p>
                   <p className="text-xs text-gray-500 dark:text-slate-400">
-                    12,000+ reviews
+                    Export or delete your data anytime
                   </p>
                 </div>
               </div>
             </div>
 
-          {/* Performance Metrics Banner */}
-          <ScrollReveal>
-          <div className="mt-16 bg-gradient-to-br from-gray-900 to-slate-800 rounded-xl p-8 sm:p-12 shadow-lg">
-            <div className="grid sm:grid-cols-4 gap-8 text-center">
-              <div>
-                <p className="text-4xl sm:text-5xl font-bold text-emerald-400">
-                  <AnimatedNumber value={127} prefix="+" className="text-4xl sm:text-5xl font-bold text-emerald-400" />
-                </p>
-                <p className="text-gray-300 text-sm mt-2 font-medium">
-                  Avg. Credit Score Increase
-                </p>
-                <p className="text-gray-500 dark:text-slate-400 text-xs mt-1">
-                  In first 6 months
-                </p>
-              </div>
-              <div>
-                <p className="text-4xl sm:text-5xl font-bold text-blue-400">
-                  $47K
-                </p>
-                <p className="text-gray-300 text-sm mt-2 font-medium">
-                  Avg. Wealth Increase
-                </p>
-                <p className="text-gray-500 dark:text-slate-400 text-xs mt-1">
-                  Per user annually
-                </p>
-              </div>
-              <div>
-                <p className="text-4xl sm:text-5xl font-bold text-emerald-400">
-                  <AnimatedNumber value={94} suffix="%" className="text-4xl sm:text-5xl font-bold text-emerald-400" />
-                </p>
-                <p className="text-gray-300 text-sm mt-2 font-medium">
-                  Success Rate
-                </p>
-                <p className="text-gray-500 dark:text-slate-400 text-xs mt-1">
-                  Credit disputes won
-                </p>
-              </div>
-              <div>
-                <p className="text-4xl sm:text-5xl font-bold text-blue-400">
-                  &lt;1s
-                </p>
-                <p className="text-gray-300 text-sm mt-2 font-medium">
-                  AI Response Time
-                </p>
-                <p className="text-gray-500 dark:text-slate-400 text-xs mt-1">
-                  Real-time insights
-                </p>
-              </div>
-            </div>
-          </div>
-          </ScrollReveal>
         </div>
       </section>
 
@@ -1173,312 +1122,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Success Stories & Testimonials */}
-      <section className="py-24 px-6 bg-gradient-to-b from-gray-50 to-white dark:from-slate-800 dark:to-slate-900">
-        <div className="max-w-[1200px] mx-auto">
-          <div className="text-center mb-20">
-            <div className="inline-flex items-center gap-2 backdrop-blur-sm bg-white/60 dark:bg-slate-800/60 text-gray-700 dark:text-slate-300 px-4 py-2 rounded-full text-sm font-semibold mb-6 border border-emerald-100/50 dark:border-emerald-800/50">
-              <span>Success Stories</span>
-            </div>
-            <h2 className="text-4xl sm:text-5xl font-bold text-gray-900 dark:text-white tracking-tight mb-6">
-              Real results.
-              <br />
-              <span className="bg-gradient-to-r from-emerald-600 to-blue-600 bg-clip-text text-transparent">
-                Real people.
-              </span>
-            </h2>
-            <p className="text-xl text-gray-600 dark:text-slate-400 max-w-3xl mx-auto">
-              Join 50,000+ users who&apos;ve transformed their financial lives
-              with Fynvita.
-            </p>
-          </div>
-
-          {/* Before/After Showcase */}
-          <StaggerList stagger={0.1} className="grid md:grid-cols-3 gap-8 mb-16">
-            <div className="bg-white dark:bg-slate-800 rounded-xl p-8 shadow-lg border border-gray-100 dark:border-slate-700">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white font-bold text-2xl">
-                  SJ
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900 dark:text-white">
-                    Sarah
-                  </p>
-                  <p className="text-sm text-gray-500 dark:text-slate-400">
-                    Small Business Owner
-                  </p>
-                </div>
-              </div>
-              <div className="space-y-4 mb-6">
-                <div className="flex justify-between items-center p-4 bg-red-50 rounded-xl border border-red-100">
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-200">
-                    Before
-                  </span>
-                  <span className="text-2xl font-bold text-red-600">587</span>
-                </div>
-                <div className="flex justify-between items-center p-4 bg-emerald-50 rounded-xl border border-emerald-100">
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-200">
-                    After 6 months
-                  </span>
-                  <span className="text-2xl font-bold text-emerald-600">
-                    742
-                  </span>
-                </div>
-              </div>
-              <p className="text-gray-600 dark:text-slate-400 italic leading-relaxed">
-                &quot;Fynvita&apos;s AI found errors I didn&apos;t even know
-                existed. My score jumped 155 points in 6 months!&quot;
-              </p>
-              <div className="flex gap-1 mt-4">
-                {[...Array(5)].map((_, i) => (
-                  <svg
-                    key={i}
-                    className="w-5 h-5 text-amber-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-800 rounded-xl p-8 shadow-lg border border-gray-100 dark:border-slate-700">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold text-2xl">
-                  MC
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900 dark:text-white">
-                    Michael
-                  </p>
-                  <p className="text-sm text-gray-500 dark:text-slate-400">
-                    Software Engineer
-                  </p>
-                </div>
-              </div>
-              <div className="space-y-4 mb-6">
-                <div className="flex justify-between items-center p-4 bg-red-50 rounded-xl border border-red-100">
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-200">
-                    Net Worth
-                  </span>
-                  <span className="text-2xl font-bold text-red-600">$45K</span>
-                </div>
-                <div className="flex justify-between items-center p-4 bg-emerald-50 rounded-xl border border-emerald-100">
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-200">
-                    After 1 year
-                  </span>
-                  <span className="text-2xl font-bold text-emerald-600">
-                    $127K
-                  </span>
-                </div>
-              </div>
-              <p className="text-gray-600 dark:text-slate-400 italic leading-relaxed">
-                &quot;The investment insights helped me rebalance my portfolio.
-                I&apos;ve grown my wealth by $82K in one year.&quot;
-              </p>
-              <div className="flex gap-1 mt-4">
-                {[...Array(5)].map((_, i) => (
-                  <svg
-                    key={i}
-                    className="w-5 h-5 text-amber-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-800 rounded-xl p-8 shadow-lg border border-gray-100 dark:border-slate-700">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-400 to-blue-500 flex items-center justify-center text-white font-bold text-2xl">
-                  ER
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900 dark:text-white">
-                    Emily
-                  </p>
-                  <p className="text-sm text-gray-500 dark:text-slate-400">
-                    Teacher
-                  </p>
-                </div>
-              </div>
-              <div className="space-y-4 mb-6">
-                <div className="flex justify-between items-center p-4 bg-red-50 rounded-xl border border-red-100">
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-200">
-                    Debt
-                  </span>
-                  <span className="text-2xl font-bold text-red-600">$67K</span>
-                </div>
-                <div className="flex justify-between items-center p-4 bg-emerald-50 rounded-xl border border-emerald-100">
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-200">
-                    After 18 months
-                  </span>
-                  <span className="text-2xl font-bold text-emerald-600">
-                    $12K
-                  </span>
-                </div>
-              </div>
-              <p className="text-gray-600 dark:text-slate-400 italic leading-relaxed">
-                &quot;The debt payoff strategy saved me $15K in interest.
-                I&apos;m finally debt-free!&quot;
-              </p>
-              <div className="flex gap-1 mt-4">
-                {[...Array(5)].map((_, i) => (
-                  <svg
-                    key={i}
-                    className="w-5 h-5 text-amber-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-            </div>
-          </StaggerList>
-
-          {/* Testimonials Grid */}
-          <ScrollReveal>
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-emerald-950/30 dark:to-blue-950/30 rounded-xl p-8 border border-emerald-100 dark:border-emerald-800/40">
-              <div className="flex gap-1 mb-4">
-                {[...Array(5)].map((_, i) => (
-                  <svg
-                    key={i}
-                    className="w-5 h-5 text-amber-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-              <p className="text-gray-700 dark:text-slate-300 leading-relaxed mb-6 text-lg">
-                &quot;I&apos;ve tried other credit repair services, but
-                Fynvita&apos;s AI is on another level. It found patterns and
-                opportunities I never would have discovered on my own.&quot;
-              </p>
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white font-bold">
-                  DM
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900 dark:text-white">
-                    David
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Real Estate Investor
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-blue-50 to-blue-50 dark:from-blue-950/30 dark:to-blue-950/30 rounded-xl p-8 border border-blue-100 dark:border-blue-800/40">
-              <div className="flex gap-1 mb-4">
-                {[...Array(5)].map((_, i) => (
-                  <svg
-                    key={i}
-                    className="w-5 h-5 text-amber-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-              <p className="text-gray-700 dark:text-slate-300 leading-relaxed mb-6 text-lg">
-                &quot;The holistic approach is what sets Fynvita apart. Instead
-                of juggling multiple apps, I have everything in one place. Game
-                changer!&quot;
-              </p>
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold">
-                  LT
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900 dark:text-white">
-                    Lisa
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Marketing Director
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 rounded-xl p-8 border border-emerald-100 dark:border-emerald-800/40">
-              <div className="flex gap-1 mb-4">
-                {[...Array(5)].map((_, i) => (
-                  <svg
-                    key={i}
-                    className="w-5 h-5 text-amber-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-              <p className="text-gray-700 dark:text-slate-300 leading-relaxed mb-6 text-lg">
-                &quot;The investment analysis helped me identify underperforming
-                assets and rebalance my portfolio. My returns have improved
-                significantly.&quot;
-              </p>
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-emerald-400 to-blue-500 flex items-center justify-center text-white font-bold">
-                  JK
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900 dark:text-white">
-                    James
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Financial Analyst
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-blue-50 to-sky-50 dark:from-blue-950/30 dark:to-sky-950/30 rounded-xl p-8 border border-blue-100 dark:border-blue-800/40">
-              <div className="flex gap-1 mb-4">
-                {[...Array(5)].map((_, i) => (
-                  <svg
-                    key={i}
-                    className="w-5 h-5 text-amber-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-              <p className="text-gray-700 dark:text-slate-300 leading-relaxed mb-6 text-lg">
-                &quot;As a financial advisor, I recommend Fynvita to all my
-                clients. The AI insights are institutional-grade but accessible
-                to everyone.&quot;
-              </p>
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold">
-                  AP
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900 dark:text-white">
-                    Amanda
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    CFP®, Financial Advisor
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
       {/* AI Technology Section */}
       <section className="py-24 px-6 bg-gradient-to-br from-gray-900 to-slate-800 relative overflow-hidden">
         {/* Background decoration */}
@@ -1618,9 +1261,8 @@ export default function LandingPage() {
                 Continuous Learning
               </h3>
               <p className="text-white/70 text-sm leading-relaxed">
-                Our AI improves with every interaction, learning from 50,000+
-                users to provide increasingly personalized and effective
-                recommendations.
+                Recommendations adapt to your own accounts, goals and progress,
+                so advice gets more specific the more you use Fynvita.
               </p>
             </div>
           </div>
@@ -1806,9 +1448,9 @@ export default function LandingPage() {
                     Enterprise Security
                   </h3>
                   <p className="text-gray-700 dark:text-slate-300 leading-relaxed mb-4">
-                    Bank-level security with SOC 2 Type II certification,
-                    256-bit encryption, and compliance with GDPR, CCPA, and
-                    financial regulations.
+                    Encryption in transit and at rest, read-only bank
+                    connections, and your GDPR and CCPA rights to export or
+                    delete your data.
                   </p>
                   <ul className="space-y-2 text-sm text-gray-600 dark:text-slate-300">
                     <li className="flex items-center gap-2">
@@ -1823,7 +1465,7 @@ export default function LandingPage() {
                           clipRule="evenodd"
                         />
                       </svg>
-                      SOC 2 Type II certified
+                      Encrypted in transit &amp; at rest
                     </li>
                     <li className="flex items-center gap-2">
                       <svg
@@ -1986,20 +1628,6 @@ export default function LandingPage() {
                         />
                       </svg>
                       Thousands saved in fees
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <svg
-                        className="w-4 h-4 text-blue-500"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                      Money-back guarantee
                     </li>
                   </ul>
                 </div>

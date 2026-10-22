@@ -526,71 +526,29 @@ export const useTradingStore = create<TradingState & TradingActions>(
     // PAPER TRADING
     // =========================================================================
 
+    // Paper trading. Every action used to "succeed" locally when the API
+    // failed: a $85,432.50 account with AAPL/NVDA positions was invented,
+    // and close/cancel/reset changed local state as if the server had agreed.
+    // Failures now leave state untouched and set `error` for the screen.
+
     fetchPaperAccount: async () => {
       set({ isLoading: true, error: null });
       try {
         const response = await tradingApi.getPaperAccount();
-        if (response.data) {
+        if (response.success && response.data) {
           set({ paperAccount: response.data });
+        } else {
+          set({
+            error:
+              response.error?.message ?? "Couldn't load your paper trading account.",
+          });
         }
       } catch (error) {
-        // Mock data for paper account
         set({
-          paperAccount: {
-            id: "paper-1",
-            name: "Paper Trading Account",
-            cashBalance: 85432.5,
-            balance: 85432.5,
-            equity: 100000,
-            buyingPower: 85432.5,
-            portfolioValue: 14567.5,
-            totalValue: 100000,
-            dayChange: 1234.56,
-            dayChangePercent: 1.25,
-            createdAt: new Date().toISOString(),
-            positions: [
-              {
-                id: "paper-pos-1",
-                symbol: "AAPL",
-                side: "long" as const,
-                quantity: 25,
-                avgEntryPrice: 182.5,
-                currentPrice: 189.75,
-                marketValue: 4743.75,
-                unrealizedPL: 181.25,
-                unrealizedPLPercent: 0.0397,
-                openedAt: new Date(
-                  Date.now() - 3 * 24 * 60 * 60 * 1000,
-                ).toISOString(),
-              },
-              {
-                id: "paper-pos-2",
-                symbol: "NVDA",
-                side: "long" as const,
-                quantity: 15,
-                avgEntryPrice: 650.0,
-                currentPrice: 655.5,
-                marketValue: 9832.5,
-                unrealizedPL: 82.5,
-                unrealizedPLPercent: 0.0085,
-                openedAt: new Date(
-                  Date.now() - 1 * 24 * 60 * 60 * 1000,
-                ).toISOString(),
-              },
-            ],
-            orders: [
-              {
-                id: "paper-order-1",
-                symbol: "TSLA",
-                side: "buy" as const,
-                type: "limit" as const,
-                quantity: 10,
-                limitPrice: 245.0,
-                status: "pending" as const,
-                createdAt: new Date().toISOString(),
-              },
-            ],
-          },
+          error:
+            error instanceof Error
+              ? error.message
+              : "Couldn't load your paper trading account.",
         });
       } finally {
         set({ isLoading: false });
@@ -601,27 +559,14 @@ export const useTradingStore = create<TradingState & TradingActions>(
       set({ isLoading: true, error: null });
       try {
         const response = await tradingApi.resetPaperAccount(initialBalance);
-        if (response.data) {
+        if (response.success && response.data) {
           set({ paperAccount: response.data });
+        } else {
+          set({ error: response.error?.message ?? "Couldn't reset the account." });
         }
       } catch (error) {
-        // Mock reset
         set({
-          paperAccount: {
-            id: "paper-1",
-            name: "Paper Trading Account",
-            cashBalance: initialBalance,
-            balance: initialBalance,
-            equity: initialBalance,
-            buyingPower: initialBalance,
-            portfolioValue: 0,
-            totalValue: initialBalance,
-            dayChange: 0,
-            dayChangePercent: 0,
-            createdAt: new Date().toISOString(),
-            positions: [],
-            orders: [],
-          },
+          error: error instanceof Error ? error.message : "Couldn't reset the account.",
         });
       } finally {
         set({ isLoading: false });
@@ -631,22 +576,16 @@ export const useTradingStore = create<TradingState & TradingActions>(
     closePaperPosition: async (positionId: string) => {
       set({ isLoading: true, error: null });
       try {
-        await tradingApi.closePaperPosition(positionId);
+        const response = await tradingApi.closePaperPosition(positionId);
+        if (response && response.success === false) {
+          set({ error: response.error?.message ?? "Couldn't close the position." });
+          return;
+        }
         await get().fetchPaperAccount();
       } catch (error) {
-        // Mock close - remove position from state
-        const currentAccount = get().paperAccount;
-        if (currentAccount?.positions) {
-          const updatedPositions = currentAccount.positions.filter(
-            (p) => p.id !== positionId,
-          );
-          set({
-            paperAccount: {
-              ...currentAccount,
-              positions: updatedPositions,
-            },
-          });
-        }
+        set({
+          error: error instanceof Error ? error.message : "Couldn't close the position.",
+        });
       } finally {
         set({ isLoading: false });
       }
@@ -655,22 +594,16 @@ export const useTradingStore = create<TradingState & TradingActions>(
     cancelPaperOrder: async (orderId: string) => {
       set({ isLoading: true, error: null });
       try {
-        await tradingApi.cancelPaperOrder(orderId);
+        const response = await tradingApi.cancelPaperOrder(orderId);
+        if (response && response.success === false) {
+          set({ error: response.error?.message ?? "Couldn't cancel the order." });
+          return;
+        }
         await get().fetchPaperAccount();
       } catch (error) {
-        // Mock cancel - update order status in state
-        const currentAccount = get().paperAccount;
-        if (currentAccount?.orders) {
-          const updatedOrders = currentAccount.orders.map((o) =>
-            o.id === orderId ? { ...o, status: "canceled" as const } : o,
-          );
-          set({
-            paperAccount: {
-              ...currentAccount,
-              orders: updatedOrders,
-            },
-          });
-        }
+        set({
+          error: error instanceof Error ? error.message : "Couldn't cancel the order.",
+        });
       } finally {
         set({ isLoading: false });
       }

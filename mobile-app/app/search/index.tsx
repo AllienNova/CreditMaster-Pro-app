@@ -134,7 +134,7 @@ const SETTINGS_ITEMS: {
     id: "set-security",
     title: "Security",
     description: "Password, biometrics, and 2FA",
-    route: "/profile/security",
+    route: "/settings/privacy",
   },
   {
     id: "set-billing",

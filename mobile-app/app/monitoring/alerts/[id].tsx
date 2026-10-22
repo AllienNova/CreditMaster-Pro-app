@@ -75,14 +75,14 @@ const getRecommendedActions = (type: string, severity: string) => {
       icon: "document-text",
       title: "Review Account",
       description: "Verify this account belongs to you",
-      route: "/dispute/new",
+      route: "/dispute/create",
     });
     if (severity === "high") {
       actions.push({
         icon: "shield",
         title: "Freeze Credit",
         description: "Prevent unauthorized accounts",
-        route: "/identity/freeze",
+        route: "/credit-builder/freeze",
       });
     }
   } else if (type === "inquiry") {
@@ -90,14 +90,14 @@ const getRecommendedActions = (type: string, severity: string) => {
       icon: "search",
       title: "View Inquiry Details",
       description: "See who checked your credit",
-      route: "/credit/inquiries",
+      route: "/credit-repair/inquiries",
     });
     if (severity === "high") {
       actions.push({
         icon: "alert-circle",
         title: "Dispute Inquiry",
         description: "Challenge unauthorized inquiries",
-        route: "/dispute/new",
+        route: "/dispute/create",
       });
     }
   }

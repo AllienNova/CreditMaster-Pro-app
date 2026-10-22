@@ -174,7 +174,7 @@ export default function BillingDashboard() {
                 Manage subscription
               </Link>
               <Link
-                href="/pricing"
+                href="/billing/subscription"
                 className="px-5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-center"
               >
                 Compare plans

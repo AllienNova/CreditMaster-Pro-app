@@ -176,7 +176,14 @@ export const userProfileApi = {
   // was a 404 — and had the path been right it would still have been rejected
   // for the wrong key. A user asking to be forgotten was silently not forgotten.
   deleteAccount: (confirmation: string) =>
-    api.post<{ success: boolean }>("/privacy/delete", { confirm: confirmation }),
+    // offlineSupport: false — an erasure must happen now or visibly not at
+    // all; a queued delete replayed later would erase an account the user
+    // was told was kept.
+    api.post<{ success: boolean }>(
+      "/privacy/delete",
+      { confirm: confirmation },
+      { offlineSupport: false },
+    ),
 
   /*
    * getOnboardingStatus and updateOnboarding are gone.

@@ -16,10 +16,18 @@ interface AuthState {
   isAuthenticated: boolean;
   error: string | null;
   onboardingCompleted: boolean;
+  /**
+   * Password accepted but the account has a verified authenticator, so the
+   * session is still aal1 and every protected API answers 403 mfa_required
+   * until a TOTP code is verified.
+   */
+  mfaPending: boolean;
 
   // Actions
   initialize: () => Promise<void>;
   login: (email: string, password: string) => Promise<boolean>;
+  verifyMfa: (code: string) => Promise<boolean>;
+  cancelMfa: () => Promise<void>;
   register: (email: string, password: string, name: string) => Promise<boolean>;
   logout: () => Promise<void>;
   clearError: () => void;
@@ -88,12 +96,23 @@ function reportProfileReadFailure(where: string, error: unknown): void {
   );
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+/** True when the account has a verified factor and this session is still aal1. */
+async function needsMfaStepUp(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    return Boolean(data && data.nextLevel === "aal2" && data.currentLevel !== "aal2");
+  } catch {
+    return false;
+  }
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isLoading: true,
   isAuthenticated: false,
   error: null,
   onboardingCompleted: false,
+  mfaPending: false,
 
   setUser: (user) => set({ user, isAuthenticated: !!user }),
 
@@ -103,6 +122,14 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const { user, error } = await getCurrentUser();
       if (error) throw error;
+
+      if (user && (await needsMfaStepUp())) {
+        // A session left at aal1 (app closed at the code step) cannot call
+        // any protected API. Start again from the password screen.
+        await signOut();
+        set({ user: null, isAuthenticated: false, isLoading: false });
+        return;
+      }
 
       if (user) {
         // Server-side, because the client cannot read public.profiles.
@@ -172,6 +199,11 @@ export const useAuthStore = create<AuthState>((set) => ({
       const { data, error } = await signIn(email, password);
       if (error) throw error;
 
+      if (data.user && (await needsMfaStepUp())) {
+        set({ isLoading: false, mfaPending: true });
+        return false;
+      }
+
       if (data.user) {
         const res = await userProfileApi.getProfile();
         const profile = toStoreUser(res.data, {
@@ -211,6 +243,38 @@ export const useAuthStore = create<AuthState>((set) => ({
       });
       return false;
     }
+  },
+
+  verifyMfa: async (code: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const { data: factors, error: listError } =
+        await supabase.auth.mfa.listFactors();
+      const totp = factors?.totp?.find((f) => f.status === "verified");
+      if (listError || !totp) throw new Error("No authenticator found for this account.");
+
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: totp.id,
+        code,
+      });
+      if (error) throw new Error("That code didn't work. Try again.");
+
+      set({ mfaPending: false });
+      // Session is now aal2: load the profile exactly as a normal start does.
+      await get().initialize();
+      return get().isAuthenticated;
+    } catch (error) {
+      set({
+        isLoading: false,
+        error: error instanceof Error ? error.message : "Verification failed",
+      });
+      return false;
+    }
+  },
+
+  cancelMfa: async () => {
+    await signOut();
+    set({ mfaPending: false, isLoading: false, error: null });
   },
 
   register: async (email: string, password: string, name: string) => {
@@ -261,6 +325,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       isAuthenticated: false,
       isLoading: false,
       onboardingCompleted: false,
+      mfaPending: false,
     });
   },
 

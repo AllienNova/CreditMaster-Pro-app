@@ -186,12 +186,18 @@ class StripePaymentService {
     email: string,
     name?: string,
     metadata?: Record<string, string>,
+    options?: { idempotencyKey?: string },
   ): Promise<Stripe.Customer> {
-    const customer = await stripe.customers.create({
-      email,
-      name,
-      metadata,
-    });
+    const customer = await stripe.customers.create(
+      {
+        email,
+        name,
+        metadata,
+      },
+      options?.idempotencyKey
+        ? { idempotencyKey: options.idempotencyKey }
+        : undefined,
+    );
 
     return customer;
   }

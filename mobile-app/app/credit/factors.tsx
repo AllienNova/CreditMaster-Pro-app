@@ -34,6 +34,17 @@ interface FactorInfo {
   }[];
 }
 
+// Where "Improve This Factor" goes. This built `/credit-builder/${id}` with
+// "_" → "-", which produced routes that do not exist (payment-history,
+// credit-utilization, …) and landed on "Unmatched route".
+const FACTOR_ROUTES: Record<string, string> = {
+  payment_history: "/credit-builder/payments",
+  credit_utilization: "/credit-builder/utilization",
+  credit_age: "/credit-builder/age",
+  credit_mix: "/credit-builder/mix",
+  new_credit: "/credit-repair/inquiries",
+};
+
 const FACTOR_INFO: Record<string, FactorInfo> = {
   payment_history: {
     name: "Payment History",
@@ -631,7 +642,7 @@ export default function FactorsScreen() {
                         style={styles.learnMoreButton}
                         onPress={() =>
                           router.push(
-                            `/credit-builder/${factor.id.replace("_", "-")}` as Href,
+                            (FACTOR_ROUTES[factor.id] ?? "/credit-builder") as Href,
                           )
                         }
                       >

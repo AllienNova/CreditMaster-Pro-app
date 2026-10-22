@@ -40,20 +40,22 @@ export const POST = withPermission(
     }
 
     // ── New subscription — redirect to Stripe Checkout ────────────────────────
-    const profile = await subscriptionService.getUserProfile(user.id);
-    if (!profile?.stripeCustomerId) {
-      return NextResponse.json(
-        { error: "No Stripe customer found for this user" },
-        { status: 500 },
-      );
-    }
+    // A free user has no Stripe customer yet; create it lazily rather than
+    // failing their first upgrade.
+    const customerId = await subscriptionService.ensureStripeCustomer(
+      user.id,
+      user.email,
+    );
 
+    // Return to pages that exist: /payment/success and /payment/cancel.
+    // (These pointed at /dashboard/billing, which has no page — a paying user
+    // landed on a 404.)
     const baseUrl = request.nextUrl.origin;
     const session = await stripeService.createCheckoutSession(
       plan.priceId,
-      profile.stripeCustomerId,
-      `${baseUrl}/dashboard/billing?success=1`,
-      `${baseUrl}/dashboard/billing?canceled=1`,
+      customerId,
+      `${baseUrl}/payment/success?plan=${encodeURIComponent(plan.id)}`,
+      `${baseUrl}/payment/cancel?plan=${encodeURIComponent(plan.id)}`,
     );
 
     return NextResponse.json({ status: "redirect", checkoutUrl: session.url });

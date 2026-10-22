@@ -401,6 +401,51 @@ class SubscriptionService {
   }
 
   /**
+   * Return the user's Stripe customer id, creating and persisting one first
+   * when the user has none. Every new free user starts without a customer, so
+   * a first upgrade must not fail on its absence.
+   */
+  async ensureStripeCustomer(
+    userId: string,
+    email: string,
+    fullName?: string | null,
+  ): Promise<string> {
+    const profile = await this.getUserProfile(userId);
+    if (!profile) {
+      // No profile row: a customer created now could never be saved, and
+      // every retry would mint another orphan in Stripe.
+      throw new Error("Profile not found; cannot create a Stripe customer");
+    }
+    if (profile.stripeCustomerId) return profile.stripeCustomerId;
+
+    // Same key for the same user: two concurrent upgrade clicks (two tabs)
+    // get the same Stripe customer back instead of two.
+    const customer = await stripeService.createCustomer(
+      email,
+      fullName || profile.fullName || undefined,
+      { userId },
+      { idempotencyKey: `fynvita-customer-${userId}` },
+    );
+
+    // Write only if still unset; if another request won the race, use its id.
+    const query = profiles();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (query as any)
+      .update({ stripe_customer_id: customer.id })
+      .eq("id", userId)
+      .is("stripe_customer_id", null)
+      .select("stripe_customer_id");
+    if (error) {
+      throw new Error(`Failed to save Stripe customer: ${error.message}`);
+    }
+    if (Array.isArray(data) && data.length > 0) return customer.id;
+
+    const current = await this.getUserProfile(userId);
+    if (current?.stripeCustomerId) return current.stripeCustomerId;
+    throw new Error("Could not save the Stripe customer to the profile");
+  }
+
+  /**
    * Update profile Stripe customer ID
    */
   private async updateProfileStripeCustomer(

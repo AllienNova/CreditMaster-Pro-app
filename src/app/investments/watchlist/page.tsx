@@ -16,6 +16,16 @@ interface WatchlistItem {
   change: number;
   changePercent: number;
   addedAt: string;
+  /** "unavailable" when the quote service returned nothing for the symbol. */
+  quoteStatus?: "loading" | "ok" | "unavailable";
+}
+
+interface QuoteRow {
+  symbol: string;
+  name?: string;
+  price: number;
+  change: number;
+  changePercent: number;
 }
 
 // Popular stock suggestions
@@ -37,17 +47,65 @@ export default function WatchlistPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Load watchlist from localStorage on mount
+  // Real quotes from /api/investments/quotes. A symbol the service cannot
+  // price is marked "unavailable" — never filled with an invented number.
+  const refreshQuotes = async (symbols: string[]) => {
+    if (symbols.length === 0) return;
+    let rows: QuoteRow[] = [];
+    try {
+      const res = await fetch(
+        `/api/investments/quotes?symbols=${encodeURIComponent(symbols.join(","))}`,
+      );
+      if (res.ok) {
+        const body = (await res.json()) as { data?: QuoteRow[] };
+        rows = Array.isArray(body.data) ? body.data : [];
+      }
+    } catch {
+      rows = [];
+    }
+    const bySymbol = new Map(rows.map((q) => [q.symbol.toUpperCase(), q]));
+    setWatchlist((prev) =>
+      prev.map((item) => {
+        if (!symbols.includes(item.symbol)) return item;
+        const q = bySymbol.get(item.symbol);
+        if (!q || !(q.price > 0)) {
+          // Clear any stored price: older watchlists saved prices invented by
+          // the previous Math.random() code, and a stale number must not be
+          // shown as if it were a quote.
+          return {
+            ...item,
+            price: 0,
+            change: 0,
+            changePercent: 0,
+            quoteStatus: "unavailable",
+          };
+        }
+        return {
+          ...item,
+          name: q.name || getStockName(item.symbol),
+          price: q.price,
+          change: q.change,
+          changePercent: q.changePercent,
+          quoteStatus: "ok",
+        };
+      }),
+    );
+  };
+
+  // Load watchlist from localStorage on mount, then refresh its quotes
   useEffect(() => {
     const stored = localStorage.getItem("investment-watchlist");
     if (stored) {
       try {
-        setWatchlist(JSON.parse(stored));
+        const parsed = JSON.parse(stored) as WatchlistItem[];
+        setWatchlist(parsed);
+        void refreshQuotes(parsed.map((i) => i.symbol));
       } catch {
         console.error("Failed to parse watchlist");
       }
     }
     setIsLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Save watchlist to localStorage when it changes
@@ -91,6 +149,7 @@ export default function WatchlistPage() {
       change: 0,
       changePercent: 0,
       addedAt: new Date().toISOString(),
+      quoteStatus: "loading",
     };
 
     setWatchlist((prev) => [...prev, newItem]);
@@ -98,23 +157,7 @@ export default function WatchlistPage() {
     setIsAddModalOpen(false);
     setError(null);
 
-    // Fetch real data (would call API in production)
-    // For now, simulate with random data
-    setTimeout(() => {
-      setWatchlist((prev) =>
-        prev.map((item) =>
-          item.symbol === normalizedSymbol
-            ? {
-                ...item,
-                name: getStockName(normalizedSymbol),
-                price: 100 + Math.random() * 400,
-                change: (Math.random() - 0.5) * 20,
-                changePercent: (Math.random() - 0.5) * 5,
-              }
-            : item,
-        ),
-      );
-    }, 500);
+    void refreshQuotes([normalizedSymbol]);
   };
 
   const handleRemove = (symbol: string) => {
@@ -270,7 +313,9 @@ export default function WatchlistPage() {
                           <p className="text-base font-semibold text-gray-900 dark:text-white">
                             {item.price > 0
                               ? formatCurrency(item.price)
-                              : "..."}
+                              : item.quoteStatus === "unavailable"
+                                ? "Quote unavailable"
+                                : "Loading…"}
                           </p>
                           {item.price > 0 && (
                             <p

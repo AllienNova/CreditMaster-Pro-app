@@ -38,10 +38,13 @@ const features = [
 ];
 
 const socialProof = [
-  { metric: "50,000+", label: "Active Users" },
-  { metric: "4.8/5", label: "Average Rating" },
-  { metric: "127 pts", label: "Avg. Score Increase" },
-  { metric: "94%", label: "Success Rate" },
+  // Product facts only. Pre-launch there are no users, ratings or outcome
+  // statistics to cite; invented ones are FTC endorsement-rule and CROA
+  // (15 U.S.C. 1679b) exposure for a credit-repair product.
+  { metric: "$0", label: "To get started" },
+  { metric: "~5 min", label: "Setup time" },
+  { metric: "Read-only", label: "Bank connections" },
+  { metric: "Anytime", label: "Export or delete your data" },
 ];
 
 const testimonials = [
@@ -113,11 +116,11 @@ export default function OnboardingWelcomePage() {
         </div>
         <div className="flex items-center gap-2">
           <UserGroupIcon className="w-5 h-5 text-emerald-500" />
-          <span>50,000+ Happy Users</span>
+          <span>Free plan available</span>
         </div>
         <div className="flex items-center gap-2">
           <StarIcon className="w-5 h-5 text-emerald-500" />
-          <span>4.8/5 Rating</span>
+          <span>Cancel anytime</span>
         </div>
       </div>
 

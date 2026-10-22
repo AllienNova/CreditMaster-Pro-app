@@ -19,7 +19,9 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const { login, isLoading, error, clearError } = useAuthStore();
+  const { login, isLoading, error, clearError, mfaPending, verifyMfa, cancelMfa } =
+    useAuthStore();
+  const [mfaCode, setMfaCode] = useState("");
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -36,6 +38,97 @@ export default function LoginScreen() {
       router.replace("/");
     }
   };
+
+  const handleVerifyMfa = async () => {
+    if (mfaCode.length !== 6) return;
+    clearError();
+    const ok = await verifyMfa(mfaCode);
+    if (ok) {
+      router.replace("/");
+    } else {
+      setMfaCode("");
+    }
+  };
+
+  // Second step for accounts with an authenticator app. Without it the
+  // session stayed at aal1 and every API call answered 403 mfa_required.
+  if (mfaPending) {
+    return (
+      <KeyboardAvoidingView
+        style={{ flex: 1, backgroundColor: colors.background, padding: spacing.lg }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <View style={{ marginTop: 80, gap: spacing.md }}>
+          <Text
+            accessibilityRole="header"
+            style={{ fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.text }}
+          >
+            Two-step verification
+          </Text>
+          <Text style={{ fontSize: fontSize.md, color: colors.textSecondary }}>
+            Enter the 6-digit code from your authenticator app.
+          </Text>
+          <TextInput
+            value={mfaCode}
+            onChangeText={(t) => setMfaCode(t.replace(/\D/g, "").slice(0, 6))}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            autoFocus
+            maxLength={6}
+            accessibilityLabel="Verification code"
+            style={{
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: borderRadius.md,
+              padding: spacing.md,
+              fontSize: 22,
+              letterSpacing: 8,
+              textAlign: "center",
+              color: colors.text,
+              backgroundColor: colors.surface,
+            }}
+          />
+          {error && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>
+              {error}
+            </Text>
+          )}
+          <TouchableOpacity
+            onPress={handleVerifyMfa}
+            disabled={isLoading || mfaCode.length !== 6}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isLoading || mfaCode.length !== 6 }}
+            style={{
+              backgroundColor: colors.primary,
+              borderRadius: borderRadius.md,
+              minHeight: 48,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: isLoading || mfaCode.length !== 6 ? 0.5 : 1,
+            }}
+          >
+            {isLoading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={{ color: "#fff", fontWeight: fontWeight.semibold }}>Verify</Text>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => void cancelMfa()}
+            accessibilityRole="button"
+            style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.textSecondary }}>Cancel</Text>
+          </TouchableOpacity>
+          <Text style={{ fontSize: fontSize.sm, color: colors.textSecondary }}>
+            Lost your authenticator? Use a backup code on fynvita.com, then
+            sign in here again.
+          </Text>
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
     <KeyboardAvoidingView

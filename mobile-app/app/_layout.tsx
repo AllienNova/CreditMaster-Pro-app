@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useAuthStore } from "../src/store/authStore";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
+import { BiometricGate } from "../src/components/BiometricGate";
 import { useTheme } from "../src/hooks/useTheme";
 import { isPublicRoute } from "../src/navigation/route-access";
 
@@ -48,6 +49,7 @@ export default function RootLayout() {
 
   return (
     <ErrorBoundary>
+      <BiometricGate>
       <StatusBar style={isDark ? "light" : "dark"} />
       <Stack screenOptions={{ headerShown: false }}>
         {/* Auth Screens */}
@@ -174,6 +176,7 @@ export default function RootLayout() {
           options={{ headerShown: true, title: "Activity", ...headerOptions }}
         />
       </Stack>
+      </BiometricGate>
     </ErrorBoundary>
   );
 }

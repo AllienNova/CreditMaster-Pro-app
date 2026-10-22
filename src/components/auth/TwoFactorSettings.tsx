@@ -44,6 +44,10 @@ export default function TwoFactorSettings() {
         throw new Error(response.error || "Failed to enable 2FA");
       }
 
+      // Keep the new factor's id: it is unverified, so it will not appear in
+      // listFactors().totp, which is where verification used to look for it
+      // ("Failed to get factor ID" — nobody could finish turning on 2FA).
+      setFactorId(response.factorId || null);
       setQrCode(response.qrCode || null);
       setSecret(response.secret || null);
       setShowSetup(true);
@@ -61,16 +65,9 @@ export default function TwoFactorSettings() {
     setSuccess(null);
 
     try {
-      if (!factorId && !secret) {
-        throw new Error("No factor ID available");
-      }
-
-      // For initial setup, we need to get the factor ID from the enrollment
-      const factors = await authService.getMFAFactors();
-      const currentFactorId = factorId || factors?.totp?.[0]?.id;
-
+      const currentFactorId = factorId;
       if (!currentFactorId) {
-        throw new Error("Failed to get factor ID");
+        throw new Error("Setup expired. Start again to get a new code.");
       }
 
       const response = await authService.verifyTwoFactor(

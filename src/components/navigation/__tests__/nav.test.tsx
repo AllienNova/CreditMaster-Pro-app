@@ -134,6 +134,14 @@ describe("isChromelessRoute", () => {
     },
   );
 
+  it.each(["/credit", "/invest", "/financial-hub", "/loans"])(
+    "hides the app nav on the marketing landing page %s (exact match only)",
+    (path) => {
+      expect(isChromelessRoute(path)).toBe(true);
+      expect(isChromelessRoute(`${path}/anything`)).toBe(false);
+    },
+  );
+
   it("matches on a path segment, not a substring", () => {
     // "/about" must not swallow "/about-something-else", and a route merely
     // containing "login" is not the login page.

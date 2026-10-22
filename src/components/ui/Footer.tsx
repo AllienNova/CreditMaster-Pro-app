@@ -112,7 +112,7 @@ export default function Footer() {
                   clipRule="evenodd"
                 />
               </svg>
-              SOC 2 Certified
+              Encrypted at rest
             </span>
             <span className="flex items-center gap-1">
               <svg

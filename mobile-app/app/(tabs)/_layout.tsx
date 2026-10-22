@@ -1,9 +1,14 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../src/hooks/useTheme";
 
 export default function TabLayout() {
   const { colors, fontWeight } = useTheme();
+  // Size the bar from the device's real safe area. A fixed 85/25 was too tall
+  // on home-button phones and could crowd the home indicator elsewhere.
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 8);
 
   return (
     <Tabs
@@ -14,9 +19,9 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: 85,
-          paddingBottom: 25,
-          paddingTop: 10,
+          height: 56 + bottomPad,
+          paddingBottom: bottomPad,
+          paddingTop: 8,
         },
         tabBarLabelStyle: {
           fontSize: 11,

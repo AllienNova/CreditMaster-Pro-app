@@ -1,318 +1,219 @@
 /**
- * Fynvita Document Detail Screen
- * View and manage individual document
+ * Document detail — the document the user actually tapped.
+ *
+ * This screen ignored its `id` and always showed a hardcoded "Experian Credit
+ * Report" (MOCK_DOC); Delete just went back, View/Share/Download did nothing.
+ * Now:
+ *   GET    /api/documents/:id           → { document }
+ *   GET    /api/documents/:id/download  → { url } (short-lived signed URL)
+ *   DELETE /api/documents/:id
  */
-
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
   Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { Button } from "../../src/components/Button";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { ScreenError } from "../../src/components/ScreenError";
+import { api } from "../../src/services/api/client";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
 
-const MOCK_DOC = {
-  id: "1",
-  name: "Experian Credit Report",
-  type: "report",
-  size: "2.4 MB",
-  date: "2024-12-01",
-  status: "verified",
-  description:
-    "Full credit report from Experian showing all accounts, inquiries, and public records.",
-  uploadedBy: "You",
-  lastModified: "2024-12-01 14:32:00",
-  pages: 12,
-  format: "PDF",
-  tags: ["Credit Report", "Experian", "December 2024"],
-};
+interface ServerDocument {
+  id: string;
+  name: string;
+  originalName?: string;
+  type: string;
+  size: number;
+  mimeType: string;
+  uploadedAt: string;
+  tags?: string[];
+}
+
+function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatType(type: string): string {
+  return type.replace(/[_-]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
 
 export default function DocumentDetailScreen() {
-  const { id } = useLocalSearchParams();
-  const [loading, setLoading] = useState(true);
-  const [doc] = useState(MOCK_DOC);
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [doc, setDoc] = useState<ServerDocument | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "missing" | "error">("loading");
+  const [busy, setBusy] = useState<"open" | "delete" | null>(null);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    setStatus("loading");
+    const res = await api.get<{ document: ServerDocument }>(`/documents/${id}`);
+    if (res.success && res.data?.document) {
+      setDoc(res.data.document);
+      setStatus("ready");
+    } else if (res.error?.code === "HTTP_404") {
+      setStatus("missing");
+    } else {
+      setStatus("error");
+    }
+  }, [id]);
 
   useEffect(() => {
-    setTimeout(() => setLoading(false), 600);
-  }, []);
+    void load();
+  }, [load]);
 
-  const handleDelete = () => {
-    Alert.alert(
-      "Delete Document",
-      "Are you sure you want to delete this document?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => router.back() },
-      ],
-    );
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "verified":
-        return theme.colors.success;
-      case "pending":
-        return theme.colors.warning;
-      case "expired":
-        return theme.colors.error;
-      default:
-        return theme.colors.textSecondary;
+  const openDocument = async () => {
+    setBusy("open");
+    const res = await api.get<{ url: string }>(`/documents/${id}/download`);
+    setBusy(null);
+    if (!res.success || !res.data?.url) {
+      Alert.alert("Can't open document", "We couldn't get a secure link. Please try again.");
+      return;
     }
+    await openExternalUrl(res.data.url);
   };
 
-  if (loading) {
+  const confirmDelete = () => {
+    Alert.alert("Delete document?", "This permanently removes the file.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          setBusy("delete");
+          const res = await api.delete<{ success: boolean }>(`/documents/${id}`, {
+            offlineSupport: false,
+          });
+          setBusy(null);
+          if (!res.success) {
+            Alert.alert("Not deleted", "We couldn't delete this document. Please try again.");
+            return;
+          }
+          router.back();
+        },
+      },
+    ]);
+  };
+
+  if (status === "error") {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading document...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenError
+        title="Document"
+        message="We couldn't load this document."
+        onRetry={() => void load()}
+      />
     );
   }
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.title}>Document</Text>
-          </View>
-          <TouchableOpacity onPress={handleDelete} style={styles.deleteButton}>
-            <Ionicons
-              name="trash-outline"
-              size={22}
-              color={theme.colors.error}
-            />
-          </TouchableOpacity>
+      <ScreenHeader title="Document" />
+
+      {status === "loading" && (
+        <View style={styles.center} accessibilityRole="progressbar" accessibilityLabel="Loading document">
+          <ActivityIndicator size="large" color={theme.colors.primary} />
         </View>
+      )}
 
-        {/* Document Preview */}
-        <Card style={styles.previewCard}>
-          <View style={styles.previewIcon}>
-            <Ionicons
-              name="document-text"
-              size={48}
-              color={theme.colors.primary}
-            />
-          </View>
-          <Text style={styles.docName}>{doc.name}</Text>
-          <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: `${getStatusColor(doc.status)}15` },
-            ]}
-          >
-            <Text
-              style={[styles.statusText, { color: getStatusColor(doc.status) }]}
-            >
-              {doc.status}
+      {status === "missing" && (
+        <View style={styles.center}>
+          <Ionicons name="document-outline" size={48} color={theme.colors.textSecondary} />
+          <Text style={styles.missingTitle}>Document not found</Text>
+          <Text style={styles.missingBody}>It may have been deleted.</Text>
+          <Button title="Back to documents" variant="outline" onPress={() => router.back()} />
+        </View>
+      )}
+
+      {status === "ready" && doc && (
+        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+          <Card style={styles.previewCard}>
+            <Ionicons name="document-text" size={48} color={theme.colors.primary} />
+            <Text style={styles.docName} accessibilityRole="header">
+              {doc.name || doc.originalName}
             </Text>
-          </View>
-        </Card>
+          </Card>
 
-        {/* Details */}
-        <Card style={styles.detailsCard}>
-          <Text style={styles.sectionTitle}>Details</Text>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Type</Text>
-            <Text style={styles.detailValue}>{doc.type}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Size</Text>
-            <Text style={styles.detailValue}>{doc.size}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Format</Text>
-            <Text style={styles.detailValue}>{doc.format}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Pages</Text>
-            <Text style={styles.detailValue}>{doc.pages}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Uploaded</Text>
-            <Text style={styles.detailValue}>{doc.date}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Modified</Text>
-            <Text style={styles.detailValue}>{doc.lastModified}</Text>
-          </View>
-        </Card>
-
-        {/* Description */}
-        <Card style={styles.descCard}>
-          <Text style={styles.sectionTitle}>Description</Text>
-          <Text style={styles.description}>{doc.description}</Text>
-        </Card>
-
-        {/* Tags */}
-        <Card style={styles.tagsCard}>
-          <Text style={styles.sectionTitle}>Tags</Text>
-          <View style={styles.tagsRow}>
-            {doc.tags.map((tag, i) => (
-              <View key={i} style={styles.tag}>
-                <Text style={styles.tagText}>{tag}</Text>
+          <Card style={styles.detailsCard}>
+            {[
+              ["Type", formatType(doc.type)],
+              ["Size", formatSize(doc.size)],
+              ["Format", doc.mimeType?.split("/").pop()?.toUpperCase() ?? "—"],
+              ["Uploaded", new Date(doc.uploadedAt).toLocaleDateString()],
+            ].map(([label, value]) => (
+              <View key={label} style={styles.detailRow} accessible>
+                <Text style={styles.detailLabel}>{label}</Text>
+                <Text style={styles.detailValue}>{value}</Text>
               </View>
             ))}
-          </View>
-        </Card>
+          </Card>
 
-        {/* Actions */}
-        <View style={styles.actionsRow}>
-          <TouchableOpacity style={styles.actionButton}>
-            <Ionicons name="eye" size={20} color="#fff" />
-            <Text style={styles.actionText}>View</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionButton, styles.secondaryButton]}
-          >
-            <Ionicons
-              name="share-outline"
-              size={20}
-              color={theme.colors.primary}
-            />
-            <Text style={[styles.actionText, { color: theme.colors.primary }]}>
-              Share
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionButton, styles.secondaryButton]}
-          >
-            <Ionicons
-              name="download-outline"
-              size={20}
-              color={theme.colors.primary}
-            />
-            <Text style={[styles.actionText, { color: theme.colors.primary }]}>
-              Download
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+          {doc.tags && doc.tags.length > 0 && (
+            <Card style={styles.detailsCard}>
+              <Text style={styles.sectionTitle}>Tags</Text>
+              <View style={styles.tagsRow}>
+                {doc.tags.map((tag) => (
+                  <View key={tag} style={styles.tag}>
+                    <Text style={styles.tagText}>{tag}</Text>
+                  </View>
+                ))}
+              </View>
+            </Card>
+          )}
+
+          <Button
+            title={busy === "open" ? "Opening…" : "Open document"}
+            onPress={() => void openDocument()}
+            loading={busy === "open"}
+            style={styles.action}
+          />
+          <Button
+            title={busy === "delete" ? "Deleting…" : "Delete document"}
+            variant="ghost"
+            onPress={confirmDelete}
+            disabled={busy !== null}
+            textStyle={{ color: theme.colors.error }}
+            style={styles.action}
+          />
+          <View style={{ height: 40 }} />
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
-  deleteButton: { padding: theme.spacing.sm },
-  previewCard: {
-    marginHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    padding: theme.spacing.xl,
-    alignItems: "center",
-  },
-  previewIcon: {
-    width: 80,
-    height: 80,
-    backgroundColor: `${theme.colors.primary}10`,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  docName: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: theme.colors.text,
-    textAlign: "center",
-    marginBottom: 12,
-  },
-  statusBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16 },
-  statusText: { fontSize: 12, fontWeight: "600", textTransform: "capitalize" },
-  detailsCard: {
-    marginHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    padding: theme.spacing.lg,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: theme.colors.textSecondary,
-    marginBottom: 12,
-    textTransform: "uppercase",
-  },
+  scrollView: { flex: 1, paddingHorizontal: theme.spacing.lg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 12 },
+  missingTitle: { fontSize: 18, fontWeight: "600", color: theme.colors.text },
+  missingBody: { fontSize: 14, color: theme.colors.textSecondary, marginBottom: 8 },
+  previewCard: { alignItems: "center", paddingVertical: 24, marginTop: theme.spacing.md, gap: 12 },
+  docName: { fontSize: 18, fontWeight: "600", color: theme.colors.text, textAlign: "center" },
+  detailsCard: { marginTop: theme.spacing.md },
+  sectionTitle: { fontSize: 15, fontWeight: "600", color: theme.colors.text, marginBottom: 8 },
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingVertical: 8,
-    borderBottomWidth: 1,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: theme.colors.border,
   },
   detailLabel: { fontSize: 14, color: theme.colors.textSecondary },
-  detailValue: { fontSize: 14, fontWeight: "500", color: theme.colors.text },
-  descCard: {
-    marginHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    padding: theme.spacing.lg,
-  },
-  description: { fontSize: 14, color: theme.colors.text, lineHeight: 22 },
-  tagsCard: {
-    marginHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    padding: theme.spacing.lg,
-  },
-  tagsRow: { flexDirection: "row", flexWrap: "wrap" },
-  tag: {
-    backgroundColor: theme.colors.background,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  tagText: { fontSize: 12, color: theme.colors.textSecondary },
-  actionsRow: {
-    flexDirection: "row",
-    paddingHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.xl,
-  },
-  actionButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: theme.colors.primary,
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginHorizontal: 4,
-  },
-  secondaryButton: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  actionText: { fontSize: 14, fontWeight: "600", color: "#fff", marginLeft: 6 },
+  detailValue: { fontSize: 14, color: theme.colors.text, fontWeight: "500" },
+  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: theme.colors.border },
+  tagText: { fontSize: 12, color: theme.colors.text },
+  action: { marginTop: theme.spacing.md },
 });

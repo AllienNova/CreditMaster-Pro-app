@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { safeRedirectPath } from "@/lib/navigation/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
 
 /**
@@ -72,7 +73,9 @@ function AuthCallbackContent() {
             }
 
             // Respect 'next' parameter for redirect, default to dashboard
-            const nextUrl = searchParams.get("next") || "/dashboard";
+            // Same-origin paths only: ?next= must never send a freshly signed-in
+            // user to another site.
+            const nextUrl = safeRedirectPath(searchParams.get("next"));
             router.push(nextUrl);
             return;
           }
@@ -129,7 +132,9 @@ function AuthCallbackContent() {
                 });
               }
 
-              const nextUrl = searchParams.get("next") || "/dashboard";
+              // Same-origin paths only: ?next= must never send a freshly signed-in
+            // user to another site.
+            const nextUrl = safeRedirectPath(searchParams.get("next"));
               router.push(nextUrl);
               return;
             }

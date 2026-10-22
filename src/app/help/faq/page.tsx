@@ -62,13 +62,13 @@ const faqs = [
     category: "billing",
     question: "Do you offer refunds?",
     answer:
-      "We offer a 30-day money-back guarantee for new subscribers. If you're not satisfied with our service, contact support within 30 days for a full refund.",
+      "You can cancel anytime from Billing and keep access until the end of your billing period. See our Terms of Service for the full refund policy.",
   },
   {
     category: "account",
     question: "Is my personal information secure?",
     answer:
-      "Yes, we use bank-level 256-bit encryption to protect your data. Your SSN and personal information are encrypted and never stored in plain text. We are SOC 2 Type II certified.",
+      "Yes, we use bank-level 256-bit encryption to protect your data. Your SSN and personal information are encrypted and never stored in plain text.",
   },
   {
     category: "account",

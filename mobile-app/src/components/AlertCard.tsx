@@ -82,6 +82,9 @@ export function AlertCard({
       style={[styles.container, !read && styles.unread]}
       onPress={onPress}
       activeOpacity={0.7}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={`${read ? "" : "Unread. "}${severity} alert: ${title}. ${message}`}
     >
       <View style={[styles.iconContainer, { backgroundColor: config.bgColor }]}>
         <Ionicons
@@ -111,6 +114,8 @@ export function AlertCard({
           style={styles.dismissButton}
           onPress={onDismiss}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel={`Dismiss ${title}`}
         >
           <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
         </TouchableOpacity>

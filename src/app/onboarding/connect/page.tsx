@@ -14,6 +14,10 @@ import { EducationalTooltip } from "@/components/onboarding/EducationalTooltip";
 import { educationalContent } from "@/lib/onboarding/educational-content";
 import { useOnboardingProgress } from "@/hooks/useOnboardingProgress";
 import { Icon } from "@/components/ui/Icon";
+import {
+  connectBankWithPlaid,
+  PlaidLinkCancelled,
+} from "@/lib/plaid/open-plaid-link";
 
 const bureaus = [
   {
@@ -194,39 +198,24 @@ export default function OnboardingConnectPage() {
     setError(null);
 
     try {
-      // Get Plaid Link token
-      const tokenResponse = await fetch(// /api/financial/plaid/link-token — every Plaid route lives under
-        // /api/financial/plaid/*. This asked for /api/plaid/link-token, which
-        // is not a route this app serves, so the onboarding step that connects
-        // a bank account could never get a token.
-        "/api/financial/plaid/link-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      // Real Plaid Link. This used to fetch a token, ignore it, and mark a
+      // fake "Connected Bank ••••1234" as linked.
+      const result = await connectBankWithPlaid();
+      const newBankInfo = {
+        name: result.institutionName,
+        mask: result.mask ? `••••${result.mask}` : "",
+      };
+      setBankConnected(true);
+      setBankInfo(newBankInfo);
+
+      // Save progress
+      updateFormData({
+        connectedBureaus,
+        bankConnected: true,
+        bankInfo: newBankInfo,
       });
-
-      if (!tokenResponse.ok) {
-        throw new Error("Failed to initialize bank connection");
-      }
-
-      const { linkToken } = await tokenResponse.json();
-
-      // In production, this would open Plaid Link
-      // For now, simulate successful connection
-      if (linkToken) {
-        // Plaid Link would be opened here
-        // After success, exchange public token
-        const newBankInfo = { name: "Connected Bank", mask: "••••1234" };
-        setBankConnected(true);
-        setBankInfo(newBankInfo);
-
-        // Save progress
-        updateFormData({
-          connectedBureaus,
-          bankConnected: true,
-          bankInfo: newBankInfo,
-        });
-      }
     } catch (err: unknown) {
+      if (err instanceof PlaidLinkCancelled) return;
       setError(
         err instanceof Error
           ? err.message
@@ -261,7 +250,7 @@ export default function OnboardingConnectPage() {
           </div>
           <div className="flex items-center gap-2">
             <LockClosedIcon className="w-5 h-5 text-emerald-500" />
-            <span>SOC 2 Certified</span>
+            <span>Read-only access</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircleIcon className="w-5 h-5 text-emerald-500" />
@@ -729,8 +718,8 @@ export default function OnboardingConnectPage() {
                 <li className="flex items-start gap-2">
                   <CheckCircleIcon className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
                   <span>
-                    <strong>SOC 2 certified</strong> - Independently audited
-                    security
+                    <strong>Disconnect anytime</strong> - Remove a linked
+                    account from Settings whenever you like
                   </span>
                 </li>
               </ul>

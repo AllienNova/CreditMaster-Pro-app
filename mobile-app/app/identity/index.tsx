@@ -41,12 +41,6 @@ const FEATURES = [
     route: "/identity/dark-web",
   },
   {
-    icon: "finger-print",
-    title: "SSN Monitoring",
-    subtitle: "Track SSN usage",
-    route: "/identity/ssn-monitoring",
-  },
-  {
     icon: "card",
     title: "Credit Monitoring",
     subtitle: "New account alerts",
@@ -59,16 +53,10 @@ const FEATURES = [
     route: "/credit-builder/freeze",
   },
   {
-    icon: "shield-checkmark",
-    title: "Identity Insurance",
-    subtitle: "$1M coverage",
-    route: "/identity/insurance",
-  },
-  {
     icon: "document-text",
     title: "Recovery Plan",
     subtitle: "If identity is stolen",
-    route: "/identity/recovery",
+    route: "/credit-builder/identity-theft",
   },
 ];
 

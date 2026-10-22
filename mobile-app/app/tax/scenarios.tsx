@@ -18,6 +18,7 @@ import {
   Dimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTaxStore } from "../../src/store/taxStore";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import type {
@@ -102,6 +103,8 @@ export default function TaxScenariosScreen() {
 
   const baselineResult = scenarioResults.find((r) => r.name === "Baseline");
 
+  const SAVED_SCENARIOS_KEY = "fynvita.taxScenarios";
+
   const handleSaveScenario = (scenario: TaxScenarioInput) => {
     Alert.alert(
       "Save Scenario",
@@ -110,9 +113,23 @@ export default function TaxScenariosScreen() {
         { text: "Cancel", style: "cancel" },
         {
           text: "Save",
-          onPress: () => {
-            // TODO: Implement save functionality
-            Alert.alert("Saved", "Scenario saved successfully");
+          onPress: async () => {
+            // There is no server-side scenarios table yet, so the scenario is
+            // kept on this device — and the confirmation says exactly that.
+            // (This used to announce "Scenario saved successfully" while
+            // saving nothing at all.)
+            try {
+              const raw = await AsyncStorage.getItem(SAVED_SCENARIOS_KEY);
+              const saved = raw ? (JSON.parse(raw) as unknown[]) : [];
+              saved.push({ ...scenario, savedAt: new Date().toISOString() });
+              await AsyncStorage.setItem(
+                SAVED_SCENARIOS_KEY,
+                JSON.stringify(saved.slice(-20)),
+              );
+              Alert.alert("Saved on this device", `"${scenario.name}" was saved on this phone.`);
+            } catch {
+              Alert.alert("Not saved", "We couldn't save this scenario. Please try again.");
+            }
           },
         },
       ],

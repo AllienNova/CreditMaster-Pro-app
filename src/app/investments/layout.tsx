@@ -10,6 +10,7 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ReactNode } from "react";
+import { Disclosure } from "@/components/compliance/Disclosure";
 
 interface NavItem {
   label: string;
@@ -114,6 +115,7 @@ export default function InvestmentsLayout({
 
       {/* Page Content */}
       {children}
+      <Disclosure variant="investing" />
     </div>
   );
 }

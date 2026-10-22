@@ -180,14 +180,17 @@ function BillingContent({ data }: { data: BillingApiResponse }) {
         </div>
         <div className="mt-4 flex gap-3">
           <Link
-            href="/pricing"
+            href="/billing/subscription"
             className="px-4 py-2 bg-white text-emerald-600 rounded-lg text-sm font-medium hover:bg-gray-100 dark:hover:bg-slate-700 dark:bg-slate-800 transition"
           >
             Upgrade Plan
           </Link>
-          <button className="px-4 py-2 bg-white/20 text-white rounded-lg text-sm font-medium hover:bg-white/30 dark:bg-slate-800/30 transition">
+          <Link
+            href="/billing/subscription#cancel"
+            className="px-4 py-2 bg-white/20 text-white rounded-lg text-sm font-medium hover:bg-white/30 dark:bg-slate-800/30 transition"
+          >
             Cancel Subscription
-          </button>
+          </Link>
         </div>
       </div>
 

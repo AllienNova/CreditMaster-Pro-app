@@ -1,260 +1,282 @@
 /**
- * Fynvita Privacy & Security Settings Screen
- * Manage privacy and security preferences
+ * Privacy & Security — every control here is real.
+ *
+ * Replaces a screen whose switches were all local useState (biometric "on"
+ * by default but never enforced; 2FA "enabled" by an Alert; analytics opted-in
+ * by default) and whose "Download your data" promised an email that no code
+ * sends.
+ *
+ *  - Biometric unlock: biometricService + SecureStore, enforced by BiometricGate
+ *  - Two-step verification: managed on the web, where enrolment exists
+ *  - Data consents: /api/privacy/consent, default OFF until granted
+ *  - Export: /api/privacy/export, handed to the share sheet
+ *  - Delete: /api/privacy/delete with the literal "DELETE" confirmation
  */
-
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Switch,
+  ActivityIndicator,
   Alert,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { useBiometricSetting } from "../../src/hooks/useBiometricSetting";
+import {
+  privacyApi,
+  currentConsents,
+  DEFAULT_CONSENTS,
+  type ConsentState,
+  type ConsentType,
+} from "../../src/services/api/privacy";
+import { settingsApi, userProfileApi } from "../../src/services/api/user";
+import { useAuthStore } from "../../src/store/authStore";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
+import { WEB_BASE, WEB_LINKS } from "../../src/constants/web";
+
+const CONSENTS: Array<{ type: ConsentType; title: string; description: string }> = [
+  {
+    type: "ai_processing",
+    title: "AI-powered insights",
+    description: "Let our AI analyze your accounts for coaching and suggestions",
+  },
+  {
+    type: "analytics",
+    title: "Product analytics",
+    description: "Share anonymized usage data to help us improve",
+  },
+  {
+    type: "marketing",
+    title: "Product news & offers",
+    description: "Emails about new features and relevant offers",
+  },
+  {
+    type: "data_sharing",
+    title: "Share data with partners",
+    description: "Anonymized matching with financial products. We never sell your data.",
+  },
+];
 
 export default function PrivacySettingsScreen() {
-  const [biometricEnabled, setBiometricEnabled] = useState(true);
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
-  const [sessionTimeout, setSessionTimeout] = useState("30");
-  const [dataSharing, setDataSharing] = useState(false);
-  const [analyticsEnabled, setAnalyticsEnabled] = useState(true);
-  const [marketingEnabled, setMarketingEnabled] = useState(false);
+  const biometric = useBiometricSetting();
+  const logout = useAuthStore((s) => s.logout);
+  const [consents, setConsents] = useState<ConsentState>(DEFAULT_CONSENTS);
+  const [consentStatus, setConsentStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [pending, setPending] = useState<ConsentType | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const handleChangePassword = () => {
-    Alert.alert(
-      "Change Password",
-      "You will receive an email with instructions to change your password.",
-    );
-  };
-
-  const handleEnable2FA = () => {
-    if (!twoFactorEnabled) {
-      Alert.alert(
-        "Enable 2FA",
-        "Set up two-factor authentication for extra security?",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Enable", onPress: () => setTwoFactorEnabled(true) },
-        ],
-      );
+  const loadConsents = useCallback(async () => {
+    setConsentStatus("loading");
+    const res = await privacyApi.getConsents();
+    if (res.success && res.data) {
+      setConsents(currentConsents(res.data.consents ?? []));
+      setConsentStatus("ready");
     } else {
-      setTwoFactorEnabled(false);
+      setConsentStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadConsents();
+  }, [loadConsents]);
+
+  const toggleConsent = async (type: ConsentType) => {
+    const granted = !consents[type];
+    setPending(type);
+    setConsents((c) => ({ ...c, [type]: granted }));
+    const res = await privacyApi.setConsent(type, granted);
+    setPending(null);
+    if (!res.success) {
+      setConsents((c) => ({ ...c, [type]: !granted }));
+      Alert.alert("Not saved", "We couldn't save that preference. Please try again.");
     }
   };
 
-  const handleDownloadData = () => {
+  const toggleBiometric = async (next: boolean) => {
+    const ok = await biometric.setEnabled(next);
+    if (!ok && next) {
+      Alert.alert(
+        "Not turned on",
+        `${biometric.label} couldn't be verified, so it stays off.`,
+      );
+    }
+  };
+
+  const exportData = async () => {
+    setExporting(true);
+    const res = await settingsApi.exportData("json");
+    setExporting(false);
+    if (!res.success) {
+      Alert.alert("Export failed", "We couldn't prepare your export. Please try again later.");
+      return;
+    }
+    await Share.share({
+      title: "Fynvita data export",
+      message: JSON.stringify(res.data, null, 2),
+    });
+  };
+
+  const confirmDelete = () => {
     Alert.alert(
-      "Download Your Data",
-      "We will prepare your data and send a download link to your email within 24 hours.",
+      "Delete your account?",
+      "This permanently deletes your account, linked accounts, disputes and documents. It cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete permanently",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            const res = await userProfileApi.deleteAccount("DELETE");
+            setDeleting(false);
+            if (!res.success) {
+              Alert.alert(
+                "Not deleted",
+                "Your account could not be deleted. Nothing was removed — please try again or contact support.",
+              );
+              return;
+            }
+            await logout();
+            router.replace("/(auth)/login");
+          },
+        },
+      ],
     );
   };
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Privacy & Security</Text>
-          <View style={{ width: 24 }} />
-        </View>
-
-        {/* Security */}
-        <Text style={styles.sectionTitle}>Security</Text>
+      <ScreenHeader title="Privacy & Security" />
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Security
+        </Text>
         <Card style={styles.card}>
           <View style={styles.settingRow}>
-            <View
-              style={[styles.settingIcon, { backgroundColor: "#22C55E15" }]}
-            >
-              <Ionicons name="finger-print" size={20} color="#22C55E" />
-            </View>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Biometric Login</Text>
+              <Text style={styles.settingTitle}>{biometric.label}</Text>
               <Text style={styles.settingDescription}>
-                Use Face ID or fingerprint to sign in
+                {biometric.available
+                  ? "Require it to open Fynvita"
+                  : "Not set up on this device. Add Face ID or a fingerprint in your device settings first."}
               </Text>
             </View>
-            <Switch
-              value={biometricEnabled}
-              onValueChange={setBiometricEnabled}
-              trackColor={{
-                false: theme.colors.border,
-                true: theme.colors.primary,
-              }}
-            />
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.settingRow}>
-            <View
-              style={[styles.settingIcon, { backgroundColor: "#3B82F615" }]}
-            >
-              <Ionicons name="shield-checkmark" size={20} color="#3B82F6" />
-            </View>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Two-Factor Authentication</Text>
-              <Text style={styles.settingDescription}>
-                Add an extra layer of security
-              </Text>
-            </View>
-            <Switch
-              value={twoFactorEnabled}
-              onValueChange={handleEnable2FA}
-              trackColor={{
-                false: theme.colors.border,
-                true: theme.colors.primary,
-              }}
-            />
+            {biometric.loading ? (
+              <ActivityIndicator />
+            ) : (
+              <Switch
+                value={biometric.enabled}
+                onValueChange={(v) => void toggleBiometric(v)}
+                disabled={!biometric.available}
+                accessibilityLabel={biometric.label}
+                trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+              />
+            )}
           </View>
           <View style={styles.divider} />
           <TouchableOpacity
-            style={styles.settingRow}
-            onPress={handleChangePassword}
+            style={styles.linkRow}
+            onPress={() => void openExternalUrl(`${WEB_BASE}/settings/security`)}
+            accessibilityRole="link"
+            accessibilityLabel="Two-step verification and password"
+            accessibilityHint="Opens your security settings in the browser"
           >
-            <View
-              style={[styles.settingIcon, { backgroundColor: "#8B5CF615" }]}
-            >
-              <Ionicons name="key" size={20} color="#8B5CF6" />
-            </View>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Change Password</Text>
+              <Text style={styles.settingTitle}>Two-step verification & password</Text>
               <Text style={styles.settingDescription}>
-                Update your account password
+                Set up an authenticator app or change your password
               </Text>
             </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={theme.colors.textSecondary}
-            />
+            <Ionicons name="open-outline" size={20} color={theme.colors.textSecondary} />
           </TouchableOpacity>
         </Card>
 
-        {/* Session */}
-        <Text style={styles.sectionTitle}>Session</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          How we use your data
+        </Text>
         <Card style={styles.card}>
-          <Text style={styles.timeoutLabel}>Auto-lock after inactivity</Text>
-          <View style={styles.timeoutOptions}>
-            {["5", "15", "30", "60"].map((mins) => (
-              <TouchableOpacity
-                key={mins}
-                style={[
-                  styles.timeoutOption,
-                  sessionTimeout === mins && styles.timeoutOptionActive,
-                ]}
-                onPress={() => setSessionTimeout(mins)}
-              >
-                <Text
-                  style={[
-                    styles.timeoutText,
-                    sessionTimeout === mins && styles.timeoutTextActive,
-                  ]}
-                >
-                  {mins} min
-                </Text>
-              </TouchableOpacity>
+          {consentStatus === "loading" && <ActivityIndicator style={{ padding: 16 }} />}
+          {consentStatus === "error" && (
+            <TouchableOpacity
+              onPress={() => void loadConsents()}
+              style={styles.linkRow}
+              accessibilityRole="button"
+            >
+              <Text style={styles.errorText}>
+                Couldn&apos;t load your preferences. Tap to retry.
+              </Text>
+            </TouchableOpacity>
+          )}
+          {consentStatus === "ready" &&
+            CONSENTS.map((c, i) => (
+              <View key={c.type}>
+                {i > 0 && <View style={styles.divider} />}
+                <View style={styles.settingRow}>
+                  <View style={styles.settingInfo}>
+                    <Text style={styles.settingTitle}>{c.title}</Text>
+                    <Text style={styles.settingDescription}>{c.description}</Text>
+                  </View>
+                  <Switch
+                    value={consents[c.type]}
+                    onValueChange={() => void toggleConsent(c.type)}
+                    disabled={pending === c.type}
+                    accessibilityLabel={c.title}
+                    trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+                  />
+                </View>
+              </View>
             ))}
-          </View>
         </Card>
 
-        {/* Data Privacy */}
-        <Text style={styles.sectionTitle}>Data Privacy</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Your data
+        </Text>
         <Card style={styles.card}>
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Share Data with Partners</Text>
-              <Text style={styles.settingDescription}>
-                Allow sharing anonymized data for better offers
-              </Text>
-            </View>
-            <Switch
-              value={dataSharing}
-              onValueChange={setDataSharing}
-              trackColor={{
-                false: theme.colors.border,
-                true: theme.colors.primary,
-              }}
-            />
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Analytics</Text>
-              <Text style={styles.settingDescription}>
-                Help us improve by sharing usage data
-              </Text>
-            </View>
-            <Switch
-              value={analyticsEnabled}
-              onValueChange={setAnalyticsEnabled}
-              trackColor={{
-                false: theme.colors.border,
-                true: theme.colors.primary,
-              }}
-            />
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Marketing Communications</Text>
-              <Text style={styles.settingDescription}>
-                Receive promotional emails and offers
-              </Text>
-            </View>
-            <Switch
-              value={marketingEnabled}
-              onValueChange={setMarketingEnabled}
-              trackColor={{
-                false: theme.colors.border,
-                true: theme.colors.primary,
-              }}
-            />
-          </View>
-        </Card>
-
-        {/* Your Data */}
-        <Text style={styles.sectionTitle}>Your Data</Text>
-        <Card style={styles.card}>
-          <TouchableOpacity style={styles.dataRow} onPress={handleDownloadData}>
-            <Ionicons
-              name="download-outline"
-              size={20}
-              color={theme.colors.primary}
-            />
-            <Text style={styles.dataText}>Download Your Data</Text>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={theme.colors.textSecondary}
-            />
+          <TouchableOpacity
+            style={styles.linkRow}
+            onPress={() => void exportData()}
+            disabled={exporting}
+            accessibilityRole="button"
+            accessibilityLabel="Download your data"
+          >
+            <Ionicons name="download-outline" size={20} color={theme.colors.primary} />
+            <Text style={styles.dataText}>
+              {exporting ? "Preparing export…" : "Download your data"}
+            </Text>
           </TouchableOpacity>
           <View style={styles.divider} />
-          <TouchableOpacity style={styles.dataRow}>
-            <Ionicons
-              name="document-text-outline"
-              size={20}
-              color={theme.colors.primary}
-            />
+          <TouchableOpacity
+            style={styles.linkRow}
+            onPress={() => void openExternalUrl(WEB_LINKS.privacyPolicy)}
+            accessibilityRole="link"
+            accessibilityLabel="Privacy Policy"
+            accessibilityHint="Opens in your browser"
+          >
+            <Ionicons name="document-text-outline" size={20} color={theme.colors.primary} />
             <Text style={styles.dataText}>Privacy Policy</Text>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={theme.colors.textSecondary}
-            />
+          </TouchableOpacity>
+          <View style={styles.divider} />
+          <TouchableOpacity
+            style={styles.linkRow}
+            onPress={confirmDelete}
+            disabled={deleting}
+            accessibilityRole="button"
+            accessibilityLabel="Delete account"
+          >
+            <Ionicons name="trash-outline" size={20} color="#B91C1C" />
+            <Text style={[styles.dataText, { color: "#B91C1C" }]}>
+              {deleting ? "Deleting…" : "Delete account"}
+            </Text>
           </TouchableOpacity>
         </Card>
 
@@ -266,70 +288,34 @@ export default function PrivacySettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
+  scrollView: { flex: 1, paddingHorizontal: theme.spacing.lg },
   sectionTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: theme.colors.textSecondary,
-    textTransform: "uppercase",
+    marginTop: theme.spacing.lg,
     marginBottom: theme.spacing.sm,
-    marginTop: theme.spacing.md,
+    textTransform: "uppercase",
   },
-  card: { marginBottom: theme.spacing.sm },
+  card: { padding: 0, overflow: "hidden" },
   settingRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 8,
+    padding: 16,
+    minHeight: 64,
+    gap: 12,
   },
-  settingIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
+  linkRow: {
+    flexDirection: "row",
     alignItems: "center",
-    marginRight: 12,
+    padding: 16,
+    minHeight: 56,
+    gap: 12,
   },
-  settingInfo: { flex: 1, marginRight: 12 },
-  settingTitle: { fontSize: 15, fontWeight: "500", color: theme.colors.text },
-  settingDescription: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: theme.colors.border,
-    marginVertical: 8,
-  },
-  timeoutLabel: {
-    fontSize: 14,
-    color: theme.colors.text,
-    marginBottom: theme.spacing.sm,
-  },
-  timeoutOptions: { flexDirection: "row" },
-  timeoutOption: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: "center",
-    backgroundColor: theme.colors.background,
-    marginHorizontal: 2,
-    borderRadius: 8,
-  },
-  timeoutOptionActive: { backgroundColor: theme.colors.primary },
-  timeoutText: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    fontWeight: "500",
-  },
-  timeoutTextActive: { color: "#fff" },
-  dataRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12 },
-  dataText: { flex: 1, fontSize: 15, color: theme.colors.text, marginLeft: 12 },
+  settingInfo: { flex: 1 },
+  settingTitle: { fontSize: 16, fontWeight: "600", color: theme.colors.text },
+  settingDescription: { fontSize: 13, color: theme.colors.textSecondary, marginTop: 2 },
+  dataText: { flex: 1, fontSize: 16, color: theme.colors.text },
+  errorText: { fontSize: 14, color: "#B91C1C" },
+  divider: { height: 1, backgroundColor: theme.colors.border, marginLeft: 16 },
 });

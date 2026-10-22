@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase/client";
 import { BrandMark } from "@/components/brand";
+import { rememberIntendedPlan } from "@/lib/billing/intended-plan";
 
 export default function SignUpForm() {
   const router = useRouter();
@@ -60,6 +61,9 @@ export default function SignUpForm() {
     });
 
     if (success) {
+      // Keep the plan picked on /pricing (?plan=) so checkout can offer it
+      // once onboarding is done, instead of silently dropping it.
+      rememberIntendedPlan(new URLSearchParams(window.location.search).get("plan"));
       // Redirect to onboarding flow for new users
       router.push("/onboarding");
     } else {

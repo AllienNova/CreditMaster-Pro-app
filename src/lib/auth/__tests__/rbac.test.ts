@@ -262,3 +262,15 @@ describe("RBAC – convenience methods", () => {
     });
   });
 });
+
+describe("billing:update", () => {
+  // A free user must be able to start (and later cancel) their own
+  // subscription; the plan route checks this permission and acts only on the
+  // caller's own account.
+  it.each(["user", "premium", "admin", "super_admin"])(
+    "is granted to %s",
+    (role) => {
+      expect(rbac.hasPermission(user(role), "billing:update")).toBe(true);
+    },
+  );
+});

@@ -18,6 +18,10 @@ interface ButtonProps {
   icon?: React.ReactNode;
   style?: ViewStyle;
   textStyle?: TextStyle;
+  /** Defaults to `title`. */
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  testID?: string;
 }
 
 export function Button({
@@ -30,6 +34,9 @@ export function Button({
   icon,
   style,
   textStyle,
+  accessibilityLabel,
+  accessibilityHint,
+  testID,
 }: ButtonProps) {
   const { colors, borderRadius, fontSize, fontWeight } = useTheme();
 
@@ -39,6 +46,8 @@ export function Button({
       alignItems: "center",
       justifyContent: "center",
       borderRadius: borderRadius.md,
+      // 44pt minimum touch target (Apple HIG / WCAG 2.5.5).
+      minHeight: 44,
     };
 
     switch (size) {
@@ -117,6 +126,13 @@ export function Button({
       onPress={onPress}
       disabled={disabled || loading}
       activeOpacity={0.7}
+      // 196 screens use this Button; giving it a role, a label and a state
+      // here makes every one of them legible to VoiceOver/TalkBack.
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      testID={testID}
     >
       {loading ? (
         <ActivityIndicator color={loaderColor} />

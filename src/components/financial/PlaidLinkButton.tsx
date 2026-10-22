@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  connectBankWithPlaid,
+  PlaidLinkCancelled,
+} from "@/lib/plaid/open-plaid-link";
 
 interface PlaidLinkButtonProps {
   onSuccess: () => void;
@@ -26,59 +30,10 @@ export default function PlaidLinkButton({
     setError(null);
 
     try {
-      // Step 1: Create link token
-      const linkTokenResponse = await fetch("/api/financial/plaid/link-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-
-      if (!linkTokenResponse.ok) {
-        throw new Error("Failed to create link token");
-      }
-
-      const { data: linkTokenData } = await linkTokenResponse.json();
-
-      // Step 2: Open Plaid Link (in production, use Plaid Link SDK)
-
-      // In production, you would use:
-      // const plaid = Plaid.create({
-      //   token: linkTokenData.linkToken,
-      //   onSuccess: async (publicToken) => {
-      //     // Exchange public token for access token
-      //     await exchangeToken(publicToken);
-      //   },
-      // });
-      // plaid.open();
-
-      // Simulate successful connection for demo
-      alert(
-        "In production, this would open Plaid Link to connect your bank account.\n\nFor demo purposes, we'll simulate a successful connection.",
-      );
-
-      // Simulate public token (in production, this comes from Plaid Link)
-      const simulatedPublicToken =
-        "public-sandbox-" + Math.random().toString(36).substring(7);
-
-      // Step 3: Exchange public token
-      const exchangeResponse = await fetch(
-        "/api/financial/plaid/exchange-token",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            publicToken: simulatedPublicToken,
-          }),
-        },
-      );
-
-      if (!exchangeResponse.ok) {
-        throw new Error("Failed to exchange token");
-      }
-
-      // Success!
+      await connectBankWithPlaid();
       onSuccess();
     } catch (err) {
+      if (err instanceof PlaidLinkCancelled) return;
       setError(
         err instanceof Error ? err.message : "Failed to connect account",
       );
@@ -102,7 +57,7 @@ export default function PlaidLinkButton({
       >
         {loading ? (
           <span className="flex items-center gap-2">
-            <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+            <svg aria-hidden="true" className="animate-spin h-5 w-5" viewBox="0 0 24 24">
               <circle
                 className="opacity-25"
                 cx="12"
@@ -121,14 +76,15 @@ export default function PlaidLinkButton({
             Connecting...
           </span>
         ) : (
-          <span className="flex items-center gap-2">
-            <span></span>
-            <span>Connect Bank Account</span>
-          </span>
+          <span>Connect Bank Account</span>
         )}
       </button>
 
-      {error && <div className="mt-2 text-sm text-red-600">{error}</div>}
+      {error && (
+        <div role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">
+          {error}
+        </div>
+      )}
     </div>
   );
 }

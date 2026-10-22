@@ -126,12 +126,20 @@ describe("Profile Settings Page", () => {
   });
 
   it("shows form fields", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        profile: { full_name: "Test User", email: "test@example.com", phone: "555-1234" },
+      }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
     const ProfilePage = require("../profile/page").default;
     render(<ProfilePage />);
 
-    // Check for any input fields
-    const inputs = document.querySelectorAll("input, textarea");
-    expect(inputs.length).toBeGreaterThan(0);
+    // Fields render once the real profile has loaded from /api/profile.
+    expect(await screen.findByLabelText("Full name")).toHaveValue("Test User");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
+    expect(fetchMock).toHaveBeenCalledWith("/api/profile");
   });
 });
 
@@ -141,12 +149,20 @@ describe("Notifications Settings Page", () => {
     mockFetch.mockResolvedValue({
       ok: true,
       json: async () => ({
-        settings: {
-          notifications: {
-            email_disputes: true,
-            email_scores: true,
-            push_enabled: false,
+        preferences: {
+          emailEnabled: true,
+          pushEnabled: false,
+          smsEnabled: false,
+          channels: {
+            score_change: true,
+            dispute_update: true,
+            payment_reminder: true,
+            document_processed: true,
+            recommendation: true,
+            system: true,
+            promotion: false,
           },
+          quietHours: { enabled: false, start: "22:00", end: "08:00" },
         },
       }),
     });
@@ -161,14 +177,28 @@ describe("Notifications Settings Page", () => {
   });
 
   it("shows toggle switches", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        preferences: {
+          emailEnabled: true,
+          pushEnabled: false,
+          smsEnabled: false,
+          channels: { score_change: true, system: true, promotion: false },
+          quietHours: { enabled: false, start: "22:00", end: "08:00" },
+        },
+      }),
+    }) as unknown as typeof fetch;
     const NotificationsPage = require("../notifications/page").default;
     render(<NotificationsPage />);
 
-    // Check for toggle switches or buttons that control notifications
-    const toggles = document.querySelectorAll(
-      'input[type="checkbox"], [role="switch"], button',
+    // Switches mirror the stored preferences from the API.
+    const email = await screen.findByRole("switch", { name: "Email" });
+    expect(email).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "Product news & offers" })).toHaveAttribute(
+      "aria-checked",
+      "false",
     );
-    expect(toggles.length).toBeGreaterThan(0);
   });
 });
 

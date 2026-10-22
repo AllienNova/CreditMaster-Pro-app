@@ -89,13 +89,13 @@ export default function FinancialScreen() {
       icon: "bar-chart",
       title: "Insights",
       subtitle: "Spending analysis",
-      route: "/financial/insights",
+      route: "/insights",
     },
     {
       icon: "cash",
       title: "Cash Flow",
       subtitle: "Income vs expenses",
-      route: "/financial/cashflow",
+      route: "/financial/cash-flow",
     },
     {
       icon: "receipt",

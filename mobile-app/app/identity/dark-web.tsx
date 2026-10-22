@@ -327,9 +327,10 @@ export default function DarkWebScreen() {
               </Card>
             )}
             {breaches.map((breach) => (
-              <TouchableOpacity
+              <View
                 key={breach.id}
-                onPress={() => router.push(`/identity/breach/${breach.id}` as Href)}
+                accessible
+                accessibilityLabel={`Breach found in ${breach.source}`}
               >
                 <Card
                   style={[
@@ -379,7 +380,7 @@ export default function DarkWebScreen() {
                     ))}
                   </View>
                 </Card>
-              </TouchableOpacity>
+              </View>
             ))}
           </>
         )}

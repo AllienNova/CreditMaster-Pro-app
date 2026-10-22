@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PRIMARY_NAV } from "@/lib/navigation/primary-nav";
+import { SidebarAccount } from "./SidebarAccount";
 
 const ICONS: Record<string, LucideIcon> = {
   LayoutDashboard,
@@ -50,9 +51,26 @@ function activeGroupLabel(pathname: string): string | null {
   return best?.label ?? null;
 }
 
+/**
+ * The single nav href that owns `pathname` (longest prefix). Marking every
+ * prefix match as current told screen readers that both "/financial" and
+ * "/financial/budget" were the current page.
+ */
+function currentHref(pathname: string): string | null {
+  let best: string | null = null;
+  for (const group of PRIMARY_NAV) {
+    for (const item of group.items) {
+      const hit = pathname === item.href || pathname.startsWith(`${item.href}/`);
+      if (hit && (!best || item.href.length > best.length)) best = item.href;
+    }
+  }
+  return best;
+}
+
 export function AppSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const pathname = usePathname() ?? "";
   const active = activeGroupLabel(pathname);
+  const currentItem = currentHref(pathname);
   // Only the active group starts open — eight expanded groups is 65 links at
   // once, which is a directory rather than a navigation.
   const [open, setOpen] = useState<string | null>(active);
@@ -95,7 +113,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                   type="button"
                   onClick={() => setOpen(isOpen ? null : group.label)}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-700/60"
+                  className="flex w-full min-h-[40px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-700/60"
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="flex-1 text-left">{group.label}</span>
@@ -108,9 +126,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                 {isOpen && (
                   <ul className="mt-1 space-y-0.5 border-l border-gray-200 pl-3 dark:border-slate-700">
                     {group.items.map((item) => {
-                      const current =
-                        pathname === item.href ||
-                        pathname.startsWith(`${item.href}/`);
+                      const current = item.href === currentItem;
                       return (
                         <li key={item.href}>
                           <Link
@@ -134,6 +150,8 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             );
           })}
         </ul>
+
+        <SidebarAccount onNavigate={onNavigate} />
       </div>
     </nav>
   );

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
+import { clearIntendedPlan, readIntendedPlan } from "@/lib/billing/intended-plan";
 
 interface BillingPlan {
   id: string;
@@ -32,6 +33,14 @@ export default function SubscriptionManagement() {
   const [mutating, setMutating] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [intendedPlan, setIntendedPlan] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
+  // A plan chosen on /pricing (carried through signup) or passed as ?plan=.
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("plan");
+    setIntendedPlan(fromUrl || readIntendedPlan());
+  }, []);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -72,10 +81,24 @@ export default function SubscriptionManagement() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planId }),
       });
+      const payload = (await response.json().catch(() => ({}))) as {
+        status?: string;
+        checkoutUrl?: string;
+        error?: string;
+      };
       if (!response.ok) {
-        const payload = await response.json();
         throw new Error(payload.error || "Failed to update subscription");
       }
+      // A first paid plan goes through Stripe Checkout. This branch was
+      // missing: the server returned a checkout URL, the page ignored it and
+      // announced "Plan updated" while nothing had been bought.
+      if (payload.status === "redirect" && payload.checkoutUrl) {
+        clearIntendedPlan();
+        window.location.assign(payload.checkoutUrl);
+        return;
+      }
+      clearIntendedPlan();
+      setIntendedPlan(null);
       setSelectedPlan(planId);
       setMessage("Plan updated successfully.");
       await fetchSubscription();
@@ -137,6 +160,41 @@ export default function SubscriptionManagement() {
             immediately and sync to Stripe.
           </p>
         </header>
+
+        {(() => {
+          const plan = data.plans.find(
+            (p) => p.id === intendedPlan && p.id !== selectedPlan,
+          );
+          if (!plan) return null;
+          return (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-emerald-900 dark:text-emerald-100">
+                You picked <strong>{plan.name}</strong> (${plan.price}/{plan.interval}).
+                Continue to secure checkout to activate it.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handlePlanChange(plan.id)}
+                  disabled={mutating}
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  Continue to checkout
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearIntendedPlan();
+                    setIntendedPlan(null);
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-lg text-emerald-900 dark:text-emerald-100 hover:underline"
+                >
+                  Not now
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {message && (
           <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-green-700">
@@ -200,7 +258,10 @@ export default function SubscriptionManagement() {
           })}
         </section>
 
-        <section className="bg-white dark:bg-slate-800 rounded-xl shadow p-6 space-y-4">
+        <section
+          id="cancel"
+          className="bg-white dark:bg-slate-800 rounded-xl shadow p-6 space-y-4"
+        >
           <div>
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
               Need to pause?
@@ -211,14 +272,37 @@ export default function SubscriptionManagement() {
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
-              onClick={handleCancellation}
-              disabled={mutating}
-              className="px-4 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
-            >
-              Cancel at renewal
-            </button>
+            {confirmCancel ? (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleCancellation();
+                    setConfirmCancel(false);
+                  }}
+                  disabled={mutating}
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
+                >
+                  Yes, cancel at renewal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmCancel(false)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200"
+                >
+                  Keep my plan
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmCancel(true)}
+                disabled={mutating}
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
+              >
+                Cancel at renewal
+              </button>
+            )}
             <button
               type="button"
               onClick={() => router.push("/billing")}

@@ -8,6 +8,8 @@ import {
 } from "react-native";
 import { useMemo } from "react";
 import { router } from "expo-router";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
+import { WEB_LINKS } from "../../src/constants/web";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "../../src/store/authStore";
 import { useTheme } from "../../src/hooks/useTheme";
@@ -38,23 +40,23 @@ export default function ProfileScreen() {
         {
           icon: "person-outline",
           label: "Edit Profile",
-          route: "/profile/edit",
+          route: "/settings/profile",
         },
         {
           icon: "card-outline",
           label: "Subscription",
-          route: "/profile/subscription",
+          route: "/billing/subscription",
           badge: user?.subscription_tier,
         },
         {
           icon: "notifications-outline",
           label: "Notifications",
-          route: "/profile/notifications",
+          route: "/settings/notifications",
         },
         {
           icon: "lock-closed-outline",
           label: "Security",
-          route: "/profile/security",
+          route: "/settings/privacy",
         },
       ],
     },
@@ -74,11 +76,16 @@ export default function ProfileScreen() {
         {
           icon: "document-text-outline",
           label: "Terms of Service",
-          route: "/settings/terms",
+          url: WEB_LINKS.terms,
         },
         {
           icon: "shield-outline",
           label: "Privacy Policy",
+          url: WEB_LINKS.privacyPolicy,
+        },
+        {
+          icon: "hand-left-outline",
+          label: "Privacy Settings",
           route: "/settings/privacy",
         },
       ],
@@ -112,21 +119,9 @@ export default function ProfileScreen() {
       title: "App",
       items: [
         {
-          icon: "moon-outline",
-          label: "Dark Mode",
-          route: "/settings/theme",
-          toggle: true,
-        },
-        {
-          icon: "language-outline",
-          label: "Language",
-          route: "/settings/language",
-          value: "English",
-        },
-        {
           icon: "information-circle-outline",
           label: "About",
-          route: "/settings/about",
+          url: WEB_LINKS.about,
         },
       ],
     },
@@ -360,7 +355,7 @@ export default function ProfileScreen() {
       {user?.subscription_tier === "free" && (
         <TouchableOpacity
           style={styles.upgradeBanner}
-          onPress={() => router.push("/profile/subscription" as never)}
+          onPress={() => router.push("/billing/subscription")}
         >
           <View style={styles.upgradeIcon}>
             <Ionicons name="star" size={24} color={colors.warning} />
@@ -391,7 +386,16 @@ export default function ProfileScreen() {
                   styles.menuItem,
                   itemIndex < section.items.length - 1 && styles.menuItemBorder,
                 ]}
-                onPress={() => router.push(item.route as never)}
+                onPress={() => {
+                  if ("url" in item && item.url) {
+                    void openExternalUrl(item.url);
+                  } else if ("route" in item && item.route) {
+                    router.push(item.route as never);
+                  }
+                }}
+                accessibilityRole={"url" in item && item.url ? "link" : "button"}
+                accessibilityLabel={item.label}
+                accessibilityHint={"url" in item && item.url ? "Opens in your browser" : undefined}
               >
                 <View style={styles.menuItemLeft}>
                   <Ionicons
@@ -424,9 +428,6 @@ export default function ProfileScreen() {
                           item.badge.slice(1)}
                       </Text>
                     </View>
-                  )}
-                  {"value" in item && item.value && (
-                    <Text style={styles.menuValue}>{item.value}</Text>
                   )}
                   <Ionicons
                     name="chevron-forward"

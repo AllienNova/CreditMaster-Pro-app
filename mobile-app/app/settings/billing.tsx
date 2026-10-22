@@ -57,41 +57,6 @@ interface Invoice {
  * here means no card on file, and the screen says that.
  */
 
-const PLANS = [
-  {
-    id: "basic",
-    name: "Basic",
-    price: 29,
-    features: [
-      "Credit Score Monitoring",
-      "Basic Dispute Tools",
-      "Email Support",
-    ],
-  },
-  {
-    id: "premium",
-    name: "Premium",
-    price: 79,
-    features: [
-      "All Basic Features",
-      "AI Dispute Generation",
-      "Identity Protection",
-      "Priority Support",
-    ],
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    price: 199,
-    features: [
-      "All Premium Features",
-      "Dedicated Account Manager",
-      "Custom Integrations",
-      "White-Label Options",
-    ],
-  },
-];
-
 export default function BillingSettingsScreen() {
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodListView[]>([]);
@@ -153,16 +118,7 @@ export default function BillingSettingsScreen() {
     );
   };
 
-  const handleUpgrade = (planId: string) => {
-    Alert.alert(
-      "Upgrade Plan",
-      `Upgrade to ${PLANS.find((p) => p.id === planId)?.name}?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Upgrade", onPress: () => {} },
-      ],
-    );
-  };
+
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -182,52 +138,31 @@ export default function BillingSettingsScreen() {
           <View style={{ width: 24 }} />
         </View>
 
-        {/* Current Plan */}
-        <Text style={styles.sectionTitle}>Current Plan</Text>
+        {/*
+          Plan. This section used to hardcode "Basic Plan · $29 · Renews on
+          January 1, 2025" for every user, list plans (Basic/Premium/
+          Enterprise) that do not exist, and wire "Upgrade" to a no-op. The
+          real plan, prices, checkout and cancellation live on one screen.
+        */}
+        <Text style={styles.sectionTitle}>Plan</Text>
         <Card style={styles.planCard}>
-          <View style={styles.planHeader}>
-            <View>
-              <Text style={styles.planName}>Basic Plan</Text>
-              <Text style={styles.planPrice}>
-                $29<Text style={styles.planPeriod}>/month</Text>
-              </Text>
-            </View>
-            <View style={styles.planBadge}>
-              <Text style={styles.planBadgeText}>Active</Text>
-            </View>
-          </View>
-          <Text style={styles.renewalText}>Renews on January 1, 2025</Text>
-          <TouchableOpacity style={styles.cancelButton}>
-            <Text style={styles.cancelButtonText}>Cancel Subscription</Text>
+          <Text style={styles.planName}>
+            {currentPlan
+              ? `${currentPlan.charAt(0).toUpperCase()}${currentPlan.slice(1)} plan`
+              : "Plan & subscription"}
+          </Text>
+          <Text style={styles.renewalText}>
+            See your current plan, upgrade through secure checkout, or cancel.
+          </Text>
+          <TouchableOpacity
+            style={styles.upgradeButton}
+            onPress={() => router.push("/billing/subscription")}
+            accessibilityRole="button"
+            accessibilityLabel="Manage plan"
+          >
+            <Text style={styles.upgradeButtonText}>Manage plan</Text>
           </TouchableOpacity>
         </Card>
-
-        {/* Upgrade Options */}
-        <Text style={styles.sectionTitle}>Upgrade</Text>
-        {PLANS.filter((p) => p.id !== currentPlan).map((plan) => (
-          <Card key={plan.id} style={styles.upgradeCard}>
-            <View style={styles.upgradeHeader}>
-              <Text style={styles.upgradeName}>{plan.name}</Text>
-              <Text style={styles.upgradePrice}>${plan.price}/mo</Text>
-            </View>
-            <View style={styles.featuresList}>
-              {plan.features.slice(0, 3).map((feature, i) => (
-                <View key={i} style={styles.featureRow}>
-                  <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
-                  <Text style={styles.featureText}>{feature}</Text>
-                </View>
-              ))}
-            </View>
-            <TouchableOpacity
-              style={styles.upgradeButton}
-              onPress={() => handleUpgrade(plan.id)}
-            >
-              <Text style={styles.upgradeButtonText}>
-                Upgrade to {plan.name}
-              </Text>
-            </TouchableOpacity>
-          </Card>
-        ))}
 
         {/* Payment Methods */}
         <Text style={styles.sectionTitle}>Payment Methods</Text>

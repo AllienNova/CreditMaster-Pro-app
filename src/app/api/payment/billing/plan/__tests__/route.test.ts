@@ -26,6 +26,7 @@ jest.mock("@/lib/subscriptions/subscription-service", () => ({
     cancelSubscription: jest.fn(),
     changeSubscriptionPlan: jest.fn(),
     getUserProfile: jest.fn(),
+    ensureStripeCustomer: jest.fn(),
   },
 }));
 jest.mock("@/lib/payment/stripe-service", () => ({
@@ -106,6 +107,7 @@ describe("POST /api/payment/billing/plan", () => {
     (rbac.hasPermission as jest.Mock).mockReturnValue(true);
     (subscriptionService.getUserSubscription as jest.Mock).mockResolvedValue(null);
     (subscriptionService.getUserProfile as jest.Mock).mockResolvedValue(mockProfile);
+    (subscriptionService.ensureStripeCustomer as jest.Mock).mockResolvedValue("cus_test_001");
     (subscriptionService.changeSubscriptionPlan as jest.Mock).mockResolvedValue(mockUpdatedSub);
     (subscriptionService.cancelSubscription as jest.Mock).mockResolvedValue(mockCanceledSub);
     (stripeService.createCheckoutSession as jest.Mock).mockResolvedValue({
@@ -162,17 +164,37 @@ describe("POST /api/payment/billing/plan", () => {
     expect(subscriptionService.changeSubscriptionPlan).not.toHaveBeenCalled();
   });
 
-  it("returns 500 when no active sub and user has no Stripe customer", async () => {
+  it("creates a Stripe customer lazily when the user has none, then redirects", async () => {
     (subscriptionService.getUserSubscription as jest.Mock).mockResolvedValue(null);
-    (subscriptionService.getUserProfile as jest.Mock).mockResolvedValue({
-      ...mockProfile,
-      stripeCustomerId: null,
+    (subscriptionService.ensureStripeCustomer as jest.Mock).mockResolvedValue("cus_new_001");
+    (stripeService.createCheckoutSession as jest.Mock).mockResolvedValue({
+      url: "https://checkout.stripe.com/session/new",
     });
 
     const res = await POST(makeRequest({ planId: "pro" }));
     const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.status).toBe("redirect");
+    expect(subscriptionService.ensureStripeCustomer).toHaveBeenCalledWith(
+      mockUser.id,
+      mockUser.email,
+    );
+    expect(stripeService.createCheckoutSession).toHaveBeenCalledWith(
+      "price_pro",
+      "cus_new_001",
+      expect.stringContaining("/payment/success"),
+      expect.stringContaining("/payment/cancel"),
+    );
+  });
+
+  it("returns 500 when creating the Stripe customer fails", async () => {
+    (subscriptionService.getUserSubscription as jest.Mock).mockResolvedValue(null);
+    (subscriptionService.ensureStripeCustomer as jest.Mock).mockRejectedValue(
+      new Error("stripe down"),
+    );
+
+    const res = await POST(makeRequest({ planId: "pro" }));
     expect(res.status).toBe(500);
-    expect(json.error).toMatch(/no stripe customer/i);
   });
 
   // ── Existing subscription → change plan ───────────────────────────────────

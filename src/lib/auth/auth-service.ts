@@ -541,11 +541,21 @@ class AuthService {
    */
   async enableTwoFactor(): Promise<{
     success: boolean;
+    factorId?: string;
     qrCode?: string;
     secret?: string;
     error?: string;
   }> {
     try {
+      // Clear any half-finished enrolment from an earlier attempt. Unverified
+      // factors linger and can block a fresh enrol.
+      const { data: existing } = await supabase.auth.mfa.listFactors();
+      for (const f of existing?.all ?? []) {
+        if (f.factor_type === "totp" && f.status !== "verified") {
+          await supabase.auth.mfa.unenroll({ factorId: f.id });
+        }
+      }
+
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
       });
@@ -559,6 +569,9 @@ class AuthService {
 
       return {
         success: true,
+        // The new factor is UNVERIFIED, so listFactors().totp (verified only)
+        // will not return it: the caller must keep this id to verify it.
+        factorId: data.id,
         qrCode: data.totp.qr_code,
         secret: data.totp.secret,
       };

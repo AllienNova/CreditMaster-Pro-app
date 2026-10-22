@@ -439,7 +439,6 @@ export default function PrivacyPolicyPage() {
               4.3 Compliance Certifications
             </h3>
             <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-slate-300 ml-4">
-              <li>SOC 2 Type II certified</li>
               <li>GDPR compliant</li>
               <li>CCPA compliant</li>
               <li>PCI DSS compliant (for payment processing)</li>

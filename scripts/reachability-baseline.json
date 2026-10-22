@@ -2,13 +2,19 @@
   "frozen": "2026-08-16",
   "unreachable": [
     "/auth/callback",
+    "/dashboard/disputes",
+    "/dashboard/settings",
+    "/disputes/wizard",
     "/payment/cancel",
     "/payment/success"
   ],
-  "note": "3 of 204, all redirect targets that CORRECTLY have no click path. Every page a user can navigate to is reachable. This list should never grow; if it does, a real feature has gone dark.",
+  "note": "3 of 204, all redirect targets that CORRECTLY have no click path. Every page a user can navigate to is reachable. This list should never grow; if it does, a real feature has gone dark. 2026-10-22: three legacy URLs that now redirect to their canonical pages were added; they correctly have no click path.",
   "why": {
     "/auth/callback": "OAuth redirect target. The provider navigates here; there is no click path and there should not be one.",
     "/payment/success": "Stripe return URL, reached by redirect after checkout.",
-    "/payment/cancel": "Stripe return URL, reached by redirect after an abandoned checkout."
+    "/payment/cancel": "Stripe return URL, reached by redirect after an abandoned checkout.",
+    "/disputes/wizard": "Legacy URL. Redirects to /disputes/new; the old page faked dispute submission.",
+    "/dashboard/settings": "Legacy URL. Redirects to /settings/profile; the old page faked saves.",
+    "/dashboard/disputes": "Legacy URL. Redirects to /disputes, the single disputes list."
   }
 }

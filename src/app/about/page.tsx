@@ -20,7 +20,7 @@ import Footer from "@/components/ui/Footer";
 export const metadata: Metadata = {
   title: "About Fynvita | Your Financial Vitality Platform",
   description:
-    "Learn about Fynvita, the industry-leading financial wellness platform combining AI-powered credit health, financial wellness, and investment intelligence. Trusted by 50,000+ users.",
+    "Learn about Fynvita, the industry-leading financial wellness platform combining AI-powered credit health, financial wellness, and investment intelligence.",
   keywords: [
     "about fynvita",
     "financial wellness platform",
@@ -202,7 +202,7 @@ const platformFeatures = [
 // Security and compliance features
 const securityFeatures = [
   { title: "Bank-Level Encryption", description: "256-bit AES encryption" },
-  { title: "SOC 2 Type II Compliant", description: "Audited annually" },
+  { title: "Read-Only Bank Access", description: "We can view, never move, your money" },
   { title: "GDPR & CCPA Compliant", description: "Your data, your rights" },
   { title: "Zero Data Selling", description: "We never sell your information" },
 ];
