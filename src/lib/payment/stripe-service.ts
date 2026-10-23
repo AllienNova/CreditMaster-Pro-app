@@ -653,11 +653,11 @@ class StripePaymentService {
       });
 
       // ── Idempotency ordering: DB work FIRST, email LAST ───────────────────
-      // If the credit reset throws, Stripe retries this handler. The reset RPC
-      // is idempotent (same period → no-op), so re-running it is safe. The
-      // email is sent LAST so a retry after a failed reset does not re-send to
-      // the customer — the reset runs again (harmlessly) and only then the email
-      // is sent. Do not move the email above the credit reset.
+      // If the credit reset throws, Stripe retries this handler. The reset is
+      // keyed by this invoice's ID (reset_monthly_allowance, ADR-0017), so a
+      // retry or a redelivery changes nothing it already did. The email is sent
+      // LAST so a retry after a failed reset does not re-send to the customer.
+      // Do not move the email above the credit reset.
       // ─────────────────────────────────────────────────────────────────────
 
       const { supabaseAdmin } = await import("../supabase/server");
@@ -711,7 +711,7 @@ class StripePaymentService {
           }
           const tier = plan?.id ?? "free";
 
-          await resetCreditsForTier(subRecord.user_id, tier);
+          await resetCreditsForTier(subRecord.user_id, tier, invoice.id);
         }
       }
 

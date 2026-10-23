@@ -211,7 +211,12 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
       } as unknown as Stripe.Event);
 
       // DB work happens first (credit reset logged)
-      expect(mockResetCreditsForTier).toHaveBeenCalledWith("user_1", "free");
+      // Keyed by the invoice, so a redelivery cannot grant the allowance twice.
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(
+        "user_1",
+        "free",
+        "in_test_123",
+      );
       // Email sent last
       expect(mockSendPaymentSuccessEmail).toHaveBeenCalledWith(
         "user@example.com",
@@ -412,7 +417,11 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
         expect.objectContaining({ stripePriceId: "price_unknown_xyz", eventId: "evt_unknown_tier" }),
       );
       // Defaults to free tier — does not throw
-      expect(mockResetCreditsForTier).toHaveBeenCalledWith("user_5", "free");
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(
+        "user_5",
+        "free",
+        "in_test_123",
+      );
     });
   });
 

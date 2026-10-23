@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
-import { parseBalance } from "./CreditBalance";
+import { creditsRemainingPercent, parseBalance } from "./CreditBalance";
 
 const DISMISS_KEY = "fynvita_low_credit_dismissed";
 const DISMISS_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -34,13 +34,8 @@ export default function LowCreditBanner() {
       const data = parseBalance(await res.json());
       if (!data) return;
 
-      const totalAllowance = data.subscriptionAllowance + data.purchasedCredits;
-      const remainingCredits = data.creditBalance;
-      const remainingPercent =
-        totalAllowance > 0 ? (remainingCredits / totalAllowance) * 100 : 100;
-
-      if (remainingPercent < LOW_CREDIT_PERCENT) {
-        setRemaining(remainingCredits);
+      if (creditsRemainingPercent(data) < LOW_CREDIT_PERCENT) {
+        setRemaining(data.creditBalance);
         setVisible(true);
       }
     } catch {

@@ -351,6 +351,13 @@ jobs:
       - name: audit:cascade - erasure reaches every user_id table
         run: npm run audit:cascade
 
+      # BLOCKING: pgTAP tests of database functions (supabase/tests), run against
+      # the replayed schema. Each file rolls back. The credit ledger's spend order
+      # and once-per-invoice renewal (ADR-0017) are tested here, where the real
+      # functions run; Jest mocks the database.
+      - name: test:db - database functions behave as specified (pgTAP)
+        run: npm run test:db
+
   build:
     name: Build
     runs-on: ubuntu-latest

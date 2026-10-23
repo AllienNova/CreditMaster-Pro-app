@@ -4,6 +4,7 @@
 - **Branch:** `feat/uiux-review`, cut from `98ac7c8`. The UI/UX session's work is commit `0e47a7d`.
 - **Source:** the review synthesis of `62b56ac..98ac7c8` (credit/dogfood session) plus the UI/UX session's working tree.
 - **Billing decisions:** [ADR-0016](adr/0016-stripe-subscription-linkage-and-billing-catalog.md).
+- **Credit ledger** (found during slice 2): [ADR-0017](adr/0017-credit-ledger-spend-order-and-renewal.md).
 
 ## Owner decisions
 

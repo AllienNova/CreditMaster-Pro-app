@@ -8,15 +8,23 @@ const db = supabaseAdmin as any;
 export async function resetCreditsForTier(
   userId: string,
   tier: string,
-): Promise<void> {
+  periodKey: string,
+): Promise<{ newBalance: number; alreadyApplied: boolean }> {
   const baseTierCredits = TIER_CREDITS[tier] ?? TIER_CREDITS["free"];
 
   // Sum credits from active addon subscriptions
-  const { data: addons } = await db
+  const { data: addons, error } = await db
     .from("addon_subscriptions")
     .select("credits_per_period")
     .eq("user_id", userId)
     .in("status", ["active", "trialing"]);
+
+  // The reset applies once per invoice. Renewing from a lookup that failed
+  // would make the understated allowance permanent: the redelivery finds the
+  // invoice applied and changes nothing. Throw, and Stripe retries.
+  if (error) {
+    throw new Error(`Failed to read add-on subscriptions: ${error.message}`);
+  }
 
   const addonCredits = (addons ?? []).reduce(
     (sum: number, row: { credits_per_period: number }) =>
@@ -26,5 +34,5 @@ export async function resetCreditsForTier(
 
   const totalCredits = baseTierCredits + addonCredits;
 
-  await creditService.resetMonthlyAllowance(userId, totalCredits);
+  return creditService.resetMonthlyAllowance(userId, totalCredits, periodKey);
 }

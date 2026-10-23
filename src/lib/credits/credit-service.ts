@@ -130,44 +130,37 @@ export class CreditService {
     };
   }
 
+  /**
+   * Renews the allowance: the balance becomes `allowance` plus the purchased
+   * credits left. One locked database call, applied once per `periodKey` (the
+   * paid Stripe invoice), so a redelivered invoice changes nothing. It was a
+   * read then a write here, with no key: every redelivery handed back whatever
+   * had been spent since. ADR-0017.
+   */
   async resetMonthlyAllowance(
     userId: string,
-    tierCredits: number,
-  ): Promise<void> {
-    const now = new Date();
-    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-
-    const { data: current } = await userCredits()
-      .select("purchased_credits")
-      .eq("user_id", userId)
-      .single();
-
-    const purchasedCredits = current?.purchased_credits ?? 0;
-    const newBalance = tierCredits + purchasedCredits;
-
-    const { error } = await userCredits()
-      .update({
-        credit_balance: newBalance,
-        subscription_allowance: tierCredits,
-        period_start: now.toISOString(),
-        period_end: periodEnd.toISOString(),
-        updated_at: now.toISOString(),
-      })
-      .eq("user_id", userId);
+    allowance: number,
+    periodKey: string,
+  ): Promise<{ newBalance: number; alreadyApplied: boolean }> {
+    const { data, error } = await db.rpc("reset_monthly_allowance", {
+      p_user_id: userId,
+      p_allowance: allowance,
+      p_period_key: periodKey,
+    });
 
     if (error) {
       throw new Error(`Failed to reset monthly allowance: ${error.message}`);
     }
 
-    // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-    await creditTransactions().insert({
-      user_id: userId,
-      action_type: "monthly_reset",
-      credits_added: tierCredits,
-      credits_consumed: 0,
-      balance_after: newBalance,
-      metadata: { tier_credits: tierCredits, purchased_carried: purchasedCredits },
-    });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || row.new_balance == null) {
+      throw new Error("reset_monthly_allowance RPC returned no balance");
+    }
+
+    return {
+      newBalance: row.new_balance as number,
+      alreadyApplied: Boolean(row.already_applied),
+    };
   }
 
   async checkSufficientCredits(

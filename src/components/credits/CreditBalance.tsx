@@ -61,6 +61,19 @@ export function parseBalance(json: unknown): CreditBalanceData | null {
   };
 }
 
+/**
+ * Percent of this period's credits still unspent. The period held what is left
+ * plus what was used, from either bucket. Dividing by the allowance plus the
+ * purchased credits instead counted purchased credits only while unspent, so a
+ * user who burned through most of a pack this period read as half full.
+ */
+export function creditsRemainingPercent(
+  data: Pick<CreditBalanceData, "creditBalance" | "usedThisPeriod">,
+): number {
+  const periodTotal = data.creditBalance + data.usedThisPeriod;
+  return periodTotal > 0 ? (data.creditBalance / periodTotal) * 100 : 0;
+}
+
 interface CreditBalanceProps {
   compact?: boolean;
 }
@@ -110,12 +123,9 @@ export default function CreditBalance({ compact = true }: CreditBalanceProps) {
     );
   }
 
-  const totalAllowance = data.subscriptionAllowance + data.purchasedCredits;
-  const usedPercent =
-    totalAllowance > 0
-      ? Math.min(100, Math.round((data.usedThisPeriod / totalAllowance) * 100))
-      : 0;
-  const remainingPercent = 100 - usedPercent;
+  const periodTotal = data.creditBalance + data.usedThisPeriod;
+  const remainingPercent = Math.round(creditsRemainingPercent(data));
+  const usedPercent = 100 - remainingPercent;
 
   const barColor =
     remainingPercent > 50
@@ -178,7 +188,7 @@ export default function CreditBalance({ compact = true }: CreditBalanceProps) {
               <div className="flex justify-between text-xs text-gray-500 dark:text-slate-400 mb-1">
                 <span>
                   {data.usedThisPeriod.toLocaleString()} /{" "}
-                  {totalAllowance.toLocaleString()}
+                  {periodTotal.toLocaleString()}
                 </span>
                 <span>{usedPercent}% used</span>
               </div>
@@ -231,7 +241,7 @@ export default function CreditBalance({ compact = true }: CreditBalanceProps) {
         <div className="flex justify-between text-xs text-white/70 mb-1">
           <span>
             {data.usedThisPeriod.toLocaleString()} /{" "}
-            {totalAllowance.toLocaleString()} used
+            {periodTotal.toLocaleString()} used
           </span>
           <span>{remainingPercent}% remaining</span>
         </div>

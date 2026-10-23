@@ -65,10 +65,17 @@ describe("LowCreditBanner", () => {
     expect(screen.getByText(/10/)).toBeInTheDocument();
   });
 
-  it("counts purchased credits toward the allowance", async () => {
-    // 30 of (100 + 200) = 10%: under threshold only if purchases are counted.
+  it("measures against everything the period held, spent purchases included", async () => {
+    // A 1,000 allowance and a 5,000 pack, 5,000 spent: 1,000 left of 6,000 is
+    // 17%. Dividing by the allowance plus the purchased credits LEFT
+    // (1,000 + 1,000) read 50% and never warned.
     respondWith(
-      balance({ creditBalance: 30, subscriptionAllowance: 100, purchasedCredits: 200 })
+      balance({
+        creditBalance: 1000,
+        subscriptionAllowance: 1000,
+        purchasedCredits: 1000,
+        usedThisPeriod: 5000,
+      })
     );
 
     render(<LowCreditBanner />);
@@ -76,8 +83,24 @@ describe("LowCreditBanner", () => {
     expect(await screen.findByText(/running low on credits/i)).toBeInTheDocument();
   });
 
+  it("stays hidden while purchased credits keep the balance up", async () => {
+    // 400 left of 1,400: 29%.
+    respondWith(
+      balance({
+        creditBalance: 400,
+        subscriptionAllowance: 1000,
+        purchasedCredits: 400,
+        usedThisPeriod: 1000,
+      })
+    );
+
+    render(<LowCreditBanner />);
+
+    await waitFor(() => expect(banner()).not.toBeInTheDocument());
+  });
+
   it("stays hidden with plenty of credits left", async () => {
-    respondWith(balance({ creditBalance: 80 })); // 80%
+    respondWith(balance({ creditBalance: 80, usedThisPeriod: 20 })); // 80 of 100
 
     render(<LowCreditBanner />);
 

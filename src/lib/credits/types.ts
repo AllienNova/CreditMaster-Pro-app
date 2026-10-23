@@ -15,6 +15,7 @@ export interface CreditBalance {
   userId: string;
   creditBalance: number;
   subscriptionAllowance: number;
+  /** Purchased credits left: spent after the allowance, never reset (ADR-0017). */
   purchasedCredits: number;
   periodStart: Date;
   periodEnd: Date;

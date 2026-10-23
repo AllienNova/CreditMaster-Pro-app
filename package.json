@@ -6,6 +6,7 @@
   "scripts": {
     "env:up": "node scripts/verification-env.mjs up",
     "env:status": "node scripts/verification-env.mjs status",
+    "test:db": "supabase test db --workdir supabase/.temp/verification-runtime supabase/tests",
     "seed": "node scripts/verification-seed.mjs",
     "verify:seed": "node scripts/verify-seed.mjs",
     "assets:deploy": "tsx scripts/assets/generate.ts deploy",
