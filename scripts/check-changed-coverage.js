@@ -10,7 +10,9 @@
  * A changed line counts only if it carries executable code (a statement or a
  * branch). Comments, type annotations, blank lines, and imports contribute
  * nothing to the denominator. A file whose changed lines are all non-executable
- * passes automatically.
+ * passes automatically. So does a file of types only: it compiles to no runtime
+ * code, Jest never loads it and records no coverage for it, and the TypeScript
+ * compiler, not a pattern, decides that it has none.
  *
  * Run with: npm run test:coverage:changed
  * Optional base ref override: BASE_REF=origin/develop npm run test:coverage:changed
@@ -21,6 +23,7 @@
 const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const ts = require("typescript");
 
 const THRESHOLD = 85;
 const COVERAGE_PATH = path.join(process.cwd(), "coverage", "coverage-final.json");
@@ -124,7 +127,54 @@ function diffCoverage(entry, changedLines) {
   return { covered, total };
 }
 
+// Whether `source` compiles to any runtime code. Jest leaves a module of types
+// and interfaces out of coverage-final.json because nothing ever loads it; that
+// absence means "nothing to cover", not "no test exercises this file".
+function hasRuntimeCode(source, fileName) {
+  const { outputText } = ts.transpileModule(source, {
+    fileName,
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.Preserve,
+      removeComments: true,
+    },
+  });
+  return outputText.replace(/^\s*export\s*\{\s*\};?\s*$/gm, "").trim() !== "";
+}
+
+const SELF_TEST_CASES = [
+  { name: "types and interfaces", source: "export type A = string;\nexport interface B { a: A }\n", runtime: false },
+  { name: "type-only import and re-export", source: 'import type { A } from "./a";\nexport type { A };\nexport interface B { a: A }\n', runtime: false },
+  { name: "an import used only as a type", source: 'import { A } from "./a";\nexport interface B { a: A }\n', runtime: false },
+  { name: "comments only", source: "/** documented */\n// and noted\n", runtime: false },
+  { name: "a const", source: "export const x = 1;\n", runtime: true },
+  { name: "a function", source: "export function f() { return 1; }\n", runtime: true },
+  { name: "an enum", source: "export enum E { A }\n", runtime: true },
+  { name: "a value re-export", source: 'export { x } from "./x";\n', runtime: true },
+  { name: "an export-star", source: 'export * from "./x";\n', runtime: true },
+  { name: "JSX", source: "export const C = () => <div />;\n", runtime: true, fileName: "c.tsx" },
+];
+
+// Runs before every gate run: a broken judgement must not pass anything.
+function selfTest() {
+  const failed = SELF_TEST_CASES.filter(
+    (c) => hasRuntimeCode(c.source, c.fileName ?? "case.ts") !== c.runtime,
+  );
+  for (const c of failed) console.error(`self-test FAIL: ${c.name}`);
+  if (failed.length > 0) {
+    console.error("Changed-code coverage gate cannot tell a types-only file from code — aborting.");
+    process.exit(1);
+  }
+}
+
 function main() {
+  selfTest();
+  if (process.argv.includes("--self-test")) {
+    console.log(`Changed-code coverage gate self-test passed (${SELF_TEST_CASES.length} cases).`);
+    return;
+  }
+
   const { base, files } = changedLinesByFile();
 
   if (files.size === 0) {
@@ -158,6 +208,10 @@ function main() {
   for (const [file, changedLines] of files) {
     const entry = coverage[path.resolve(file)];
     if (!entry) {
+      if (!hasRuntimeCode(fs.readFileSync(file, "utf8"), file)) {
+        console.log(`  PASS  no runtime code in this file (types only)  ${file}`);
+        continue;
+      }
       console.log(`  FAIL  no coverage data (no test exercises this file)  ${file}`);
       failures.push({ file, reason: "no coverage data" });
       continue;

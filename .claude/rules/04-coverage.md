@@ -13,7 +13,9 @@ ratchets upward as lines are touched; the baseline (~56% as of 2026-05-15) is no
 
 A changed line counts toward the gate only if it carries executable code (a statement or a
 branch). Comments, type annotations, blank lines, and import lines contribute nothing. A file
-whose changed lines are all non-executable passes automatically.
+whose changed lines are all non-executable passes automatically, and so does a file of types only
+(it compiles to no runtime code, so Jest records no coverage for it; the script asks the TypeScript
+compiler, and checks that judgement against its own self-test on every run).
 
 ## Enforcement
 
@@ -37,7 +39,8 @@ A file is **gated** when it matches `src/**/*.{js,jsx,ts,tsx}` and survives the 
 ## Where it runs
 
 - **Commit-time** — part of the verification suite alongside lint / types / build (see `01-verification.md`).
-- **CI** — runs on every PR; a failure blocks merge.
+- **CI** — not wired. No workflow runs it (checked 2026-10-22). Against `origin/main` it would
+  gate every unpushed commit on a long-lived branch, so wiring it needs a base-ref decision.
 
 ## Do NOT
 
