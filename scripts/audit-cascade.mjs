@@ -31,7 +31,7 @@ const arg = (n, d = null) => {
   return i === -1 ? d : process.argv[i + 1];
 };
 
-const CONTAINER = arg("container", "supabase_db_wave-7-foundation");
+const CONTAINER = arg("container", "supabase_db_fynvita-verification");
 const FN = arg("fn", "delete_user_data_cascade");
 const EXEMPT_PATH = join(process.cwd(), "scripts", "cascade-exempt.json");
 

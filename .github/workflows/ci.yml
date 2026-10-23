@@ -307,21 +307,54 @@ jobs:
         working-directory: mobile-app
         run: npm run audit:client-tables
 
-  # audit:cascade is NOT wired here yet, deliberately and visibly. It needs a
-  # live Postgres to read the erasure function body, and it currently calls
-  # process.exit(0) when the database is unreachable - so adding it as-is would
-  # make it green by absence on every runner. That is worse than absent: it
-  # would read as GDPR Art. 17 coverage while proving nothing. It needs a --ci
-  # flag making DB-unreachable a failure, plus a Postgres service container,
-  # before it can block a merge honestly.
-  #
-  # audit:bundle is likewise absent: it runs a full `expo export`, which belongs
-  # in its own job with the mobile toolchain rather than a step in this one.
+  # audit:bundle is absent: it runs a full `expo export`, which belongs in its
+  # own job with the mobile toolchain rather than a step in this one.
+
+  # The gates that read the installed schema. A policy, a grant or the erasure
+  # function is amended across many migrations, and only the installed
+  # definition says what runs, so each run replays every migration into an
+  # empty database first. Both audits fail when the database is unreachable.
+  db-gates:
+    name: Database Gates (RLS, function grants, erasure)
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # https://github.com/supabase/setup-cli (v3). Pinned to the CLI version
+      # the local verification runtime runs.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.117.0
+
+      # The isolated runtime local verification uses (scripts/verification-env.mjs),
+      # started from an empty schema: a migration that no longer applies fails here.
+      - name: Replay every migration into the verification runtime
+        run: npm run env:up
+
+      # BLOCKING: a SECURITY DEFINER function runs as its owner, past RLS. Fifteen
+      # were executable with the anon key until 20261022000000 - add_credits
+      # among them, so any signed-in user could mint credits. Also fails on any
+      # client-reachable table that no policy governs.
+      - name: audit:rls - no ungoverned table, no client-executable SECURITY DEFINER function
+        run: npm run audit:rls
+
+      # BLOCKING: GDPR Art. 17 - the erasure function names every user_id table
+      # not exempted with a reason in scripts/cascade-exempt.json.
+      - name: audit:cascade - erasure reaches every user_id table
+        run: npm run audit:cascade
 
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [test, security, auth-gates]
+    needs: [test, security, auth-gates, db-gates]
     steps:
       - uses: actions/checkout@v4
 

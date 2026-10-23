@@ -34,6 +34,17 @@
  * actually holds. Reading the .sql files reports the intent of whichever
  * migration you happened to open.
  *
+ * FUNCTIONS TOO. A SECURITY DEFINER function runs as its owner and bypasses
+ * RLS, so a client role holding EXECUTE on one is as open as a table with RLS
+ * off. Measured 2026-10-22: 15 such functions in `public` were executable by
+ * anon and authenticated, add_credits among them. POSTing to
+ * /rest/v1/rpc/add_credits with the anon key ran the function (stopped only by a
+ * foreign key on the made-up user id). 20260501000000 had revoked them FROM
+ * PUBLIC, which does not touch a grant made to anon directly. Any
+ * client-executable SECURITY DEFINER function fails here, and the exemption
+ * file cannot silence it. None needs to be client-callable; one that did would
+ * be a change to this gate, argued in review, not a line in a JSON file.
+ *
  * NOT GREEN BY ABSENCE. If the database cannot be reached, this exits non-zero.
  * ADR-0015 names the opposite behaviour in audit:cascade as a defect: a gate
  * that passes when it cannot measure is worse than no gate, because it reports
@@ -87,6 +98,25 @@ export function classify(rows, exempt = {}) {
   return findings;
 }
 
+/**
+ * `rows` are {fn, anon, authed}: SECURITY DEFINER, non-trigger functions in
+ * `public` and whether each client role may EXECUTE them. No exemptions.
+ */
+export function classifyFunctions(rows) {
+  return rows
+    .filter((row) => row.anon || row.authed)
+    .map((row) => ({
+      table: `function ${row.fn}`,
+      severity: "CRITICAL",
+      reason: `SECURITY DEFINER and executable by ${[row.anon && "anon", row.authed && "authenticated"].filter(Boolean).join(" and ")} — runs as its owner, past RLS, for anyone holding a client key`,
+    }));
+}
+
+/** Everything the gate reports. The exemption file applies to tables only. */
+export function findingsFor(tableRows, fnRows, exempt = {}) {
+  return [...classify(tableRows, exempt), ...classifyFunctions(fnRows)];
+}
+
 function describe(row) {
   const parts = [];
   if (row.anon_privs.length) parts.push(`anon holds ${row.anon_privs.join("/")}`);
@@ -129,7 +159,37 @@ function selfTest() {
     },
   ];
 
+  const fnCases = [
+    {
+      name: "SECURITY DEFINER function executable by anon is CRITICAL",
+      rows: [{ fn: "add_credits(uuid,integer)", anon: true, authed: true }],
+      expect: (f) => f.length === 1 && f[0].severity === "CRITICAL",
+    },
+    {
+      name: "authenticated-only EXECUTE is still CRITICAL",
+      rows: [{ fn: "award_xp(uuid)", anon: false, authed: true }],
+      expect: (f) => f.length === 1,
+    },
+    {
+      name: "service-role-only function passes",
+      rows: [{ fn: "add_credits(uuid,integer)", anon: false, authed: false }],
+      expect: (f) => f.length === 0,
+    },
+    {
+      // A later migration must not be able to open a function and add a line
+      // to rls-exempt.json in the same change.
+      name: "an exemption entry cannot silence a client-executable function",
+      rows: [{ fn: "my_rpc()", anon: false, authed: true }],
+      exempt: { "function:my_rpc()": "checks auth.uid()", "my_rpc()": "checks auth.uid()" },
+      expect: (f) => f.length === 1 && f[0].severity === "CRITICAL",
+    },
+  ];
   let failed = 0;
+  for (const c of fnCases) {
+    const ok = c.expect(findingsFor([], c.rows, c.exempt ?? {}));
+    if (!ok) failed++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${c.name}`);
+  }
   for (const c of cases) {
     const got = classify(c.rows, c.exempt ?? {});
     const ok = c.expect(got);
@@ -140,7 +200,7 @@ function selfTest() {
     console.error(`audit:rls SELF-TEST FAILED — ${failed} case(s). The gate cannot be trusted.`);
     process.exit(1);
   }
-  console.log(`audit:rls self-test passed (${cases.length} cases).`);
+  console.log(`audit:rls self-test passed (${cases.length + fnCases.length} cases).`);
 }
 
 function psql(sql) {
@@ -212,12 +272,29 @@ function main() {
       )
     : {};
 
-  const findings = classify(rows, exempt);
+  const fnRows = psql(
+    `select p.oid::regprocedure,
+            has_function_privilege('anon', p.oid, 'EXECUTE'),
+            has_function_privilege('authenticated', p.oid, 'EXECUTE')
+     from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prosecdef
+       and p.prorettype <> 'pg_catalog.trigger'::regtype
+     order by 1;`,
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [fn, anon, authed] = line.split("|");
+      return { fn, anon: anon === "t", authed: authed === "t" };
+    });
+
+  const findings = findingsFor(rows, fnRows, exempt);
   const governed = rows.filter((r) => (r.anon_privs.length || r.auth_privs.length) && r.rls && r.policies > 0).length;
   const serviceOnly = rows.filter((r) => !r.anon_privs.length && !r.auth_privs.length).length;
 
   console.log(
-    `audit:rls — ${rows.length} public tables | ${governed} policy-governed | ${serviceOnly} service-role-only | ${Object.keys(exempt).length} exempt`,
+    `audit:rls — ${rows.length} public tables | ${governed} policy-governed | ${serviceOnly} service-role-only | ${fnRows.length} SECURITY DEFINER functions | ${Object.keys(exempt).length} exempt`,
   );
 
   if (findings.length > 0) {
@@ -227,12 +304,14 @@ function main() {
     }
     console.error("");
     console.error(
-      `audit:rls FAILED — ${findings.length} table(s) reachable by a client key without RLS governing the access.`,
+      `audit:rls FAILED — ${findings.length} table(s) or function(s) reachable by a client key without RLS governing the access.`,
     );
     process.exit(1);
   }
 
-  console.log("audit:rls PASSED — every client-reachable table is governed by at least one policy.");
+  console.log(
+    "audit:rls PASSED — every client-reachable table is governed by at least one policy, and no client role can execute a SECURITY DEFINER function.",
+  );
 }
 
 main();
