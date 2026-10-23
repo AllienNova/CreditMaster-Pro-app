@@ -25,12 +25,12 @@ const scoreRangeValues: Record<string, number> = {
 
 const goalImpacts: Record<
   string,
-  { icon: React.ReactNode; benefit: string; savings: string }
+  { icon: React.ReactNode; benefit: string; detail: string }
 > = {
   buy_home: {
     icon: <HomeIcon className="w-6 h-6" />,
     benefit: "Qualify for better mortgage rates",
-    savings: "Save $50,000+ over 30 years",
+    detail: "A lower rate means less interest over the life of the loan",
   },
   buy_car: {
     icon: (
@@ -55,17 +55,17 @@ const goalImpacts: Record<
       </svg>
     ),
     benefit: "Access to prime auto loans",
-    savings: "Save $3,000+ on car financing",
+    detail: "A lower rate means less interest on the loan",
   },
   credit_cards: {
     icon: <CreditCardIcon className="w-6 h-6" />,
     benefit: "Unlock premium rewards cards",
-    savings: "Earn $500+ in rewards annually",
+    detail: "Premium cards usually ask for good to excellent credit",
   },
   lower_rates: {
     icon: <BanknotesIcon className="w-6 h-6" />,
     benefit: "Refinance at lower rates",
-    savings: "Save $200+ per month",
+    detail: "A lower rate can lower your monthly payment",
   },
   remove_negatives: {
     icon: (
@@ -83,13 +83,13 @@ const goalImpacts: Record<
         />
       </svg>
     ),
-    benefit: "Remove errors & negative items",
-    savings: "Boost score by 50-100 points",
+    benefit: "Dispute errors and inaccurate items",
+    detail: "Bureaus must correct or delete what they cannot verify",
   },
   build_credit: {
     icon: <SparklesIcon className="w-6 h-6" />,
     benefit: "Build strong credit foundation",
-    savings: "Unlock financial opportunities",
+    detail: "Unlock financial opportunities",
   },
 };
 
@@ -124,15 +124,11 @@ export function ImpactCalculator({
       ? months
       : Math.ceil(pointsToGain / maxMonthlyGain);
 
-    // Calculate interest savings (rough estimate)
-    const interestSavings = Math.round((pointsToGain / 10) * 1000);
-
     return {
       pointsToGain,
       monthlyImprovement,
       isFeasible,
       recommendedMonths,
-      interestSavings,
       current,
       target,
     };
@@ -147,7 +143,6 @@ export function ImpactCalculator({
     monthlyImprovement,
     isFeasible,
     recommendedMonths,
-    interestSavings,
   } = calculation;
 
   return (
@@ -191,24 +186,11 @@ export function ImpactCalculator({
         </div>
       )}
 
-      {/* Financial Impact */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg p-4 mb-4">
-        <h4 className="font-semibold text-gray-900 dark:text-white mb-2">
-          Estimated Savings
-        </h4>
-        <div className="text-2xl font-bold text-emerald-600 mb-1">
-          ${interestSavings.toLocaleString()}+
-        </div>
-        <p className="text-xs text-gray-600 dark:text-slate-300">
-          in reduced interest over loan lifetime
-        </p>
-      </div>
-
       {/* Goal Benefits */}
       {selectedGoals.length > 0 && (
         <div className="space-y-2">
           <h4 className="font-semibold text-gray-900 dark:text-white text-sm mb-2">
-            What You'll Unlock:
+            What Better Credit Can Help With:
           </h4>
           {selectedGoals.slice(0, 3).map((goalId) => {
             const impact = goalImpacts[goalId];
@@ -226,7 +208,7 @@ export function ImpactCalculator({
                   <p className="text-sm font-medium text-gray-900 dark:text-white">
                     {impact.benefit}
                   </p>
-                  <p className="text-xs text-emerald-600">{impact.savings}</p>
+                  <p className="text-xs text-emerald-600">{impact.detail}</p>
                 </div>
               </div>
             );

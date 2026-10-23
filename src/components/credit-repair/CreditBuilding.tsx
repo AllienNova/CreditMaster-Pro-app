@@ -5,10 +5,9 @@
  * - Use ONLY after cleaning up your report
  * - Secured cards, credit builder loans, authorized user
  * - 6-12 month timeline
- * - 20-40 point impact
+ * - Each names the score factor it works on, never a point estimate
  *
- * NOTE: These are the strategies Credit Karma pushes, but they should
- * be used LAST, not first!
+ * NOTE: Use these after disputing inaccurate items, not before.
  */
 
 "use client";
@@ -23,7 +22,8 @@ interface BuildingStrategy {
   cons: string[];
   cost: string;
   timeline: string;
-  impact: string;
+  /** The score factor the strategy works on. Never a point estimate. */
+  affects: string;
   difficulty: "easy" | "medium" | "hard";
   recommended: boolean;
 }
@@ -51,7 +51,7 @@ export default function CreditBuilding() {
       ],
       cost: "$200-500 deposit + $25-50/year fee",
       timeline: "6-12 months",
-      impact: "+20-40 points",
+      affects: "Payment history",
       difficulty: "easy",
       recommended: true,
     },
@@ -74,7 +74,7 @@ export default function CreditBuilding() {
       ],
       cost: "$100-200 in fees",
       timeline: "12-24 months",
-      impact: "+15-30 points",
+      affects: "Payment history, credit mix",
       difficulty: "medium",
       recommended: false,
     },
@@ -97,7 +97,7 @@ export default function CreditBuilding() {
       ],
       cost: "Free (if family/friend)",
       timeline: "1-2 months",
-      impact: "+30-60 points",
+      affects: "Length of history, utilization",
       difficulty: "easy",
       recommended: true,
     },
@@ -119,7 +119,7 @@ export default function CreditBuilding() {
       ],
       cost: "$50-100/year",
       timeline: "3-6 months",
-      impact: "+10-30 points",
+      affects: "Payment history, where the score counts rent",
       difficulty: "medium",
       recommended: true,
     },
@@ -142,7 +142,7 @@ export default function CreditBuilding() {
       ],
       cost: "$500-1,000 + fees",
       timeline: "12-24 months",
-      impact: "+20-40 points",
+      affects: "Payment history, credit mix",
       difficulty: "medium",
       recommended: false,
     },
@@ -169,20 +169,19 @@ export default function CreditBuilding() {
         </h3>
         <div className="space-y-2 text-sm text-yellow-800">
           <p className="font-semibold">
-            Credit Karma pushes these strategies because they make money from
-            them. But they're the SLOWEST and most EXPENSIVE way to improve your
-            credit.
+            Building strategies take months to show in your score, and some
+            cost money. Clean up your report first.
           </p>
           <div className="mt-3 p-3 bg-white dark:bg-slate-800 rounded">
             <div className="font-semibold text-gray-800 dark:text-slate-100 mb-2">
               Do This First (30-90 days):
             </div>
             <ol className="list-decimal list-inside space-y-1 text-gray-700 dark:text-slate-200">
-              <li>Dispute inaccurate items (50-150 points)</li>
-              <li>Pay down high utilization (20-50 points)</li>
-              <li>Remove collections via pay-for-delete (50-100 points)</li>
-              <li>Send goodwill letters (10-30 points per late payment)</li>
-              <li>Optimize payment timing (10-20 points)</li>
+              <li>Dispute inaccurate items</li>
+              <li>Pay down high utilization</li>
+              <li>Negotiate pay-for-delete on collections</li>
+              <li>Send goodwill letters for late payments</li>
+              <li>Pay before your statement closing date</li>
             </ol>
           </div>
           <div className="mt-3 p-3 bg-white dark:bg-slate-800 rounded">
@@ -221,10 +220,10 @@ export default function CreditBuilding() {
             <div className="space-y-1 text-xs">
               <div className="flex justify-between">
                 <span className="text-gray-500 dark:text-slate-400">
-                  Impact:
+                  Affects:
                 </span>
                 <span className="font-semibold text-green-600">
-                  {strategy.impact}
+                  {strategy.affects}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -308,10 +307,10 @@ export default function CreditBuilding() {
           <div className="grid grid-cols-3 gap-4 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
             <div className="text-center">
               <div className="text-sm text-gray-600 dark:text-slate-300 mb-1">
-                Expected Impact
+                Affects
               </div>
               <div className="text-xl font-bold text-green-600">
-                {selected.impact}
+                {selected.affects}
               </div>
             </div>
             <div className="text-center">
@@ -352,7 +351,7 @@ export default function CreditBuilding() {
             <thead>
               <tr className="border-b-2 border-gray-200 dark:border-slate-700">
                 <th className="text-left py-2 px-3">Strategy</th>
-                <th className="text-center py-2 px-3">Impact</th>
+                <th className="text-center py-2 px-3">Affects</th>
                 <th className="text-center py-2 px-3">Timeline</th>
                 <th className="text-center py-2 px-3">Cost</th>
                 <th className="text-center py-2 px-3">Difficulty</th>
@@ -366,7 +365,7 @@ export default function CreditBuilding() {
                 >
                   <td className="py-3 px-3 font-medium">{strategy.name}</td>
                   <td className="py-3 px-3 text-center text-green-600 font-semibold">
-                    {strategy.impact}
+                    {strategy.affects}
                   </td>
                   <td className="py-3 px-3 text-center">{strategy.timeline}</td>
                   <td className="py-3 px-3 text-center">{strategy.cost}</td>
@@ -395,9 +394,8 @@ export default function CreditBuilding() {
         <h3 className="font-semibold text-blue-800 mb-2">Remember:</h3>
         <p className="text-sm text-blue-700">
           These strategies are for <strong>building</strong> credit, not{" "}
-          <strong>repairing</strong> it. If you have negative items on your
-          report, focus on removing those first. You'll see results 3-5x faster
-          and save hundreds of dollars.
+          <strong>repairing</strong> it. If your report has inaccurate negative
+          items, dispute those first.
         </p>
       </div>
     </div>

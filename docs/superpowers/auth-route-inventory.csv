@@ -90,7 +90,6 @@ src/app/api/credit-repair/disputes/[id]/route.ts,DELETE;GET;PUT,validateFromHead
 src/app/api/credit-repair/disputes/route.ts,GET;POST,validateFromHeaders,none,withAuth,c,inline JWT validation - wrap in withAuth
 src/app/api/credit-repair/goodwill/[id]/route.ts,DELETE;GET;PUT,validateFromHeaders,none,withAuth,c,inline JWT validation - wrap in withAuth
 src/app/api/credit-repair/goodwill/route.ts,GET;POST,validateFromHeaders,none,withAuth,c,inline JWT validation - wrap in withAuth
-src/app/api/credit-repair/impact/route.ts,POST,validateFromHeaders,none,withAuth,c,inline JWT validation - wrap in withAuth
 src/app/api/credit-repair/inquiries/route.ts,GET,withAuth,own-rows,withAuth,f,added 2026-08-09 - already wrapped
 src/app/api/credit-repair/negotiate/[id]/route.ts,DELETE;GET;PUT,validateFromHeaders,none,withAuth,c,inline JWT validation - wrap in withAuth
 src/app/api/credit-repair/negotiate/route.ts,GET;POST,validateFromHeaders,none,withAuth,c,inline JWT validation - wrap in withAuth

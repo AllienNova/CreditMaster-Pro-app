@@ -169,9 +169,9 @@ export default function CardsPage() {
               </h3>
               <p className="text-xs text-green-800">
                 Utilization is 30% of your credit score. Keep it under 10% per
-                card and overall for maximum impact. Our AI calculates the
-                optimal payment distribution to boost your score by 10-50
-                points.
+                card and overall for maximum impact. Our optimizer works out
+                how to split payments across your cards to lower your
+                utilization.
               </p>
             </div>
           </div>
@@ -271,30 +271,30 @@ export default function CardsPage() {
         {/* Score Impact Calculator */}
         <div className="mt-8 bg-white dark:bg-slate-800 rounded-lg shadow-md p-6">
           <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">
-            Expected Score Impact
+            How a Lower Balance Reaches Your Score
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <h4 className="font-semibold text-gray-900 dark:text-white mb-3">
-                Utilization Reduction
+                What the Bureaus See
               </h4>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between items-center p-2 bg-gray-50 dark:bg-slate-900 rounded">
-                  <span>50% → 30%</span>
-                  <span className="font-bold text-green-600">
-                    +10-15 points
+                  <span>Overall utilization</span>
+                  <span className="font-medium text-gray-900 dark:text-white">
+                    All balances ÷ all limits
                   </span>
                 </div>
                 <div className="flex justify-between items-center p-2 bg-gray-50 dark:bg-slate-900 rounded">
-                  <span>50% → 10%</span>
-                  <span className="font-bold text-green-600">
-                    +20-30 points
+                  <span>Per-card utilization</span>
+                  <span className="font-medium text-gray-900 dark:text-white">
+                    Each card&apos;s balance ÷ its limit
                   </span>
                 </div>
                 <div className="flex justify-between items-center p-2 bg-gray-50 dark:bg-slate-900 rounded">
-                  <span>50% → 0%</span>
-                  <span className="font-bold text-green-600">
-                    +30-50 points
+                  <span>Reported balance</span>
+                  <span className="font-medium text-gray-900 dark:text-white">
+                    Usually your statement balance
                   </span>
                 </div>
               </div>
@@ -323,9 +323,7 @@ export default function CardsPage() {
                 </div>
                 <div className="flex items-start space-x-2">
                   <span className="text-blue-600 font-bold">Day 46+:</span>
-                  <span className="font-bold text-green-600">
-                    Score increases!{" "}
-                  </span>
+                  <span>Your score reflects the new balance</span>
                 </div>
               </div>
             </div>

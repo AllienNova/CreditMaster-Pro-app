@@ -168,9 +168,9 @@ export default function DisputesPage() {
                 AI-Powered Dispute Letters
               </h3>
               <p className="text-xs text-red-800">
-                Generate FCRA-compliant dispute letters with 70-95% success
-                rate. Our AI analyzes your situation and selects the best
-                strategy for maximum effectiveness.
+                Generate dispute letters that cite your rights under the FCRA.
+                Our AI reads your situation and picks the approach that fits
+                it.
               </p>
             </div>
           </div>

@@ -118,17 +118,19 @@ describe("ImpactCalculator — rendering", () => {
     expect(screen.getByText(/26 points\/month/)).toBeInTheDocument();
   });
 
-  it("displays estimated savings", () => {
-    // (155/10)*1000 = 15500
+  it("shows no savings figure: nothing here knows the loan it would apply to", () => {
+    // The old "$15,500+ in reduced interest" was (points / 10) * $1,000, a
+    // conversion with no source (review 1792706547).
     render(
       <ImpactCalculator
         currentScore="below_580"
         targetScore="670_739"
         timeframe="6_months"
-        selectedGoals={[]}
+        selectedGoals={["buy_home", "buy_car", "credit_cards"]}
       />,
     );
-    expect(screen.getByText("$15,500+")).toBeInTheDocument();
+    expect(screen.queryByText(/Estimated Savings/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$\d[\d,]*\+?/)).not.toBeInTheDocument();
   });
 });
 
@@ -238,7 +240,7 @@ describe("ImpactCalculator — goal benefits", () => {
         selectedGoals={[]}
       />,
     );
-    expect(screen.queryByText("What You'll Unlock:")).not.toBeInTheDocument();
+    expect(screen.queryByText("What Better Credit Can Help With:")).not.toBeInTheDocument();
   });
 
   it("displays benefits for known goals", () => {
@@ -250,11 +252,13 @@ describe("ImpactCalculator — goal benefits", () => {
         selectedGoals={["buy_home"]}
       />,
     );
-    expect(screen.getByText("What You'll Unlock:")).toBeInTheDocument();
+    expect(screen.getByText("What Better Credit Can Help With:")).toBeInTheDocument();
     expect(
       screen.getByText("Qualify for better mortgage rates"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Save $50,000+ over 30 years")).toBeInTheDocument();
+    expect(
+      screen.getByText("A lower rate means less interest over the life of the loan"),
+    ).toBeInTheDocument();
   });
 
   it("displays up to 3 goal benefits", () => {
@@ -314,7 +318,7 @@ describe("ImpactCalculator — goal benefits", () => {
         selectedGoals={["unknown_goal_id"]}
       />,
     );
-    // "What You'll Unlock" heading renders but no benefit cards are shown
-    expect(screen.getByText("What You'll Unlock:")).toBeInTheDocument();
+    // The heading renders but no benefit cards are shown
+    expect(screen.getByText("What Better Credit Can Help With:")).toBeInTheDocument();
   });
 });

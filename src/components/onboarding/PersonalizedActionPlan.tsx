@@ -10,7 +10,8 @@ interface ActionStep {
   title: string;
   description: string;
   timeframe: string;
-  impact: string;
+  /** The score factor the step works on. Never a point estimate: nothing here measures one. */
+  affects: string;
   priority: "high" | "medium" | "low";
 }
 
@@ -28,14 +29,14 @@ const goalActionPlans: Record<string, ActionStep[]> = {
       description:
         "Remove errors and outdated negative items from your reports",
       timeframe: "30-45 days",
-      impact: "+20-40 pts",
+      affects: "payment history",
       priority: "high",
     },
     {
       title: "Lower Credit Utilization",
       description: "Pay down credit card balances to below 30% of limits",
       timeframe: "Immediate",
-      impact: "+15-30 pts",
+      affects: "utilization",
       priority: "high",
     },
     {
@@ -43,7 +44,7 @@ const goalActionPlans: Record<string, ActionStep[]> = {
       description:
         "Get added to a family member's old, well-maintained account",
       timeframe: "30 days",
-      impact: "+10-20 pts",
+      affects: "length of history",
       priority: "medium",
     },
   ],
@@ -52,14 +53,14 @@ const goalActionPlans: Record<string, ActionStep[]> = {
       title: "Pay Down High Balances",
       description: "Focus on cards with highest utilization first",
       timeframe: "Immediate",
-      impact: "+15-25 pts",
+      affects: "utilization",
       priority: "high",
     },
     {
       title: "Dispute Collections",
-      description: "Challenge any collection accounts for removal",
+      description: "Challenge collection accounts that are inaccurate or unverifiable",
       timeframe: "30-60 days",
-      impact: "+20-35 pts",
+      affects: "payment history",
       priority: "high",
     },
   ],
@@ -68,14 +69,14 @@ const goalActionPlans: Record<string, ActionStep[]> = {
       title: "Improve Payment History",
       description: "Set up autopay to ensure on-time payments",
       timeframe: "Ongoing",
-      impact: "+10-20 pts",
+      affects: "payment history",
       priority: "high",
     },
     {
       title: "Request Credit Limit Increases",
       description: "Ask for higher limits to lower utilization ratio",
       timeframe: "60-90 days",
-      impact: "+5-15 pts",
+      affects: "utilization",
       priority: "medium",
     },
   ],
@@ -84,14 +85,14 @@ const goalActionPlans: Record<string, ActionStep[]> = {
       title: "Dispute Late Payments",
       description: "Request goodwill removal of late payment marks",
       timeframe: "30-45 days",
-      impact: "+15-25 pts",
+      affects: "payment history",
       priority: "high",
     },
     {
       title: "Consolidate Debt",
       description: "Consider a balance transfer to lower interest",
       timeframe: "Immediate",
-      impact: "Save $100+/mo",
+      affects: "interest costs",
       priority: "high",
     },
   ],
@@ -100,14 +101,14 @@ const goalActionPlans: Record<string, ActionStep[]> = {
       title: "File Disputes",
       description: "Challenge inaccurate or unverifiable negative items",
       timeframe: "30-45 days",
-      impact: "+25-50 pts",
+      affects: "payment history",
       priority: "high",
     },
     {
       title: "Negotiate Pay-for-Delete",
       description: "Offer to pay collections in exchange for removal",
       timeframe: "30-60 days",
-      impact: "+20-40 pts",
+      affects: "payment history",
       priority: "medium",
     },
   ],
@@ -116,14 +117,14 @@ const goalActionPlans: Record<string, ActionStep[]> = {
       title: "Open Secured Credit Card",
       description: "Start building positive payment history",
       timeframe: "Immediate",
-      impact: "+10-20 pts",
+      affects: "payment history",
       priority: "high",
     },
     {
       title: "Become Authorized User",
       description: "Benefit from someone else's good credit history",
       timeframe: "30 days",
-      impact: "+15-30 pts",
+      affects: "length of history",
       priority: "high",
     },
   ],
@@ -213,7 +214,7 @@ export function PersonalizedActionPlan({
               </div>
               <div className="flex items-center gap-1 text-emerald-600 font-semibold">
                 <CheckCircleIcon className="w-4 h-4" />
-                <span>{step.impact}</span>
+                <span>Affects {step.affects}</span>
               </div>
               {step.priority === "high" && (
                 <span className="bg-emerald-500 text-white px-2 py-0.5 rounded-full text-xs font-medium">

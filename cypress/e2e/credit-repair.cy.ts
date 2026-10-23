@@ -36,12 +36,14 @@ describe("Credit Repair — POST Endpoints Auth", () => {
     });
   });
 
-  it("POST /api/credit-repair/impact → 405 on GET, auth-required on POST", () => {
+  it("POST /api/credit-repair/disputes → auth-required", () => {
     cy.request({
-      url: "/api/credit-repair/impact",
+      method: "POST",
+      url: "/api/credit-repair/disputes",
+      body: {},
       failOnStatusCode: false,
     }).then((resp) => {
-      expect(resp.status).to.eq(405);
+      expect(resp.status).to.eq(401);
     });
   });
 });

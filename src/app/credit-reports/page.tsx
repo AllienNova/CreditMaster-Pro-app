@@ -133,8 +133,7 @@ export default function CreditReportsPage() {
                 Secure Import
               </h3>
               <p className="text-sm text-gray-600 dark:text-slate-300">
-                Your credit data is encrypted and stored securely with
-                bank-level security.
+                Your credit data is encrypted in transit and at rest.
               </p>
             </div>
             <div className="text-center">
@@ -344,8 +343,8 @@ export default function CreditReportsPage() {
                       Pay down credit card balances
                     </div>
                     <div className="text-sm text-gray-600 dark:text-slate-300">
-                      Reducing your utilization from 45% to 30% could increase
-                      your score by 20-30 points.
+                      Reducing your utilization from 45% to 30% lowers one of
+                      the biggest factors in your score.
                     </div>
                   </div>
                 </div>

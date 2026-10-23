@@ -145,9 +145,10 @@ export default function SecuredCardPage() {
                 <span className="text-2xl"></span>
               </div>
               <div>
-                <h3 className="font-semibold mb-1">Build Credit Fast</h3>
+                <h3 className="font-semibold mb-1">Build Payment History</h3>
                 <p className="text-sm text-blue-100">
-                  See score improvements in as little as 6 months
+                  On-time payments add to your history when the card reports
+                  to the bureaus
                 </p>
               </div>
             </div>

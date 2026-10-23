@@ -114,9 +114,9 @@ export const creditRepairTourSteps: TourStep[] = [
   },
   {
     target: '[data-tour="success-rate"]',
-    title: "Success Rate",
+    title: "Dispute outcomes",
     content:
-      "Track your overall success rate. Our AI-generated disputes have a 70-85% success rate compared to 40-50% for traditional methods.",
+      "Track how your disputes are resolving, as each bureau responds.",
     placement: "top",
   },
 ];

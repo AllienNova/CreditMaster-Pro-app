@@ -146,8 +146,8 @@ export default function GoodwillPage() {
               </h3>
               <p className="text-xs text-blue-800">
                 Request removal of late payments with personalized, empathetic
-                letters. 60% success rate for customers with good payment
-                history.
+                letters. Creditors decide case by case, and a good payment
+                record around the slip helps.
               </p>
             </div>
           </div>

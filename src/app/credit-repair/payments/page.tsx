@@ -145,9 +145,8 @@ export default function PaymentsPage() {
                 Payment Timing Optimization
               </h3>
               <p className="text-xs text-blue-800">
-                Pay BEFORE your statement closing date to report lower
-                utilization. This simple timing trick can boost your score by
-                10-30 points.
+                Pay BEFORE your statement closing date so a lower balance is
+                reported, which lowers your utilization.
               </p>
             </div>
           </div>

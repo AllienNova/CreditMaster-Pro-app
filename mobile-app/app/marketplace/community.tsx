@@ -57,8 +57,8 @@ export default function CommunityScreen() {
             <Ionicons name="people" size={56} color={theme.colors.primary} />
             <Text style={styles.heroTitle}>Fynvita Community</Text>
             <Text style={styles.heroSubtitle}>
-              Connect with thousands of members on their credit journey. Share strategies,
-              celebrate wins, and learn from experts.
+              Share strategies and celebrate wins with other members on their
+              credit journey.
             </Text>
           </Card>
 

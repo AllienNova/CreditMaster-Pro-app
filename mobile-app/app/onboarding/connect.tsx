@@ -397,8 +397,8 @@ export default function OnboardingConnectScreen() {
                 lineHeight: 18,
               }}
             >
-              Bank-level encryption protects your data. We never store your
-              login credentials.
+              Your data is encrypted in transit and at rest. We never store
+              your login credentials.
             </Text>
           </View>
         </View>

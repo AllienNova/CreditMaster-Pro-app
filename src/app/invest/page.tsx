@@ -488,7 +488,7 @@ export default function InvestPage() {
             Start investing smarter today.
           </h2>
           <p className="text-xl text-gray-400 dark:text-slate-500 mb-8 max-w-2xl mx-auto">
-            Join thousands of investors using AI to make better decisions.
+            Create a free account and explore the tools before you invest.
           </p>
           <Link
             href="/auth/signup"

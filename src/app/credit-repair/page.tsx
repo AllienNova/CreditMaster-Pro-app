@@ -278,25 +278,10 @@ export default function CreditRepairPage() {
           <h2 className="text-lg font-bold text-blue-900 mb-2">
             AI-Powered Credit Repair
           </h2>
-          <p className="text-sm text-blue-800 mb-4">
-            Our system uses advanced AI to analyze your credit report and
-            provide personalized strategies that are 3-5x faster than
-            traditional credit repair methods.
+          <p className="text-sm text-blue-800">
+            Our AI reads your credit report and suggests strategies based on
+            what it finds.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
-            <div>
-              <div className="text-2xl font-bold text-blue-600">70-95%</div>
-              <div className="text-xs text-blue-700">Success Rate</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-blue-600">30-90</div>
-              <div className="text-xs text-blue-700">Days to Results</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-blue-600">10-100+</div>
-              <div className="text-xs text-blue-700">Point Increase</div>
-            </div>
-          </div>
         </div>
       </main>
     </div>

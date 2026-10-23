@@ -47,7 +47,7 @@ const FAQ_ITEMS = [
     id: "6",
     question: "Is my data secure?",
     answer:
-      "Yes, we use bank-level 256-bit encryption and never store your credit bureau login credentials. All data is encrypted at rest and in transit.",
+      "Yes. We use 256-bit encryption and never store your credit bureau login credentials. All data is encrypted at rest and in transit.",
   },
 ];
 

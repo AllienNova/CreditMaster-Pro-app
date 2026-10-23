@@ -81,15 +81,6 @@ describe("Disputes — POST Endpoints", () => {
       expect(resp.status).to.be.oneOf([401, 405]);
     });
   });
-
-  it("POST /api/credit-repair/impact → 405 on GET (POST-only endpoint)", () => {
-    cy.request({
-      url: "/api/credit-repair/impact",
-      failOnStatusCode: false,
-    }).then((resp) => {
-      expect(resp.status).to.eq(405);
-    });
-  });
 });
 
 describe("Disputes — Response Format", () => {

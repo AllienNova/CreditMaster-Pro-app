@@ -27,24 +27,17 @@ describe("Credit Repair API — Auth Protection", () => {
   });
 });
 
-describe("Credit Repair API — Method Enforcement", () => {
-  it("Impact endpoint only accepts POST", () => {
-    cy.request({
-      url: "/api/credit-repair/impact",
-      failOnStatusCode: false,
-    }).then((resp) => {
-      expect(resp.status).to.eq(405);
-    });
-  });
-
-  it("Impact POST requires authentication", () => {
+describe("Credit Repair API — Writes Require Authentication", () => {
+  // The impact calculator was the only POST-only route here; it was removed
+  // with the invented estimates it returned (review 1792706547).
+  it("Disputes POST requires authentication", () => {
     cy.request({
       method: "POST",
-      url: "/api/credit-repair/impact",
-      body: { action: "pay_debt", amount: 1000 },
+      url: "/api/credit-repair/disputes",
+      body: {},
       failOnStatusCode: false,
     }).then((resp) => {
-      expect(resp.status).to.be.oneOf([401, 400]);
+      expect(resp.status).to.eq(401);
     });
   });
 });

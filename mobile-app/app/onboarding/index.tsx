@@ -22,7 +22,7 @@ const ONBOARDING_SLIDES = [
     title: "Welcome to Fynvita",
     description:
       "Your complete financial vitality platform. Credit repair, smart budgeting, and investment intelligence in one app.",
-    benefit: "\u2713 5-minute setup  \u2713 Bank-level security",
+    benefit: "\u2713 5-minute setup  \u2713 256-bit encryption",
     color: "#10B981", // emerald-500
   },
   {
@@ -40,7 +40,7 @@ const ONBOARDING_SLIDES = [
     title: "Find & Fix Credit Errors",
     description:
       "Our AI scans your credit reports from all 3 bureaus to find errors that could be lowering your score.",
-    benefit: "94% of users find at least one error",
+    benefit: "Find errors that may be lowering your score",
     color: "#8B5CF6", // violet-500
   },
   {
@@ -58,7 +58,7 @@ const ONBOARDING_SLIDES = [
     title: "Reach Your Goals Faster",
     description:
       "Whether it's buying a home, paying off debt, or building savings - we'll create a personalized plan for you.",
-    benefit: "Users reach goals 40% faster",
+    benefit: "A plan built around your goals",
     color: "#EC4899", // pink-500
   },
 ];

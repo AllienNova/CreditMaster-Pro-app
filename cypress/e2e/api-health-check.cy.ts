@@ -17,7 +17,7 @@ describe("API Health Check — All Endpoints", () => {
       { method: "GET", path: "/api/credit-repair/reports", expect: 401 },
       { method: "GET", path: "/api/credit-repair/score", expect: 401 },
       { method: "GET", path: "/api/credit-repair/quick-wins", expect: 401 },
-      { method: "POST", path: "/api/credit-repair/impact", expect: 401 },
+      { method: "POST", path: "/api/credit-repair/disputes", expect: 401 },
     ];
 
     creditRepairRoutes.forEach(({ method, path, expect: expectedStatus }) => {
@@ -31,16 +31,6 @@ describe("API Health Check — All Endpoints", () => {
           expect(resp.status).to.eq(expectedStatus);
           expect(resp.body).to.have.property("error");
         });
-      });
-    });
-
-    it("GET /api/credit-repair/impact → 405 (POST only)", () => {
-      cy.request({
-        method: "GET",
-        url: "/api/credit-repair/impact",
-        failOnStatusCode: false,
-      }).then((resp) => {
-        expect(resp.status).to.eq(405);
       });
     });
 

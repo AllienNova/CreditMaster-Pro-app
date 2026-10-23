@@ -281,55 +281,6 @@ class CreditRepairService {
   }
 
   /**
-   * Calculate impact of an action
-   */
-  async calculateImpact(
-    action: OpportunityType,
-    userId: string,
-    data?: unknown,
-  ): Promise<number> {
-    try {
-      const reports = await CreditBureauService.getAllCreditReports(userId);
-
-      switch (action) {
-        case "dispute_inaccuracy":
-          return this.calculateDisputeImpact(data, reports);
-
-        case "pay_down_utilization":
-          return this.calculateUtilizationImpact(data, reports);
-
-        case "goodwill_letter":
-          return this.calculateGoodwillImpact(data, reports);
-
-        case "pay_for_delete":
-          return this.calculatePayForDeleteImpact(data, reports);
-
-        case "remove_inquiry":
-          return 7; // Average 5-10 points per inquiry
-
-        case "optimize_payment_timing":
-          return 15; // Average 10-20 points
-
-        case "piggybacking":
-          return 55; // Average 30-80 points
-
-        case "credit_builder_loan":
-          return 40; // Average 30-50 points (slow)
-
-        case "secured_card":
-          return 35; // Average 20-50 points (slow)
-
-        default:
-          return 0;
-      }
-    } catch (_error) {
-      // CreditRepairService error: Error calculating impact
-      void _error;
-      return 0;
-    }
-  }
-
-  /**
    * Get credit repair progress
    */
   async getProgress(userId: string): Promise<CreditRepairProgress | null> {
@@ -660,42 +611,6 @@ class CreditRepairService {
     void reports;
     // Placeholder - would analyze payment timing
     return [];
-  }
-
-  private calculateDisputeImpact(
-    data: unknown,
-    reports: BureauReportResults,
-  ): number {
-    void data;
-    void reports;
-    return 20; // Average 10-30 points per disputed item
-  }
-
-  private calculateUtilizationImpact(
-    data: unknown,
-    reports: BureauReportResults,
-  ): number {
-    void data;
-    void reports;
-    return 35; // Average 20-50 points
-  }
-
-  private calculateGoodwillImpact(
-    data: unknown,
-    reports: BureauReportResults,
-  ): number {
-    void data;
-    void reports;
-    return 20; // Average 10-30 points per late payment
-  }
-
-  private calculatePayForDeleteImpact(
-    data: unknown,
-    reports: BureauReportResults,
-  ): number {
-    void data;
-    void reports;
-    return 75; // Average 50-100 points per collection
   }
 
   private getReport(

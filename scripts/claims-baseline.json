@@ -1,0 +1,7 @@
+{
+  "description": "Reviewed exceptions for scripts/audit-claims.mjs. Key: `file | detector | snippet`. Value: why the match is not a claim the product makes. The list only shrinks: an entry that stops matching fails the gate.",
+  "exceptions": {
+    "src/app/terms/page.tsx | guarantee | guarantees": "Terms, under 'Specifically, we do NOT:'. The line 'Make promises or guarantees about credit score improvements' disclaims guarantees; the negation is the list header, outside the detector's three-word window.",
+    "src/app/marketplace/services/page.tsx | guarantee | Guarantee": "Comparison-table column header. Each cell is the third-party provider's own stated guarantee, loaded from the provider record (fallback 'Contact for details'); Fynvita guarantees nothing here."
+  }
+}

@@ -205,7 +205,7 @@ export default function UtilizationOptimizer() {
       <div className="bg-gradient-to-r from-green-600 to-teal-600 rounded-lg p-8 text-white mb-6">
         <h1 className="text-3xl font-bold mb-2">Utilization Optimizer</h1>
         <p className="text-green-100">
-          Optimize your credit utilization for 20-50 point boost in 30 days
+          Lower the balances your cards report to the bureaus
         </p>
       </div>
 

@@ -203,7 +203,7 @@ export default async function CreditBuilderDashboard() {
                   </p>
                   <div className="mt-2 flex items-center space-x-2">
                     <span className="text-xs bg-white dark:bg-slate-800/20 px-2 py-1 rounded">
-                      +15 points
+                      Payment history
                     </span>
                     <span className="text-xs">1 day</span>
                   </div>
@@ -227,73 +227,13 @@ export default async function CreditBuilderDashboard() {
                   </p>
                   <div className="mt-2 flex items-center space-x-2">
                     <span className="text-xs bg-white dark:bg-slate-800/20 px-2 py-1 rounded">
-                      +20 points
+                      Utilization
                     </span>
                     <span className="text-xs">1 week</span>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-        </ScrollReveal>
-
-        {/* Progress Section */}
-        <ScrollReveal delay={0.1}>
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-8 mb-8">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
-            Your Progress
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-gray-900 dark:text-white">
-                580
-              </div>
-              <div className="text-sm text-gray-600 dark:text-slate-300">
-                Starting Score
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-blue-600">650</div>
-              <div className="text-sm text-gray-600 dark:text-slate-300">
-                Current Score
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-green-600">+70</div>
-              <div className="text-sm text-gray-600 dark:text-slate-300">
-                Points Gained
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-gray-900 dark:text-white">
-                90
-              </div>
-              <div className="text-sm text-gray-600 dark:text-slate-300">
-                Days Active
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-gray-50 dark:bg-slate-900 rounded-lg p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Actions Completed
-              </h3>
-              <span className="text-sm text-gray-600 dark:text-slate-300">
-                8 of 12
-              </span>
-            </div>
-            <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3 mb-2">
-              <div
-                className="bg-blue-600 h-3 rounded-full"
-                style={{ width: "67%" }}
-              ></div>
-            </div>
-            <p className="text-sm text-gray-600 dark:text-slate-300">
-              You're 67% of the way to your target score of 720!
-            </p>
           </div>
         </div>
         </ScrollReveal>
@@ -336,7 +276,7 @@ export default async function CreditBuilderDashboard() {
               </p>
               <div className="flex items-center space-x-2">
                 <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
-                  +25 points
+                  Payment history
                 </span>
                 <span className="text-xs text-gray-500 dark:text-slate-400">
                   1 month
@@ -375,7 +315,7 @@ export default async function CreditBuilderDashboard() {
               </p>
               <div className="flex items-center space-x-2">
                 <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
-                  +30 points
+                  Payment history
                 </span>
                 <span className="text-xs text-gray-500 dark:text-slate-400">
                   2 weeks
@@ -414,7 +354,7 @@ export default async function CreditBuilderDashboard() {
               </p>
               <div className="flex items-center space-x-2">
                 <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
-                  +40 points
+                  Length of history
                 </span>
                 <span className="text-xs text-gray-500 dark:text-slate-400">
                   3-6 months
@@ -531,7 +471,7 @@ export default async function CreditBuilderDashboard() {
               </p>
               <div className="flex items-center space-x-2">
                 <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
-                  +15 points
+                  Credit mix
                 </span>
                 <span className="text-xs text-gray-500 dark:text-slate-400">
                   2-3 months

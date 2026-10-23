@@ -68,7 +68,7 @@ const faqs = [
     category: "account",
     question: "Is my personal information secure?",
     answer:
-      "Yes, we use bank-level 256-bit encryption to protect your data. Your SSN and personal information are encrypted and never stored in plain text.",
+      "Yes. Your data is encrypted in transit and at rest with 256-bit AES encryption, and we do not sell your personal information.",
   },
   {
     category: "account",

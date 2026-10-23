@@ -201,18 +201,20 @@ const platformFeatures = [
 
 // Security and compliance features
 const securityFeatures = [
-  { title: "Bank-Level Encryption", description: "256-bit AES encryption" },
+  { title: "Encryption at Rest", description: "256-bit AES encryption" },
   { title: "Read-Only Bank Access", description: "We can view, never move, your money" },
   { title: "GDPR & CCPA Compliant", description: "Your data, your rights" },
   { title: "Zero Data Selling", description: "We never sell your information" },
 ];
 
 // Statistics
+// Product facts only. Pre-launch there are no users, ratings or outcomes to
+// count, and "300+ AI Models" was our provider's catalogue, not our product.
 const stats = [
-  { value: "50K+", label: "Active Users" },
-  { value: "300+", label: "AI Models" },
-  { value: "$2.1B+", label: "Debt Analyzed" },
-  { value: "98%", label: "User Satisfaction" },
+  { value: "$0", label: "To get started" },
+  { value: "6", label: "Plans, from Free to Family Plus" },
+  { value: "Anytime", label: "Export or delete your data" },
+  { value: "AES-256", label: "Encryption at rest" },
 ];
 
 export default function AboutPage() {
@@ -558,8 +560,7 @@ export default function AboutPage() {
             Ready to achieve financial vitality?
           </h2>
           <p className="text-lg text-gray-600 dark:text-slate-300 max-w-2xl mx-auto mb-10">
-            Join over 50,000 users who are already transforming their financial
-            lives with Fynvita. Start your free trial today.
+            Start on the free plan, and upgrade only when you need more.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link

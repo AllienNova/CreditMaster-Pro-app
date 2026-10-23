@@ -312,7 +312,7 @@ export default function PricingPage() {
                     clipRule="evenodd"
                   />
                 </svg>
-                <span>Bank-level 256-bit encryption</span>
+                <span>256-bit encryption at rest</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg

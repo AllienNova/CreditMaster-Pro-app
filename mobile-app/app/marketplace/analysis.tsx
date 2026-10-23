@@ -187,19 +187,6 @@ export default function AnalysisScreen() {
           );
         })}
 
-        {/* Guarantee */}
-        {products.length > 0 && (
-          <Card style={styles.guaranteeCard}>
-            <Ionicons name="shield-checkmark" size={24} color="#22C55E" />
-            <View style={styles.guaranteeContent}>
-              <Text style={styles.guaranteeTitle}>Satisfaction Guaranteed</Text>
-              <Text style={styles.guaranteeText}>
-                If you're not satisfied with your analysis, we'll refund your purchase within 7 days.
-              </Text>
-            </View>
-          </Card>
-        )}
-
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
@@ -261,10 +248,6 @@ const styles = StyleSheet.create({
   selectButtonPrimary: { backgroundColor: theme.colors.primary },
   selectButtonText: { fontSize: 14, fontWeight: "600", color: theme.colors.primary },
   selectButtonTextPrimary: { color: "#fff" },
-  guaranteeCard: { flexDirection: "row", alignItems: "flex-start", marginTop: theme.spacing.md },
-  guaranteeContent: { flex: 1, marginLeft: 12 },
-  guaranteeTitle: { fontSize: 14, fontWeight: "600", color: theme.colors.text },
-  guaranteeText: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4, lineHeight: 18 },
   centerContent: { flex: 1, justifyContent: "center", alignItems: "center", padding: theme.spacing.xl },
   loadingText: { fontSize: 14, color: theme.colors.textSecondary, marginTop: theme.spacing.md },
   errorTitle: { fontSize: 16, fontWeight: "600", color: theme.colors.text, marginTop: theme.spacing.md },

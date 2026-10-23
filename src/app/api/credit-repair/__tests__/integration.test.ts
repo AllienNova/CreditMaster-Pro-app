@@ -55,7 +55,6 @@ jest.mock("@/lib/credit-repair/db", () => ({
 jest.mock("@/lib/credit-repair", () => ({
   creditRepairService: {
     analyzeOpportunities: jest.fn(),
-    calculateImpact: jest.fn(),
     getQuickWins: jest.fn(),
     getOpportunities: jest.fn(),
   },
@@ -85,7 +84,6 @@ import { POST as createNegotiation } from "../negotiate/route";
 import { PUT as updateNegotiation } from "../negotiate/[id]/route";
 import { POST as uploadReport } from "../reports/route";
 import { GET as getQuickWins } from "../quick-wins/route";
-import { POST as calculateImpact } from "../impact/route";
 
 import { jwtValidation } from "@/lib/auth/jwt-validation";
 import { db } from "@/lib/credit-repair/db";
@@ -685,23 +683,6 @@ describe("Credit Repair API - Integration Tests", () => {
       expect(quickWinsResponse.status).toBe(200);
       expect(quickWinsData.success).toBe(true);
       expect(quickWinsData.data).toHaveLength(2);
-
-      // Step 3: Calculate impact for specific action
-      (creditRepairService.calculateImpact as jest.Mock).mockResolvedValue(50);
-
-      const impactRequest = createMockRequest(
-        "http://localhost:3000/api/credit-repair/impact",
-        {
-          method: "POST",
-          body: { action: "pay_down_utilization", data: {} },
-        },
-      );
-      const impactResponse = await calculateImpact(impactRequest);
-      const impactData = await impactResponse.json();
-
-      expect(impactResponse.status).toBe(200);
-      expect(impactData.success).toBe(true);
-      expect(impactData.data.estimatedImpact).toBe(50);
     });
   });
 

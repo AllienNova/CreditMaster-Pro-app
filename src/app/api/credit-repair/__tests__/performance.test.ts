@@ -34,7 +34,6 @@ jest.mock("@/lib/credit-repair/db", () => ({
 jest.mock("@/lib/credit-repair", () => ({
   creditRepairService: {
     analyzeOpportunities: jest.fn(),
-    calculateImpact: jest.fn(),
     getQuickWins: jest.fn(),
     getOpportunities: jest.fn(),
   },
@@ -45,7 +44,6 @@ jest.mock("@/lib/security/audit-logging");
 import { GET as getDisputes, POST as createDispute } from "../disputes/route";
 import { POST as createCard } from "../cards/route";
 import { GET as getQuickWins } from "../quick-wins/route";
-import { POST as calculateImpact } from "../impact/route";
 
 import { jwtValidation } from "@/lib/auth/jwt-validation";
 import { db } from "@/lib/credit-repair/db";
@@ -378,30 +376,6 @@ describe("Credit Repair API - Performance Tests", () => {
 
       // Should complete within 2000ms (40ms per request average)
       expect(duration).toBeLessThan(2000);
-    });
-
-    it("should handle 100 impact calculations efficiently", async () => {
-      (creditRepairService.calculateImpact as jest.Mock).mockResolvedValue(50);
-
-      const requests = Array.from({ length: 100 }, () =>
-        createMockRequest("http://localhost:3000/api/credit-repair/impact", {
-          method: "POST",
-          body: { action: "pay_down_utilization", data: {} },
-        }),
-      );
-
-      const start = performance.now();
-      const responses = await Promise.all(
-        requests.map((req) => calculateImpact(req)),
-      );
-      const duration = performance.now() - start;
-
-      // All requests should succeed
-      expect(responses).toHaveLength(100);
-      expect(responses.every((res) => res.status === 200)).toBe(true);
-
-      // Should complete within 3000ms (30ms per request average)
-      expect(duration).toBeLessThan(3000);
     });
   });
 

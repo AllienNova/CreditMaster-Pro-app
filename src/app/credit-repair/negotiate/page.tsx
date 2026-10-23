@@ -146,8 +146,8 @@ export default function NegotiatePage() {
               </h3>
               <p className="text-xs text-orange-800">
                 Negotiate with collection agencies to remove negative items in
-                exchange for payment. 50-70% success rate with proper
-                negotiation.
+                exchange for payment. Agencies are not required to agree, so
+                get any deal in writing first.
               </p>
             </div>
           </div>

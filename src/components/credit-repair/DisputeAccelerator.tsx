@@ -230,7 +230,7 @@ export default function DisputeAccelerator({
       <div className="bg-gradient-to-r from-red-600 to-orange-600 rounded-lg p-8 text-white mb-6">
         <h1 className="text-3xl font-bold mb-2">Dispute Accelerator</h1>
         <p className="text-red-100">
-          AI-powered FCRA-compliant dispute letters - 70-95% success rate
+          AI-powered dispute letters that cite your rights under the FCRA
         </p>
       </div>
 

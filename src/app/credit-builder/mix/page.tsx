@@ -76,7 +76,6 @@ interface Recommendation {
   type: string;
   product: string;
   description: string;
-  impact: number;
   difficulty: "easy" | "medium" | "hard";
   timeline: string;
   provider?: string;
@@ -126,7 +125,6 @@ export default function CreditMixPage() {
       type: "add_revolving",
       product: "Secured Credit Card",
       description: "Add another revolving account to improve diversity",
-      impact: 12,
       difficulty: "easy",
       timeline: "2 weeks",
       provider: "Discover, Capital One",
@@ -136,7 +134,6 @@ export default function CreditMixPage() {
       type: "add_installment",
       product: "Credit Builder Loan",
       description: "Add an installment loan to balance your credit mix",
-      impact: 15,
       difficulty: "easy",
       timeline: "1 month",
       provider: "Self, MoneyLion",
@@ -146,7 +143,6 @@ export default function CreditMixPage() {
       type: "add_installment",
       product: "Personal Loan",
       description: "Personal installment loan improves mix diversity",
-      impact: 18,
       difficulty: "medium",
       timeline: "1-2 weeks",
       provider: "SoFi, Marcus",
@@ -218,7 +214,7 @@ export default function CreditMixPage() {
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="text-center">
               <div className="text-4xl font-bold mb-2">{mixScore}</div>
               <div className="text-sm text-blue-100">Mix Diversity Score</div>
@@ -230,12 +226,6 @@ export default function CreditMixPage() {
               <div className="text-sm text-blue-100">
                 Current vs Ideal Accounts
               </div>
-            </div>
-            <div className="text-center">
-              <div className="text-4xl font-bold mb-2">
-                +{recommendations.reduce((sum, rec) => sum + rec.impact, 0)}
-              </div>
-              <div className="text-sm text-blue-100">Potential Points</div>
             </div>
           </div>
         </div>
@@ -465,17 +455,9 @@ export default function CreditMixPage() {
                       {rec.description}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-bold text-green-600">
-                      +{rec.impact}
-                    </div>
-                    <div className="text-xs text-gray-600 dark:text-slate-300">
-                      points
-                    </div>
-                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
                   <div className="bg-white dark:bg-slate-800 rounded p-3">
                     <div className="text-xs text-gray-600 dark:text-slate-300">
                       Timeline
@@ -492,14 +474,6 @@ export default function CreditMixPage() {
                       className={`text-sm font-bold ${getDifficultyColor(rec.difficulty)} px-2 py-1 rounded capitalize inline-block`}
                     >
                       {rec.difficulty}
-                    </div>
-                  </div>
-                  <div className="bg-white dark:bg-slate-800 rounded p-3">
-                    <div className="text-xs text-gray-600 dark:text-slate-300">
-                      Impact
-                    </div>
-                    <div className="text-sm font-bold text-green-600">
-                      +{rec.impact} pts
                     </div>
                   </div>
                   {rec.provider && (
@@ -555,10 +529,6 @@ export default function CreditMixPage() {
                   <span className="text-green-600"></span>
                   <span>Builds foundation</span>
                 </li>
-                <li className="flex items-start space-x-2">
-                  <span className="text-green-600"></span>
-                  <span>+20-30 point impact</span>
-                </li>
               </ul>
             </div>
 
@@ -579,10 +549,6 @@ export default function CreditMixPage() {
                   <span className="text-blue-600"></span>
                   <span>Moderate management</span>
                 </li>
-                <li className="flex items-start space-x-2">
-                  <span className="text-blue-600"></span>
-                  <span>+30-40 point impact</span>
-                </li>
               </ul>
             </div>
 
@@ -602,10 +568,6 @@ export default function CreditMixPage() {
                 <li className="flex items-start space-x-2">
                   <span className="text-blue-600"></span>
                   <span>Requires discipline</span>
-                </li>
-                <li className="flex items-start space-x-2">
-                  <span className="text-blue-600"></span>
-                  <span>+40-50 point impact</span>
                 </li>
               </ul>
             </div>

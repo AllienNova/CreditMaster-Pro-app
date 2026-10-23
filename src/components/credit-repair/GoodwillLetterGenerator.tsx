@@ -142,8 +142,7 @@ export default function GoodwillLetterGenerator() {
       <div className="bg-gradient-to-r from-blue-600 to-emerald-600 rounded-lg p-8 text-white mb-6">
         <h1 className="text-3xl font-bold mb-2">Goodwill Letter Generator</h1>
         <p className="text-blue-100">
-          AI-powered personalized letters - 60% success rate for late payment
-          removal
+          AI-powered personalized letters asking a creditor to remove a late payment
         </p>
       </div>
 

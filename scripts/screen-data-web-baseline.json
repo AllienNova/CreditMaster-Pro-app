@@ -52,11 +52,6 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
-    "src/app/credit-builder/simulator/page.tsx: commonGoals": {
-      "classification": "catalogue",
-      "offline": false,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
     "src/app/credit/factors/page.tsx: SCORE_RANGES": {
       "classification": "catalogue",
       "offline": false,
@@ -177,10 +172,10 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
-    "src/app/onboarding/page.tsx: features, socialProof, testimonials": {
+    "src/app/onboarding/page.tsx: features": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "Feature descriptions on the onboarding welcome screen: written copy, not a claim about the caller. The entry this replaces also covered `testimonials`, invented reviews with score gains filed here as catalogue; they are deleted, and outcome numbers in copy are now gated by audit:claims (review 1792706547)."
     },
     "src/app/page.tsx: pricing, products": {
       "classification": "catalogue",
@@ -207,10 +202,10 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
-    "src/app/settings/notifications/page.tsx: defaultSettings": {
+    "src/app/settings/notifications/page.tsx: CHANNELS, TOPICS": {
       "classification": "catalogue",
       "offline": false,
-      "why": "defaultSettings is the default notification configuration, not a reading."
+      "why": "The notification channels and topics a user can switch on or off: configuration, not a reading. Replaces `defaultSettings` after the page was rewired to save real preferences (0e47a7d)."
     },
     "src/app/settings/page.tsx: settingsSections": {
       "classification": "catalogue",

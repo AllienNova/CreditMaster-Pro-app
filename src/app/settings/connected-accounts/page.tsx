@@ -273,7 +273,7 @@ export default function ConnectedAccountsPage() {
           <div>
             <p className="font-medium text-blue-900">Your data is secure</p>
             <p className="text-sm text-blue-700">
-              We use bank-level 256-bit encryption and never store your login
+              We use 256-bit encryption and never store your login
               credentials. All connections are read-only.
             </p>
           </div>

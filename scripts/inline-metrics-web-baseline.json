@@ -10,10 +10,6 @@
       "classification": "catalogue",
       "why": "A PUBLIC MARKETING page — server component, SEO `metadata`, Footer and signup CTAs, no state and no fetch. There is no signed-in caller for the number to be a claim ABOUT, so it is a product illustration, the same category as the landing page. I classified this `fabrication` in the first pass by reading the numbers and not the page; corrected after checking each file for metadata/hooks/fetch."
     },
-    "src/app/credit-builder/page.tsx: +15 points, +20 points, 580, 650, +70, +25 points, +30 points, +40 points, +15 points": {
-      "classification": "catalogue",
-      "why": "A PUBLIC MARKETING page — server component, SEO `metadata`, Footer and signup CTAs, no state and no fetch. There is no signed-in caller for the number to be a claim ABOUT, so it is a product illustration, the same category as the landing page. I classified this `fabrication` in the first pass by reading the numbers and not the page; corrected after checking each file for metadata/hooks/fetch."
-    },
     "src/app/credit-builder/secured-card/page.tsx: $49, $2,500": {
       "classification": "catalogue",
       "why": "$49 annual fee and a $2,500 limit describe an OFFER in the product catalogue, not the caller's card. Re-check when these come from a real offers feed."
@@ -38,9 +34,9 @@
       "classification": "catalogue",
       "why": "The literal 404 in the 404 page. An HTTP status, not a measurement."
     },
-    "src/app/page.tsx: 742, 738, 745, 743, $124,350, $8,420, $5,180, $3,240, 587, 742, 99.9%": {
+    "src/app/page.tsx: 742, 738, 745, 743, $124,350, $8,420, $5,180, $3,240": {
       "classification": "catalogue",
-      "why": "The public LANDING page. The block is commented {/* Score Display Mock */} in the source and sits among eight Get-Started CTAs — a product illustration on marketing copy, not a claim about a signed-in caller."
+      "why": "The public LANDING page: two product previews, each labelled 'Example' on screen (credit health score; net worth), among the Get-Started CTAs. A product illustration on marketing copy, not a claim about a signed-in caller. The old key also covered a 587 -> 742 before/after and a '99.9% Accuracy' stat; those were claims, not illustration, and are gone (0e47a7d; review 1792706547)."
     }
   }
 }

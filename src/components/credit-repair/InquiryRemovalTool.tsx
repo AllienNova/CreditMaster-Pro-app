@@ -117,8 +117,7 @@ Sincerely,
       <div className="bg-gradient-to-r from-blue-600 to-blue-600 rounded-lg p-8 text-white mb-6">
         <h1 className="text-3xl font-bold mb-2">Inquiry Removal Tool</h1>
         <p className="text-blue-100">
-          Remove unauthorized hard inquiries - 50% success rate, 5-10 points
-          each
+          Dispute hard inquiries you didn&apos;t authorize
         </p>
       </div>
 
@@ -244,7 +243,7 @@ Sincerely,
                   </p>
                   {!inquiry.authorized && (
                     <p className="text-sm text-green-600 mt-1">
-                      Can be disputed - Estimated impact: +5-10 points
+                      Can be disputed: you did not authorize this inquiry
                     </p>
                   )}
                 </div>

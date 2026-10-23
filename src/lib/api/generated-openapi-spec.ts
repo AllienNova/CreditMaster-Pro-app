@@ -1,9 +1,9 @@
 /**
  * Auto-generated OpenAPI 3.0 Specification
  *
- * Generated: 2026-09-22
- * Routes: 363
- * Operations: 582
+ * Generated: 2026-10-22
+ * Routes: 362
+ * Operations: 581
  * Tags: 77
  *
  * DO NOT EDIT — regenerate with: npx tsx scripts/generate-openapi.ts
@@ -6453,62 +6453,6 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "Create Goodwill",
         "description": "Create Goodwill. Requires authentication.",
         "operationId": "postCreditRepairGoodwill",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Resource created successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/credit-repair/impact": {
-      "post": {
-        "tags": [
-          "Credit Repair"
-        ],
-        "summary": "Create Impact",
-        "description": "Create Impact. Requires authentication.",
-        "operationId": "postCreditRepairImpact",
         "responses": {
           "200": {
             "description": "Successful response",

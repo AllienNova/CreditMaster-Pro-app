@@ -201,14 +201,14 @@ const ALTERNATIVES: Record<string, { name: string; price: string; note: string }
   ],
   software: [
     { name: "Free/open-source", price: "$0/mo", note: "LibreOffice, GIMP, and others cover most needs" },
-    { name: "Downgrade plan", price: "50-70% less", note: "Move to a lower tier if available" },
+    { name: "Downgrade plan", price: "Lower tier price", note: "Move to a lower tier if available" },
   ],
   fitness: [
     { name: "YouTube workouts", price: "$0/mo", note: "Thousands of free workout videos" },
     { name: "Outdoor exercise", price: "$0/mo", note: "Running, cycling, bodyweight training" },
   ],
   food: [
-    { name: "Cook at home", price: "Save $100+/mo", note: "Meal prepping cuts food costs significantly" },
+    { name: "Cook at home", price: "Groceries only", note: "Meal prepping cuts food costs significantly" },
     { name: "Grocery delivery", price: "~$5-10/order", note: "Pay per order instead of monthly" },
   ],
   shopping: [

@@ -77,7 +77,7 @@ const CREDIT_BUILDER_LOANS: CreditBuilderLoan[] = [
     },
     recommended: true,
     aiReasoning:
-      "Recommended for beginners with no credit history. No credit check makes approval virtually guaranteed, and reporting to all 3 bureaus maximizes impact.",
+      "Recommended for beginners with no credit history: there is no credit check to apply, and payments are reported to all 3 bureaus.",
     rating: 4.8,
     website: "https://self.inc",
   },
@@ -320,8 +320,8 @@ export default function CreditBuilderLoanScreen() {
             </View>
             <View style={styles.infoItem}>
               <Ionicons name="trending-up" size={24} color="#8B5CF6" />
-              <Text style={styles.infoTitle}>+49 Points</Text>
-              <Text style={styles.infoSubtext}>Average increase</Text>
+              <Text style={styles.infoTitle}>Build History</Text>
+              <Text style={styles.infoSubtext}>On-time payments reported</Text>
             </View>
           </View>
         </Card>

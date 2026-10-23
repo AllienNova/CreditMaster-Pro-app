@@ -114,7 +114,7 @@ export default function FinancialDashboard() {
           </p>
           <PlaidLinkButton onSuccess={fetchDashboard} />
           <p className="text-sm text-gray-500 dark:text-slate-400 mt-4">
-            Your data is encrypted and secure. We use bank-level security.
+            Your data is encrypted in transit and at rest.
           </p>
         </div>
       </div>

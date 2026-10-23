@@ -118,8 +118,7 @@ export default function PayForDeleteNegotiator() {
       <div className="bg-gradient-to-r from-orange-600 to-red-600 rounded-lg p-8 text-white mb-6">
         <h1 className="text-3xl font-bold mb-2">Pay-for-Delete Negotiator</h1>
         <p className="text-orange-100">
-          AI-powered negotiation scripts - 80% success rate, save 50-70% on
-          collections
+          AI-powered scripts for negotiating with collection agencies
         </p>
       </div>
 
@@ -137,8 +136,6 @@ export default function PayForDeleteNegotiator() {
           <li>Offer 30-50% of the balance (start low, negotiate up)</li>
           <li>Get written agreement BEFORE paying</li>
           <li>Pay via money order or cashier's check (keep proof)</li>
-          <li>80% success rate when done correctly</li>
-          <li>Can boost score by 50-100 points per collection removed</li>
         </ul>
       </div>
 

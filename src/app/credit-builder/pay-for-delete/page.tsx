@@ -465,24 +465,6 @@ Sincerely,
           </p>
         </div>
 
-        {/* Success Rate Banner */}
-        <div className="bg-gradient-to-r from-blue-600 to-emerald-600 rounded-xl p-6 mb-8 text-white shadow-xl">
-          <div className="grid md:grid-cols-3 gap-6">
-            <div className="text-center">
-              <p className="text-3xl font-bold mb-1">45-71%</p>
-              <p className="text-sm opacity-90">Average Success Rate</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl font-bold mb-1">30-50%</p>
-              <p className="text-sm opacity-90">Typical Settlement Range</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl font-bold mb-1">60-120 pts</p>
-              <p className="text-sm opacity-90">Average Score Increase</p>
-            </div>
-          </div>
-        </div>
-
         {/* Strategy Guide Toggle */}
         <div className="text-center mb-8">
           <button

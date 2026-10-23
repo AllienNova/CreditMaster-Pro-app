@@ -91,7 +91,7 @@ export default function PaymentTimingOptimizer() {
       <div className="bg-gradient-to-r from-teal-600 to-blue-600 rounded-lg p-8 text-white mb-6">
         <h1 className="text-3xl font-bold mb-2">Payment Timing Optimizer</h1>
         <p className="text-teal-100">
-          Pay BEFORE statement date for 10-20 point boost - 100% success rate
+          Pay before your statement date so a lower balance is reported
         </p>
       </div>
 
@@ -123,7 +123,7 @@ export default function PaymentTimingOptimizer() {
               This ensures a low balance is reported to credit bureaus.
             </p>
             <div className="mt-3 p-2 bg-green-50 rounded text-sm text-green-700">
-              Result: Low utilization reported = Higher score (+10-20 pts)
+              Result: a lower balance is reported, so your utilization is lower
             </div>
           </div>
         </div>

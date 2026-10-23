@@ -317,7 +317,7 @@ export default function LandingPage() {
                 </div>
                 <div className="text-left">
                   <p className="font-bold text-gray-900 dark:text-white">
-                    Bank-Level Security
+                    256-bit Encryption
                   </p>
                   <p className="text-xs text-gray-500 dark:text-slate-400">
                     Encrypted in transit &amp; at rest
@@ -461,7 +461,7 @@ export default function LandingPage() {
                       clipRule="evenodd"
                     />
                   </svg>
-                  AI-generated dispute letters (94% success rate)
+                  AI-generated dispute letters
                 </li>
                 <li className="flex items-center gap-2">
                   <svg
@@ -911,7 +911,7 @@ export default function LandingPage() {
             <div className="flex flex-col sm:flex-row items-center justify-between gap-8">
               <div>
                 <p className="text-sm text-emerald-700 dark:text-emerald-400 mb-1 font-medium">
-                  Your Credit Health Score
+                  Example credit health score
                 </p>
                 <p className="text-7xl font-bold text-emerald-600 dark:text-emerald-400">
                   742
@@ -1003,7 +1003,7 @@ export default function LandingPage() {
             <div className="flex flex-col sm:flex-row items-center justify-between gap-8">
               <div>
                 <p className="text-sm text-blue-700 dark:text-blue-400 mb-1 font-medium">
-                  Financial Wellness Score
+                  Example net worth
                 </p>
                 <p className="text-5xl font-bold text-blue-600 dark:text-blue-400">
                   $124,350
@@ -1151,7 +1151,7 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
+          <div className="grid sm:grid-cols-2 gap-6 mb-16">
             <div className="bg-white/10 backdrop-blur-md rounded-xl p-8 border border-white/20 hover:bg-white/15 transition-all">
               <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-400 to-blue-400 flex items-center justify-center mb-4">
                 <svg
@@ -1191,46 +1191,6 @@ export default function LandingPage() {
               <p className="text-5xl font-bold text-white mb-2">24/7</p>
               <p className="text-white/80 font-medium">AI Coach</p>
               <p className="text-white/60 text-sm mt-2">Always available</p>
-            </div>
-            <div className="bg-white/10 backdrop-blur-md rounded-xl p-8 border border-white/20 hover:bg-white/15 transition-all">
-              <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center mb-4">
-                <svg
-                  className="w-7 h-7 text-white"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M13 10V3L4 14h7v7l9-11h-7z"
-                  />
-                </svg>
-              </div>
-              <p className="text-5xl font-bold text-white mb-2">&lt;1s</p>
-              <p className="text-white/80 font-medium">Response Time</p>
-              <p className="text-white/60 text-sm mt-2">Real-time insights</p>
-            </div>
-            <div className="bg-white/10 backdrop-blur-md rounded-xl p-8 border border-white/20 hover:bg-white/15 transition-all">
-              <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-400 to-emerald-400 flex items-center justify-center mb-4">
-                <svg
-                  className="w-7 h-7 text-white"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-              </div>
-              <p className="text-5xl font-bold text-white mb-2">99.9%</p>
-              <p className="text-white/80 font-medium">Accuracy</p>
-              <p className="text-white/60 text-sm mt-2">Verified insights</p>
             </div>
           </div>
 
@@ -1593,12 +1553,11 @@ export default function LandingPage() {
                 </div>
                 <div>
                   <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-3">
-                    Proven ROI
+                    Pay only for what helps
                   </h3>
                   <p className="text-gray-700 dark:text-slate-300 leading-relaxed mb-4">
-                    Our users see measurable results: +127 point average credit
-                    score increase, $47K average wealth growth, and 94% dispute
-                    success rate.
+                    Start free, and upgrade only if the tools earn it. Every
+                    figure we show you is worked out from your own accounts.
                   </p>
                   <ul className="space-y-2 text-sm text-gray-600 dark:text-slate-400">
                     <li className="flex items-center gap-2">
@@ -1613,7 +1572,7 @@ export default function LandingPage() {
                           clipRule="evenodd"
                         />
                       </svg>
-                      6-month payback period
+                      Free plan, no card required
                     </li>
                     <li className="flex items-center gap-2">
                       <svg
@@ -1627,7 +1586,7 @@ export default function LandingPage() {
                           clipRule="evenodd"
                         />
                       </svg>
-                      Thousands saved in fees
+                      Cancel any time in Settings
                     </li>
                   </ul>
                 </div>
@@ -1758,8 +1717,8 @@ export default function LandingPage() {
             </span>
           </h2>
           <p className="mt-4 text-lg text-gray-600 dark:text-slate-400 max-w-xl mx-auto">
-            Join thousands who&apos;ve transformed their financial lives with
-            Fynvita&apos;s holistic approach.
+            Start on the free plan and bring your credit, budget and goals
+            together in one place.
           </p>
           <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
             <Link

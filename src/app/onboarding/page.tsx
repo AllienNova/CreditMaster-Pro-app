@@ -15,25 +15,25 @@ const features = [
     title: "AI-Powered Analysis",
     description:
       "Our AI analyzes your credit reports to find errors and opportunities",
-    benefit: "Find up to 30% more errors than manual review",
+    benefit: "Flags items you may want to dispute",
   },
   {
     icon: "document-text",
     title: "Automated Disputes",
     description: "Generate professional dispute letters with one click",
-    benefit: "Save 10+ hours per month on paperwork",
+    benefit: "Letters drafted from your own report",
   },
   {
     icon: "chart-bar",
     title: "Score Tracking",
     description: "Monitor your credit score progress across all bureaus",
-    benefit: "See improvements in as little as 30 days",
+    benefit: "See how your score changes over time",
   },
   {
     icon: "target",
     title: "Personalized Plan",
     description: "Get a customized roadmap to reach your credit goals",
-    benefit: "Achieve your target score 2x faster",
+    benefit: "Next steps ordered for your situation",
   },
 ];
 
@@ -45,29 +45,6 @@ const socialProof = [
   { metric: "~5 min", label: "Setup time" },
   { metric: "Read-only", label: "Bank connections" },
   { metric: "Anytime", label: "Export or delete your data" },
-];
-
-const testimonials = [
-  {
-    name: "Sarah M.",
-    score: "+142 points",
-    quote:
-      "Went from 580 to 722 in 6 months. Finally qualified for my dream home!",
-    timeframe: "6 months",
-  },
-  {
-    name: "James T.",
-    score: "+98 points",
-    quote: "The AI found errors I never would have spotted. Highly recommend!",
-    timeframe: "4 months",
-  },
-  {
-    name: "Maria L.",
-    score: "+156 points",
-    quote:
-      "Best investment I've made. Saved thousands on my car loan interest.",
-    timeframe: "8 months",
-  },
 ];
 
 export default function OnboardingWelcomePage() {
@@ -82,8 +59,7 @@ export default function OnboardingWelcomePage() {
           Welcome to Fynvita!
         </h1>
         <p className="text-xl text-gray-600 dark:text-slate-300 max-w-2xl mx-auto mb-6">
-          Join thousands who&apos;ve improved their credit scores by an average
-          of <span className="font-bold text-emerald-600">127 points</span>
+          Set up your account and see where your credit stands.
         </p>
 
         {/* Social Proof Metrics */}
@@ -108,7 +84,7 @@ export default function OnboardingWelcomePage() {
       <div className="flex flex-wrap justify-center gap-6 mb-12 text-sm text-gray-600 dark:text-slate-300">
         <div className="flex items-center gap-2">
           <ShieldCheckIcon className="w-5 h-5 text-emerald-500" />
-          <span>Bank-Level Security</span>
+          <span>256-bit encryption</span>
         </div>
         <div className="flex items-center gap-2">
           <ClockIcon className="w-5 h-5 text-emerald-500" />
@@ -143,50 +119,6 @@ export default function OnboardingWelcomePage() {
             </p>
           </div>
         ))}
-      </div>
-
-      {/* Success Stories */}
-      <div className="bg-gradient-to-br from-emerald-50 to-blue-50 rounded-xl p-8 mb-12">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-          Real Results from Real People
-        </h2>
-        <p className="text-gray-600 dark:text-slate-300 mb-6">
-          See what our users have achieved
-        </p>
-        <div className="grid md:grid-cols-3 gap-6">
-          {testimonials.map((testimonial) => (
-            <div
-              key={testimonial.name}
-              className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow-sm text-left"
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <div className="flex text-yellow-400">
-                  {[...Array(5)].map((_, i) => (
-                    <StarIcon key={i} className="w-4 h-4" />
-                  ))}
-                </div>
-              </div>
-              <p className="text-gray-700 dark:text-slate-200 mb-4 italic">
-                &quot;{testimonial.quote}&quot;
-              </p>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-gray-900 dark:text-white">
-                    {testimonial.name}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-slate-400">
-                    {testimonial.timeframe}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-emerald-600">
-                    {testimonial.score}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
 
       {/* What to Expect */}

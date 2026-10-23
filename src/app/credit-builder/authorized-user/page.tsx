@@ -136,8 +136,6 @@ export default function AuthorizedUserPage() {
       title: "Professional Tradeline",
       description: "Purchase authorized user access from a tradeline company",
       pros: [
-        "Guaranteed account quality",
-        "Predictable results",
         "No personal relationship risk",
         "Quick setup (1-2 weeks)",
         "Choose specific account characteristics",
@@ -231,7 +229,7 @@ export default function AuthorizedUserPage() {
               <div>
                 <h3 className="font-semibold mb-1">High Impact</h3>
                 <p className="text-sm text-green-100">
-                  Average 30-40 point increase
+                  Depends on the account&apos;s age, limit and payment record
                 </p>
               </div>
             </div>

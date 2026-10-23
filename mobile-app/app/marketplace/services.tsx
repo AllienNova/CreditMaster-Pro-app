@@ -104,7 +104,7 @@ export default function ServicesScreen() {
         <Card style={styles.infoBanner}>
           <Ionicons name="shield-checkmark" size={20} color={theme.colors.primary} />
           <Text style={styles.infoText}>
-            All services include a money-back guarantee if we can't help improve your credit.
+            Each provider sets its own terms and refund policy. Read them before you buy.
           </Text>
         </Card>
 
@@ -164,17 +164,6 @@ export default function ServicesScreen() {
           );
         })}
 
-        {/* Guarantee Card */}
-        {products.length > 0 && (
-          <Card style={styles.guaranteeCard}>
-            <Ionicons name="ribbon" size={32} color={theme.colors.primary} />
-            <Text style={styles.guaranteeTitle}>100% Satisfaction Guarantee</Text>
-            <Text style={styles.guaranteeText}>
-              If we can't help improve your credit within 90 days, we'll refund your money. No questions asked.
-            </Text>
-          </Card>
-        )}
-
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
@@ -221,12 +210,6 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 8,
   },
   getStartedText: { fontSize: 14, fontWeight: "600", color: "#fff" },
-  guaranteeCard: { alignItems: "center", paddingVertical: theme.spacing.xl, marginTop: theme.spacing.md },
-  guaranteeTitle: { fontSize: 16, fontWeight: "600", color: theme.colors.text, marginTop: theme.spacing.md },
-  guaranteeText: {
-    fontSize: 13, color: theme.colors.textSecondary, textAlign: "center",
-    marginTop: 8, lineHeight: 18, paddingHorizontal: theme.spacing.md,
-  },
   centerContent: { flex: 1, justifyContent: "center", alignItems: "center", padding: theme.spacing.xl },
   loadingText: { fontSize: 14, color: theme.colors.textSecondary, marginTop: theme.spacing.md },
   errorTitle: { fontSize: 16, fontWeight: "600", color: theme.colors.text, marginTop: theme.spacing.md },

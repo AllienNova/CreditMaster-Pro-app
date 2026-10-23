@@ -536,7 +536,7 @@ export default function OnboardingConnectPage() {
                 Powered by Plaid
               </p>
               <p className="text-xs text-blue-700">
-                Plaid is trusted by thousands of apps. Your credentials are
+                You sign in to your bank through Plaid. Your credentials are
                 encrypted and never shared with us.
               </p>
             </div>

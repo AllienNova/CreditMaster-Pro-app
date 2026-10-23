@@ -441,7 +441,10 @@ export default function PrivacyPolicyPage() {
             <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-slate-300 ml-4">
               <li>GDPR compliant</li>
               <li>CCPA compliant</li>
-              <li>PCI DSS compliant (for payment processing)</li>
+              <li>
+                Card payments processed by Stripe, a PCI Service Provider
+                Level 1; card numbers never reach our servers
+              </li>
             </ul>
           </section>
 

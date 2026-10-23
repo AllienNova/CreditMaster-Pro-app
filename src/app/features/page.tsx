@@ -208,7 +208,7 @@ const platformFeatures = [
     ),
   },
   {
-    title: "Bank-Level Security",
+    title: "Data Security",
     desc: "Encryption in transit and at rest, GDPR and CCPA data rights, and read-only bank connections.",
     icon: (
       <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

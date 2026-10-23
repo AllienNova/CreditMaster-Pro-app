@@ -279,9 +279,9 @@ export function LaptopScreenMockup() {
                 </span>
               </div>
               {[
-                { color: "bg-emerald-500", text: "Dispute Chase late payment", impact: "+22–40 pts" },
-                { color: "bg-blue-500", text: "Lower Amex utilization to 8%", impact: "+15 pts" },
-                { color: "bg-amber-500", text: "Add as authorized user", impact: "+12 pts" },
+                { color: "bg-emerald-500", text: "Dispute Chase late payment", impact: "Payment history" },
+                { color: "bg-blue-500", text: "Lower Amex utilization to 8%", impact: "Utilization" },
+                { color: "bg-amber-500", text: "Add as authorized user", impact: "Length of history" },
               ].map((rec) => (
                 <div key={rec.text} className="flex items-center gap-1.5 py-1 border-t border-emerald-100/50">
                   <div className={`w-1.5 h-1.5 rounded-full ${rec.color} flex-shrink-0`} />
@@ -370,7 +370,7 @@ export function MobileScreenMockup() {
             </div>
           </div>
           <p className="text-[7px] text-emerald-200 mt-1 flex items-center gap-0.5">
-            <span>&#9650;</span> +18 pts this month
+            Updated today
           </p>
         </div>
 

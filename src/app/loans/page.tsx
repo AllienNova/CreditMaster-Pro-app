@@ -613,7 +613,7 @@ export default function LoansPage() {
             Take control of your student loans.
           </h2>
           <p className="text-xl text-gray-400 dark:text-slate-500 mb-8 max-w-2xl mx-auto">
-            Join thousands of borrowers who are on the path to becoming
+            See your loans in one place and plan your path to becoming
             debt-free.
           </p>
           <Link

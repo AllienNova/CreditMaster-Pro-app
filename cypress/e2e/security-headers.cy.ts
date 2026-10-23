@@ -72,8 +72,8 @@ describe("Security Headers", () => {
   describe("Method Restrictions", () => {
     it("POST-only endpoints reject GET requests", () => {
       const postOnlyEndpoints = [
-        "/api/credit-repair/impact",
         "/api/payment/checkout",
+        "/api/addons/subscribe",
       ];
 
       postOnlyEndpoints.forEach((url) => {

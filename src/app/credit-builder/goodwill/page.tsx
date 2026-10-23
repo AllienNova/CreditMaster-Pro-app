@@ -337,9 +337,10 @@ Enclosures:
                 <span className="text-2xl"></span>
               </div>
               <div>
-                <h3 className="font-semibold mb-1">High Success Rate</h3>
+                <h3 className="font-semibold mb-1">Best for a one-time slip</h3>
                 <p className="text-sm text-emerald-100">
-                  65-75% success rate for one-time late payments
+                  Most suited to a single late payment on an otherwise clean
+                  record
                 </p>
               </div>
             </div>

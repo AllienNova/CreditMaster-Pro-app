@@ -282,7 +282,7 @@ describe("PersonalizedActionPlan — High Priority badge", () => {
 // ---------------------------------------------------------------------------
 
 describe("PersonalizedActionPlan — step details", () => {
-  it("displays description, timeframe, and impact for each step", () => {
+  it("displays description, timeframe, and the factor each step affects", () => {
     render(
       <PersonalizedActionPlan
         selectedGoals={["buy_home"]}
@@ -298,7 +298,9 @@ describe("PersonalizedActionPlan — step details", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("30-45 days")).toBeInTheDocument();
-    expect(screen.getByText("+20-40 pts")).toBeInTheDocument();
+    expect(screen.getByText("Affects payment history")).toBeInTheDocument();
+    // Steps name a factor, never a point gain nothing measured.
+    expect(screen.queryByText(/pts|points/)).not.toBeInTheDocument();
   });
 
   it("displays step numbers starting from 1", () => {

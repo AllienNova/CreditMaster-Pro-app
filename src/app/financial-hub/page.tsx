@@ -337,7 +337,7 @@ export default function FinancialHubPage() {
                     </svg>
                   </div>
                   <span className="text-gray-700 dark:text-slate-200">
-                    Bank-level security (256-bit encryption)
+                    256-bit encryption at rest
                   </span>
                 </li>
                 <li className="flex items-center space-x-3">
@@ -436,8 +436,7 @@ export default function FinancialHubPage() {
             Start building your wealth today.
           </h2>
           <p className="text-xl text-gray-400 dark:text-slate-500 mb-8 max-w-2xl mx-auto">
-            Join thousands of users who have transformed their financial lives
-            with Fynvita.
+            Start free and see your whole financial picture in one place.
           </p>
           <Link
             href="/auth/signup"

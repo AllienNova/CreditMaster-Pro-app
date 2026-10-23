@@ -145,9 +145,8 @@ export default function InquiriesPage() {
                 Hard Inquiry Removal
               </h3>
               <p className="text-xs text-blue-800">
-                Remove unauthorized hard inquiries that can lower your score by
-                5-10 points each. 40-60% success rate for unauthorized
-                inquiries.
+                Dispute hard inquiries you didn&apos;t authorize. They can lower
+                your score, and you have the right to challenge them.
               </p>
             </div>
           </div>

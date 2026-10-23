@@ -66,7 +66,7 @@ const FAQ_ITEMS: FAQItem[] = [
     category: "Account",
     question: "Is my data secure?",
     answer:
-      "Yes, we use bank-level 256-bit encryption to protect your data. We never sell your personal information and comply with all major data protection regulations.",
+      "Yes. Your data is encrypted in transit and at rest with 256-bit encryption, and we never sell your personal information.",
   },
   {
     id: "7",

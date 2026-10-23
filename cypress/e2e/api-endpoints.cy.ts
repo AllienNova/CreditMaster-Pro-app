@@ -236,39 +236,6 @@ describe("Credit Repair API - E2E Tests", () => {
     });
   });
 
-  describe("Impact Calculator API", () => {
-    it("should calculate credit score impact", () => {
-      cy.request({
-        method: "POST",
-        url: `${baseUrl}/api/credit-repair/impact`,
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          "Content-Type": "application/json",
-        },
-        body: {
-          actions: [
-            {
-              type: "remove_late_payment",
-              details: { count: 1 },
-            },
-            {
-              type: "reduce_utilization",
-              details: { from: 80, to: 30 },
-            },
-          ],
-        },
-        failOnStatusCode: false,
-      }).then((response) => {
-        expect(response.status).to.be.oneOf([200, 401]);
-
-        if (response.status === 200) {
-          expect(response.body).to.have.property("success", true);
-          expect(response.body.data).to.have.property("estimatedImpact");
-        }
-      });
-    });
-  });
-
   describe("Performance Tests", () => {
     it("should respond to GET requests within 500ms", () => {
       const start = Date.now();

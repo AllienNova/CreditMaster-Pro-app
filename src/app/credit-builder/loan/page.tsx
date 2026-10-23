@@ -68,7 +68,7 @@ export default function CreditBuilderLoanPage() {
           },
           recommended: true,
           aiReasoning:
-            "Recommended for beginners with no credit history. No credit check makes approval virtually guaranteed, and reporting to all 3 bureaus maximizes impact.",
+            "Recommended for beginners with no credit history: there is no credit check to apply, and payments are reported to all 3 bureaus.",
         },
         {
           id: "cbl-2",

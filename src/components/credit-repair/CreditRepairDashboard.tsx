@@ -109,8 +109,8 @@ export default function CreditRepairDashboard({
       <div className="bg-gradient-to-r from-blue-600 to-blue-600 rounded-lg p-8 text-white">
         <h1 className="text-3xl font-bold mb-2">Credit Repair Accelerator</h1>
         <p className="text-blue-100">
-          Real strategies that actually work - 3-5x faster than traditional
-          methods
+          Tools to dispute errors, write to creditors and lower your
+          utilization
         </p>
       </div>
 

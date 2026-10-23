@@ -192,6 +192,15 @@ jobs:
       - name: audit:screen-data (web) - no unreviewed constant data set
         run: npm run audit:screen-data
 
+      # BLOCKING: copy claimed users, results and guarantees a pre-launch
+      # product cannot show - "Join thousands who've improved their credit
+      # scores by an average of 127 points", "70-95% Success Rate", a
+      # money-back guarantee the Terms contradict. FTC endorsement-rule and
+      # CROA (15 U.S.C. 1679b) exposure on a credit-repair surface. Reviewed
+      # exceptions live in scripts/claims-baseline.json, shrink-only.
+      - name: audit:claims - no unsupported claims in product copy
+        run: npm run audit:claims
+
       # BLOCKING: a link pointing at a route that does not exist is a 404 for a
       # real user. The dogfood sweep enumerates routes from the filesystem and
       # cannot find these - the bad link is never in its input.

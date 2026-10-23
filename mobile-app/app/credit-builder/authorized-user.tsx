@@ -93,14 +93,11 @@ export default function AuthorizedUserScreen() {
 
         {/* Potential Impact */}
         <Card style={styles.impactCard}>
-          <Text style={styles.impactTitle}>Potential Score Impact</Text>
-          <View style={styles.impactRow}>
-            <Text style={styles.impactValue}>+20 to +50</Text>
-            <Text style={styles.impactLabel}>points possible</Text>
-          </View>
+          <Text style={styles.impactTitle}>How It Can Help</Text>
           <Text style={styles.impactNote}>
-            Results vary based on the account's age, limit, and your current
-            credit profile
+            The account's age and limit can add to your history and lower
+            your utilization, if the issuer reports authorized users to the
+            bureaus. Results depend on the account and your own credit profile.
           </Text>
         </Card>
 
@@ -231,13 +228,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#D1FAE520",
   },
   impactTitle: { fontSize: 14, color: theme.colors.textSecondary },
-  impactRow: { flexDirection: "row", alignItems: "baseline", marginTop: 4 },
-  impactValue: { fontSize: 36, fontWeight: "700", color: "#22C55E" },
-  impactLabel: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    marginLeft: 8,
-  },
   impactNote: {
     fontSize: 12,
     color: theme.colors.textSecondary,
