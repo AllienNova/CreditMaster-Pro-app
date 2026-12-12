@@ -249,3 +249,21 @@ describe("R-TRD-02 – live submit never uses platform broker keys", () => {
     expect(getBrokerFactory).not.toHaveBeenCalled();
   });
 });
+
+describe("IDOR – submit /api/trading/orders", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidateFromHeaders.mockResolvedValue({ valid: true, user: { id: "user-A", email: "a@example.com" } });
+    mockResolveRoleFromDb.mockResolvedValue("user");
+    mockBrokerConn.mockResolvedValue({ data: null, error: null });
+  });
+
+  it("returns 404 when submitting an order owned by another user", async () => {
+    const req = createMockRequest("http://localhost:3000/api/trading/orders", "POST");
+    (req.json as jest.Mock).mockResolvedValue({ action: "submit", orderId: "order-B" });
+    const res = await POST(req);
+    expect(res.status).toBe(404);
+    const { PaperTradingEngine } = jest.requireMock("@/lib/trading/paper/PaperTradingEngine");
+    expect(PaperTradingEngine).not.toHaveBeenCalled();
+  });
+});

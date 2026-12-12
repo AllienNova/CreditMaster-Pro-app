@@ -261,8 +261,10 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
           );
         }
 
+        // Only the caller's own order: the in-memory manager holds every
+        // user's orders, so an unowned id answers as if it did not exist.
         const pendingOrder = orderManager.getOrder(orderId);
-        if (!pendingOrder) {
+        if (!pendingOrder || pendingOrder.userId !== user.id) {
           return NextResponse.json(
             { error: "Order not found" },
             { status: 404 },
