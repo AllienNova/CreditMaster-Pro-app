@@ -331,8 +331,8 @@ describe("Admin Audit API – POST /api/admin/audit", () => {
       // Session id is used, NOT the spoofed body userId.
       expect(payload.user_id).toBe("admin-1");
       expect(payload.user_id).not.toBe("u5");
-      // No forwarding header on this request → "unknown", NOT the spoofed body ip.
-      expect(payload.ip_address).toBe("unknown");
+      // No forwarding header → null (audit_logs.ip_address is inet, "unknown" would fail the insert), NOT the spoofed body ip.
+      expect(payload.ip_address).toBeNull();
       expect(payload.ip_address).not.toBe("10.0.0.1");
       expect(payload.action).toBe("dispute_created");
       expect(payload.details).toEqual({ disputeId: "d100" });

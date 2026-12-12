@@ -75,6 +75,21 @@ describe("logAuditEvent", () => {
     expect(row).not.toHaveProperty("target_type");
   });
 
+  it("stores the client's hop of a forwarded chain", async () => {
+    await logAuditEvent({ ...BASE_EVENT, ipAddress: "203.0.113.7, 10.0.0.1" });
+    const row = mockInsert.mock.calls[0][0] as Record<string, unknown>;
+
+    expect(row.ip_address).toBe("203.0.113.7");
+  });
+
+  // ip_address is inet: a value it refuses would lose the whole row.
+  it("stores no address rather than one the column refuses", async () => {
+    await logAuditEvent({ ...BASE_EVENT, ipAddress: "unknown" });
+    const row = mockInsert.mock.calls[0][0] as Record<string, unknown>;
+
+    expect(row.ip_address).toBeNull();
+  });
+
   it("always supplies the NOT NULL resource_type, even when targetType is absent", async () => {
     await logAuditEvent({ ...BASE_EVENT, targetType: undefined });
     const row = mockInsert.mock.calls[0][0] as Record<string, unknown>;

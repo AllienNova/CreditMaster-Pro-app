@@ -246,12 +246,25 @@ describe("Admin Audit API – /api/admin/audit", () => {
       expect(payload.ip_address).toBe("8.8.8.8");
     });
 
-    it('records "unknown" ip_address when no ip header is present', async () => {
+    // ip_address is inet: "unknown" (the old fallback) or a raw proxy chain
+    // made Postgres refuse the whole row, and the audit entry was lost.
+    it("stores no address when no ip header is present", async () => {
       const req = makePostRequestWithBody({ action: "test.action" });
 
       await POST(req);
       const payload = mockInsert.mock.calls[0][0] as Record<string, unknown>;
-      expect(payload.ip_address).toBe("unknown");
+      expect(payload.ip_address).toBeNull();
+    });
+
+    it("stores only the client's hop of a forwarded chain", async () => {
+      const req = makePostRequestWithBody(
+        { action: "test.action" },
+        { "x-forwarded-for": "9.9.9.9, 10.0.0.1" },
+      );
+
+      await POST(req);
+      const payload = mockInsert.mock.calls[0][0] as Record<string, unknown>;
+      expect(payload.ip_address).toBe("9.9.9.9");
     });
   });
 });

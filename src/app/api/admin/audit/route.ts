@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { withRole } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { clientInet } from "@/lib/audit/client-inet";
 
 const MAX_LIMIT = 100;
 
@@ -103,10 +104,8 @@ export const POST = withRole(
       // the request headers.
       const { action, details, resourceType, resourceId } =
         await request.json();
-      const ipAddress =
-        request.headers.get("x-forwarded-for") ||
-        request.headers.get("x-real-ip") ||
-        "unknown";
+      // An address or none: ip_address is inet, and a raw header fails the insert.
+      const ipAddress = clientInet(request);
 
       const { data, error } = await supabase
         // idor-audit: cross-user — platform-wide admin report; spans users by definition and the route is gated by withRole("admin")

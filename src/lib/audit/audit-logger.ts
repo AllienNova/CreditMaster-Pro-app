@@ -5,6 +5,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { toInet } from "./client-inet";
 
 // Audit event types
 export type AuditAction =
@@ -77,7 +78,8 @@ export async function logAuditEvent(event: AuditEvent): Promise<void> {
       resource_id: event.targetId,
       resource_type: event.targetType || "unspecified",
       details: event.details,
-      ip_address: event.ipAddress,
+      // inet: an address or none; anything else would fail the insert.
+      ip_address: toInet(event.ipAddress),
       user_agent: event.userAgent,
       success: event.success,
       error_message: event.errorMessage,

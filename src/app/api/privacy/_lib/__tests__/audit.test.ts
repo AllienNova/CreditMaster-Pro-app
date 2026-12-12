@@ -5,6 +5,10 @@
  * without touching Supabase), so the REAL implementation here had zero
  * coverage until this file. Exercises writeAuditLog's success/DB-error/
  * thrown-exception paths and getClientIp's header fallback chain directly.
+ *
+ * audit_logs.ip_address is inet and user_id references profiles(id): the
+ * mocked insert below accepts anything, so the values these rows may carry
+ * are pinned here, and the column's side in supabase/tests/audit_rows_test.sql.
  */
 
 import { NextRequest } from "next/server";
@@ -17,7 +21,7 @@ jest.mock("@supabase/supabase-js", () => ({
   createClient: mockCreateClient,
 }));
 
-import { writeAuditLog, getClientIp } from "../audit";
+import { writeAuditLog, writeErasureOutcome, getClientIp } from "../audit";
 
 function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return {
@@ -95,6 +99,32 @@ describe("writeAuditLog", () => {
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
+  it("stores the client's own address from a forwarded chain", async () => {
+    await writeAuditLog({
+      userId: "user-1",
+      action: "gdpr_export_completed",
+      resourceType: "user_data_export",
+      request: makeRequest({ "x-forwarded-for": "203.0.113.1, 10.0.0.1" }),
+    });
+
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ ip_address: "203.0.113.1" }),
+    );
+  });
+
+  it("stores no address rather than one the column refuses", async () => {
+    await writeAuditLog({
+      userId: "user-1",
+      action: "gdpr_export_completed",
+      resourceType: "user_data_export",
+      request: makeRequest(),
+    });
+
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ ip_address: null }),
+    );
+  });
+
   it("writes details:null when no details are supplied", async () => {
     await writeAuditLog({
       userId: "user-1",
@@ -146,6 +176,62 @@ describe("writeAuditLog", () => {
         action: "gdpr_erasure_api_failed",
         error: "network unreachable",
       }),
+    );
+  });
+});
+
+describe("writeErasureOutcome", () => {
+  let consoleErrorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    // Same setup as writeAuditLog's (see the resetMocks note there).
+    jest.clearAllMocks();
+    consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    mockCreateClient.mockImplementation(() => ({ from: mockFrom }));
+    mockFrom.mockImplementation(() => ({ insert: mockInsert }));
+    mockInsert.mockResolvedValue({ error: null });
+  });
+
+  it("writes the outcome the way the cascade writes its own rows", async () => {
+    await writeErasureOutcome({ subjectId: "user-1", action: "gdpr_erasure_api_completed" });
+
+    expect(mockFrom).toHaveBeenCalledWith("audit_logs");
+    expect(mockInsert).toHaveBeenCalledWith({
+      user_id: null,
+      action: "gdpr_erasure_api_completed",
+      resource_type: "user_account",
+      details: { deleted_user_id: "user-1" },
+      ip_address: null,
+      user_agent: null,
+      created_at: expect.any(String),
+    });
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps the outcome's details, naming the subject itself", async () => {
+    await writeErasureOutcome({
+      subjectId: "user-1",
+      action: "gdpr_erasure_api_failed",
+      details: { status: "partial", error: "auth delete failed", deleted_user_id: "someone-else" },
+    });
+
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: { status: "partial", error: "auth delete failed", deleted_user_id: "user-1" },
+      }),
+    );
+  });
+
+  it("logs a refused row loudly and does not throw", async () => {
+    mockInsert.mockResolvedValue({ error: { code: "23503", message: "violates foreign key" } });
+
+    await expect(
+      writeErasureOutcome({ subjectId: "user-1", action: "gdpr_erasure_api_completed" }),
+    ).resolves.toBeUndefined();
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      "[privacy-audit] failed to persist audit event",
+      expect.objectContaining({ action: "gdpr_erasure_api_completed", code: "23503" }),
     );
   });
 });
