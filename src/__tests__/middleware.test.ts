@@ -32,7 +32,7 @@ import { NextRequest } from "next/server";
 
 const mockGetUser = jest.fn();
 const mockProfileSingle = jest.fn();
-const mockIsFlagEnabledEdge = jest.fn();
+const mockEnforceDenyByDefault = jest.fn();
 const mockResolveRoleFromDb = jest.fn();
 
 jest.mock("@/lib/auth/resolve-role", () => ({
@@ -59,7 +59,7 @@ jest.mock("@supabase/ssr", () => ({
 }));
 
 jest.mock("@/lib/flags/edge", () => ({
-  isFlagEnabledEdge: (...args: unknown[]) => mockIsFlagEnabledEdge(...args),
+  shouldEnforceDenyByDefault: (...args: unknown[]) => mockEnforceDenyByDefault(...args),
   __clearEdgeFlagCache: function () {},
 }));
 
@@ -95,7 +95,7 @@ beforeEach(() => {
 describe("middleware — /api deny-by-default (AUTH-04)", () => {
   describe("with auth.deny_by_default flag ON", () => {
     beforeEach(() => {
-      mockIsFlagEnabledEdge.mockResolvedValue(true);
+      mockEnforceDenyByDefault.mockResolvedValue(true);
     });
 
     it("returns 401 for a non-public /api route with no session", async () => {
@@ -143,7 +143,7 @@ describe("middleware — /api deny-by-default (AUTH-04)", () => {
 
   describe("with auth.deny_by_default flag OFF (ships dark)", () => {
     beforeEach(() => {
-      mockIsFlagEnabledEdge.mockResolvedValue(false);
+      mockEnforceDenyByDefault.mockResolvedValue(false);
     });
 
     it("does NOT 401 a non-public /api route when the flag is OFF", async () => {
@@ -156,7 +156,7 @@ describe("middleware — /api deny-by-default (AUTH-04)", () => {
 
 describe("middleware — admin role resolved from profiles, not JWT claims", () => {
   beforeEach(() => {
-    mockIsFlagEnabledEdge.mockResolvedValue(true);
+    mockEnforceDenyByDefault.mockResolvedValue(true);
     // The cookie client can no longer read profiles at all (see FND-072); the
     // role now comes from resolveRoleFromDb. Default it to a plain user so
     // each test states the role it is actually about.

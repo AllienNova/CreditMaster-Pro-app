@@ -4,7 +4,12 @@
  * AUTH-04 — Edge-safe feature-flag reader (`isFlagEnabledEdge`).
  */
 
-import { isFlagEnabledEdge, __clearEdgeFlagCache } from "@/lib/flags/edge";
+import {
+  isFlagEnabledEdge,
+  readFlagEdge,
+  shouldEnforceDenyByDefault,
+  __clearEdgeFlagCache,
+} from "@/lib/flags/edge";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -95,5 +100,69 @@ describe("isFlagEnabledEdge", () => {
     await isFlagEnabledEdge("auth.deny_by_default");
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+function setNodeEnv(value: string) {
+  (process.env as Record<string, string>).NODE_ENV = value;
+}
+
+describe("readFlagEdge (R-SEC-02): a failed read is not an OFF flag", () => {
+  it.each([
+    ["missing env", () => { delete process.env.SUPABASE_SERVICE_ROLE_KEY; }, "missing_env"],
+    ["a non-OK response", () => mockFetch(async () => new Response("err", { status: 503 })), "http_error"],
+    ["a network error", () => mockFetch(async () => { throw new Error("down"); }), "network_error"],
+    ["no row", () => mockFetch(async () => new Response("[]", { status: 200 })), "missing_row"],
+    ["a malformed row", () => mockFetch(async () => new Response(JSON.stringify([{ enabled: 1 }]), { status: 200 })), "malformed_row"],
+  ])("reports %s as a failure", async (_label, arrange, reason) => {
+    arrange();
+    expect(await readFlagEdge("auth.deny_by_default")).toEqual({ ok: false, reason });
+  });
+
+  it("does not cache a failed read", async () => {
+    mockFetch(async () => new Response("err", { status: 500 }));
+    await readFlagEdge("auth.deny_by_default");
+    mockFetch(async () => new Response(JSON.stringify([{ enabled: true }]), { status: 200 }));
+    expect(await readFlagEdge("auth.deny_by_default")).toEqual({ ok: true, enabled: true });
+  });
+});
+
+describe("shouldEnforceDenyByDefault (R-SEC-02)", () => {
+  beforeEach(() => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it.each([true, false])("follows a readable flag (%s) in production", async (enabled) => {
+    setNodeEnv("production");
+    mockFetch(async () => new Response(JSON.stringify([{ enabled }]), { status: 200 }));
+    expect(await shouldEnforceDenyByDefault()).toBe(enabled);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("enforces in production when the flag fetch throws, and raises an alert", async () => {
+    setNodeEnv("production");
+    mockFetch(async () => { throw new Error("supabase unreachable"); });
+    expect(await shouldEnforceDenyByDefault()).toBe(true);
+    expect(console.error).toHaveBeenCalledWith("[ALERT] deny_by_default_flag_unreadable", {
+      alert: "deny_by_default_flag_unreadable",
+      reason: "network_error",
+      enforcing: true,
+    });
+  });
+
+  it("enforces in production when the env is missing", async () => {
+    setNodeEnv("production");
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    expect(await shouldEnforceDenyByDefault()).toBe(true);
+  });
+
+  it("does not enforce outside production when the flag cannot be read", async () => {
+    setNodeEnv("development");
+    mockFetch(async () => { throw new Error("no local stack"); });
+    expect(await shouldEnforceDenyByDefault()).toBe(false);
+    expect(console.error).toHaveBeenCalledWith(
+      "[ALERT] deny_by_default_flag_unreadable",
+      expect.objectContaining({ enforcing: false }),
+    );
   });
 });

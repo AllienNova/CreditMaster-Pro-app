@@ -69,6 +69,18 @@ flag straight to production — a wrong `PUBLIC_ROUTES.ts` entry silently re-ope
 - [ ] Only after both above: flip `auth.deny_by_default = true` in **production**
 - [ ] Post-flip: confirm no legitimate traffic 401s in the first hour. Rollback = flip flag back to `false` (no redeploy)
 
+**Fail-closed read (R-SEC-02, `src/lib/flags/edge.ts` `shouldEnforceDenyByDefault`).** In production, a
+flag the middleware cannot read (missing `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`, PostgREST
+error, network error, missing or malformed `feature_flags` row) now **enforces**, and logs
+`[ALERT] deny_by_default_flag_unreadable` with the reason. Outside production it stays off. Enforcing only
+requires a session on unlisted `/api/*` routes, so signed-in users and `PUBLIC_ROUTES.ts` paths keep working;
+the per-route `withAuth` guards would 401 the rest anyway.
+
+- [ ] During the soak, alert on any `deny_by_default_flag_unreadable` log line (staging and production).
+- Rollback when the flag is readable: set `auth.deny_by_default = false` (no redeploy; 1 s edge cache).
+- Rollback when the flag is **unreadable**: setting it to `false` cannot take effect. Restore the env vars or
+  Supabase reachability, or redeploy the previous build. Do not remove the fail-closed branch to stop the 401s.
+
 ### Gate B — Wire auth gates into CI as BLOCKING
 
 These pass locally today but are not enforced per-PR — which is exactly how an FND-001-class

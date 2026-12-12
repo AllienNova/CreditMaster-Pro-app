@@ -14,7 +14,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isPublicApiRoute } from "@/lib/auth/PUBLIC_ROUTES";
-import { isFlagEnabledEdge } from "@/lib/flags/edge";
+import { shouldEnforceDenyByDefault } from "@/lib/flags/edge";
 import { resolveRoleFromDb } from "@/lib/auth/resolve-role";
 import { supabaseConnectSrc } from "@/lib/security/csp";
 import { s3FrameSrc } from "@/lib/security/s3-frame-src";
@@ -243,14 +243,15 @@ export async function middleware(request: NextRequest) {
   // Public routes (the explicit PUBLIC_API_ROUTES allowlist) always pass
   // through. Every other /api/* route requires a valid session at the
   // middleware layer. Enforcement is gated behind the auth.deny_by_default
-  // feature flag so it ships dark and is flipped after the staging soak.
+  // feature flag so it ships dark and is flipped after the staging soak. In
+  // production an unreadable flag enforces (R-SEC-02, fail closed).
   if (pathname.startsWith("/api")) {
     if (isPublicApiRoute(pathname)) {
       const response = NextResponse.next();
       return addSecurityHeaders(handleCORS(request, response));
     }
 
-    const enforce = await isFlagEnabledEdge("auth.deny_by_default");
+    const enforce = await shouldEnforceDenyByDefault();
     if (enforce) {
       const supabase = createEdgeSupabaseClient(request);
       const {
