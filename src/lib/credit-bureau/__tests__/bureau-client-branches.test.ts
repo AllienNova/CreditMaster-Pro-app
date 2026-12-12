@@ -79,6 +79,7 @@ const CREDIT_REPORT_REQUEST: CreditReportRequest = {
   report_type: "full",
   consumer_consent: true,
   permissible_purpose: "ACCOUNT_REVIEW",
+  consent_id: "consent-test",
 };
 
 function makeOkJsonResponse(

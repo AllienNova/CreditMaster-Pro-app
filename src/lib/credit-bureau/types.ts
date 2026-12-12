@@ -82,7 +82,14 @@ export interface CreditReportRequest {
   bureau: Bureau;
   report_type: ReportType;
   consumer_consent: boolean;
+  /**
+   * Fynvita's purpose for the pull, from the consumed written instruction
+   * (pull-consent.ts). The bureau-specific code it must map to is unverified
+   * against vendor docs; credit_bureau_pull stays off until it is.
+   */
   permissible_purpose: string;
+  /** The credit_pull_consents row this pull consumed. */
+  consent_id: string;
 }
 
 export interface CreditReport {
@@ -147,10 +154,17 @@ export interface DisputeSubmission {
   consumer_statement?: string;
 }
 
+/**
+ * Why a bureau call was refused before reaching the bureau (R-CR-01). Routes
+ * map these to 404 (feature off) and 403 (no written instruction).
+ */
+export type BureauRefusal = "pulls_disabled" | "consent_required" | "submissions_disabled";
+
 export interface BureauResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
+  refusal?: BureauRefusal;
   bureau: string;
   timestamp: string;
   reference_id?: string;

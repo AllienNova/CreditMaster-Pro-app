@@ -30,6 +30,7 @@ function makeRequest(
     report_type: "full",
     consumer_consent: true,
     permissible_purpose: "ACCOUNT_REVIEW",
+    consent_id: "consent-test",
   };
 }
 

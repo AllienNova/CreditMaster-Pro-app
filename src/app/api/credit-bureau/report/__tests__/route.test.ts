@@ -17,6 +17,9 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRole(...args),
 }));
+// The R-CR-01 flag is on here so these tests stay about the auth gate; the
+// flag-off and consent cases live in route.cr01.test.ts.
+jest.mock("@/lib/flags", () => ({ isFlagEnabledFailClosed: () => Promise.resolve(true) }));
 jest.mock("@/lib/credit-bureau/credit-bureau-service", () => ({
   CreditBureauService: {
     getCreditReport: jest.fn().mockResolvedValue({ success: true }),
@@ -25,6 +28,7 @@ jest.mock("@/lib/credit-bureau/credit-bureau-service", () => ({
 }));
 
 import { GET, POST } from "../route";
+import { CreditBureauService } from "@/lib/credit-bureau/credit-bureau-service";
 import { NextRequest } from "next/server";
 
 function makeGet(): NextRequest {
@@ -62,6 +66,8 @@ describe("Credit Bureau Report API – /api/credit-bureau/report", () => {
         user: { id: "user-1", email: "user@example.com" },
       });
       mockResolveRole.mockResolvedValue("user");
+      // The service answers every bureau; an empty map is a valid answer.
+      (CreditBureauService.getAllCreditReports as jest.Mock).mockResolvedValue({});
       const res = await GET(makeGet());
       expect(res.status).toBe(200);
     });

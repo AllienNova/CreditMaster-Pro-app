@@ -157,6 +157,26 @@ token.
 
 ---
 
+### Gate F — Credit bureau pulls and submissions stay off (R-CR-01, 2026-12-12)
+
+`credit_bureau_pull` and `credit_bureau_submit` are seeded `false`
+(`supabase/migrations/20261212010000_credit_pull_consents.sql`); an unreadable flag also means off.
+Off, `/api/credit-bureau/report` and `/api/credit-bureau/dispute` return 404 and no bureau is contacted.
+Before `credit_bureau_pull` is turned on anywhere but a vendor sandbox:
+
+- [ ] Map each purpose (`consumer_report_review`, `credit_monitoring`, `credit_score_review`) to the code each
+      bureau expects, from that bureau's docs. Today the purpose string goes to the client as-is; the
+      vendor codes are unverified.
+- [ ] Counsel approves the instruction text in `src/lib/credit-bureau/pull-consent.ts`
+      (`PULL_INSTRUCTION_VERSION` bumps on any change).
+- [ ] Web and mobile show that text before a pull and send `writtenInstruction: true` with the POST; no
+      screen does this yet. Without it every pull is 403.
+- [ ] Background callers (`financial-context-engine.ts`, `credit-repair-service.ts`) read stored reports instead
+      of pulling: they have no instruction to consume and are refused.
+
+`credit_bureau_submit` stays off until a design exists that matches the Terms, which say Fynvita does not
+contact bureaus on the user's behalf (regulatory-review CR-07).
+
 ## Pre-Launch Verification
 
 ### ✅ Code & Build

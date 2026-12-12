@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 import { validateInput } from "@/lib/security/input-validation";
+import { isFlagEnabledFailClosed } from "@/lib/flags";
 import { CreditBureauService } from "@/lib/credit-bureau/credit-bureau-service";
 import type { DisputeSubmission, Bureau } from "@/lib/credit-bureau/types";
 
@@ -15,6 +16,12 @@ export const POST = withPermission(
   "disputes:create",
   async (request: NextRequest, user: AuthedUser) => {
   try {
+    // R-CR-01 / CR-07: the Terms say Fynvita does not contact bureaus for the
+    // user. Until a compliant design exists this route does not exist.
+    if (!(await isFlagEnabledFailClosed("credit_bureau_submit"))) {
+      return NextResponse.json({ success: false, code: "submissions_disabled" }, { status: 404 });
+    }
+
     // 3. Parse and validate request body
     const body = await request.json();
     const {
@@ -72,6 +79,9 @@ export const POST = withPermission(
 
     // 5. Submit dispute to bureau
     const result = await CreditBureauService.submitDispute(user.id, dispute);
+    if (result.refusal) {
+      return NextResponse.json({ success: false, code: result.refusal, error: result.error }, { status: 404 });
+    }
 
     // 6. Return response
     return NextResponse.json({

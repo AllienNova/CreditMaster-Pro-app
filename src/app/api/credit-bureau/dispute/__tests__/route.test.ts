@@ -17,6 +17,9 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRole(...args),
 }));
+// The R-CR-01 flag is on here so these tests stay about the auth gate; the
+// flag-off and consent cases live in route.cr01.test.ts.
+jest.mock("@/lib/flags", () => ({ isFlagEnabledFailClosed: () => Promise.resolve(true) }));
 jest.mock("@/lib/credit-bureau/credit-bureau-service", () => ({
   CreditBureauService: { submitDispute: jest.fn() },
 }));

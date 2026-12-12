@@ -8,6 +8,8 @@
  */
 
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
+import { isFlagEnabledFailClosed } from "@/lib/flags";
+import { consumePullConsent } from "./pull-consent";
 import { ExperianClient } from "./experian-client";
 import { EquifaxClient } from "./equifax-client";
 import { TransUnionClient } from "./transunion-client";
@@ -31,6 +33,7 @@ import type {
   CreditScoreHistoryEntry,
   ScoreHistoryQuery,
   BureauConnectionStatus,
+  BureauRefusal,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -600,9 +603,18 @@ export class CreditBureauService {
     bureau: Bureau,
     reportType: "full" | "monitoring" | "score_only" = "full",
   ): Promise<BureauResponse<CreditReport>> {
-    this.ensureInitialized();
+    // R-CR-01: no pull while credit_bureau_pull is off or unreadable, and none
+    // without a fresh written instruction for this bureau and report type.
+    if (!(await isFlagEnabledFailClosed("credit_bureau_pull"))) {
+      return this.refuse(bureau, "pulls_disabled", "Credit report pulls are turned off.");
+    }
 
     try {
+      const consent = await consumePullConsent(userId, bureau, reportType);
+      if (!consent) {
+        return this.refuse(bureau, "consent_required", "A written instruction is required for each credit report pull.");
+      }
+      this.ensureInitialized();
       const userPII = await this.getUserPII(userId);
 
       const request: CreditReportRequest = {
@@ -610,7 +622,8 @@ export class CreditBureauService {
         bureau,
         report_type: reportType,
         consumer_consent: true,
-        permissible_purpose: "ACCOUNT_REVIEW",
+        permissible_purpose: consent.purpose,
+        consent_id: consent.consentId,
       };
 
       let response: BureauResponse<CreditReport>;
@@ -672,6 +685,10 @@ export class CreditBureauService {
     }
   }
 
+  private static refuse<T>(bureau: Bureau, refusal: BureauRefusal, error: string): BureauResponse<T> {
+    return { success: false, refusal, error, bureau, timestamp: new Date().toISOString() };
+  }
+
   /**
    * Get credit reports from all three bureaus
    */
@@ -726,6 +743,14 @@ export class CreditBureauService {
     userId: string,
     dispute: DisputeSubmission,
   ): Promise<DisputeSubmissionResult> {
+    // R-CR-01 / CR-07: the Terms say Fynvita does not contact bureaus for the
+    // user, so submission stays off until a compliant design exists.
+    if (!(await isFlagEnabledFailClosed("credit_bureau_submit"))) {
+      return {
+        ...this.refuse(dispute.bureau, "submissions_disabled", "Dispute submission to bureaus is turned off."),
+        persisted: false,
+      };
+    }
     this.ensureInitialized();
 
     let response: BureauResponse;

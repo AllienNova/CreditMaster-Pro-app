@@ -70,6 +70,13 @@ jest.mock("@/lib/supabase/service-role", () => {
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 const mockSupabase = getServiceRoleClient() as any;
 
+// R-CR-01 gates: each test states the flag and consent it is about. The
+// top-level beforeEach turns both on so pre-existing tests exercise the pull.
+const mockFlag = jest.fn();
+jest.mock("@/lib/flags", () => ({ isFlagEnabledFailClosed: (...a: unknown[]) => mockFlag(...a) }));
+const mockConsume = jest.fn();
+jest.mock("@/lib/credit-bureau/pull-consent", () => ({ consumePullConsent: (...a: unknown[]) => mockConsume(...a) }));
+
 // Mock the individual bureau clients
 jest.mock("@/lib/credit-bureau/experian-client", () => {
   return {
@@ -227,6 +234,8 @@ function resetServiceState(): void {
 
 describe("CreditBureauService", () => {
   beforeEach(() => {
+    mockFlag.mockResolvedValue(true);
+    mockConsume.mockResolvedValue({ consentId: "consent-1", purpose: "consumer_report_review" });
     resetServiceState();
     // Clear environment variables
     delete process.env.BUREAU_API_ENVIRONMENT;
@@ -732,6 +741,49 @@ describe("CreditBureauService", () => {
       CreditBureauService.initializeFromConfig(config);
     });
 
+    describe("R-CR-01: flag and written instruction", () => {
+      const experian = () => (ExperianClient as jest.Mock).mock.results.slice(-1)[0]?.value;
+
+      it("refuses without asking the bureau while credit_bureau_pull is off", async () => {
+        mockFlag.mockResolvedValue(false);
+        const result = await CreditBureauService.getCreditReport("user-1", "experian");
+        expect(result).toMatchObject({ success: false, refusal: "pulls_disabled" });
+        expect(mockFlag).toHaveBeenCalledWith("credit_bureau_pull");
+        expect(mockConsume).not.toHaveBeenCalled();
+        expect(experian().getCreditReport).not.toHaveBeenCalled();
+      });
+
+      it("refuses without a written instruction for this pull", async () => {
+        mockConsume.mockResolvedValue(null);
+        const result = await CreditBureauService.getCreditReport("user-1", "experian", "monitoring");
+        expect(result).toMatchObject({ success: false, refusal: "consent_required" });
+        expect(mockConsume).toHaveBeenCalledWith("user-1", "experian", "monitoring");
+        expect(experian().getCreditReport).not.toHaveBeenCalled();
+      });
+
+      it("fails when the consent store cannot answer, without pulling", async () => {
+        mockConsume.mockRejectedValue(new Error("consume_credit_pull_consent failed: timeout"));
+        const result = await CreditBureauService.getCreditReport("user-1", "experian");
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("timeout");
+        expect(experian().getCreditReport).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["full", "consumer_report_review"],
+        ["monitoring", "credit_monitoring"],
+        ["score_only", "credit_score_review"],
+      ] as const)("sends the purpose from the consumed %s instruction, never a constant", async (type, purpose) => {
+        mockConsume.mockResolvedValue({ consentId: `consent-${type}`, purpose });
+        experian().getCreditReport.mockResolvedValueOnce({ success: false, error: "stop", bureau: "experian", timestamp: "t" });
+        await CreditBureauService.getCreditReport("user-1", "experian", type);
+        expect(experian().getCreditReport).toHaveBeenCalledWith(
+          expect.objectContaining({ report_type: type, permissible_purpose: purpose, consent_id: `consent-${type}` }),
+          expect.anything(),
+        );
+      });
+    });
+
     it("should return a successful credit report for Experian", async () => {
       const mockReport = makeMockCreditReport("experian");
       const mockResponse: BureauResponse<CreditReport> = {
@@ -838,6 +890,20 @@ describe("CreditBureauService", () => {
     beforeEach(() => {
       const config = makeSandboxConfig();
       CreditBureauService.initializeFromConfig(config);
+    });
+
+    it("refuses without contacting the bureau while credit_bureau_submit is off (R-CR-01, CR-07)", async () => {
+      mockFlag.mockResolvedValue(false);
+      const equifax = (EquifaxClient as jest.Mock).mock.results.slice(-1)[0]?.value;
+      const result = await CreditBureauService.submitDispute("user-1", {
+        bureau: "equifax",
+        credit_item_id: "item-1",
+        dispute_reason: "not_mine",
+        dispute_method: "online",
+      } as never);
+      expect(result).toMatchObject({ success: false, refusal: "submissions_disabled", persisted: false });
+      expect(mockFlag).toHaveBeenCalledWith("credit_bureau_submit");
+      expect(equifax.submitDispute).not.toHaveBeenCalled();
     });
 
     it("should submit dispute successfully to Equifax and report it persisted", async () => {
