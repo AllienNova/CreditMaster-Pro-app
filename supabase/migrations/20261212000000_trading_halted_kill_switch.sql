@@ -14,7 +14,9 @@ ALTER TABLE public.trading_accounts
   ADD COLUMN IF NOT EXISTS halt_reason TEXT;
 
 -- trading_accounts carries a user FOR ALL policy, so a signed-in client can
--- update its own row. Only the server may set or clear a halt.
+-- update, delete and insert its own row. Only the server may set or clear a
+-- halt, and a client may not delete a halted row: deleting it and inserting a
+-- fresh one would clear the halt without the server (Codex review, M1).
 CREATE OR REPLACE FUNCTION public.trading_accounts_guard_halt()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -26,9 +28,13 @@ BEGIN
     OR (TG_OP = 'UPDATE' AND (NEW.trading_halted IS DISTINCT FROM OLD.trading_halted
                               OR NEW.halted_at IS DISTINCT FROM OLD.halted_at
                               OR NEW.halt_reason IS DISTINCT FROM OLD.halt_reason))
+    OR (TG_OP = 'DELETE' AND OLD.trading_halted)
   ) THEN
     RAISE EXCEPTION 'trading halt is set and cleared by the server only'
       USING ERRCODE = '42501';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
   END IF;
   RETURN NEW;
 END;
@@ -36,7 +42,7 @@ $$;
 
 DROP TRIGGER IF EXISTS trading_accounts_guard_halt ON public.trading_accounts;
 CREATE TRIGGER trading_accounts_guard_halt
-  BEFORE INSERT OR UPDATE ON public.trading_accounts
+  BEFORE INSERT OR UPDATE OR DELETE ON public.trading_accounts
   FOR EACH ROW EXECUTE FUNCTION public.trading_accounts_guard_halt();
 
 CREATE OR REPLACE FUNCTION public.halt_trading(p_user_id UUID, p_reason TEXT)

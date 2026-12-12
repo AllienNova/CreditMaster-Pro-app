@@ -3,7 +3,7 @@
 -- Runs as postgres in a transaction that rolls back.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(11);
+SELECT plan(12);
 
 INSERT INTO auth.users (id) VALUES ('00000000-0000-4000-8000-0000000000d1');
 INSERT INTO public.trading_accounts (user_id, operating_mode, autonomous_enabled)
@@ -43,6 +43,10 @@ SELECT throws_ok(
 SELECT throws_ok(
   $$UPDATE public.trading_accounts SET halt_reason = NULL WHERE user_id = '00000000-0000-4000-8000-0000000000d1'$$,
   '42501', NULL, 'authenticated cannot edit the halt reason'
+);
+SELECT throws_ok(
+  $$DELETE FROM public.trading_accounts WHERE user_id = '00000000-0000-4000-8000-0000000000d1'$$,
+  '42501', NULL, 'authenticated cannot delete a halted account to recreate it unhalted'
 );
 RESET ROLE;
 
