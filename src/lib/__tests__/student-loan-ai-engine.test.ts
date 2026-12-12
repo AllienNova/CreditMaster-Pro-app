@@ -216,3 +216,51 @@ describe("StudentLoanAIEngine runtime safeguards", () => {
     ).not.toThrow();
   });
 });
+
+describe("StudentLoanAIEngine predicted outcomes (G-010)", () => {
+  // Both paths used to report success_probability 0.75 for every loan and
+  // strategy; nothing records how these strategies turn out, so no
+  // probability is claimed.
+  beforeEach(() => {
+    analyzeServicerMock.mockResolvedValue(servicerAnalysis);
+  });
+
+  it("predictOutcomes returns a null success probability for every loan", async () => {
+    const aiEngine = new StudentLoanAIEngine();
+    const analyses = await aiEngine.predictOutcomes(
+      ["fresh_start", "pslf_audit"],
+      [baseLoan, { ...baseLoan, id: "loan-002", loan_id: "loan-002" }],
+    );
+
+    expect(analyses).toHaveLength(2);
+    expect(analyses.map((a) => a.loan_id)).toEqual([
+      baseLoan.loan_id,
+      "loan-002",
+    ]);
+    for (const analysis of analyses) {
+      expect(analysis.success_probability).toBeNull();
+      expect(analysis.recommended_strategies).toEqual([
+        "fresh_start",
+        "pslf_audit",
+      ]);
+    }
+  });
+
+  it("predictOutcomes returns nothing for no loans", async () => {
+    const aiEngine = new StudentLoanAIEngine();
+    await expect(aiEngine.predictOutcomes(["fresh_start"], [])).resolves.toEqual(
+      [],
+    );
+  });
+
+  it("recommendations carry a null success probability in their predictive analysis", async () => {
+    const aiEngine = new StudentLoanAIEngine();
+    const [recommendation] = await aiEngine.generateAIStrategyRecommendations(
+      [baseLoan],
+      borrowerProfile,
+    );
+
+    expect(recommendation.predictive_analysis).toBeDefined();
+    expect(recommendation.predictive_analysis?.success_probability).toBeNull();
+  });
+});

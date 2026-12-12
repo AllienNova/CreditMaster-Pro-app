@@ -181,7 +181,6 @@ export interface GoalScenario {
   monthlyContribution: number;
   projectedCompletionDate: Date;
   totalContributions: number;
-  probabilityOfSuccess: number;
   assumptions: string[];
 }
 

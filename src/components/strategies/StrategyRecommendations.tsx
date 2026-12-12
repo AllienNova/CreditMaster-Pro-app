@@ -7,12 +7,13 @@
  *
  * Features:
  * - Top 5 recommended strategies
- * - Success probability visualization
  * - Timeline estimation
  * - Required actions checklist
  * - Legal basis display
- * - ROI calculation
  * - Alternative strategies
+ *
+ * No success rate or expected score gain is shown: neither has outcome data
+ * behind it (G-010).
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -57,9 +58,7 @@ export default function StrategyRecommendations({
   const [error, setError] = useState<string | null>(null);
   const [showAlternatives, setShowAlternatives] = useState(false);
   const [metrics, setMetrics] = useState<{
-    avgSuccessProbability: number;
     avgConfidence: number;
-    totalROI: number;
   } | null>(null);
 
   const fetchRecommendations = useCallback(async () => {
@@ -95,18 +94,6 @@ export default function StrategyRecommendations({
   useEffect(() => {
     void fetchRecommendations();
   }, [fetchRecommendations]);
-
-  const getSuccessColor = (probability: number): string => {
-    if (probability >= 0.8) return "text-green-600";
-    if (probability >= 0.6) return "text-yellow-600";
-    return "text-red-600";
-  };
-
-  const getSuccessBgColor = (probability: number): string => {
-    if (probability >= 0.8) return "bg-green-100";
-    if (probability >= 0.6) return "bg-yellow-100";
-    return "bg-red-100";
-  };
 
   if (loading) {
     return (
@@ -152,29 +139,13 @@ export default function StrategyRecommendations({
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Strategy Analysis
           </h3>
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Avg Success Rate
-              </p>
-              <p className="text-2xl font-bold text-blue-600">
-                {metrics.avgSuccessProbability}%
-              </p>
-            </div>
+          <div className="grid grid-cols-1 gap-4">
             <div>
               <p className="text-sm text-gray-600 dark:text-slate-300">
                 ML Confidence
               </p>
               <p className="text-2xl font-bold text-blue-600">
                 {metrics.avgConfidence}%
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Expected Score Gain
-              </p>
-              <p className="text-2xl font-bold text-green-600">
-                +{metrics.totalROI}
               </p>
             </div>
           </div>
@@ -207,24 +178,10 @@ export default function StrategyRecommendations({
                   {rec.reasoning}
                 </p>
               </div>
-
-              {/* Success Probability Badge */}
-              <div
-                className={`${getSuccessBgColor(rec.successProbability)} px-4 py-2 rounded-lg`}
-              >
-                <p className="text-xs text-gray-600 dark:text-slate-300">
-                  Success Rate
-                </p>
-                <p
-                  className={`text-2xl font-bold ${getSuccessColor(rec.successProbability)}`}
-                >
-                  {Math.round(rec.successProbability * 100)}%
-                </p>
-              </div>
             </div>
 
             {/* Metrics */}
-            <div className="grid grid-cols-4 gap-4 mb-4 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
+            <div className="grid grid-cols-3 gap-4 mb-4 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
               <div>
                 <p className="text-xs text-gray-600 dark:text-slate-300">
                   Score
@@ -239,12 +196,6 @@ export default function StrategyRecommendations({
                 </p>
                 <p className="text-lg font-semibold text-gray-900 dark:text-white">
                   {rec.estimatedTimeline}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-600 dark:text-slate-300">ROI</p>
-                <p className="text-lg font-semibold text-green-600">
-                  +{rec.roi} pts
                 </p>
               </div>
               <div>
@@ -306,9 +257,9 @@ export default function StrategyRecommendations({
         {showAlternatives && (
           <div className="mt-4 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
             <p className="text-sm text-gray-600 dark:text-slate-300">
-              Additional strategies are available but have lower success
-              probabilities for this specific case. Consider these if the top
-              recommendations don't meet your needs.
+              Additional strategies are available further down the catalogue
+              order for this case. Consider these if the top recommendations
+              don't meet your needs.
             </p>
           </div>
         )}

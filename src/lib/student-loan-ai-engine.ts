@@ -232,7 +232,8 @@ export class StudentLoanAIEngine {
       analyses.push({
         analysis_id: `ANALYSIS_${Date.now()}`,
         loan_id: loan.loan_id || loan.id,
-        success_probability: 0.75,
+        // No outcome data supports a probability, so none is claimed.
+        success_probability: null,
         confidence_score: 0.8,
         risk_factors: [],
         opportunities: strategies,
@@ -315,7 +316,8 @@ export class StudentLoanAIEngine {
     return {
       analysis_id: `ANALYSIS_${Date.now()}`,
       loan_id: loan.loan_id || loan.id,
-      success_probability: matrix.success_probabilities.overall || 0.7,
+      // No outcome data supports a probability, so none is claimed.
+      success_probability: null,
       confidence_score: 0.8,
       risk_factors: [],
       opportunities: matrix.optimal_strategies,

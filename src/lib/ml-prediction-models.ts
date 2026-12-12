@@ -142,7 +142,8 @@ export class MLPredictionModels {
       prediction_type: "credit_improvement",
       loan_id: loan.loan_id || loan.id,
       input_features: features,
-      success_probability: 0.75,
+      // No outcome data behind a probability here, so none is claimed.
+      success_probability: null,
       confidence_score: 0.8,
       predicted_timeline: 90,
       expected_outcomes: {

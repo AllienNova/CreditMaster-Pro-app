@@ -31,7 +31,6 @@ function template(id: string, name: string, category: { id: string; name: string
     category,
     scenario: `${name}: what it is for`,
     description: "Longer description",
-    successRate: 70,
     tone: "assertive",
     fcraSection: ["§611(a)"],
     additionalLaws: [],
@@ -87,6 +86,12 @@ it("offers the server's categories, and filters by the one chosen", async () => 
   expect(screen.getByText("1 templates found")).toBeTruthy();
 });
 
+it("shows no success rate on a template card (G-010)", async () => {
+  render(<TemplatesScreen />);
+  await screen.findByText("Unauthorized Hard Inquiry");
+  expect(screen.queryAllByText(/%\s*success/i)).toHaveLength(0);
+});
+
 it("opens a template by its id", async () => {
   render(<TemplatesScreen />);
 
@@ -103,8 +108,8 @@ it("shows no letters of its own when the server lists none", async () => {
   render(<TemplatesScreen />);
 
   expect(await screen.findByText("0 templates found")).toBeTruthy();
-  // No template card of any kind: each says its success rate.
-  expect(screen.queryAllByText(/% success$/)).toHaveLength(0);
+  // No template card of any kind.
+  expect(screen.queryByText("Incorrect Account Status")).toBeNull();
 });
 
 describe("a list that does not load", () => {

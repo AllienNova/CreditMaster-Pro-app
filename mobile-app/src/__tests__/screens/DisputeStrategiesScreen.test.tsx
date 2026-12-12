@@ -7,12 +7,9 @@
  * so a failed read was indistinguishable from a successful one, and the user
  * chose a dispute tactic from a list the server never sent.
  *
- * SEPARATE FINDING, deliberately not "fixed" by wiring: the real route serves
- * the SAME hardcoded rates from src/lib/disputes/advanced-strategies.ts
- * (successRate: 72, 58, 62, 52, 48). Pointing the screen at the server would
- * have relocated the fabrication, not removed it. `disputes.outcome` exists
- * and could measure this once there are resolved disputes to count; until
- * then the number is editorial guidance and is now labelled as such.
+ * SEPARATE FINDING: the real route served the SAME hardcoded rates from
+ * src/lib/disputes/advanced-strategies.ts. G-010 removed them from the
+ * catalogue, the DTO and this screen: no outcome data supports any of them.
  */
 
 import React from "react";
@@ -39,7 +36,6 @@ const SERVER_STRATEGY = {
   id: "escalation_tactics",
   name: "Multi-Level Escalation",
   description: "Progressive escalation through regulatory channels",
-  successRate: 72,
   difficulty: "advanced",
   riskLevel: "medium",
   timeline: "60-90 days",
@@ -111,11 +107,12 @@ describe("dispute/strategies", () => {
     });
   });
 
-  it("labels the rate rather than presenting a bare percentage", async () => {
-    // A colour-coded "72%" beside a strategy name reads as this user's
-    // measured outcome. Nothing measures it.
+  it("shows no success percentage beside a strategy (G-010)", async () => {
+    // A "72%" beside a strategy name reads as a measured outcome. Nothing
+    // measures it, so no figure is shown at all.
     render(<DisputeStrategiesScreen />);
-    expect(await screen.findByText("72%")).toBeTruthy();
-    expect(screen.getByText("typical")).toBeTruthy();
+    expect(await screen.findByText("Multi-Level Escalation")).toBeTruthy();
+    expect(screen.queryAllByText(/\d+%/)).toHaveLength(0);
+    expect(screen.queryByText("typical")).toBeNull();
   });
 });

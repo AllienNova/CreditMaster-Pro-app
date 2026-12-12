@@ -185,28 +185,6 @@ export default function StrategiesScreen() {
             >
               <View style={styles.strategyHeader}>
                 <Text style={styles.strategyName}>{strategy.name}</Text>
-                {/*
-                  Labelled, because a bare colour-coded "72%" reads as this
-                  user's measured outcome. It is not: the number is a constant
-                  in src/lib/disputes/advanced-strategies.ts, editorial
-                  guidance about the tactic in general. Nothing measures it —
-                  `disputes.outcome` exists and could, once there are resolved
-                  disputes to count.
-                */}
-                <View style={styles.rateBlock}>
-                  <Text
-                    style={[
-                      styles.successRate,
-                      {
-                        color:
-                          strategy.successRate >= 60 ? "#16A34A" : "#D97706",
-                      },
-                    ]}
-                  >
-                    {strategy.successRate}%
-                  </Text>
-                  <Text style={styles.rateCaption}>typical</Text>
-                </View>
               </View>
 
               <Text
@@ -280,7 +258,7 @@ export default function StrategiesScreen() {
                   {/*
                     "Legal Basis" used to render strategy.legalBasis here. The
                     server never sends that field — DisputeStrategyDTO carries
-                    id, name, description, successRate, difficulty, riskLevel,
+                    id, name, description, difficulty, riskLevel,
                     timeline and steps, and nothing else
                     (src/lib/disputes/strategy-dto.ts:36-46). It existed only
                     on the deleted LOCAL_STRATEGIES fixture, so the section is
@@ -388,13 +366,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginTop: 8,
   },
-  rateBlock: { alignItems: "flex-end" },
-  rateCaption: {
-    fontSize: 10,
-    color: lightTheme.colors.textSecondary,
-    marginTop: -2,
-  },
-  successRate: { fontSize: 16, fontWeight: "700" },
   strategyDesc: {
     fontSize: 14,
     color: lightTheme.colors.textSecondary,

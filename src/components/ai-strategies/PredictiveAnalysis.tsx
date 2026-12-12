@@ -18,12 +18,6 @@ export default function PredictiveAnalysis({
     }).format(amount);
   };
 
-  const getSuccessRateColor = (rate: number) => {
-    if (rate >= 0.8) return "text-green-600";
-    if (rate >= 0.6) return "text-yellow-600";
-    return "text-red-600";
-  };
-
   const getConfidenceColor = (level: number) => {
     if (level >= 0.8) return "bg-green-100 text-green-800 border-green-300";
     if (level >= 0.6) return "bg-yellow-100 text-yellow-800 border-yellow-300";
@@ -53,7 +47,7 @@ export default function PredictiveAnalysis({
               Predictive Analysis
             </h2>
             <p className="text-gray-700 dark:text-slate-200">
-              AI-powered predictions based on historical data and patterns
+              Planning estimates for this strategy. They are not predictions of your results.
             </p>
           </div>
         </div>
@@ -71,36 +65,7 @@ export default function PredictiveAnalysis({
       </div>
 
       {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-6">
-          <div className="flex items-center gap-2 mb-2">
-            <svg
-              className="w-5 h-5 text-green-500"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <h3 className="text-sm font-medium text-gray-600 dark:text-slate-300">
-              Success Rate
-            </h3>
-          </div>
-          <p
-            className={`text-3xl font-bold ${getSuccessRateColor(analysis.predicted_success_rate)}`}
-          >
-            {Math.round(analysis.predicted_success_rate * 100)}%
-          </p>
-          <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-            Predicted probability
-          </p>
-        </div>
-
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-6">
           <div className="flex items-center gap-2 mb-2">
             <svg
@@ -125,33 +90,6 @@ export default function PredictiveAnalysis({
           </p>
           <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
             Days to completion
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-6">
-          <div className="flex items-center gap-2 mb-2">
-            <svg
-              className="w-5 h-5 text-blue-500"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
-              />
-            </svg>
-            <h3 className="text-sm font-medium text-gray-600 dark:text-slate-300">
-              Credit Impact
-            </h3>
-          </div>
-          <p className="text-3xl font-bold text-green-600">
-            +{analysis.predicted_credit_impact}
-          </p>
-          <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-            Points increase
           </p>
         </div>
 

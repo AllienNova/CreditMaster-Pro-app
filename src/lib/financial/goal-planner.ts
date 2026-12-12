@@ -297,10 +297,8 @@ class GoalPlanner {
         monthlyContribution: param.monthlyContribution,
         projectedCompletionDate: param.targetDate || completionDate,
         totalContributions: remainingAmount,
-        probabilityOfSuccess: this.calculateSuccessProbability(
-          param.monthlyContribution,
-          goal.suggestedContribution,
-        ),
+        // No success probability: the old figure was a fixed bucket per
+        // contribution ratio, with no outcome data behind it (G-010).
         assumptions: [
           "Consistent monthly contributions",
           "No withdrawals from goal",
@@ -427,18 +425,6 @@ class GoalPlanner {
       isAchieved: false,
       celebrationMessage: m.celebrationMessage,
     }));
-  }
-
-  private calculateSuccessProbability(
-    contribution: number,
-    suggested: number,
-  ): number {
-    const ratio = contribution / suggested;
-    if (ratio >= 1.2) return 95;
-    if (ratio >= 1) return 85;
-    if (ratio >= 0.8) return 70;
-    if (ratio >= 0.6) return 50;
-    return 30;
   }
 
   private identifyRiskFactors(

@@ -182,7 +182,8 @@ export interface MLPrediction {
   prediction_type: string;
   loan_id?: string;
   input_features: PredictionFeatures;
-  success_probability: number;
+  /** null when no outcome data supports a probability. */
+  success_probability: number | null;
   confidence_score: number;
   predicted_timeline?: number;
   expected_outcomes: Record<string, unknown>;
@@ -267,7 +268,8 @@ export interface ExploitationOpportunity {
   servicer_id: string;
   type: string;
   description: string;
-  success_probability: number;
+  /** null: no outcome data supports a probability for this opportunity. */
+  success_probability: number | null;
   potential_impact: string;
   required_evidence: string[];
   legal_basis: string[];
@@ -281,7 +283,11 @@ export interface Strategy {
   name: string;
   strategy_type: string;
   legal_basis: string;
-  success_rate: number;
+  /**
+   * Catalogue order, 1 = consider first. An ordinal, never rendered: the
+   * former per-strategy success rates had no outcome data behind them (G-010).
+   */
+  priority: number;
   tier: number;
   target_items: string[];
   key_tactics: string[];
@@ -339,7 +345,8 @@ export interface ExecutionCheckpoint {
 export interface PredictiveAnalysis {
   analysis_id: string;
   loan_id: string;
-  success_probability: number;
+  /** null: no outcome data supports a probability yet. */
+  success_probability: number | null;
   confidence_score: number;
   risk_factors: string[];
   opportunities: string[];

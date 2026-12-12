@@ -31,9 +31,7 @@ export interface MonitoringPlanSummary {
 }
 
 export interface PredictiveAnalysisSummary {
-  predicted_success_rate: number;
   predicted_timeline: number;
-  predicted_credit_impact: number;
   predicted_financial_impact: number;
   confidence_level: number;
   key_success_factors: string[];

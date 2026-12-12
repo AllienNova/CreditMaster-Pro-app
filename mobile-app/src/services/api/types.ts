@@ -167,8 +167,7 @@ export interface DisputeTemplate {
   category: { id: string; name: string };
   scenario: string;
   description: string;
-  /** Carried from the catalogue, not measured (SF-09). */
-  successRate: number;
+  // No successRate: the catalogue's figures were never measured (SF-09, G-010).
   tone: "formal" | "humble" | "assertive" | "legal";
   fcraSection: string[];
   additionalLaws: string[];
@@ -196,7 +195,7 @@ export interface DisputeStrategy {
   id: string;
   name: string;
   description: string;
-  successRate: number;
+  // No successRate: no outcome data supports one for any strategy (G-010).
   difficulty: "beginner" | "intermediate" | "advanced" | "expert";
   riskLevel: "low" | "medium" | "high";
   timeline: string;
@@ -223,7 +222,8 @@ export interface DisputeReason {
 export interface StrategyRecommendation {
   strategyId: string;
   name: string;
-  confidence: number;
+  // No `confidence`: the only number behind it was a catalogue success rate
+  // with no outcome data (G-010).
   reasoning: string;
 }
 

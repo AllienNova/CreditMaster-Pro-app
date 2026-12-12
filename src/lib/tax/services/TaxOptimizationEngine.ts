@@ -557,7 +557,7 @@ export class TaxOptimizationEngine {
           status: RecommendationStatus.PENDING,
 
           aiReasoning:
-            "Employer match is guaranteed return. Not capturing it is leaving money on the table.",
+            "Your employer adds a match to the contributions you make. Contributing too little to get the full match leaves that money unclaimed (subject to your plan's vesting schedule).",
           aiModelVersion: "tax-optimizer-v1.0",
 
           createdAt: now,

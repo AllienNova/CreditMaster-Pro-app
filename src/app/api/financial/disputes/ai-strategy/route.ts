@@ -5,6 +5,7 @@ import type { AuthedUser } from "@/lib/auth/api-guard";
 import {
   createDisputeAnalyzer,
   DISPUTE_REASONS,
+  effortFromDocuments,
   type CreditReportItem,
   type DisputeStrategy,
 } from "@/lib/credit-repair/ai-dispute-analyzer";
@@ -28,9 +29,12 @@ import {
  *
  * What is genuinely derived, and what is deliberately absent:
  *
- * - `opportunities`, `evidenceAssessments` and `overallSuccessScore` come from
- *   `AIDisputeAnalyzer`, which is deterministic (no randomness) and keys off
- *   each account's real type, status, open date and payment history.
+ * - `opportunities` and `evidenceAssessments` come from `AIDisputeAnalyzer`,
+ *   which is deterministic (no randomness) and keys off each account's real
+ *   type, status, open date and payment history.
+ * - No success probability, point impact, evidence-strength score, timeline
+ *   confidence or template success rate is returned. Each was derived from
+ *   per-reason success rates that no outcome data supported (G-010).
  * - `templates` is the FCRA reason catalog, presented as general reference
  *   rather than as anything specific to this user.
  * - `timelinePredictions` carries the statutory resolution window from that
@@ -41,20 +45,8 @@ import {
 
 const NO_STRATEGY_STEPS = [
   "Link a credit report so disputable items can be identified",
-  "Once accounts are imported, this page ranks them by success probability",
+  "Once accounts are imported, this page lists them in the order to dispute them",
 ];
-
-function toDifficulty(confidence: number): "easy" | "medium" | "hard" {
-  if (confidence >= 0.75) return "easy";
-  if (confidence >= 0.55) return "medium";
-  return "hard";
-}
-
-function toEvidenceStrength(score: number): "strong" | "moderate" | "weak" {
-  if (score >= 80) return "strong";
-  if (score >= 60) return "moderate";
-  return "weak";
-}
 
 function toOpportunity(
   strategy: DisputeStrategy,
@@ -66,11 +58,9 @@ function toOpportunity(
     itemType: item.type,
     itemDescription: describeItem(item),
     bureau: item.bureau,
-    successProbability: Math.round(strategy.confidenceScore * 100),
-    estimatedImpact: strategy.estimatedImpact.scoreIncrease,
     recommendedStrategy: strategy.primaryReason.description,
     strategyDescription: strategy.primaryReason.legalBasis,
-    difficulty: toDifficulty(strategy.confidenceScore),
+    difficulty: effortFromDocuments(strategy.supportingDocuments),
     timeline: `${strategy.primaryReason.timeToResolve} days`,
     priority: rank === 0 ? "high" : rank < 3 ? "medium" : "low",
   } as const;
@@ -108,7 +98,7 @@ export const GET = withPermission(
       const analyzer = createDisputeAnalyzer({
         userId: user.id,
         aggressiveness: "moderate",
-        prioritize: "success_rate",
+        prioritize: "reason_priority",
       });
       const analysis = await analyzer.analyzeItems(items);
 
@@ -126,12 +116,9 @@ export const GET = withPermission(
 
       const evidenceAssessments = ordered.map((strategy) => {
         const item = byId.get(strategy.itemId);
-        const score = Math.round(strategy.confidenceScore * 100);
         return {
           itemId: strategy.itemId,
           itemDescription: item ? describeItem(item) : strategy.itemId,
-          evidenceStrength: toEvidenceStrength(score),
-          strengthScore: score,
           missingEvidence: strategy.supportingDocuments,
           recommendations: strategy.warnings.length
             ? strategy.warnings
@@ -151,7 +138,6 @@ export const GET = withPermission(
         .map((s) => ({
           disputeType: s.primaryReason.description,
           estimatedDays: s.primaryReason.timeToResolve,
-          confidence: Math.round(s.primaryReason.successRate * 100),
           milestones: [] as Array<{ day: number; event: string }>,
         }));
 
@@ -159,7 +145,6 @@ export const GET = withPermission(
         id: reason.code,
         name: reason.description,
         description: reason.legalBasis,
-        successRate: Math.round(reason.successRate * 100),
         bestFor: [] as string[],
         steps: [] as string[],
         legalBasis: reason.legalBasis,
@@ -167,7 +152,7 @@ export const GET = withPermission(
 
       const recommendedNextSteps = opportunities.length
         ? [
-            `Start with ${opportunities[0].itemDescription} — highest success probability at ${opportunities[0].successProbability}%`,
+            `Start with ${opportunities[0].itemDescription} via ${opportunities[0].recommendedStrategy} (${opportunities[0].timeline})`,
             ...opportunities
               .slice(1, 4)
               .map(
@@ -185,9 +170,6 @@ export const GET = withPermission(
           templates,
           evidenceAssessments,
           timelinePredictions,
-          overallSuccessScore: Math.round(
-            analysis.overallImpact.successProbability * 100,
-          ),
           recommendedNextSteps,
         },
         _meta: {
@@ -211,7 +193,6 @@ export const GET = withPermission(
           templates: [],
           evidenceAssessments: [],
           timelinePredictions: [],
-          overallSuccessScore: 0,
           recommendedNextSteps: [
             "Unable to load strategy recommendations at this time",
           ],

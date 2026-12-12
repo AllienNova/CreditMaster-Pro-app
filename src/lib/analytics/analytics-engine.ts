@@ -295,7 +295,9 @@ export class AnalyticsEngine {
         {
           const userAnalytics = await this.getUserAnalytics(userId);
           data = userAnalytics;
-          summary = `User has ${userAnalytics.total_disputes} disputes with ${userAnalytics.success_rate}% success rate`;
+          // Counts, not a rate: getUserAnalytics does not read the user's
+          // disputes yet, so a percentage here would describe nothing.
+          summary = `User has ${userAnalytics.total_disputes} disputes, ${userAnalytics.successful_disputes} successful`;
         }
         break;
 

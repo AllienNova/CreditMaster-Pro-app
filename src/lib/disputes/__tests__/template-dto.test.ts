@@ -36,7 +36,6 @@ it("carries every field the clients show, as the catalogue holds it", () => {
     category: { id: "account_status", name: "Account Status Errors" },
     scenario: t.scenario,
     description: t.description,
-    successRate: t.successRate,
     tone: t.tone,
     fcraSection: t.fcraSection,
     additionalLaws: t.additionalLaws,
@@ -51,7 +50,8 @@ it("carries every field the clients show, as the catalogue holds it", () => {
     t.bestPractices, t.whenToUse, t.whenNotToUse]) {
     expect(field?.length).toBeGreaterThan(0);
   }
-  expect(t.successRate).toBeGreaterThan(0);
+  // No success figure is carried: the catalogue's were never measured (G-010).
+  expect(toDisputeTemplateDTO(t)).not.toHaveProperty("successRate");
 });
 
 it("says a template that does not print the account's digits does not reference the account", () => {

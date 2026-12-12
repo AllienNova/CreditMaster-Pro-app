@@ -132,8 +132,8 @@ class CreditRepairService {
         quickWins.push({
           id: "pay_down_utilization",
           title: "Pay Down High Utilization Cards",
-          description: `You have ${highUtilizationCards.length} cards with high utilization. Paying them down can increase your score by 20-50 points in 30 days.`,
-          impact: 35,
+          description: `You have ${highUtilizationCards.length} cards above 30% utilization. Utilization is reported at each statement close, so a paydown can show on your next statements.`,
+          priority: 1,
           timeline: "30 days",
           difficulty: "easy",
           cost: 0,
@@ -143,7 +143,6 @@ class CreditRepairService {
             "Pay BEFORE statement closing date",
             "Wait for next statement to report",
           ],
-          successRate: 95,
         });
       }
 
@@ -153,8 +152,8 @@ class CreditRepairService {
         quickWins.push({
           id: "remove_inquiries",
           title: "Remove Unauthorized Hard Inquiries",
-          description: `You have ${unauthorizedInquiries.length} hard inquiries that may be unauthorized. Removing them can increase your score by 5-10 points each.`,
-          impact: unauthorizedInquiries.length * 7,
+          description: `You have ${unauthorizedInquiries.length} hard inquiries on file. Any you did not authorize can be disputed with the bureaus.`,
+          priority: 4,
           timeline: "30-45 days",
           difficulty: "easy",
           cost: 0,
@@ -164,7 +163,6 @@ class CreditRepairService {
             "Wait 30 days for investigation",
             "Follow up if needed",
           ],
-          successRate: 50,
         });
       }
 
@@ -174,8 +172,8 @@ class CreditRepairService {
         quickWins.push({
           id: "dispute_errors",
           title: "Dispute Obvious Errors",
-          description: `You have ${obviousErrors.length} obvious errors on your credit report. Removing them can increase your score by 10-30 points each.`,
-          impact: obviousErrors.length * 20,
+          description: `You have ${obviousErrors.length} obvious errors on your credit report. Under the FCRA the bureaus must investigate each one you dispute unless they find the dispute frivolous.`,
+          priority: 2,
           timeline: "30-45 days",
           difficulty: "easy",
           cost: 0,
@@ -185,7 +183,6 @@ class CreditRepairService {
             "Send certified mail to bureaus",
             "Wait 30 days for investigation",
           ],
-          successRate: 70,
         });
       }
 
@@ -195,7 +192,7 @@ class CreditRepairService {
         title: "Optimize Payment Timing",
         description:
           "Pay your credit cards BEFORE the statement closing date (not the due date) to lower reported utilization.",
-        impact: 15,
+        priority: 3,
         timeline: "30 days",
         difficulty: "easy",
         cost: 0,
@@ -205,11 +202,11 @@ class CreditRepairService {
           "Set up reminders or autopay",
           "Wait for next statement to report",
         ],
-        successRate: 100,
       });
 
-      // Sort by impact (highest first)
-      quickWins.sort((a, b) => b.impact - a.impact);
+      // Fixed order (1 = do first). The old sort used invented point gains
+      // (G-010); no outcome data supports a per-action figure.
+      quickWins.sort((a, b) => a.priority - b.priority);
 
       return quickWins;
     } catch (_error) {

@@ -36,7 +36,6 @@ export interface AdvancedStrategy {
   integrationPoints: string[];
   /** Guidance for the body; it reads exactly `inputs`, and BUREAU_NAME in every letter to a bureau. */
   aiPrompt: string;
-  successRate: number;
   /** Who the letter is mailed to. A company's mailing address comes from the user. */
   recipient: StrategyRecipient;
   /** The letter's reference line. */
@@ -268,7 +267,6 @@ The letter should:
 3. Demand immediate action with specific deadline
 4. Warn of next escalation step
 5. Be professional but firm`,
-  successRate: 72,
   recipient: { kind: "bureau" },
   subject: "Re: Escalation of my unresolved dispute",
   inputs: [
@@ -425,7 +423,6 @@ The letter should:
     { key: "BUREAU_RESPONSE", label: "What the bureau answered", maxLength: 2000, required: true },
     { key: "RESPONSE_TIME", label: "How many days the bureau took to answer", maxLength: 200, required: true },
   ],
-  successRate: 58,
 };
 
 // ============================================================================
@@ -577,7 +574,6 @@ The letter should:
     { key: "DISPUTE_REASON", label: "Why the information is wrong", maxLength: 2000, required: true },
     { key: "EVIDENCE_SUMMARY", label: "What you have to show it", maxLength: 2000, required: false },
   ],
-  successRate: 62,
 };
 
 // ============================================================================
@@ -723,7 +719,6 @@ The letter should:
     { key: "TIMELINE_DETAILS", label: "When each step happened", maxLength: 2000, required: true },
     { key: "EVIDENCE", label: "What you have to show it", maxLength: 2000, required: true },
   ],
-  successRate: 52,
 };
 
 // ============================================================================
@@ -876,7 +871,6 @@ The letter should:
     { key: "ORIGINAL_CREDITOR", label: "The original creditor", maxLength: 120, required: true },
     { key: "AMOUNT", label: "The amount the collector claims", maxLength: 200, required: true },
   ],
-  successRate: 48,
 };
 
 // ============================================================================
@@ -1024,7 +1018,6 @@ The letter should:
     { key: "FAILURES", label: "What the bureau failed to do", maxLength: 2000, required: true },
     { key: "DAMAGES", label: "How it has harmed you, for example a loan you were refused", maxLength: 2000, required: true },
   ],
-  successRate: 45,
 };
 
 // ============================================================================
@@ -1163,7 +1156,6 @@ The letter should:
     { key: "ISSUE_DESCRIPTION", label: "What is reported", maxLength: 1000, required: true },
     { key: "CIRCUMSTANCES", label: "What happened", maxLength: 2000, required: true },
   ],
-  successRate: 55,
 };
 
 // ============================================================================
@@ -1205,17 +1197,6 @@ export function getStrategiesByDifficulty(
  */
 export function getStrategiesByRisk(risk: RiskLevel): AdvancedStrategy[] {
   return ALL_ADVANCED_STRATEGIES.filter((s) => s.riskLevel === risk);
-}
-
-/**
- * Get strategies sorted by success rate
- */
-export function getStrategiesBySuccessRate(
-  minRate: number = 50,
-): AdvancedStrategy[] {
-  return ALL_ADVANCED_STRATEGIES.filter((s) => s.successRate >= minRate).sort(
-    (a, b) => b.successRate - a.successRate,
-  );
 }
 
 /**
@@ -1292,10 +1273,13 @@ export interface StrategyTracking {
  */
 export function calculateStrategyEffectiveness(
   trackingData: StrategyTracking[],
-): Map<string, { successRate: number; avgDays: number; totalUses: number }> {
+): Map<
+  string,
+  { successRate: number | null; avgDays: number; totalUses: number }
+> {
   const results = new Map<
     string,
-    { successRate: number; avgDays: number; totalUses: number }
+    { successRate: number | null; avgDays: number; totalUses: number }
   >();
 
   for (const strategy of ALL_ADVANCED_STRATEGIES) {
@@ -1304,8 +1288,9 @@ export function calculateStrategyEffectiveness(
     );
 
     if (strategyData.length === 0) {
+      // No tracked outcomes: no rate. The catalogue carries none (G-010).
       results.set(strategy.id, {
-        successRate: strategy.successRate,
+        successRate: null,
         avgDays: (strategy.timeline.minDays + strategy.timeline.maxDays) / 2,
         totalUses: 0,
       });

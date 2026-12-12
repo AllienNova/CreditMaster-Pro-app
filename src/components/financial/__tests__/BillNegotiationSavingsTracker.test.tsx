@@ -21,7 +21,6 @@ const mockAnalysis = {
     totalLifetimeSavings: 2700,
     successfulNegotiations: 4,
     totalNegotiations: 5,
-    successRate: 0.8,
     savingsByCategory: [
       { category: "telecom", savings: 45 },
       { category: "utilities", savings: 30 },
@@ -86,11 +85,17 @@ describe("BillNegotiationSavingsTracker", () => {
     });
   });
 
-  it("displays success rate", async () => {
+  it("displays negotiation counts without a success percentage", async () => {
     render(<BillNegotiationSavingsTracker />);
     await waitFor(() => {
-      expect(screen.getByText("Success Rate")).toBeInTheDocument();
+      expect(screen.getByText("Negotiations")).toBeInTheDocument();
     });
+    expect(screen.getByText("4/5")).toBeInTheDocument();
+    expect(screen.queryByText("Success Rate")).not.toBeInTheDocument();
+    // 4 of 5 would have rendered as "80%". The category bars still show each
+    // category's share of the user's own savings, which is not a claim.
+    expect(screen.queryByText(/80\s*%/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/success rate/i)).not.toBeInTheDocument();
   });
 
   it("shows No Savings Yet when data is empty", async () => {

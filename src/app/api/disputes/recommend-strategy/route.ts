@@ -10,15 +10,11 @@
  * recommendStrategy() in @/lib/disputes/advanced-strategies has been there the
  * whole time and is already used by /api/disputes/generate.
  *
- * WHAT `confidence` ACTUALLY IS, and why this matters. The mobile type
- * (StrategyRecommendation) calls the field `confidence`, but the only number
- * available is AdvancedStrategy.successRate — the strategy's DOCUMENTED general
- * success rate, not a probability computed for this user's scenario. Nothing in
- * this codebase computes the latter. So the field carries the success rate, the
- * response says so in `confidenceBasis`, and the reasoning text states the
- * strategy's stated applicability rather than pretending to a personalised
- * explanation. Presenting a generic rate as "we are 78% confident this will work
- * for you" would be a fabricated claim about someone's credit dispute.
+ * WHY THERE IS NO `confidence`. It used to carry AdvancedStrategy.successRate,
+ * labelled a "documented general success rate". Nobody had measured it: no
+ * outcome data exists behind any strategy's rate (G-010), so the rate was
+ * removed from the catalogue and the field from this response. The reasoning
+ * text states the strategy's stated applicability, nothing more.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -73,15 +69,10 @@ export const POST = withAuth(async (request: NextRequest, _user: AuthedUser) => 
         recommendations: strategies.map((s) => ({
           strategyId: s.id,
           name: s.name,
-          // The strategy's documented success rate — see the header. Not a
-          // per-user probability, and labelled as such below.
-          confidence: s.successRate,
           reasoning: s.whenToUse.length
             ? `Suggested for: ${s.whenToUse.join("; ")}.`
             : s.description,
         })),
-        confidenceBasis:
-          "`confidence` is each strategy's documented general success rate, not a probability calculated for your scenario.",
       },
       { status: 200 },
     );

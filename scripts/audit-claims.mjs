@@ -22,10 +22,18 @@
  * <span>127 points</span>" is one sentence on screen, and the first version of
  * this gate, reading text nodes one at a time, passed it.
  *
- * WHAT IT CANNOT SEE. It reads copy, not data: "+{rec.impact} points" is an
- * expression to it even when `impact` is a hardcoded 12. Three such constants
- * sat on the credit-builder mix page. A number rendered from a constant needs a
- * human reviewer; computed estimates (the roadmap) are their engine's to justify.
+ * NUMBERS HELD IN DATA (G-010). Copy is not the only place a claim lives:
+ * `successRate: 72` on a dispute strategy and `scoreIncrease = 40` in an
+ * analyzer reached the screen through `{s.successRate}% success`, and this gate
+ * passed them. So a non-zero number or digit-bearing string written straight
+ * into a field named like a success rate or a score gain (CLAIM_FIELD) fails,
+ * and so does a template or JSX sentence that interpolates a value into a
+ * success-rate or "up to N points" shape. src/lib is scanned for both, since
+ * that is where the constants sat.
+ *
+ * WHAT IT CANNOT SEE. "+{rec.impact} points" stays readable as a real delta:
+ * a value computed from the user's own data is its engine's to justify, and a
+ * constant routed through an unrelated name still needs a human reviewer.
  *
  * WHAT FAILS: any DETECTORS match, and any object literal pairing a
  * metric-shaped value ("50K+", "$2.1B+", "98%") with a social-proof or outcome
@@ -43,7 +51,7 @@ import { join, relative, sep } from "path";
 import ts from "typescript";
 
 const ROOT = process.cwd();
-const SCAN_ROOTS = ["src/app", "src/components", "mobile-app/app", "mobile-app/src"];
+const SCAN_ROOTS = ["src/app", "src/components", "src/lib", "mobile-app/app", "mobile-app/src"];
 const BASELINE = "scripts/claims-baseline.json";
 const SKIP_DIR = new Set(["node_modules", "__tests__", "__mocks__", ".next"]);
 const SKIP_FILE = /\.(test|spec|stories)\.tsx?$|\.d\.ts$/;
@@ -116,6 +124,46 @@ const CLAIM_LABEL =
 
 const claimKey = (c) => `${c.detector} | ${c.snippet}`;
 
+// A field or variable that, by its name, states an outcome rate or a score gain.
+const CLAIM_FIELD =
+  /^(?:(?:estimated|expected|historical|average|avg|typical|potential|base)_?)?(?:success|removal|deletion|approval|win)_?(?:rate|probability|chance|pct|percent(?:age)?)$|^(?:(?:estimated|expected|potential|average|avg|typical|projected)_?)?(?:score|points?|credit_?score)_?(?:increase|gain|boost|improvement|lift)$/i;
+
+// An interpolated value, written as INTERP, in a claim's shape: "INTERP% success",
+// "success rate of INTERP%", "up to INTERP points". A win rate is left out: on
+// every screen that shows one it is computed from the user's own trades.
+const INTERP = "\u00a7";
+const INTERP_CLAIM = new RegExp(
+  `${INTERP}\\s*%\\s+(?:(?:average|typical|overall|historical)\\s+)?(?:success|removal|deletion|approval)\\b` +
+    `|\\b(?:success|removal|deletion|approval)\\s+rate\\s+(?:of\\s+)?(?:about\\s+|around\\s+|roughly\\s+)?${INTERP}\\s*%` +
+    `|\\bup to\\s+\\+?${INTERP}\\s*(?:pts?|points?)\\b`,
+  "gi",
+);
+
+/** Interpolation claims in text whose substitutions are written as INTERP. */
+export function interpolatedClaims(text) {
+  const found = new Map();
+  for (const m of text.matchAll(INTERP_CLAIM)) {
+    const claim = { detector: "interpolated-claim", snippet: m[0].replace(new RegExp(INTERP, "g"), "{…}").trim() };
+    found.set(claimKey(claim), claim);
+  }
+  return [...found.values()];
+}
+
+const METRIC_STRING = /^\s*[~≈]?\s*\+?\d[\d.,]*\s*(?:[-–]\s*\d[\d.,]*)?\s*(?:%|pts?|points?)?\+?\s*$/i;
+
+const nameOf = (node) =>
+  ts.isIdentifier(node) || ts.isStringLiteral(node) ? node.text : ts.isPropertyAccessExpression(node) ? node.name.text : null;
+
+/** The written-in value of a claim field, or null when it is computed or zero. */
+function literalClaimValue(node) {
+  let n = node;
+  while (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isSatisfiesExpression?.(n)) n = n.expression;
+  if (ts.isNumericLiteral(n)) return Number(n.text) === 0 ? null : n.text;
+  // "42-71%" is a figure; "number (0-100)" in a prompt schema is not.
+  const s = stringValue(n);
+  return s !== null && /[1-9]/.test(s) && METRIC_STRING.test(s) ? s : null;
+}
+
 /** Claims found in one piece of copy, each distinct claim once. */
 export function claimsInText(text) {
   const found = new Map();
@@ -163,12 +211,12 @@ const DATA_BREAK = " … ";
  * glued "<b>3-5x</b> faster" into "3-5xfaster". A nested element is set off by
  * spaces, since "<h3>3-5x</h3><p>faster</p>" renders as two words.
  */
-function visibleText(node) {
+function visibleText(node, dataBreak = DATA_BREAK) {
   let text = "";
   for (const child of node.children) {
     if (ts.isJsxText(child)) text += decodeEntities(child.text);
-    else if (ts.isJsxExpression(child)) text += (child.expression && stringValue(child.expression)) ?? DATA_BREAK;
-    else if (isJsxContainer(child)) text += ` ${visibleText(child)} `;
+    else if (ts.isJsxExpression(child)) text += (child.expression && stringValue(child.expression)) ?? dataBreak;
+    else if (isJsxContainer(child)) text += ` ${visibleText(child, dataBreak)} `;
     else text += " ";
   }
   return text.replace(/\s+/g, " ");
@@ -195,11 +243,33 @@ export function claimsInSource(source, fileName = "x.tsx") {
       if (!isNonCopyAttr(node) && !isPathOrAnchor(node.text)) add(node, node.text);
     }
     else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) add(node, node.text);
+    else if (ts.isTemplateExpression(node)) {
+      const text = node.head.text + node.templateSpans.map((s) => INTERP + s.literal.text).join("");
+      for (const c of interpolatedClaims(text)) record(node, c);
+    }
     else if (isJsxContainer(node)) {
       // An element reports only the claims its children's text does not hold
       // alone, so each claim surfaces once, on the innermost element that has it.
       const inChildren = new Set(node.children.flatMap(childClaims).map(claimKey));
       for (const c of claimsInText(visibleText(node))) if (!inChildren.has(claimKey(c))) record(node, c);
+      const interpInChildren = new Set(
+        node.children.filter(isJsxContainer).flatMap((c) => interpolatedClaims(visibleText(c, INTERP))).map(claimKey),
+      );
+      for (const c of interpolatedClaims(visibleText(node, INTERP))) if (!interpInChildren.has(claimKey(c))) record(node, c);
+    }
+    else if (
+      (ts.isPropertyAssignment(node) || ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) &&
+      node.initializer && CLAIM_FIELD.test(nameOf(node.name) ?? "")
+    ) {
+      const value = literalClaimValue(node.initializer);
+      if (value !== null) record(node, { detector: "claim-field", snippet: `${nameOf(node.name)}: ${value}` });
+    }
+    else if (
+      ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      CLAIM_FIELD.test(nameOf(node.left) ?? "")
+    ) {
+      const value = literalClaimValue(node.right);
+      if (value !== null) record(node, { detector: "claim-field", snippet: `${nameOf(node.left)} = ${value}` });
     }
     else if (ts.isObjectLiteralExpression(node)) {
       const values = node.properties
@@ -321,7 +391,26 @@ function selfTest() {
     ['const el = <p>{"+45 points"} this year</p>;', "score-outcome", 1],
     ["const el = <p>We can&apos;t guarantee results</p>;", null],
     ["const el = <p>We can&#x27;t guarantee results</p>;", null],
-    ["const el = <p>Up to {limit} points, then +30 pts more</p>;", "score-outcome", 1],
+    // "Up to {limit} points" is the interpolated form of "up to 100 points" (G-010).
+    ["const el = <p>Up to {limit} points, then +30 pts more</p>;", "score-outcome", 2],
+    // G-010: numbers held in data, and values interpolated into a claim.
+    ["const s = { name: \"MOV\", successRate: 72 };", "claim-field", 1],
+    ["const r = { code: \"X\", successRate: 0.65 };", "claim-field", 1],
+    ["const p = { strategy: \"PFD\", successRate: \"42-71%\" };", "claim-field", 1],
+    ["let scoreIncrease = 0;\nscoreIncrease = 40;", "claim-field", 1],
+    ["const impact = { estimatedScoreIncrease: 25 };", "claim-field", 1],
+    ["const stats = { successRate: 0, total: 0 };", null],
+    ["const stats = { successRate: Math.round((won / total) * 100) };", null],
+    ["const s = { successRate: rate };", null],
+    ["const t = `a high historical success rate of ${(r * 100).toFixed(0)}%.`;", "interpolated-claim", 1],
+    ["const t = `Up to ${total} points over roughly ${days} days`;", "interpolated-claim", 1],
+    ["const el = <span>{s.successRate}% success</span>;", "interpolated-claim", 1],
+    ["const el = <div><p>{s.successRate}% removal rate</p></div>;", "interpolated-claim", 1],
+    ["const el = <span>{delta} points gained</span>;", null],
+    ["const t = `Your score moved ${delta} points`;", null],
+    ["const t = `${pct}% of your limit`;", null],
+    ["const el = <p>Win Rate {stats.winRate}%</p>;", null],
+    ["const schema = { avgSuccessProbability: \"number (0-100)\" };", null],
   ];
   let bad = 0;
   for (const [input, want] of text) {

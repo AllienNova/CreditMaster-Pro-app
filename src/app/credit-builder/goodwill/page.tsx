@@ -15,7 +15,6 @@ interface LetterTemplate {
   id: string;
   name: string;
   description: string;
-  successRate: number;
   bestFor: string[];
   tone: "formal" | "humble" | "assertive";
 }
@@ -57,7 +56,6 @@ export default function GoodwillLetterPage() {
       name: "Humble Apology",
       description:
         "Sincere, apologetic tone emphasizing your mistake and commitment to improvement",
-      successRate: 72,
       bestFor: [
         "First-time late payment",
         "Long positive history",
@@ -70,7 +68,6 @@ export default function GoodwillLetterPage() {
       name: "Hardship Explanation",
       description:
         "Focus on circumstances beyond your control that caused the late payment",
-      successRate: 68,
       bestFor: [
         "Medical emergency",
         "Job loss",
@@ -84,7 +81,6 @@ export default function GoodwillLetterPage() {
       name: "Loyal Customer Appeal",
       description:
         "Emphasize your long relationship and otherwise perfect payment history",
-      successRate: 75,
       bestFor: [
         "Long account history (5+ years)",
         "Single late payment",
@@ -96,7 +92,6 @@ export default function GoodwillLetterPage() {
       id: "resolved",
       name: "Problem Resolved",
       description: "Show the issue is fixed and you've taken corrective action",
-      successRate: 65,
       bestFor: [
         "Automated payment setup",
         "Financial counseling",
@@ -492,23 +487,6 @@ Enclosures:
                       />
                     </svg>
                   )}
-                </div>
-
-                <div className="mb-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-gray-600 dark:text-slate-300">
-                      Success Rate
-                    </span>
-                    <span className="text-lg font-bold text-emerald-600">
-                      {template.successRate}%
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-2">
-                    <div
-                      className="bg-emerald-500 h-2 rounded-full"
-                      style={{ width: `${template.successRate}%` }}
-                    ></div>
-                  </div>
                 </div>
 
                 <div>

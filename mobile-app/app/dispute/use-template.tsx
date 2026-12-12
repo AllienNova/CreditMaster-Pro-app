@@ -240,11 +240,6 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
         <View style={styles.section}>
           <View style={styles.metaRow}>
             <View style={styles.badge}>
-              <Text style={[styles.badgeText, { color: lightTheme.colors.success }]}>
-                {template.successRate}% success rate
-              </Text>
-            </View>
-            <View style={styles.badge}>
               <Text style={styles.badgeText}>{template.tone}</Text>
             </View>
           </View>

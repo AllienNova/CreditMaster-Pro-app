@@ -27,7 +27,6 @@ interface SavingsSummary {
   totalLifetimeSavings: number;
   successfulNegotiations: number;
   totalNegotiations: number;
-  successRate: number;
   savingsByCategory: {
     category: string;
     savings: number;
@@ -145,16 +144,14 @@ export default function BillNegotiationSavingsTracker() {
 
         <div className="bg-gradient-to-br from-orange-500 to-red-600 rounded-xl shadow-lg p-6 text-white">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold opacity-90">Success Rate</h3>
+            <h3 className="text-sm font-semibold opacity-90">Negotiations</h3>
             <span className="text-2xl"></span>
           </div>
+          {/* Counts only: a percentage is not passed in, so none is shown. */}
           <div className="text-3xl font-bold mb-1">
-            {summary.successRate.toFixed(0)}%
+            {summary.successfulNegotiations}/{summary.totalNegotiations}
           </div>
-          <div className="text-sm opacity-75">
-            {summary.successfulNegotiations}/{summary.totalNegotiations}{" "}
-            successful
-          </div>
+          <div className="text-sm opacity-75">successful</div>
         </div>
       </div>
 

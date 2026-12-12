@@ -15,7 +15,8 @@ import type { LetterInput } from "@/lib/letters/letter-inputs";
  * the device instead. The letter's text is not sent: the route fills it, frame
  * included, from what the template declares here.
  *
- * CARRIED, NOT ENDORSED: `successRate` is nothing anyone measured (SF-09).
+ * No `successRate`: the catalogue's figures were nothing anyone measured
+ * (SF-09), and were removed (G-010).
  */
 export interface DisputeTemplateDTO {
   id: string;
@@ -23,7 +24,6 @@ export interface DisputeTemplateDTO {
   category: { id: string; name: string };
   scenario: string;
   description: string;
-  successRate: number;
   tone: DisputeTemplate["tone"];
   fcraSection: string[];
   additionalLaws: string[];
@@ -55,7 +55,6 @@ export function toDisputeTemplateDTO(t: DisputeTemplate): DisputeTemplateDTO {
     category: { id: category.id, name: category.name },
     scenario: t.scenario,
     description: t.description,
-    successRate: t.successRate,
     tone: t.tone,
     fcraSection: t.fcraSection,
     additionalLaws: t.additionalLaws ?? [],

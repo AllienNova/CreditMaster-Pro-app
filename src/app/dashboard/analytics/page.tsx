@@ -30,6 +30,7 @@ export default function UserAnalyticsPage() {
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState("6m");
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const fetchAnalytics = async () => {
@@ -38,64 +39,15 @@ export default function UserAnalyticsPage() {
         if (response.ok) {
           const result = await response.json();
           setData(result);
+          setLoadError(false);
         } else {
-          // Use mock data if API not available
-          setData({
-            creditHistory: [
-              { date: "Jul", score: 620 },
-              { date: "Aug", score: 635 },
-              { date: "Sep", score: 648 },
-              { date: "Oct", score: 655 },
-              { date: "Nov", score: 668 },
-              { date: "Dec", score: 678 },
-            ],
-            disputeStats: {
-              total: 12,
-              resolved: 9,
-              pending: 3,
-              successRate: 75,
-            },
-            scoreFactors: [
-              { factor: "Payment History", impact: 35, status: "positive" },
-              { factor: "Credit Utilization", impact: 30, status: "negative" },
-              { factor: "Credit Age", impact: 15, status: "neutral" },
-              { factor: "Credit Mix", impact: 10, status: "positive" },
-              { factor: "New Credit", impact: 10, status: "neutral" },
-            ],
-            recommendations: [
-              "Pay down credit card balances to reduce utilization below 30%",
-              "Continue making on-time payments to build positive history",
-              "Consider a secured credit card to improve credit mix",
-              "Avoid opening new credit accounts for the next 6 months",
-            ],
-          });
+          // No invented fallback: a failed load shows an error, not sample data.
+          setData(null);
+          setLoadError(true);
         }
       } catch {
-        // Use mock data on error
-        setData({
-          creditHistory: [
-            { date: "Jul", score: 620 },
-            { date: "Aug", score: 635 },
-            { date: "Sep", score: 648 },
-            { date: "Oct", score: 655 },
-            { date: "Nov", score: 668 },
-            { date: "Dec", score: 678 },
-          ],
-          disputeStats: { total: 12, resolved: 9, pending: 3, successRate: 75 },
-          scoreFactors: [
-            { factor: "Payment History", impact: 35, status: "positive" },
-            { factor: "Credit Utilization", impact: 30, status: "negative" },
-            { factor: "Credit Age", impact: 15, status: "neutral" },
-            { factor: "Credit Mix", impact: 10, status: "positive" },
-            { factor: "New Credit", impact: 10, status: "neutral" },
-          ],
-          recommendations: [
-            "Pay down credit card balances to reduce utilization below 30%",
-            "Continue making on-time payments to build positive history",
-            "Consider a secured credit card to improve credit mix",
-            "Avoid opening new credit accounts for the next 6 months",
-          ],
-        });
+        setData(null);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -116,6 +68,30 @@ export default function UserAnalyticsPage() {
               ></div>
             ))}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError || !data) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 p-8">
+        <div
+          role="alert"
+          className="max-w-xl mx-auto bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6 text-center"
+        >
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            Credit Analytics
+          </h1>
+          <p className="text-gray-600 dark:text-slate-300">
+            We couldn&apos;t load your analytics. Please try again later.
+          </p>
+          <Link
+            href="/dashboard"
+            className="inline-block mt-4 text-blue-600 hover:underline"
+          >
+            Back to dashboard
+          </Link>
         </div>
       </div>
     );

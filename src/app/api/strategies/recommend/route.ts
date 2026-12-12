@@ -7,10 +7,11 @@
  *
  * Features:
  * - ML-enhanced strategy selection
- * - Success probability prediction
  * - Timeline estimation
- * - ROI calculation
  * - Authentication required
+ *
+ * No success probability or expected score gain is returned: neither has
+ * outcome data behind it (G-010).
  * - Input validation
  * - Audit logging
  */
@@ -133,15 +134,9 @@ export const POST = withAuth(
     );
 
     // 5. Calculate aggregate metrics
-    const avgSuccessProbability =
-      recommendations.reduce((sum, r) => sum + r.successProbability, 0) /
-      recommendations.length;
-
     const avgConfidence =
       recommendations.reduce((sum, r) => sum + r.confidence, 0) /
       recommendations.length;
-
-    const totalROI = recommendations.reduce((sum, r) => sum + r.roi, 0);
 
     // 6. Get alternative strategies (next 5)
     const allRecommendations = await mlStrategyIntegration.recommendStrategies(
@@ -162,9 +157,7 @@ export const POST = withAuth(
       data: {
         recommendations,
         metrics: {
-          avgSuccessProbability: Math.round(avgSuccessProbability * 100),
           avgConfidence: Math.round(avgConfidence * 100),
-          totalROI,
         },
         alternativeStrategies,
       },
@@ -223,9 +216,7 @@ export const GET = withAuth(async (_request: NextRequest, _user: AuthedUser) => 
     response: {
       recommendations: "StrategyRecommendation[] (top 5)",
       metrics: {
-        avgSuccessProbability: "number (0-100)",
         avgConfidence: "number (0-100)",
-        totalROI: "number (expected credit score improvement)",
       },
       alternativeStrategies: "Strategy[] (next 5)",
     },

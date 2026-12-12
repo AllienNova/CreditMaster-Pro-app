@@ -132,7 +132,8 @@ export class ServicerIntelligenceEngine {
         servicer_id: servicerName,
         type: "method_of_verification",
         description: "Challenge payment allocation methodology",
-        success_probability: 0.75,
+        // No outcome data supports a probability for this approach.
+        success_probability: null,
         potential_impact: "High - potential for full balance dispute",
         required_evidence: ["Payment history", "Account statements"],
         legal_basis: ["FCRA Section 611", "FDCPA Section 809"],

@@ -111,8 +111,10 @@ describe("GET /api/financial/disputes/ai-strategy", () => {
     const [opportunity] = body.data.opportunities;
     expect(opportunity.itemDescription).toContain("Midland Credit");
     expect(opportunity.bureau).toBe("experian");
-    expect(opportunity.successProbability).toBeGreaterThan(0);
-    expect(opportunity.successProbability).toBeLessThanOrEqual(100);
+    // No outcome data exists for a bureau's decision, so no probability is
+    // attached to the opportunity (G-010).
+    expect(opportunity).not.toHaveProperty("successProbability");
+    expect(opportunity).not.toHaveProperty("estimatedImpact");
   });
 
   it("never names a creditor the caller does not have", async () => {
@@ -140,7 +142,7 @@ describe("GET /api/financial/disputes/ai-strategy", () => {
 
     expect(response.status).toBe(200);
     expect(body.data.opportunities).toEqual([]);
-    expect(body.data.overallSuccessScore).toBe(0);
+    expect(body.data).not.toHaveProperty("overallSuccessScore");
     expect(body.data.recommendedNextSteps[0]).toMatch(/link a credit report/i);
     expect(body.degraded).toBeUndefined();
   });

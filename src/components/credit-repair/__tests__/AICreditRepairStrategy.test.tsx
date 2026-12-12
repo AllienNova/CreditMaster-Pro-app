@@ -27,7 +27,7 @@ describe("AICreditRepairStrategy", () => {
       await waitFor(
         () => {
           expect(
-            screen.getByText(/Repair Strategy Effectiveness/i),
+            screen.getByText(/Plan Summary/i),
           ).toBeInTheDocument();
         },
         { timeout: 3000 },
@@ -38,20 +38,23 @@ describe("AICreditRepairStrategy", () => {
       ).toBeInTheDocument();
     });
 
-    it("should display repair score", async () => {
+    it("shows no repair score or effectiveness rating (G-010)", async () => {
       renderWithProviders(<AICreditRepairStrategy />);
 
       await waitFor(
         () => {
           expect(
-            screen.getByText(/Repair Strategy Effectiveness/i),
+            screen.getByText(/Plan Summary/i),
           ).toBeInTheDocument();
         },
         { timeout: 3000 },
       );
 
-      // Score of 88/100 from mock data
-      expect(screen.getByText(/54\/100/)).toBeInTheDocument();
+      // The repair score was a weighted sum of invented rates.
+      expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Repair Strategy Effectiveness/i),
+      ).not.toBeInTheDocument();
     });
 
     it("should display success metrics", async () => {
@@ -60,26 +63,28 @@ describe("AICreditRepairStrategy", () => {
       await waitFor(
         () => {
           expect(
-            screen.getByText(/Repair Strategy Effectiveness/i),
+            screen.getByText(/Plan Summary/i),
           ).toBeInTheDocument();
         },
         { timeout: 3000 },
       );
 
-      // Check for success probability
-      expect(screen.getByText(/Success Probability/i)).toBeInTheDocument();
-      expect(screen.getAllByText(/68%/i).length).toBeGreaterThan(0);
+      // No success probability: nothing records how disputes turn out.
+      expect(screen.queryByText(/Success Probability/i)).not.toBeInTheDocument();
+      expect(screen.queryAllByText(/\d+\s*%\s*success/i)).toHaveLength(0);
 
-      // Check for estimated score increase
-      expect(screen.getByText(/Expected Increase/i)).toBeInTheDocument();
-      expect(screen.getByText(/\+40 pts/i)).toBeInTheDocument();
+      // The only point figure is the utilization model's.
+      expect(
+        screen.getByText(/Modelled Utilization Change/i),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText(/\+18 pts/i).length).toBeGreaterThan(0);
 
       // Check for timeframe - use getAllByText since it appears multiple times
       const timeframeElements = screen.getAllByText(/60 days/i);
       expect(timeframeElements.length).toBeGreaterThan(0);
 
-      // Check for confidence level
-      expect(screen.getByText(/MEDIUM CONFIDENCE/i)).toBeInTheDocument();
+      // No confidence level.
+      expect(screen.queryByText(/CONFIDENCE/i)).not.toBeInTheDocument();
     });
 
     it("should display quick wins", async () => {
@@ -118,13 +123,10 @@ describe("AICreditRepairStrategy", () => {
         screen.getAllByText(/Dispute collection account/i).length,
       ).toBeGreaterThan(0);
 
-      // Check for impact - use getAllByText since +45 appears multiple times
-      const impactElements = screen.getAllByText(/\+22/i);
-      expect(impactElements.length).toBeGreaterThan(0);
-
-      // Check for success probability - use getAllByText since it appears multiple times
-      const successElements = screen.getAllByText(/90%/i);
-      expect(successElements.length).toBeGreaterThan(0);
+      // The utilization action shows its modelled points; the dispute
+      // (impact: null) shows none.
+      expect(screen.getAllByText(/\+18 pts/i).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/\+22/)).not.toBeInTheDocument();
 
       // Check for priority
       expect(screen.getByText(/critical/i)).toBeInTheDocument();
@@ -136,7 +138,7 @@ describe("AICreditRepairStrategy", () => {
       await waitFor(
         () => {
           expect(
-            screen.getByText(/Score Impact Predictions/i),
+            screen.getByText(/Modelled Score Impact/i),
           ).toBeInTheDocument();
         },
         { timeout: 3000 },
@@ -147,11 +149,11 @@ describe("AICreditRepairStrategy", () => {
         screen.getAllByText(/Reduce revolving utilization to 10%/i).length,
       ).toBeGreaterThan(0);
 
-      // Check for score transition (620 → 675)
-      expect(screen.getByText(/640 → 662/)).toBeInTheDocument();
+      // Check for score transition
+      expect(screen.getByText(/640 → 658/)).toBeInTheDocument();
 
       // Check for score increase
-      expect(screen.getAllByText(/\+22 pts/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/\+18 pts/i).length).toBeGreaterThan(0);
     });
 
     it("should display timeline estimates", async () => {
@@ -170,7 +172,7 @@ describe("AICreditRepairStrategy", () => {
       ).toBeInTheDocument();
 
       // Check for expected score range
-      expect(screen.getByText(/640 - 662/i)).toBeInTheDocument();
+      expect(screen.getByText(/640 - 658/i)).toBeInTheDocument();
     });
 
     it("should display strategy optimizations", async () => {
@@ -190,12 +192,12 @@ describe("AICreditRepairStrategy", () => {
         screen.getByText(/Dispute-led repair/i),
       ).toBeInTheDocument();
 
-      // Check for success rate
-      expect(screen.getAllByText(/68% success/i).length).toBeGreaterThan(0);
+      // No success rate on a strategy.
+      expect(screen.queryAllByText(/% success/i)).toHaveLength(0);
 
       // Check for expected outcome
       expect(
-        screen.getByText(/Up to 22 points in about 30 days/i),
+        screen.getByText(/inaccurate items are corrected or removed/i),
       ).toBeInTheDocument();
     });
 
@@ -225,7 +227,7 @@ describe("AICreditRepairStrategy", () => {
       await waitFor(
         () => {
           expect(
-            screen.getByText(/Repair Strategy Effectiveness/i),
+            screen.getByText(/Plan Summary/i),
           ).toBeInTheDocument();
         },
         { timeout: 3000 },

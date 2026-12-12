@@ -15,7 +15,7 @@ export const educationalContent: Record<string, EducationalContent> = {
   ssn: {
     title: "Why we need your SSN",
     content:
-      "Your Social Security Number is required to verify your identity with credit bureaus and access your credit reports. We use bank-level encryption to protect your data and never share it with third parties.",
+      "Your Social Security Number is required to verify your identity with credit bureaus and access your credit reports. We use it only for that verification.",
     learnMoreUrl: "/security",
   },
 
@@ -71,7 +71,7 @@ export const educationalContent: Record<string, EducationalContent> = {
   plaidSecurity: {
     title: "Is Plaid secure?",
     content:
-      "Plaid is a trusted financial technology company used by over 11,000 apps including Venmo, Robinhood, and Coinbase. They use bank-level 256-bit encryption and never store your login credentials. We only receive read-only access to transaction data.",
+      "You connect your bank through Plaid. You type your bank login into Plaid's own window, so Fynvita never sees your bank password. Fynvita receives the account, transaction and identity details you choose to share.",
     learnMoreUrl: "https://plaid.com/safety",
   },
 
@@ -79,7 +79,7 @@ export const educationalContent: Record<string, EducationalContent> = {
   dataPrivacy: {
     title: "How we protect your data",
     content:
-      "We use military-grade 256-bit AES encryption for all data at rest and in transit. Your information is stored in SOC 2 Type II certified data centers with 24/7 monitoring. We never sell your data to third parties.",
+      "We never sell your data to third parties. Our privacy policy explains what we collect and why.",
     learnMoreUrl: "/privacy",
   },
 

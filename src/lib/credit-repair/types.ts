@@ -36,7 +36,6 @@ export interface Opportunity {
   title: string;
   description: string;
   impact: number; // Estimated score increase
-  successRate: number; // 0-100
   timeline: string; // e.g., "30 days"
   cost: number; // $0 for free
   priority: "high" | "medium" | "low";
@@ -68,12 +67,15 @@ export interface QuickWin {
   id: string;
   title: string;
   description: string;
-  impact: number; // Estimated score increase
+  /**
+   * Order to take the action in: 1 = first. An ordinal, never rendered. No
+   * point gain or success rate is stored: no outcome data supports one (G-010).
+   */
+  priority: number;
   timeline: string; // e.g., "30 days"
   difficulty: "easy" | "medium" | "hard";
   cost: number;
   steps: string[];
-  successRate: number;
 }
 
 // Dispute Types
@@ -298,7 +300,7 @@ export interface Milestone {
 // Strategy Selection
 export interface StrategyRecommendation {
   strategy: DisputeStrategy;
-  successRate: number;
+  // No success rate: none of these strategies has outcome data behind one (G-010).
   timeline: string;
   difficulty: "easy" | "medium" | "hard";
   legalBasis: string;

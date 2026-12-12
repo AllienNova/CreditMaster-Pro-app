@@ -3,7 +3,8 @@
  *
  * The route this serves read nothing and handed every user the same invented
  * plan: a Capital One late payment at 85% success, a $1,200 medical collection,
- * an 82% overall success probability. This module replaced it — but it arrived
+ * an 82% overall success probability. G-010 then removed the per-reason
+ * success rates and point estimates the analyzer itself carried. This module replaced it — but it arrived
  * carrying a fabrication of its own, and these tests exist mostly to pin the
  * boundaries where a number stops being derivable.
  *
@@ -15,7 +16,6 @@
 
 import {
   buildRepairStrategy,
-  computeRepairScore,
   emptyRepairStrategy,
   summariseUtilization,
   type RepairAction,
@@ -32,7 +32,7 @@ const reason = (over: Partial<DisputeReason> = {}): DisputeReason => ({
   code: "NOT_MINE",
   description: "Account does not belong to the consumer",
   legalBasis: "FCRA 611(a)",
-  successRate: 0.6,
+  priority: 6,
   timeToResolve: 30,
   ...over,
 });
@@ -55,8 +55,8 @@ const strategy = (over: Partial<DisputeStrategy> = {}): DisputeStrategy => ({
   primaryReason: reason(),
   letterTemplate: "",
   supportingDocuments: ["Government-issued ID"],
-  confidenceScore: 0.8,
-  estimatedImpact: { scoreIncrease: 40, timeframe: "30 days" },
+  verificationFactors: [],
+  estimatedImpact: { timeframe: "30 days" },
   aiAnalysis: "",
   alternativeStrategies: [],
   warnings: [],
@@ -68,9 +68,7 @@ const analysis = (over: Partial<DisputeAnalysisResult> = {}): DisputeAnalysisRes
   strategies: [],
   prioritizedItems: [],
   overallImpact: {
-    potentialScoreIncrease: 0,
     estimatedTimeframe: "30 days",
-    successProbability: 0.6,
   },
   summary: "",
   ...over,
@@ -183,22 +181,46 @@ describe("dispute actions", () => {
         analysis: analysis({
           strategies: [strategy()],
           prioritizedItems: ["item-1"],
-          overallImpact: {
-            potentialScoreIncrease: 40,
-            estimatedTimeframe: "30 days",
-            successProbability: 0.8,
-          },
+          overallImpact: { estimatedTimeframe: "30 days" },
         }),
       }),
     );
 
-  it("takes impact and confidence from the analyzer, not from here", () => {
+  it("carries no point impact and no success probability (G-010)", () => {
     const action = withDispute().prioritizedActions.find(
       (a) => a.category === "dispute",
     )!;
-    expect(action.impact).toBe(40);
-    expect(action.successProbability).toBe(80);
+    expect(action.impact).toBeNull();
+    expect(action).not.toHaveProperty("successProbability");
     expect(action.timeframe).toBe("30 days");
+  });
+
+  it("rates effort from the documents the dispute needs", () => {
+    const action = withDispute().prioritizedActions.find(
+      (a) => a.category === "dispute",
+    )!;
+    // One document (an ID) beyond nothing else: easy.
+    expect(action.difficulty).toBe("easy");
+  });
+
+  it("puts no success rate or dispute point figure into any strategy text", () => {
+    const result = withDispute();
+    const text = JSON.stringify({
+      options: result.strategyOptimizations,
+      quickWins: result.quickWins,
+    });
+    expect(text).not.toMatch(/success/i);
+    expect(text).not.toMatch(/Up to \d+ points/);
+    for (const option of result.strategyOptimizations) {
+      expect(option).not.toHaveProperty("successRate");
+    }
+    expect(result).not.toHaveProperty("repairScore");
+    expect(result.successMetrics).not.toHaveProperty("overallSuccessProbability");
+    expect(result.successMetrics).not.toHaveProperty("confidenceLevel");
+  });
+
+  it("makes no point prediction for a dispute, even with a score on file", () => {
+    expect(withDispute().impactPredictions).toEqual([]);
   });
 
   it("states the statutory cost rather than quoting a price", () => {
@@ -262,63 +284,32 @@ describe("score-dependent output", () => {
   });
 });
 
-describe("computeRepairScore", () => {
-  const action = (over: Partial<RepairAction> = {}): RepairAction => ({
-    id: "a",
-    title: "t",
-    description: "d",
-    category: "dispute",
-    impact: 40,
-    successProbability: 100,
-    timeframe: "30 days",
-    difficulty: "easy",
-    priority: "high",
-    steps: [],
-    estimatedCost: "$0",
-    timeframeDays: 30,
-    ...over,
-  });
-
-  it("is 100 when every point sits behind a certain action", () => {
-    expect(computeRepairScore([action({ successProbability: 100 })])).toBe(100);
-  });
-
-  it("weights each action's points by its own probability", () => {
-    // 40 points at 50% and 60 at 100% -> (20 + 60) / 100.
-    expect(
-      computeRepairScore([
-        action({ impact: 40, successProbability: 50 }),
-        action({ id: "b", impact: 60, successProbability: 100 }),
-      ]),
-    ).toBe(80);
-  });
-
-  it("is 0 when there is nothing on the table", () => {
-    expect(computeRepairScore([])).toBe(0);
-    expect(computeRepairScore([action({ impact: 0 })])).toBe(0);
-  });
-});
-
 describe("buildRepairStrategy, overall", () => {
   it("returns an empty, non-committal strategy for an empty report", () => {
     const result = buildRepairStrategy(input());
     expect(result.prioritizedActions).toEqual([]);
-    expect(result.repairScore).toBe(0);
     expect(result.successMetrics.estimatedTimeframe).toBe("No actions identified");
   });
 
-  it("orders actions by the points behind them", () => {
+  it("keeps the analyzer's dispute order and puts the paydown after it", () => {
     const result = buildRepairStrategy(
       input({
-        items: [card({ status: "collection", isNegative: true })],
+        items: [
+          card({ id: "util", balance: 6000, creditLimit: 10000 }),
+          card({ id: "d1", status: "collection", isNegative: true, creditLimit: undefined }),
+          card({ id: "d2", status: "collection", isNegative: true, creditLimit: undefined }),
+        ],
         analysis: analysis({
-          strategies: [strategy({ estimatedImpact: { scoreIncrease: 5, timeframe: "30 days" } })],
-          prioritizedItems: ["item-1"],
+          strategies: [strategy({ itemId: "d1" }), strategy({ itemId: "d2" })],
+          prioritizedItems: ["d2", "d1"],
         }),
       }),
     );
-    const impacts = result.prioritizedActions.map((a) => a.impact);
-    expect([...impacts].sort((a, b) => b - a)).toEqual(impacts);
+    expect(result.prioritizedActions.map((a) => a.id)).toEqual([
+      "d2",
+      "d1",
+      "utilization-paydown",
+    ]);
   });
 
   it("never exposes a negotiation or authorized-user action", () => {
@@ -352,8 +343,8 @@ describe("emptyRepairStrategy", () => {
     expect(empty.timelineEstimates).toEqual([]);
     expect(empty.strategyOptimizations).toEqual([]);
     expect(empty.quickWins).toEqual([]);
-    expect(empty.repairScore).toBe(0);
-    expect(empty.successMetrics.overallSuccessProbability).toBe(0);
+    expect(empty).not.toHaveProperty("repairScore");
+    expect(empty.successMetrics).not.toHaveProperty("overallSuccessProbability");
     expect(empty.successMetrics.estimatedScoreIncrease).toBe(0);
   });
 });

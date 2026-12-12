@@ -23,12 +23,6 @@ import { toArray } from "../../src/store/toArray";
  */
 const ALL = "all";
 
-const getSuccessColor = (rate: number) => {
-  if (rate >= 75) return "#16A34A";
-  if (rate >= 60) return "#D97706";
-  return "#DC2626";
-};
-
 const getToneColor = (tone: string) => {
   switch (tone) {
     case "legal":
@@ -192,24 +186,6 @@ export default function TemplatesScreen() {
             >
               <View style={styles.templateHeader}>
                 <Text style={styles.templateName}>{template.name}</Text>
-                <View
-                  style={[
-                    styles.successBadge,
-                    {
-                      backgroundColor:
-                        getSuccessColor(template.successRate) + "20",
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.successText,
-                      { color: getSuccessColor(template.successRate) },
-                    ]}
-                  >
-                    {template.successRate}% success
-                  </Text>
-                </View>
               </View>
 
               <Text style={styles.templateScenario} numberOfLines={2}>
@@ -344,8 +320,6 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 8,
   },
-  successBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
-  successText: { fontSize: 12, fontWeight: "600" },
   templateScenario: {
     fontSize: 14,
     color: lightTheme.colors.textSecondary,

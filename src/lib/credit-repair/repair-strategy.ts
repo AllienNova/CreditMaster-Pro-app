@@ -16,8 +16,10 @@
  *
  * - Dispute actions come from `AIDisputeAnalyzer`, which is deterministic and
  *   keys off each account's real type, status, open date and payment history.
- *   `impact`, `successProbability`, `timeframe` and `steps` are that analyzer's
- *   output, not estimates made here.
+ *   Their order, `timeframe` and `steps` are that analyzer's output. A dispute
+ *   carries no point impact and no success probability: whether a bureau
+ *   corrects an item is its finding to make, and no outcome data exists that
+ *   could support a figure (G-010). `impact` is null for every dispute.
  * - The utilization action is arithmetic on real balances and limits, and its
  *   point impact comes from `CreditScoreSimulator`, the utilization model this
  *   codebase already uses. The paydown figure is a real subtraction, not a
@@ -25,8 +27,9 @@
  * - `impactPredictions` and `timelineEstimates` start from a real recorded
  *   score. With no score on file they are empty rather than anchored to an
  *   invented baseline, which is what the 620 above was.
- * - `repairScore` has an explicit definition (see `computeRepairScore`) rather
- *   than being a number that felt right.
+ * - There is no overall success probability, confidence level or "repair
+ *   score". Each was a weighted average of per-reason success rates that no
+ *   outcome data supported (G-010), so all three were removed.
  *
  * WHAT IS DELIBERATELY ABSENT
  *
@@ -39,10 +42,11 @@
  *   window is known; a week-by-week plan is not.
  */
 
-import type {
-  CreditReportItem,
-  DisputeAnalysisResult,
-  DisputeStrategy,
+import {
+  effortFromDocuments,
+  type CreditReportItem,
+  type DisputeAnalysisResult,
+  type DisputeStrategy,
 } from "./ai-dispute-analyzer";
 import { describeItem } from "./credit-account-items";
 import {
@@ -60,8 +64,11 @@ export interface RepairAction {
     | "utilization"
     | "payment_history"
     | "credit_building";
-  impact: number;
-  successProbability: number;
+  /**
+   * Modelled score change in points, from `CreditScoreSimulator`, or null when
+   * nothing supports a figure (every dispute).
+   */
+  impact: number | null;
   timeframe: string;
   difficulty: "easy" | "medium" | "hard";
   priority: "critical" | "high" | "medium" | "low";
@@ -76,7 +83,6 @@ export interface ImpactPrediction {
   currentScore: number;
   predictedScore: number;
   scoreIncrease: number;
-  confidence: number;
   timeToImpact: string;
 }
 
@@ -89,10 +95,9 @@ export interface TimelineEstimate {
 }
 
 export interface SuccessMetrics {
-  overallSuccessProbability: number;
+  /** Sum of the modelled (non-null) action impacts only. */
   estimatedScoreIncrease: number;
   estimatedTimeframe: string;
-  confidenceLevel: "high" | "medium" | "low";
   riskFactors: string[];
 }
 
@@ -104,7 +109,6 @@ export interface StrategyOptimization {
   cons: string[];
   bestFor: string[];
   expectedOutcome: string;
-  successRate: number;
 }
 
 export interface RepairStrategy {
@@ -113,7 +117,6 @@ export interface RepairStrategy {
   timelineEstimates: TimelineEstimate[];
   successMetrics: SuccessMetrics;
   strategyOptimizations: StrategyOptimization[];
-  repairScore: number;
   quickWins: string[];
 }
 
@@ -177,12 +180,6 @@ export function summariseUtilization(
   };
 }
 
-function toDifficulty(confidence: number): RepairAction["difficulty"] {
-  if (confidence >= 0.75) return "easy";
-  if (confidence >= 0.55) return "medium";
-  return "hard";
-}
-
 /**
  * Severity first, rank second. A collection or charge-off is materially worse
  * than a late payment regardless of where the analyzer ranked it, and that is a
@@ -211,11 +208,11 @@ function toDisputeAction(
     title: `Dispute ${label}`,
     description: strategy.primaryReason.description,
     category: "dispute",
-    impact: strategy.estimatedImpact.scoreIncrease,
-    successProbability: Math.round(strategy.confidenceScore * 100),
+    // No outcome data supports a point figure for a dispute (G-010).
+    impact: null,
     timeframe: `${strategy.primaryReason.timeToResolve} days`,
     timeframeDays: strategy.primaryReason.timeToResolve,
-    difficulty: toDifficulty(strategy.confidenceScore),
+    difficulty: effortFromDocuments(strategy.supportingDocuments),
     priority: toPriority(item, rank),
     // The analyzer names the documents this reason actually requires. Where it
     // names none, the step list stays empty rather than being padded.
@@ -293,13 +290,6 @@ function toUtilizationAction(
       : Math.min(rawImpact, Math.max(0, SCORE_CEILING - currentScore));
   if (impact <= 0) return null;
 
-  const confidence =
-    result.confidenceLevel === "high"
-      ? 90
-      : result.confidenceLevel === "medium"
-        ? 70
-        : 50;
-
   const rounded = Math.round(paydown);
   return {
     id: "utilization-paydown",
@@ -307,9 +297,6 @@ function toUtilizationAction(
     description: `Across ${snapshot.revolvingAccounts} revolving ${snapshot.revolvingAccounts === 1 ? "account" : "accounts"} you carry $${Math.round(snapshot.totalBalance).toLocaleString()} against $${Math.round(snapshot.totalCreditLimit).toLocaleString()} of limit.`,
     category: "utilization",
     impact,
-    // Confidence in the score model, not the odds of a third party agreeing:
-    // the paydown itself is under the user's own control.
-    successProbability: confidence,
     timeframe: result.timeToReflect,
     timeframeDays: UTILIZATION_REPORTING_DAYS,
     difficulty: "medium",
@@ -323,27 +310,8 @@ function toUtilizationAction(
   };
 }
 
-/**
- * Confidence-weighted addressability: of the total score damage this plan
- * identifies, the share it expects to actually recover. 100 means every point
- * on the table sits behind a high-confidence action; 0 means no actions at all.
- * It is not a grade of the user's credit.
- */
-export function computeRepairScore(actions: RepairAction[]): number {
-  const totalImpact = actions.reduce((sum, a) => sum + a.impact, 0);
-  if (totalImpact <= 0) return 0;
-  const weighted = actions.reduce(
-    (sum, a) => sum + a.impact * (a.successProbability / 100),
-    0,
-  );
-  return Math.round((weighted / totalImpact) * 100);
-}
-
-function toConfidenceLevel(probability: number): SuccessMetrics["confidenceLevel"] {
-  if (probability >= 75) return "high";
-  if (probability >= 50) return "medium";
-  return "low";
-}
+/** Modelled points of an action, 0 when it carries no figure. */
+const modelledImpact = (action: RepairAction): number => action.impact ?? 0;
 
 const PHASES: ReadonlyArray<{ label: string; maxDays: number }> = [
   { label: "Phase 1: Immediate actions (0-30 days)", maxDays: 30 },
@@ -375,7 +343,7 @@ function buildTimeline(
     );
     if (inPhase.length === 0) continue;
 
-    cumulative += inPhase.reduce((sum, a) => sum + a.impact, 0);
+    cumulative += inPhase.reduce((sum, a) => sum + modelledImpact(a), 0);
     const ceiling = Math.min(SCORE_CEILING, currentScore + cumulative);
 
     timeline.push({
@@ -398,14 +366,8 @@ function buildStrategyOptimizations(
   const utilization = actions.filter((a) => a.category === "utilization");
   const options: StrategyOptimization[] = [];
 
-  const meanProbability = (list: RepairAction[]) =>
-    list.length === 0
-      ? 0
-      : Math.round(
-          list.reduce((sum, a) => sum + a.successProbability, 0) / list.length,
-        );
   const totalImpact = (list: RepairAction[]) =>
-    list.reduce((sum, a) => sum + a.impact, 0);
+    list.reduce((sum, a) => sum + modelledImpact(a), 0);
   const longest = (list: RepairAction[]) =>
     list.reduce((max, a) => Math.max(max, a.timeframeDays), 0);
 
@@ -423,8 +385,9 @@ function buildStrategyOptimizations(
         "Each dispute needs its own supporting documentation",
       ],
       bestFor: ["Reports carrying items you believe are inaccurate"],
-      expectedOutcome: `Up to ${totalImpact(disputes)} points over roughly ${longest(disputes)} days`,
-      successRate: meanProbability(disputes),
+      // FCRA 611(a)(5)(A): an item found inaccurate, incomplete or unverifiable
+      // must be deleted or modified. What the bureaus find is not predicted.
+      expectedOutcome: `The bureaus investigate each item within roughly ${longest(disputes)} days and must correct or delete what they cannot verify`,
     });
   }
 
@@ -442,8 +405,7 @@ function buildStrategyOptimizations(
         "Reverses if the balances climb back up",
       ],
       bestFor: ["Revolving balances sitting above 10% of their limits"],
-      expectedOutcome: `Around ${totalImpact(utilization)} points once the lower balance reports`,
-      successRate: meanProbability(utilization),
+      expectedOutcome: `Around ${totalImpact(utilization)} points once the lower balance reports, by Fynvita's utilization model`,
     });
   }
 
@@ -456,8 +418,7 @@ function buildStrategyOptimizations(
       pros: ["Addresses payment history and utilization at the same time"],
       cons: ["Needs both the cash and the paperwork at once"],
       bestFor: ["Reports with both adverse items and high utilization"],
-      expectedOutcome: `Up to ${totalImpact(actions)} points over roughly ${longest(actions)} days`,
-      successRate: meanProbability(actions),
+      expectedOutcome: `Around ${totalImpact(utilization)} modelled points from the paydown, plus whatever the bureaus correct, over roughly ${longest(actions)} days`,
     });
   }
 
@@ -484,12 +445,17 @@ export function buildRepairStrategy(
     ? toUtilizationAction(snapshot, items, currentScore, simulator)
     : null;
 
+  // Disputes keep the analyzer's order; the paydown follows them. The old sort
+  // by point impact ranked disputes by invented figures.
   const prioritizedActions = [
     ...disputeActions,
     ...(utilizationAction ? [utilizationAction] : []),
-  ].sort((a, b) => b.impact - a.impact);
+  ];
 
-  const totalIncrease = prioritizedActions.reduce((s, a) => s + a.impact, 0);
+  const totalIncrease = prioritizedActions.reduce(
+    (s, a) => s + modelledImpact(a),
+    0,
+  );
   const cappedIncrease =
     currentScore === null
       ? totalIncrease
@@ -498,18 +464,22 @@ export function buildRepairStrategy(
   const impactPredictions: ImpactPrediction[] =
     currentScore === null
       ? []
-      : prioritizedActions.map((action) => ({
-          action: action.title,
-          currentScore,
-          predictedScore: Math.min(SCORE_CEILING, currentScore + action.impact),
-          scoreIncrease: action.impact,
-          confidence: action.successProbability,
-          timeToImpact: action.timeframe,
-        }));
-
-  const overallSuccessProbability = Math.round(
-    analysis.overallImpact.successProbability * 100,
-  );
+      : prioritizedActions.flatMap((action) =>
+          action.impact === null
+            ? []
+            : [
+                {
+                  action: action.title,
+                  currentScore,
+                  predictedScore: Math.min(
+                    SCORE_CEILING,
+                    currentScore + action.impact,
+                  ),
+                  scoreIncrease: action.impact,
+                  timeToImpact: action.timeframe,
+                },
+              ],
+        );
 
   // Real per-item caveats from the analyzer, deduplicated. The old list was
   // four sentences about a collection agency and a Discover card that did not
@@ -533,19 +503,18 @@ export function buildRepairStrategy(
     impactPredictions,
     timelineEstimates: buildTimeline(prioritizedActions, currentScore),
     successMetrics: {
-      overallSuccessProbability,
       estimatedScoreIncrease: Math.max(0, cappedIncrease),
       estimatedTimeframe:
         longestDays > 0 ? `${longestDays} days` : "No actions identified",
-      confidenceLevel: toConfidenceLevel(overallSuccessProbability),
       riskFactors,
     },
     strategyOptimizations: buildStrategyOptimizations(prioritizedActions),
-    repairScore: computeRepairScore(prioritizedActions),
     quickWins: prioritizedActions
       .filter((a) => a.timeframeDays <= 30)
-      .map(
-        (a) => `${a.title} — ${a.impact} points in about ${a.timeframe}`,
+      .map((a) =>
+        a.impact === null
+          ? `${a.title} — about ${a.timeframe}`
+          : `${a.title} — around ${a.impact} modelled points in about ${a.timeframe}`,
       ),
   };
 }
@@ -557,14 +526,11 @@ export function emptyRepairStrategy(): RepairStrategy {
     impactPredictions: [],
     timelineEstimates: [],
     successMetrics: {
-      overallSuccessProbability: 0,
       estimatedScoreIncrease: 0,
       estimatedTimeframe: "No actions identified",
-      confidenceLevel: "low",
       riskFactors: [],
     },
     strategyOptimizations: [],
-    repairScore: 0,
     quickWins: [],
   };
 }

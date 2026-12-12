@@ -1,22 +1,25 @@
 /**
  * Tests for AIDisputeAnalyzer
  *
- * Covers: constructor/factory, analyzeItems (async), impact estimation,
- * confidence calculation, letter generation, prioritization, dispute reasons,
- * overall impact, aggressiveness levels, and edge cases.
+ * Covers: constructor/factory, analyzeItems (async), the absence of point and
+ * success figures (G-010), verification factors, letter generation,
+ * prioritization, dispute reasons, overall impact, aggressiveness levels, and
+ * edge cases.
  *
  * Key facts about the source API:
  *   - CreditReportItem uses `type` (not `accountType`), requires `creditorName`,
  *     `isNegative` (boolean), `dateOpened`/`dateReported` are Date (not string).
- *   - AnalyzerConfig requires `userId`, `prioritize` is "score_impact" | "success_rate" | "time_to_resolve".
+ *   - AnalyzerConfig requires `userId`, `prioritize` is "reason_priority" | "time_to_resolve".
  *   - analyzeItems is async -- returns Promise<DisputeAnalysisResult>.
- *   - DisputeAnalysisResult: { items, strategies, prioritizedItems, overallImpact: { potentialScoreIncrease, estimatedTimeframe, successProbability }, summary }.
+ *   - DisputeAnalysisResult: { items, strategies, prioritizedItems, overallImpact: { estimatedTimeframe }, summary }.
  *   - DISPUTE_REASONS and LETTER_TEMPLATES are NOT exported (const, not export const).
  */
 
 import {
   AIDisputeAnalyzer,
   createDisputeAnalyzer,
+  DISPUTE_REASONS,
+  effortFromDocuments,
 } from "../ai-dispute-analyzer";
 import type {
   CreditReportItem,
@@ -32,7 +35,7 @@ function makeConfig(overrides: Partial<AnalyzerConfig> = {}): AnalyzerConfig {
   return {
     userId: "user-1",
     aggressiveness: "moderate",
-    prioritize: "score_impact",
+    prioritize: "reason_priority",
     ...overrides,
   };
 }
@@ -159,23 +162,13 @@ describe("AIDisputeAnalyzer", () => {
       expect(result.strategies.length).toBe(3);
     });
 
-    it("should include overallImpact with potentialScoreIncrease", async () => {
+    it("should carry no point gain or success probability in overallImpact (G-010)", async () => {
       const items = [
         makeCollectionItem({ balance: 5000 }),
         makeCollectionItem({ id: "c2", balance: 3000 }),
       ];
       const result = await analyzer.analyzeItems(items);
-      expect(typeof result.overallImpact.potentialScoreIncrease).toBe("number");
-      expect(result.overallImpact.potentialScoreIncrease).toBeGreaterThanOrEqual(
-        0,
-      );
-    });
-
-    it("should include estimatedTimeframe and successProbability", async () => {
-      const items = [makeCollectionItem()];
-      const result = await analyzer.analyzeItems(items);
-      expect(result.overallImpact.estimatedTimeframe).toBeDefined();
-      expect(typeof result.overallImpact.successProbability).toBe("number");
+      expect(result.overallImpact).toEqual({ estimatedTimeframe: "60-90 days" });
     });
 
     it("should include a summary string", async () => {
@@ -198,134 +191,107 @@ describe("AIDisputeAnalyzer", () => {
   });
 
   // --------------------------------------------------------------------------
-  // Impact estimation
+  // No invented figures (G-010)
   // --------------------------------------------------------------------------
 
-  describe("impact estimation", () => {
-    it("should estimate higher impact for collections than inquiries", async () => {
-      const collectionItems = [makeCollectionItem({ id: "col", balance: 5000 })];
-      const inquiryItems = [makeInquiryItem({ id: "inq" })];
-
-      const collectionResult = await analyzer.analyzeItems(collectionItems);
-      const inquiryResult = await analyzer.analyzeItems(inquiryItems);
-
-      expect(
-        collectionResult.strategies[0].estimatedImpact.scoreIncrease,
-      ).toBeGreaterThan(
-        inquiryResult.strategies[0].estimatedImpact.scoreIncrease,
-      );
-    });
-
-    it("should estimate higher impact for larger collection balances", async () => {
-      const highBalance = [makeCollectionItem({ id: "h", balance: 10000 })];
-      const lowBalance = [makeCollectionItem({ id: "l", balance: 100 })];
-
-      const highResult = await analyzer.analyzeItems(highBalance);
-      const lowResult = await analyzer.analyzeItems(lowBalance);
-
-      expect(
-        highResult.strategies[0].estimatedImpact.scoreIncrease,
-      ).toBeGreaterThanOrEqual(
-        lowResult.strategies[0].estimatedImpact.scoreIncrease,
-      );
-    });
-
-    it("should estimate impact for charged-off accounts", async () => {
-      const items = [makeItem({ status: "charged_off", isNegative: true })];
-      const result = await analyzer.analyzeItems(items);
-      expect(
-        result.strategies[0].estimatedImpact.scoreIncrease,
-      ).toBeGreaterThan(0);
-    });
-
-    it("should estimate impact for 30-day late payment history", async () => {
+  describe("no invented figures (G-010)", () => {
+    it("carries a timeframe but no point estimate on a strategy", async () => {
       const items = [
-        makeItem({ isNegative: true, paymentHistory: "CCCC30CCC" }),
-      ];
-      const result = await analyzer.analyzeItems(items);
-      expect(
-        result.strategies[0].estimatedImpact.scoreIncrease,
-      ).toBeGreaterThan(0);
-    });
-
-    it("should estimate higher impact for 90-day late vs 30-day late", async () => {
-      const late90 = [
+        makeCollectionItem({ id: "col", balance: 5000 }),
+        makeInquiryItem({ id: "inq" }),
+        makeItem({ id: "co", status: "charged_off", isNegative: true }),
         makeItem({ id: "l90", isNegative: true, paymentHistory: "CCC90CCC" }),
       ];
-      const late30 = [
-        makeItem({ id: "l30", isNegative: true, paymentHistory: "CCC30CCC" }),
+      const result = await analyzer.analyzeItems(items);
+      for (const strategy of result.strategies) {
+        expect(strategy.estimatedImpact).toEqual({ timeframe: "30-45 days" });
+        expect(strategy).not.toHaveProperty("confidenceScore");
+      }
+    });
+
+    it("puts no success rate or point figure in the analysis or summary text", async () => {
+      const items = [
+        makeCollectionItem({ id: "c1", balance: 300 }),
+        makeInquiryItem({ id: "i1" }),
       ];
+      const result = await analyzer.analyzeItems(items);
+      const text = [result.summary, ...result.strategies.map((s) => s.aiAnalysis)].join(" ");
+      expect(text).not.toMatch(/\d+\s*%/);
+      expect(text).not.toMatch(/success rate/i);
+      expect(text).not.toMatch(/\bpoints?\b/i);
+      expect(text).not.toMatch(/higher removal success/i);
+    });
 
-      const result90 = await analyzer.analyzeItems(late90);
-      const result30 = await analyzer.analyzeItems(late30);
-
-      expect(
-        result90.strategies[0].estimatedImpact.scoreIncrease,
-      ).toBeGreaterThan(
-        result30.strategies[0].estimatedImpact.scoreIncrease,
+    it("names the recommended reason's legal basis instead of a rate", async () => {
+      const result = await analyzer.analyzeItems([makeInquiryItem()]);
+      expect(result.strategies[0].aiAnalysis).toContain(
+        `Recommended basis: ${DISPUTE_REASONS.UNAUTHORIZED_INQUIRY.legalBasis}.`,
       );
     });
 
-    it("should return scoreIncrease of 5 for inquiries", async () => {
-      const items = [makeInquiryItem()];
-      const result = await analyzer.analyzeItems(items);
-      expect(result.strategies[0].estimatedImpact.scoreIncrease).toBe(5);
+    it("stores an ordinal priority on every reason, not a rate", () => {
+      for (const reason of Object.values(DISPUTE_REASONS)) {
+        expect(reason).not.toHaveProperty("successRate");
+        expect(Number.isInteger(reason.priority)).toBe(true);
+        expect(reason.priority).toBeGreaterThanOrEqual(1);
+      }
+    });
+
+    it("keeps the catalogue's former order: identity theft first, late-payment last", () => {
+      const ordered = Object.values(DISPUTE_REASONS)
+        .slice()
+        .sort((a, b) => a.priority - b.priority)
+        .map((r) => r.code);
+      expect(ordered[0]).toBe("IDENTITY_THEFT");
+      expect(ordered[1]).toBe("OBSOLETE_DEBT");
+      expect(ordered[ordered.length - 1]).toBe("LATE_PAYMENT_INCORRECT");
+      // Former ties stay ties.
+      expect(DISPUTE_REASONS.UNAUTHORIZED_INQUIRY.priority).toBe(
+        DISPUTE_REASONS.RE_AGING.priority,
+      );
+      expect(DISPUTE_REASONS.PAID_COLLECTION.priority).toBe(
+        DISPUTE_REASONS.MIXED_FILE.priority,
+      );
+    });
+
+    it("rates effort by the documents a dispute needs", () => {
+      expect(effortFromDocuments(["report"])).toBe("easy");
+      expect(effortFromDocuments(["report", "statement"])).toBe("medium");
+      expect(effortFromDocuments(["a", "b", "c", "d"])).toBe("hard");
     });
   });
 
   // --------------------------------------------------------------------------
-  // Confidence calculation
+  // Verification factors
   // --------------------------------------------------------------------------
 
-  describe("confidence calculation", () => {
-    it("should return confidenceScore between 0 and 1", async () => {
-      const items = [makeCollectionItem()];
-      const result = await analyzer.analyzeItems(items);
-      expect(result.strategies[0].confidenceScore).toBeGreaterThanOrEqual(0);
-      expect(result.strategies[0].confidenceScore).toBeLessThanOrEqual(1);
-    });
-
-    it("should cap confidenceScore at 0.95", async () => {
-      const items = [makeCollectionItem()];
-      const result = await analyzer.analyzeItems(items);
-      expect(result.strategies[0].confidenceScore).toBeLessThanOrEqual(0.95);
-    });
-
-    it("should increase confidence when accountNumber is missing for collection", async () => {
-      const withNumber = [
-        makeCollectionItem({ id: "with", accountNumber: "12345" }),
-      ];
-      const withoutNumber = [
+  describe("verification factors", () => {
+    it("notes a collection reported without an account number", async () => {
+      const result = await analyzer.analyzeItems([
         makeCollectionItem({ id: "without", accountNumber: undefined }),
-      ];
-
-      const resultWith = await analyzer.analyzeItems(withNumber);
-      const resultWithout = await analyzer.analyzeItems(withoutNumber);
-
-      expect(resultWithout.strategies[0].confidenceScore).toBeGreaterThanOrEqual(
-        resultWith.strategies[0].confidenceScore,
+      ]);
+      expect(result.strategies[0].verificationFactors).toContain(
+        "No account number is reported for this collection",
       );
     });
 
-    it("should increase confidence for older items (>5 years)", async () => {
-      const recent = [
+    it("notes nothing for a recent collection that reports its number", async () => {
+      const result = await analyzer.analyzeItems([
         makeCollectionItem({
-          id: "recent",
+          id: "with",
+          accountNumber: "12345",
           dateOpened: new Date(),
         }),
-      ];
-      const old = [
-        makeCollectionItem({
-          id: "old",
-          dateOpened: new Date("2018-01-01"),
-        }),
-      ];
+      ]);
+      expect(result.strategies[0].verificationFactors).toEqual([]);
+    });
 
-      const recentResult = await analyzer.analyzeItems(recent);
-      const oldResult = await analyzer.analyzeItems(old);
-
-      expect(oldResult.strategies[0].confidenceScore).toBeGreaterThanOrEqual(
-        recentResult.strategies[0].confidenceScore,
+    it("notes an account opened more than five years ago", async () => {
+      const result = await analyzer.analyzeItems([
+        makeCollectionItem({ id: "old", dateOpened: new Date("2018-01-01") }),
+      ]);
+      expect(result.strategies[0].verificationFactors).toContain(
+        "The account was opened more than five years ago",
       );
     });
   });
@@ -335,24 +301,24 @@ describe("AIDisputeAnalyzer", () => {
   // --------------------------------------------------------------------------
 
   describe("prioritization", () => {
-    it("should prioritize by score_impact when configured", async () => {
-      const a = new AIDisputeAnalyzer(
-        makeConfig({ prioritize: "score_impact" }),
-      );
+    it("puts the item whose primary reason has the lower priority first", async () => {
+      // Inquiry: UNAUTHORIZED_INQUIRY. Unpaid collection: NOT_MINE, which
+      // the catalogue has always ranked below it.
       const items = [
-        makeInquiryItem({ id: "low" }),
-        makeCollectionItem({ id: "high", balance: 10000 }),
+        makeCollectionItem({ id: "col", balance: 10000 }),
+        makeInquiryItem({ id: "inq" }),
       ];
-      const result = await a.analyzeItems(items);
-      if (result.strategies.length >= 2) {
-        // Higher score impact should come first in prioritizedItems
-        expect(result.prioritizedItems[0]).toBe("high");
-      }
+      const result = await analyzer.analyzeItems(items);
+      expect(result.prioritizedItems).toEqual(["inq", "col"]);
+      const primary = (id: string) =>
+        result.strategies.find((s) => s.itemId === id)!.primaryReason.code;
+      expect(primary("inq")).toBe("UNAUTHORIZED_INQUIRY");
+      expect(primary("col")).toBe("NOT_MINE");
     });
 
-    it("should prioritize by success_rate when configured", async () => {
+    it("breaks a reason tie by verification factors", async () => {
       const a = new AIDisputeAnalyzer(
-        makeConfig({ prioritize: "success_rate" }),
+        makeConfig({ prioritize: "reason_priority" }),
       );
       const items = [
         makeCollectionItem({ id: "c1", balance: 500, accountNumber: "12345" }),
@@ -364,18 +330,8 @@ describe("AIDisputeAnalyzer", () => {
         }),
       ];
       const result = await a.analyzeItems(items);
-      if (result.strategies.length >= 2) {
-        // Higher confidence should come first
-        const first = result.strategies.find(
-          (s) => s.itemId === result.prioritizedItems[0],
-        );
-        const second = result.strategies.find(
-          (s) => s.itemId === result.prioritizedItems[1],
-        );
-        expect(first!.confidenceScore).toBeGreaterThanOrEqual(
-          second!.confidenceScore,
-        );
-      }
+      // Same primary reason; c2 has two verification factors, c1 none.
+      expect(result.prioritizedItems).toEqual(["c2", "c1"]);
     });
 
     it("should prioritize by time_to_resolve when configured", async () => {
@@ -466,8 +422,8 @@ describe("AIDisputeAnalyzer", () => {
      * rule inferred OBSOLETE_DEBT from `dateOpened` alone, so a long-held
      * account that went delinquent recently was recommended for dispute as
      * time-barred — wrong advice about a regulated process, and it won the
-     * primary slot because OBSOLETE_DEBT carries one of the highest success
-     * rates in the catalogue.
+     * primary slot because OBSOLETE_DEBT sits near the top of the catalogue's
+     * priority order.
      *
      * `credit_accounts` has no first-delinquency column, so the inference is
      * gone rather than approximated. The reason itself remains available for a
@@ -562,18 +518,17 @@ describe("AIDisputeAnalyzer", () => {
   // --------------------------------------------------------------------------
 
   describe("overallImpact", () => {
-    it("should calculate overall impact from strategies", async () => {
+    it("should carry only a timeframe, however many items there are", async () => {
       const items = Array.from({ length: 8 }, (_, i) =>
         makeCollectionItem({ id: `c${i}`, balance: 1000 * (i + 1) }),
       );
       const result = await analyzer.analyzeItems(items);
-      expect(result.overallImpact.potentialScoreIncrease).toBeGreaterThan(0);
+      expect(Object.keys(result.overallImpact)).toEqual(["estimatedTimeframe"]);
     });
 
-    it("should be NaN for potentialScoreIncrease when no negative items", async () => {
+    it("should produce no strategies when no items are negative", async () => {
       const items = [makeItem({ isNegative: false })];
       const result = await analyzer.analyzeItems(items);
-      // No strategies = no topStrategies = divides by 0, Math.round(NaN) = NaN
       expect(result.strategies).toHaveLength(0);
     });
 

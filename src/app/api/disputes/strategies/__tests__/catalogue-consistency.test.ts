@@ -96,7 +96,8 @@ describe("toDisputeStrategyDTO", () => {
       expect(typeof dto.id).toBe("string");
       expect(typeof dto.name).toBe("string");
       expect(typeof dto.description).toBe("string");
-      expect(typeof dto.successRate).toBe("number");
+      // No success figure: none has outcome data behind it (G-010).
+      expect(dto).not.toHaveProperty("successRate");
       expect(["beginner", "intermediate", "advanced", "expert"]).toContain(
         dto.difficulty,
       );

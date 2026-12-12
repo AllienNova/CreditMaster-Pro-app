@@ -9,8 +9,6 @@ interface DisputeOpportunity {
   itemType: string;
   itemDescription: string;
   bureau: "experian" | "equifax" | "transunion" | "all";
-  successProbability: number; // 0-100
-  estimatedImpact: number; // credit score points
   recommendedStrategy: string;
   strategyDescription: string;
   difficulty: "easy" | "medium" | "hard";
@@ -22,7 +20,6 @@ interface StrategyTemplate {
   id: string;
   name: string;
   description: string;
-  successRate: number;
   bestFor: string[];
   steps: string[];
   legalBasis: string;
@@ -31,8 +28,6 @@ interface StrategyTemplate {
 interface EvidenceAssessment {
   itemId: string;
   itemDescription: string;
-  evidenceStrength: "strong" | "moderate" | "weak";
-  strengthScore: number; // 0-100
   missingEvidence: string[];
   recommendations: string[];
 }
@@ -40,7 +35,6 @@ interface EvidenceAssessment {
 interface TimelinePrediction {
   disputeType: string;
   estimatedDays: number;
-  confidence: number;
   milestones: Array<{
     day: number;
     event: string;
@@ -52,7 +46,6 @@ interface AIDisputeData {
   templates: StrategyTemplate[];
   evidenceAssessments: EvidenceAssessment[];
   timelinePredictions: TimelinePrediction[];
-  overallSuccessScore: number; // 0-100
   recommendedNextSteps: string[];
 }
 
@@ -116,19 +109,6 @@ export default function AIDisputeStrategy() {
     }
   };
 
-  const getEvidenceColor = (strength: string) => {
-    switch (strength) {
-      case "strong":
-        return "text-green-600 bg-green-100";
-      case "moderate":
-        return "text-yellow-600 bg-yellow-100";
-      case "weak":
-        return "text-red-600 bg-red-100";
-      default:
-        return "text-gray-600 dark:text-slate-300 bg-gray-100 dark:bg-slate-800";
-    }
-  };
-
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-red-500 to-orange-600 rounded-lg shadow-lg p-6 animate-pulse">
@@ -154,7 +134,7 @@ export default function AIDisputeStrategy() {
           <div>
             <h3 className="text-xl font-bold">AI Dispute Intelligence</h3>
             <p className="text-sm opacity-90">
-              Strategy recommendations and success predictions
+              Dispute opportunities and letter templates based on your accounts
             </p>
           </div>
         </div>
@@ -168,33 +148,9 @@ export default function AIDisputeStrategy() {
 
       {expanded && (
         <>
-          {/* Success Score & Stats */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-            {/* Overall Success Score */}
-            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-medium opacity-90">
-                  Success Probability
-                </span>
-                <span className="text-2xl font-bold">
-                  {data.overallSuccessScore}%
-                </span>
-              </div>
-              <div className="w-full bg-white/20 rounded-full h-2">
-                <div
-                  className="bg-white dark:bg-slate-800 rounded-full h-2 transition-all duration-500"
-                  style={{ width: `${data.overallSuccessScore}%` }}
-                ></div>
-              </div>
-              <p className="text-xs opacity-75 mt-2">
-                {data.overallSuccessScore >= 70
-                  ? "High success rate"
-                  : data.overallSuccessScore >= 50
-                    ? "Moderate success rate"
-                    : "Challenging cases"}
-              </p>
-            </div>
-
+          {/* Stats. No success probability or point total is shown: no
+              outcome data supports either (G-010). */}
+          <div className="grid grid-cols-1 gap-4 mb-6">
             {/* Opportunities Count */}
             <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
@@ -214,14 +170,6 @@ export default function AIDisputeStrategy() {
                   }
                 </span>
               </div>
-              <p className="text-xs opacity-75 mt-1">
-                Potential impact: +
-                {data.opportunities.reduce(
-                  (sum, o) => sum + o.estimatedImpact,
-                  0,
-                )}{" "}
-                points
-              </p>
             </div>
           </div>
 
@@ -261,16 +209,6 @@ export default function AIDisputeStrategy() {
                         Strategy: {opp.recommendedStrategy}
                       </p>
                     </div>
-                    <div className="text-right ml-3">
-                      <div className="text-sm font-bold text-green-300">
-                        {opp.successProbability}%
-                      </div>
-                      <div className="text-xs opacity-75">success</div>
-                      <div className="text-sm font-bold text-yellow-300 mt-1">
-                        +{opp.estimatedImpact}
-                      </div>
-                      <div className="text-xs opacity-75">points</div>
-                    </div>
                   </div>
                   <div className="flex items-center gap-2 text-xs mt-2">
                     <span className="opacity-75">⏱️ {opp.timeline}</span>
@@ -308,12 +246,6 @@ export default function AIDisputeStrategy() {
                         Best for: {template.bestFor.join(", ")}
                       </div>
                     </div>
-                    <div className="text-right ml-3">
-                      <div className="text-lg font-bold text-green-300">
-                        {template.successRate}%
-                      </div>
-                      <div className="text-xs opacity-75">success rate</div>
-                    </div>
                   </div>
                 </div>
               ))}
@@ -325,7 +257,7 @@ export default function AIDisputeStrategy() {
             <div className="mb-6">
               <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
                 <span></span>
-                <span>Evidence Strength Assessment</span>
+                <span>Evidence To Gather</span>
               </h4>
               <div className="space-y-2">
                 {data.evidenceAssessments.slice(0, 3).map((assessment, idx) => (
@@ -339,11 +271,6 @@ export default function AIDisputeStrategy() {
                           <span className="font-medium text-sm">
                             {assessment.itemDescription}
                           </span>
-                          <span
-                            className={`text-xs px-2 py-1 rounded font-semibold ${getEvidenceColor(assessment.evidenceStrength)}`}
-                          >
-                            {assessment.evidenceStrength}
-                          </span>
                         </div>
                         {assessment.missingEvidence.length > 0 && (
                           <div className="text-xs opacity-75 mb-2">
@@ -353,12 +280,6 @@ export default function AIDisputeStrategy() {
                         <p className="text-xs bg-white/10 rounded px-2 py-1">
                           {assessment.recommendations[0]}
                         </p>
-                      </div>
-                      <div className="text-right ml-3">
-                        <div className="text-lg font-bold">
-                          {assessment.strengthScore}/100
-                        </div>
-                        <div className="text-xs opacity-75">strength</div>
                       </div>
                     </div>
                   </div>
@@ -371,7 +292,7 @@ export default function AIDisputeStrategy() {
           <div className="mb-6">
             <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
               <span>⏰</span>
-              <span>Resolution Timeline Predictions</span>
+              <span>Resolution Timelines</span>
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {data.timelinePredictions.slice(0, 2).map((prediction, idx) => (
@@ -386,9 +307,6 @@ export default function AIDisputeStrategy() {
                     <span className="text-lg font-bold">
                       {prediction.estimatedDays} days
                     </span>
-                  </div>
-                  <div className="text-xs opacity-75 mb-2">
-                    {prediction.confidence}% confidence
                   </div>
                   <div className="space-y-1">
                     {prediction.milestones

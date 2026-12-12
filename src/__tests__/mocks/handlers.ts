@@ -605,8 +605,6 @@ export const handlers = [
       return res(
         ctx.json({
           data: {
-            strategyScore: 85,
-            overallSuccessScore: 85,
             disputes: [
               {
                 id: "1",
@@ -614,8 +612,6 @@ export const handlers = [
                 itemDescription:
                   "Late payment on Chase Bank credit card - March 2024",
                 bureau: "equifax",
-                successProbability: 65,
-                estimatedImpact: 35,
                 recommendedStrategy: "Goodwill Letter",
                 strategyDescription:
                   "Request goodwill adjustment from creditor based on positive payment history",
@@ -641,8 +637,6 @@ export const handlers = [
                 itemDescription:
                   "Late payment on Chase Bank credit card - March 2024",
                 bureau: "equifax",
-                successProbability: 65,
-                estimatedImpact: 35,
                 recommendedStrategy: "Goodwill Letter",
                 strategyDescription:
                   "Request goodwill adjustment from creditor based on positive payment history",
@@ -657,7 +651,6 @@ export const handlers = [
                 name: "Goodwill Adjustment Request",
                 description:
                   "Template for requesting goodwill removal of late payment",
-                successRate: 65,
                 bestFor: [
                   "Late payments",
                   "Good payment history",
@@ -677,7 +670,6 @@ export const handlers = [
                 itemId: "1",
                 itemDescription: "Late payment on Chase Bank",
                 evidenceStrength: "moderate",
-                strengthScore: 70,
                 missingEvidence: [
                   "Payment history documentation",
                   "Proof of circumstances",
@@ -692,7 +684,6 @@ export const handlers = [
               {
                 disputeType: "Goodwill Letter",
                 estimatedDays: 37,
-                confidence: 75,
                 milestones: [
                   { day: 0, event: "Send goodwill letter" },
                   { day: 14, event: "Follow up if no response" },
@@ -997,8 +988,7 @@ export const handlers = [
                 title: "Dispute collection account",
                 description: "Collection reported by Example Collections",
                 category: "dispute",
-                impact: 22,
-                successProbability: 68,
+                impact: null,
                 timeframe: "30 days",
                 difficulty: "medium",
                 priority: "critical",
@@ -1015,7 +1005,6 @@ export const handlers = [
                 description: "Pay down $3,500 across 1 revolving account",
                 category: "utilization",
                 impact: 18,
-                successProbability: 90,
                 timeframe: "60 days",
                 difficulty: "medium",
                 priority: "high",
@@ -1024,21 +1013,14 @@ export const handlers = [
                 timeframeDays: 60,
               },
             ],
+            // Disputes carry no point estimate (impact: null), so only the
+            // modelled utilization paydown appears here, as in the route.
             impactPredictions: [
-              {
-                action: "Dispute collection account",
-                currentScore: 640,
-                predictedScore: 662,
-                scoreIncrease: 22,
-                confidence: 70,
-                timeToImpact: "30 days",
-              },
               {
                 action: "Reduce revolving utilization to 10%",
                 currentScore: 640,
                 predictedScore: 658,
                 scoreIncrease: 18,
-                confidence: 90,
                 timeToImpact: "60 days",
               },
             ],
@@ -1047,22 +1029,20 @@ export const handlers = [
                 phase: "Phase 1: Immediate actions (0-30 days)",
                 duration: "30 days",
                 actions: ["Dispute collection account"],
-                expectedScoreRange: { min: 640, max: 662 },
+                expectedScoreRange: { min: 640, max: 640 },
                 milestones: ["Dispute collection account — 30 days"],
               },
               {
                 phase: "Phase 2: Follow-through (30-60 days)",
                 duration: "30 days",
                 actions: ["Reduce revolving utilization to 10%"],
-                expectedScoreRange: { min: 662, max: 680 },
+                expectedScoreRange: { min: 640, max: 658 },
                 milestones: ["Reduce revolving utilization to 10% — 60 days"],
               },
             ],
             successMetrics: {
-              overallSuccessProbability: 68,
-              estimatedScoreIncrease: 40,
+              estimatedScoreIncrease: 18,
               estimatedTimeframe: "60 days",
-              confidenceLevel: "medium",
               riskFactors: [
                 "Bureau may verify the collection as reported",
               ],
@@ -1080,11 +1060,10 @@ export const handlers = [
                   "An accurate item that is verified will stay on the report",
                 ],
                 bestFor: ["Reports carrying items you believe are inaccurate"],
-                expectedOutcome: "Up to 22 points in about 30 days",
-                successRate: 68,
+                expectedOutcome:
+                  "The bureau investigates; inaccurate items are corrected or removed",
               },
             ],
-            repairScore: 54,
             quickWins: ["Pay $3,500 before the next statement close"],
           },
           _meta: {

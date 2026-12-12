@@ -94,7 +94,8 @@ describe("MLPredictionModels runtime shape guarantees", () => {
     ]);
 
     expect(prediction.expected_outcomes.timeline_breakdown).toEqual({});
-    expect(prediction.success_probability).toBeGreaterThan(0);
+    // No outcome data backs a probability here, so none is claimed (G-010).
+    expect(prediction.success_probability).toBeNull();
     expect(Number.isNaN(prediction.predicted_timeline)).toBe(false);
   });
 

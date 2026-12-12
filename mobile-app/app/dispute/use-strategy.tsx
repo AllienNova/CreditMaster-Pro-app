@@ -179,11 +179,6 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
         <View style={styles.section}>
           <View style={styles.metaRow}>
             <View style={styles.badge}>
-              <Text style={[styles.badgeText, { color: lightTheme.colors.success }]}>
-                {strategy.successRate}% success
-              </Text>
-            </View>
-            <View style={styles.badge}>
               <Ionicons name="time-outline" size={14} color={lightTheme.colors.textSecondary} />
               <Text style={styles.badgeText}>{strategy.timeline}</Text>
             </View>

@@ -30,16 +30,12 @@ export interface Dispute {
   status: "draft" | "pending" | "in_review" | "resolved" | "rejected";
   reason: string;
   submittedDate?: Date;
-  estimatedImpact: number;
-  confidenceScore: number;
 }
 
 export interface DisputeStats {
   total: number;
   pending: number;
   resolved: number;
-  successRate: number;
-  estimatedScoreGain: number;
 }
 
 export interface DisputeTrackerScreenProps {
@@ -118,12 +114,6 @@ export function DisputeTrackerScreen({
               <Text style={styles.statValue}>{stats.total}</Text>
               <Text style={styles.statLabel}>Total Disputes</Text>
             </View>
-            <View style={styles.statRow}>
-              <Text style={[styles.statValue, { color: "#10B981" }]}>
-                +{stats.estimatedScoreGain}
-              </Text>
-              <Text style={styles.statLabel}>Est. Score Gain</Text>
-            </View>
           </View>
         </View>
 
@@ -176,16 +166,6 @@ export function DisputeTrackerScreen({
           )}
         </ScrollView>
       </View>
-
-      {/* Success Rate Banner */}
-      {stats.successRate > 0 && (
-        <View style={styles.successBanner}>
-          <Text style={styles.successText}>
-            🎯 {stats.successRate.toFixed(0)}% Success Rate • {stats.resolved}{" "}
-            disputes resolved
-          </Text>
-        </View>
-      )}
 
       {/* Dispute List */}
       <FlatList
@@ -275,27 +255,6 @@ function DisputeCard({ dispute, onPress, onSend }: DisputeCardProps) {
 
         {/* Footer */}
         <View style={styles.cardFooter}>
-          <View style={styles.impactContainer}>
-            <Text style={styles.impactLabel}>Est. Impact</Text>
-            <Text style={styles.impactValue}>
-              +{dispute.estimatedImpact} pts
-            </Text>
-          </View>
-          <View style={styles.confidenceContainer}>
-            <Text style={styles.confidenceLabel}>Confidence</Text>
-            <View style={styles.confidenceBar}>
-              <View
-                style={[
-                  styles.confidenceFill,
-                  { width: `${dispute.confidenceScore * 100}%` },
-                ]}
-              />
-            </View>
-            <Text style={styles.confidenceValue}>
-              {(dispute.confidenceScore * 100).toFixed(0)}%
-            </Text>
-          </View>
-
           {dispute.status === "draft" && (
             <TouchableOpacity style={styles.sendButton} onPress={onSend}>
               <Text style={styles.sendButtonText}>Send</Text>
@@ -411,16 +370,6 @@ const styles = StyleSheet.create({
   pillTextActive: {
     color: "#fff",
   },
-  successBanner: {
-    backgroundColor: "#10B98120",
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-  },
-  successText: {
-    fontSize: 13,
-    color: "#10B981",
-    textAlign: "center",
-  },
   listContent: {
     padding: 16,
     paddingBottom: 80,
@@ -476,42 +425,6 @@ const styles = StyleSheet.create({
   cardFooter: {
     flexDirection: "row",
     alignItems: "center",
-  },
-  impactContainer: {
-    marginRight: 16,
-  },
-  impactLabel: {
-    fontSize: 10,
-    color: theme.colors.textSecondary,
-  },
-  impactValue: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#10B981",
-  },
-  confidenceContainer: {
-    flex: 1,
-  },
-  confidenceLabel: {
-    fontSize: 10,
-    color: theme.colors.textSecondary,
-  },
-  confidenceBar: {
-    height: 4,
-    backgroundColor: theme.colors.border,
-    borderRadius: 2,
-    marginTop: 4,
-    overflow: "hidden",
-  },
-  confidenceFill: {
-    height: "100%",
-    backgroundColor: theme.colors.primary,
-    borderRadius: 2,
-  },
-  confidenceValue: {
-    fontSize: 10,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
   },
   sendButton: {
     backgroundColor: theme.colors.primary,

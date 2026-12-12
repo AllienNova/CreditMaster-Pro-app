@@ -8,9 +8,10 @@
  * - ML-enhanced strategy scoring
  * - Feature extraction from credit items
  * - Applicability filtering
- * - Success probability prediction
  * - Timeline estimation
- * - ROI calculation
+ *
+ * No success probability or expected score gain is produced. Both were built
+ * from per-strategy success rates that had no outcome data behind them (G-010).
  */
 
 import { Strategy } from "@/types/student-loan";
@@ -60,12 +61,10 @@ export interface UserProfile {
 export interface StrategyRecommendation {
   strategy: Strategy;
   score: number; // 0-100
-  successProbability: number; // 0-1
   estimatedTimeline: string;
   requiredActions: string[];
   legalBasis: string;
   reasoning: string;
-  roi: number; // Expected credit score improvement
   confidence: number; // ML confidence 0-1
 }
 
@@ -82,7 +81,7 @@ export interface FeatureVector {
   utilization: number;
 
   // Strategy features
-  strategySuccessRate: number;
+  strategyPriority: number;
   strategyTier: number;
 
   // Contextual features
@@ -138,8 +137,12 @@ class MLStrategyIntegration {
         recommendations.push(recommendation);
       }
 
-      // 4. Sort by score (descending) and return top 5
-      recommendations.sort((a, b) => b.score - a.score);
+      // 4. Catalogue priority order (1 = first), top 5. Every term of the
+      // composite score except the tier bonus is the same for all strategies
+      // on one item, so this is the order the score has always produced.
+      recommendations.sort(
+        (a, b) => a.strategy.priority - b.strategy.priority,
+      );
       return recommendations.slice(0, 5);
     } catch (error) {
       // MLStrategyIntegration error: Error recommending strategies
@@ -177,8 +180,8 @@ class MLStrategyIntegration {
       bureauType: creditItem.bureau,
     });
 
-    // Calculate composite score (0-100)
-    const baseScore = strategy.success_rate * 100; // 40-85
+    // Calculate composite score (0-100). There is no per-strategy success-rate
+    // term: those rates had no outcome data behind them (G-010).
     const mlScore = mlPrediction.probability * 100; // 0-100
     const confidenceBonus = mlPrediction.confidence * 10; // 0-10
     const tierBonus = (5 - strategy.tier) * 5; // 0-20 (higher tier = higher bonus)
@@ -188,8 +191,7 @@ class MLStrategyIntegration {
       0,
       Math.min(
         100,
-        baseScore * 0.4 +
-          mlScore * 0.3 +
+        mlScore * 0.3 +
           confidenceBonus +
           tierBonus -
           attemptPenalty,
@@ -204,10 +206,6 @@ class MLStrategyIntegration {
       Math.min(100, compositeScore + utilizationAdjustment - repetitionPenalty),
     );
 
-    // Calculate success probability (weighted average)
-    const successProbability =
-      strategy.success_rate * 0.6 + mlPrediction.probability * 0.4;
-
     // Estimate timeline
     const estimatedTimeline = this.estimateTimeline(strategy, creditItem);
 
@@ -215,30 +213,15 @@ class MLStrategyIntegration {
     const requiredActions = this.generateRequiredActions(strategy, creditItem);
 
     // Generate reasoning
-    const reasoning = this.generateReasoning(
-      strategy,
-      creditItem,
-      successProbability,
-      mlPrediction.confidence,
-    );
-
-    // Calculate ROI (expected credit score improvement)
-    const roi = this.calculateROI(
-      strategy,
-      creditItem,
-      userProfile,
-      successProbability,
-    );
+    const reasoning = this.generateReasoning(strategy, creditItem);
 
     return {
       strategy,
       score: finalScore,
-      successProbability,
       estimatedTimeline,
       requiredActions,
       legalBasis: strategy.legal_basis,
       reasoning,
-      roi,
       confidence: mlPrediction.confidence,
     };
   }
@@ -260,7 +243,7 @@ class MLStrategyIntegration {
       accountAge: userProfile.accountAge,
       paymentHistory: userProfile.paymentHistory,
       utilization: userProfile.utilization,
-      strategySuccessRate: strategy.success_rate,
+      strategyPriority: strategy.priority,
       strategyTier: strategy.tier,
       previousAttempts,
       bureauType: creditItem.bureau,
@@ -405,54 +388,18 @@ class MLStrategyIntegration {
   }
 
   /**
-   * Generate reasoning for recommendation
+   * Generate reasoning for recommendation. States the legal basis and fit;
+   * no success figure is claimed (G-010).
    */
   private generateReasoning(
     strategy: Strategy,
     creditItem: CreditItem,
-    successProbability: number,
-    confidence: number,
   ): string {
-    const successPercent = Math.round(successProbability * 100);
-    const confidencePercent = Math.round(confidence * 100);
-
     return (
-      `This strategy has a ${successPercent}% predicted success rate for ${creditItem.type} items. ` +
-      `ML confidence: ${confidencePercent}%. ` +
+      `Applies to ${creditItem.type} items. ` +
       `Legal basis: ${strategy.legal_basis}. ` +
       `Recommended for ${strategy.target_items.join(", ")} items.`
     );
-  }
-
-  /**
-   * Calculate ROI (expected credit score improvement)
-   */
-  private calculateROI(
-    strategy: Strategy,
-    creditItem: CreditItem,
-    userProfile: UserProfile,
-    successProbability: number,
-  ): number {
-    // Base impact by item type
-    const baseImpact =
-      {
-        collection: 30,
-        charge_off: 40,
-        late_payment: 20,
-        inquiry: 5,
-        public_record: 50,
-        account: 25,
-      }[creditItem.type] || 20;
-
-    // Adjust for item amount (higher amounts = higher impact)
-    const amountMultiplier = creditItem.amount
-      ? Math.min(2, 1 + creditItem.amount / 10000)
-      : 1;
-
-    // Adjust for success probability
-    const expectedImpact = baseImpact * amountMultiplier * successProbability;
-
-    return Math.round(expectedImpact);
   }
 }
 

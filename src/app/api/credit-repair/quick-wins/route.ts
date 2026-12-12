@@ -63,13 +63,10 @@ export const GET = withAuth(
             title: quickWin.title,
             description: quickWin.description,
             steps: quickWin.steps,
-            successRate: quickWin.successRate,
             cost: quickWin.cost,
           },
           status: "pending",
-          impact: quickWin.impact,
           timeline: quickWin.timeline,
-          successRate: quickWin.successRate,
         });
       }
     }

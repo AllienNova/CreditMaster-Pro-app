@@ -5,9 +5,8 @@
  * id="recommend-strategy" and Next.js answered 405.
  *
  * The assertions that matter here are about HONESTY of the payload, not just
- * shape: `confidence` is the strategy's documented general success rate, and the
- * response has to say so rather than let a client read it as "we think this will
- * work for you".
+ * shape: no success figure reaches the client. The catalogue rate it used to
+ * carry as `confidence` had no outcome data behind it (G-010).
  */
 
 import { NextRequest } from "next/server";
@@ -46,7 +45,6 @@ const strategy = {
   name: "Debt Validation",
   description: "Force the collector to prove the debt.",
   whenToUse: ["a new collection account", "no prior dispute attempts"],
-  successRate: 78,
 };
 
 describe("POST /api/disputes/recommend-strategy", () => {
@@ -124,16 +122,15 @@ describe("POST /api/disputes/recommend-strategy", () => {
       expect(body.recommendations[0]).toMatchObject({
         strategyId: "debt-validation",
         name: "Debt Validation",
-        confidence: 78,
       });
     });
 
-    it("states that confidence is a general success rate, not a personal one", async () => {
-      // Without this, 78 reads as "we are 78% sure this will work for YOU" —
-      // a fabricated claim about someone's credit dispute.
+    it("carries no success figure: no confidence, no success rate (G-010)", async () => {
       const body = await (await POST(req({ disputeType: "collection" }))).json();
-      expect(body.confidenceBasis).toMatch(/general success rate/i);
-      expect(body.confidenceBasis).toMatch(/not a probability/i);
+      expect(body.recommendations[0]).not.toHaveProperty("confidence");
+      expect(body.recommendations[0]).not.toHaveProperty("successRate");
+      expect(body).not.toHaveProperty("confidenceBasis");
+      expect(JSON.stringify(body)).not.toMatch(/\d+\s*%/);
     });
 
     it("builds the reasoning from the strategy's own stated applicability", async () => {

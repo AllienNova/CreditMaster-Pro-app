@@ -50,22 +50,28 @@ describe("AIDisputeStrategy", () => {
       );
 
       expect(
-        screen.getByText(/Strategy recommendations and success predictions/i),
+        screen.getByText(
+          /Dispute opportunities and letter templates based on your accounts/i,
+        ),
       ).toBeInTheDocument();
     });
 
-    it("should display strategy score", async () => {
+    it("shows no success probability, score or percentage (G-010)", async () => {
       renderWithProviders(<AIDisputeStrategy />);
 
       await waitFor(
         () => {
-          expect(screen.getByText(/Success Probability/i)).toBeInTheDocument();
+          expect(
+            screen.getByText(/Top Dispute Opportunities/i),
+          ).toBeInTheDocument();
         },
         { timeout: 3000 },
       );
 
-      // Score of 85% from mock data
-      expect(screen.getByText(/85%/)).toBeInTheDocument();
+      // A bureau's or creditor's decision has no outcome data behind it, so
+      // the component no longer renders a probability, a rate or a score.
+      expect(screen.queryByText(/Success Probability/i)).not.toBeInTheDocument();
+      expect(screen.queryAllByText(/\d+\s*%/)).toHaveLength(0);
     });
 
     it("should display dispute information", async () => {
@@ -105,13 +111,8 @@ describe("AIDisputeStrategy", () => {
       const goodwillElements = screen.getAllByText(/Goodwill Letter/i);
       expect(goodwillElements.length).toBeGreaterThan(0);
 
-      // Check for success probability - use getAllByText since 65% appears multiple times
-      const successElements = screen.getAllByText(/65%/i);
-      expect(successElements.length).toBeGreaterThan(0);
-
-      // Check for estimated impact - use getAllByText since +35 appears multiple times
-      const impactElements = screen.getAllByText(/\+35/);
-      expect(impactElements.length).toBeGreaterThan(0);
+      // No per-opportunity probability or point estimate is rendered.
+      expect(screen.queryAllByText(/\+\d+\s*(pts|points)?$/)).toHaveLength(0);
     });
 
     it("should display timeframe estimates", async () => {
@@ -164,9 +165,8 @@ describe("AIDisputeStrategy", () => {
         screen.getByText(/Goodwill Adjustment Request/i),
       ).toBeInTheDocument();
 
-      // Check for success rate - use getAllByText since 65% appears multiple times
-      const successRateElements = screen.getAllByText(/65%/i);
-      expect(successRateElements.length).toBeGreaterThan(0);
+      // Templates carry no success rate.
+      expect(screen.queryByText(/success rate/i)).not.toBeInTheDocument();
     });
   });
 

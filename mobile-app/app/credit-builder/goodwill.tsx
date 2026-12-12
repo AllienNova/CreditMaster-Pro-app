@@ -23,31 +23,26 @@ const LETTER_TEMPLATES = [
     id: "first_late",
     title: "First-Time Late Payment",
     description: "For your first late payment with a creditor",
-    successRate: 65,
   },
   {
     id: "hardship",
     title: "Financial Hardship",
     description: "When you experienced temporary financial difficulty",
-    successRate: 55,
   },
   {
     id: "loyal_customer",
     title: "Loyal Customer Appeal",
     description: "For long-standing accounts with good history",
-    successRate: 60,
   },
   {
     id: "medical",
     title: "Medical Emergency",
     description: "When medical issues caused the late payment",
-    successRate: 70,
   },
   {
     id: "general",
     title: "General Goodwill",
     description: "Standard request for payment removal",
-    successRate: 45,
   },
 ];
 
@@ -133,30 +128,6 @@ export default function GoodwillScreen() {
                   <Text style={styles.templateDescription}>
                     {template.description}
                   </Text>
-                </View>
-                <View style={styles.templateRight}>
-                  <View
-                    style={[
-                      styles.successBadge,
-                      {
-                        backgroundColor:
-                          template.successRate >= 60 ? "#D1FAE5" : "#FEF3C7",
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.successText,
-                        {
-                          color:
-                            template.successRate >= 60 ? "#059669" : "#D97706",
-                        },
-                      ]}
-                    >
-                      {template.successRate}%
-                    </Text>
-                  </View>
-                  <Text style={styles.successLabel}>success</Text>
                 </View>
               </View>
               {selectedTemplate === template.id && (
@@ -282,14 +253,6 @@ const styles = StyleSheet.create({
   templateTitle: { fontSize: 15, fontWeight: "600", color: theme.colors.text },
   templateDescription: {
     fontSize: 13,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  templateRight: { alignItems: "center" },
-  successBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  successText: { fontSize: 14, fontWeight: "600" },
-  successLabel: {
-    fontSize: 11,
     color: theme.colors.textSecondary,
     marginTop: 2,
   },

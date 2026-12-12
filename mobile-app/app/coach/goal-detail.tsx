@@ -371,19 +371,6 @@ export default function GoalDetailScreen() {
                       scenario.projectedCompletionDate,
                     ).toLocaleDateString()}
                   </Text>
-                  <Text
-                    style={[
-                      styles.scenarioProb,
-                      {
-                        color:
-                          scenario.probabilityOfSuccess >= 80
-                            ? "#22c55e"
-                            : "#eab308",
-                      },
-                    ]}
-                  >
-                    {scenario.probabilityOfSuccess}% success probability
-                  </Text>
                 </View>
               ))}
           </View>
@@ -478,5 +465,4 @@ const styles = StyleSheet.create({
   },
   scenarioName: { fontSize: 14, fontWeight: "600" },
   scenarioDetail: { fontSize: 12, marginTop: 4 },
-  scenarioProb: { fontSize: 12, fontWeight: "600", marginTop: 4 },
 });

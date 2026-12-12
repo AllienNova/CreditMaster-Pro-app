@@ -68,7 +68,6 @@ const BUREAU_STRATEGY = {
   id: "escalation_tactics",
   name: "Multi-Level Escalation",
   description: "Escalate a dispute the bureau verified",
-  successRate: 72,
   difficulty: "advanced",
   riskLevel: "medium",
   timeline: "60–90 days",
@@ -138,6 +137,12 @@ describe("a letter to a bureau", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(screen.queryByLabelText("The collection agency's mailing address")).toBeNull();
     expect(mockGetStrategy).toHaveBeenCalledWith("escalation_tactics");
+  });
+
+  it("shows no success percentage for the strategy (G-010)", async () => {
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The item you are disputing");
+    expect(screen.queryAllByText(/%\s*success/i)).toHaveLength(0);
   });
 
   it("writes only once every required input and the bureau are given", async () => {

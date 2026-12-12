@@ -162,7 +162,7 @@ describe("DisputeService", () => {
     it("should return identity_theft strategy for not_mine inaccuracy", async () => {
       const result = await disputeService.selectStrategy(dummyItem, "not_mine");
       expect(result.strategy).toBe("identity_theft");
-      expect(result.successRate).toBe(85);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should return basic_dispute strategy for incorrect_balance", async () => {
@@ -171,7 +171,7 @@ describe("DisputeService", () => {
         "incorrect_balance",
       );
       expect(result.strategy).toBe("basic_dispute");
-      expect(result.successRate).toBe(70);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should return method_of_verification for incorrect_payment_history", async () => {
@@ -180,13 +180,13 @@ describe("DisputeService", () => {
         "incorrect_payment_history",
       );
       expect(result.strategy).toBe("method_of_verification");
-      expect(result.successRate).toBe(65);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should return statute_of_limitations for outdated", async () => {
       const result = await disputeService.selectStrategy(dummyItem, "outdated");
       expect(result.strategy).toBe("statute_of_limitations");
-      expect(result.successRate).toBe(95);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should return identity_theft strategy for identity_theft", async () => {
@@ -195,25 +195,25 @@ describe("DisputeService", () => {
         "identity_theft",
       );
       expect(result.strategy).toBe("identity_theft");
-      expect(result.successRate).toBe(90);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should return basic_dispute for duplicate", async () => {
       const result = await disputeService.selectStrategy(dummyItem, "duplicate");
       expect(result.strategy).toBe("basic_dispute");
-      expect(result.successRate).toBe(90);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should return mixed_file strategy for mixed_file", async () => {
       const result = await disputeService.selectStrategy(dummyItem, "mixed_file");
       expect(result.strategy).toBe("mixed_file");
-      expect(result.successRate).toBe(85);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should return basic_dispute for other inaccuracy", async () => {
       const result = await disputeService.selectStrategy(dummyItem, "other");
       expect(result.strategy).toBe("basic_dispute");
-      expect(result.successRate).toBe(60);
+      expect(result).not.toHaveProperty("successRate");
     });
 
     it("should include legal basis in every strategy", async () => {

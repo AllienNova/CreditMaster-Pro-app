@@ -238,7 +238,7 @@ export default function CreditRepairDashboard({
                 Quick Wins - Start Here!
               </h3>
               <p className="text-gray-600 dark:text-slate-300">
-                These actions can improve your score in 30 days or less
+                Actions you can start now that report within about 30 days
               </p>
             </div>
             {quickWins.map((win) => (
@@ -269,11 +269,6 @@ export default function CreditRepairDashboard({
                     </p>
                     <div className="flex items-center gap-4 text-sm">
                       <div className="flex items-center gap-1">
-                        <span className="text-green-600 font-semibold">
-                          +{win.impact} points
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1">
                         <span className="text-gray-500 dark:text-slate-400">
                           ⏱️ {win.timeline}
                         </span>
@@ -281,11 +276,6 @@ export default function CreditRepairDashboard({
                       <div className="flex items-center gap-1">
                         <span className="text-gray-500 dark:text-slate-400">
                           ${win.cost}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="text-blue-600">
-                          {win.successRate}% success rate
                         </span>
                       </div>
                     </div>
@@ -343,9 +333,6 @@ export default function CreditRepairDashboard({
                     </span>
                     <span className="text-gray-500 dark:text-slate-400">
                       ⏱️ {opp.timeline}
-                    </span>
-                    <span className="text-blue-600">
-                      {opp.successRate}% success
                     </span>
                   </div>
                 </div>

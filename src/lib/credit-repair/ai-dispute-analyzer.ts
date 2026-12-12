@@ -29,7 +29,13 @@ export interface DisputeReason {
   code: string;
   description: string;
   legalBasis: string;
-  successRate: number;
+  /**
+   * Order in which to try this reason when several apply: 1 = try first, and
+   * equal values tie. An ordinal, not a rate. No outcome data exists behind any
+   * success figure for these reasons (G-010), so none is stored, and this
+   * field must never be rendered or passed to a model as a likelihood.
+   */
+  priority: number;
   timeToResolve: number; // Days
 }
 
@@ -39,9 +45,13 @@ export interface DisputeStrategy {
   primaryReason: DisputeReason;
   letterTemplate: string;
   supportingDocuments: string[];
-  confidenceScore: number;
+  /**
+   * Facts about the item that make it harder for a furnisher to verify (for
+   * example, no account number reported). Used only to order items whose
+   * primary reasons tie; not a likelihood.
+   */
+  verificationFactors: string[];
   estimatedImpact: {
-    scoreIncrease: number;
     timeframe: string;
   };
   aiAnalysis: string;
@@ -54,9 +64,7 @@ export interface DisputeAnalysisResult {
   strategies: DisputeStrategy[];
   prioritizedItems: string[]; // Item IDs in priority order
   overallImpact: {
-    potentialScoreIncrease: number;
     estimatedTimeframe: string;
-    successProbability: number;
   };
   summary: string;
 }
@@ -66,47 +74,55 @@ export interface AnalyzerConfig {
   currentScore?: number;
   targetScore?: number;
   aggressiveness: "conservative" | "moderate" | "aggressive";
-  prioritize: "score_impact" | "success_rate" | "time_to_resolve";
+  /**
+   * reason_priority: items whose primary reason has the lowest `priority`
+   * first. time_to_resolve: shortest statutory window first. There is no
+   * score-impact ordering: no outcome data supports a per-item point estimate.
+   */
+  prioritize: "reason_priority" | "time_to_resolve";
 }
 
 // ============================================================================
 // DISPUTE REASONS DATABASE
 // ============================================================================
 
+// `priority` reproduces the order this catalogue has always been tried in.
+// It replaced per-reason "success rates" that no outcome data supported.
+
 export const DISPUTE_REASONS: Record<string, DisputeReason> = {
   NOT_MINE: {
     code: "NOT_MINE",
     description: "This account does not belong to me",
     legalBasis: "FCRA Section 611 - Procedure in case of disputed accuracy",
-    successRate: 0.65,
+    priority: 6,
     timeToResolve: 30,
   },
   INCORRECT_BALANCE: {
     code: "INCORRECT_BALANCE",
     description: "The balance reported is incorrect",
     legalBasis: "FCRA Section 623 - Responsibilities of furnishers",
-    successRate: 0.55,
+    priority: 8,
     timeToResolve: 30,
   },
   INCORRECT_STATUS: {
     code: "INCORRECT_STATUS",
     description: "The account status is being reported incorrectly",
     legalBasis: "FCRA Section 623(a)(2) - Duty to correct and update",
-    successRate: 0.5,
+    priority: 9,
     timeToResolve: 30,
   },
   INCORRECT_DATE: {
     code: "INCORRECT_DATE",
     description: "The dates reported are inaccurate",
     legalBasis: "FCRA Section 605 - Requirements relating to information",
-    successRate: 0.6,
+    priority: 7,
     timeToResolve: 30,
   },
   PAID_COLLECTION: {
     code: "PAID_COLLECTION",
     description: "This collection was paid but still shows as unpaid",
     legalBasis: "FCRA Section 623(a)(2) - Duty to correct and update",
-    successRate: 0.7,
+    priority: 5,
     timeToResolve: 30,
   },
   OBSOLETE_DEBT: {
@@ -114,21 +130,21 @@ export const DISPUTE_REASONS: Record<string, DisputeReason> = {
     description: "This account is beyond the 7-year reporting period",
     legalBasis:
       "FCRA Section 605(a) - Information excluded from consumer reports",
-    successRate: 0.85,
+    priority: 2,
     timeToResolve: 30,
   },
   DUPLICATE_ACCOUNT: {
     code: "DUPLICATE_ACCOUNT",
     description: "This account is being reported multiple times",
     legalBasis: "FCRA Section 611(a)(5)(A) - Reinvestigation requirements",
-    successRate: 0.75,
+    priority: 4,
     timeToResolve: 30,
   },
   UNAUTHORIZED_INQUIRY: {
     code: "UNAUTHORIZED_INQUIRY",
     description: "I did not authorize this credit inquiry",
     legalBasis: "FCRA Section 604 - Permissible purposes of consumer reports",
-    successRate: 0.8,
+    priority: 3,
     timeToResolve: 30,
   },
   IDENTITY_THEFT: {
@@ -136,7 +152,7 @@ export const DISPUTE_REASONS: Record<string, DisputeReason> = {
     description: "This account was opened fraudulently due to identity theft",
     legalBasis:
       "FCRA Section 605B - Block of information resulting from identity theft",
-    successRate: 0.9,
+    priority: 1,
     timeToResolve: 45,
   },
   MIXED_FILE: {
@@ -144,21 +160,21 @@ export const DISPUTE_REASONS: Record<string, DisputeReason> = {
     description:
       "Information from another consumer has been mixed into my file",
     legalBasis: "FCRA Section 607(b) - Accuracy of report",
-    successRate: 0.7,
+    priority: 5,
     timeToResolve: 45,
   },
   LATE_PAYMENT_INCORRECT: {
     code: "LATE_PAYMENT_INCORRECT",
     description: "The late payment history is inaccurate",
     legalBasis: "FCRA Section 623(a)(1) - Duty to provide accurate information",
-    successRate: 0.45,
+    priority: 10,
     timeToResolve: 30,
   },
   RE_AGING: {
     code: "RE_AGING",
     description: "The account date has been illegally re-aged",
     legalBasis: "FCRA Section 605(c) - Running of reporting period",
-    successRate: 0.8,
+    priority: 3,
     timeToResolve: 30,
   },
 };
@@ -310,7 +326,7 @@ export class AIDisputeAnalyzer {
     const primaryReason = this.selectPrimaryReason(applicableReasons);
     const letterTemplate = this.generateLetter(item, primaryReason);
     const supportingDocuments = this.identifyDocuments(item, primaryReason);
-    const estimatedImpact = this.estimateImpact(item);
+    const estimatedImpact = { timeframe: "30-45 days" };
     const aiAnalysis = this.generateAIAnalysis(item, applicableReasons);
     const warnings = this.identifyWarnings(item);
 
@@ -320,7 +336,7 @@ export class AIDisputeAnalyzer {
       primaryReason,
       letterTemplate,
       supportingDocuments,
-      confidenceScore: this.calculateConfidence(item, primaryReason),
+      verificationFactors: this.identifyVerificationFactors(item),
       estimatedImpact,
       aiAnalysis,
       alternativeStrategies: applicableReasons.slice(1),
@@ -343,8 +359,8 @@ export class AIDisputeAnalyzer {
     // The date this needs does not exist in `credit_accounts`; there is no
     // first-delinquency column. Inferring it from `opened_date` produced
     // exactly that wrong advice — a 2019 account was ranked as the user's top
-    // dispute opportunity, because OBSOLETE_DEBT carries one of the
-    // catalogue's highest success rates and therefore won the primary slot.
+    // dispute opportunity, because OBSOLETE_DEBT sits near the top of the
+    // catalogue's priority order and therefore won the primary slot.
     //
     // The reason stays in DISPUTE_REASONS so a user can still choose it
     // knowingly. Restoring the automatic inference needs the first-delinquency
@@ -380,15 +396,12 @@ export class AIDisputeAnalyzer {
       reasons.push(DISPUTE_REASONS.INCORRECT_BALANCE);
     }
 
-    // Sort by success rate based on aggressiveness
+    // Catalogue priority order, or fastest statutory window when aggressive.
     return reasons.sort((a, b) => {
-      if (this.config.aggressiveness === "conservative") {
-        return b.successRate - a.successRate;
-      } else if (this.config.aggressiveness === "aggressive") {
-        // Prioritize higher impact but lower success rate options
+      if (this.config.aggressiveness === "aggressive") {
         return a.timeToResolve - b.timeToResolve;
       }
-      return b.successRate - a.successRate;
+      return a.priority - b.priority;
     });
   }
 
@@ -398,17 +411,13 @@ export class AIDisputeAnalyzer {
     }
 
     switch (this.config.prioritize) {
-      case "success_rate":
-        return reasons.reduce((a, b) =>
-          a.successRate > b.successRate ? a : b,
-        );
       case "time_to_resolve":
         return reasons.reduce((a, b) =>
           a.timeToResolve < b.timeToResolve ? a : b,
         );
-      case "score_impact":
+      case "reason_priority":
       default:
-        return reasons[0];
+        return reasons.reduce((a, b) => (a.priority < b.priority ? a : b));
     }
   }
 
@@ -499,32 +508,6 @@ export class AIDisputeAnalyzer {
     return docs;
   }
 
-  private estimateImpact(item: CreditReportItem): {
-    scoreIncrease: number;
-    timeframe: string;
-  } {
-    let scoreIncrease = 0;
-
-    if (item.type === "collection") {
-      scoreIncrease = 25 + Math.min(item.balance || 0, 1000) / 50;
-    } else if (item.type === "inquiry") {
-      scoreIncrease = 5;
-    } else if (item.status === "charged_off") {
-      scoreIncrease = 40;
-    } else if (item.paymentHistory?.includes("90")) {
-      scoreIncrease = 30;
-    } else if (item.paymentHistory?.includes("60")) {
-      scoreIncrease = 20;
-    } else if (item.paymentHistory?.includes("30")) {
-      scoreIncrease = 10;
-    }
-
-    return {
-      scoreIncrease: Math.round(scoreIncrease),
-      timeframe: "30-45 days",
-    };
-  }
-
   private generateAIAnalysis(
     item: CreditReportItem,
     reasons: DisputeReason[],
@@ -535,11 +518,6 @@ export class AIDisputeAnalyzer {
       analyses.push(
         `This collection account from ${item.creditorName} is negatively impacting your score.`,
       );
-      if (item.balance && item.balance < 500) {
-        analyses.push(
-          "Small balance collections often have lower verification rates and higher removal success.",
-        );
-      }
     }
 
     if (reasons.some((r) => r.code === "OBSOLETE_DEBT")) {
@@ -548,10 +526,10 @@ export class AIDisputeAnalyzer {
       );
     }
 
-    if (reasons[0].successRate > 0.7) {
-      analyses.push(
-        `The recommended dispute reason has a high historical success rate of ${(reasons[0].successRate * 100).toFixed(0)}%.`,
-      );
+    // No outcome data supports a success figure for any reason (G-010), so the
+    // analysis names the legal basis instead of a rate.
+    if (reasons.length > 0) {
+      analyses.push(`Recommended basis: ${reasons[0].legalBasis}.`);
     }
 
     return analyses.join(" ");
@@ -578,94 +556,72 @@ export class AIDisputeAnalyzer {
     return warnings;
   }
 
-  private calculateConfidence(
-    item: CreditReportItem,
-    reason: DisputeReason,
-  ): number {
-    let confidence = reason.successRate;
-
-    // Adjust based on item characteristics
+  /**
+   * Facts about the item that leave a furnisher less to verify against. They
+   * order items whose primary reasons tie; they are not odds of removal.
+   */
+  private identifyVerificationFactors(item: CreditReportItem): string[] {
+    const factors: string[] = [];
     if (item.type === "collection" && !item.accountNumber) {
-      confidence += 0.1; // Missing info helps disputes
+      factors.push("No account number is reported for this collection");
     }
-
     if (
       item.dateOpened &&
       Date.now() - item.dateOpened.getTime() > 5 * 365 * 24 * 60 * 60 * 1000
     ) {
-      confidence += 0.05; // Older accounts harder to verify
+      factors.push("The account was opened more than five years ago");
     }
-
-    return Math.min(0.95, confidence);
+    return factors;
   }
 
   private prioritizeItems(strategies: DisputeStrategy[]): string[] {
     return strategies
       .sort((a, b) => {
-        switch (this.config.prioritize) {
-          case "score_impact":
-            return (
-              b.estimatedImpact.scoreIncrease - a.estimatedImpact.scoreIncrease
-            );
-          case "success_rate":
-            return b.confidenceScore - a.confidenceScore;
-          case "time_to_resolve":
-            return (
-              a.primaryReason.timeToResolve - b.primaryReason.timeToResolve
-            );
-          default:
-            return (
-              b.estimatedImpact.scoreIncrease - a.estimatedImpact.scoreIncrease
-            );
+        if (this.config.prioritize === "time_to_resolve") {
+          return a.primaryReason.timeToResolve - b.primaryReason.timeToResolve;
         }
+        return (
+          a.primaryReason.priority - b.primaryReason.priority ||
+          b.verificationFactors.length - a.verificationFactors.length
+        );
       })
       .map((s) => s.itemId);
   }
 
   private calculateOverallImpact(
-    strategies: DisputeStrategy[],
-    prioritizedItems: string[],
+    _strategies: DisputeStrategy[],
+    _prioritizedItems: string[],
   ): DisputeAnalysisResult["overallImpact"] {
-    const topStrategies = prioritizedItems
-      .slice(0, 5)
-      .map((id) => strategies.find((s) => s.itemId === id)!)
-      .filter(Boolean);
-
-    const potentialScoreIncrease = topStrategies.reduce(
-      (sum, s) => sum + s.estimatedImpact.scoreIncrease * s.confidenceScore,
-      0,
-    );
-
-    // A user with nothing disputable is the common case, not an edge case, and
-    // dividing by zero here produced NaN — which serialises to null and reaches
-    // the UI as a missing score rather than an honest zero.
-    const avgConfidence = topStrategies.length
-      ? topStrategies.reduce((sum, s) => sum + s.confidenceScore, 0) /
-        topStrategies.length
-      : 0;
-
-    return {
-      potentialScoreIncrease: Math.round(potentialScoreIncrease),
-      estimatedTimeframe: "60-90 days",
-      successProbability: avgConfidence,
-    };
+    // No point gain or success probability is estimated: nothing in the system
+    // holds outcome data that could support either (G-010). The window is the
+    // FCRA reinvestigation period plus mailing time.
+    return { estimatedTimeframe: "60-90 days" };
   }
 
   private generateSummary(
     strategies: DisputeStrategy[],
     overallImpact: DisputeAnalysisResult["overallImpact"],
   ): string {
-    const highConfidence = strategies.filter(
-      (s) => s.confidenceScore > 0.7,
-    ).length;
     const totalItems = strategies.length;
-
     return (
-      `Analysis complete. Found ${totalItems} disputable items, with ${highConfidence} having high success probability. ` +
-      `If successful, these disputes could increase your score by approximately ${overallImpact.potentialScoreIncrease} points ` +
-      `within ${overallImpact.estimatedTimeframe}. Recommended approach: ${this.config.aggressiveness}.`
+      `Analysis complete. Found ${totalItems} disputable ${totalItems === 1 ? "item" : "items"}. ` +
+      `Allow about ${overallImpact.estimatedTimeframe} for these disputes, including the bureaus' 30-day investigation window. ` +
+      `Recommended approach: ${this.config.aggressiveness}.`
     );
   }
+}
+
+/**
+ * Effort a dispute asks of the user, read from the documents it needs: only the
+ * report copy is easy, one more document is medium, more than that is hard.
+ * A description of the paperwork, not of the odds.
+ */
+export function effortFromDocuments(
+  documents: string[],
+): "easy" | "medium" | "hard" {
+  if (documents.length <= 1) return "easy";
+  if (documents.length === 2) return "medium";
+  return "hard";
 }
 
 // Export factory

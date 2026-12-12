@@ -127,7 +127,7 @@ export interface GoalScenario {
   monthlyContribution: number;
   projectedCompletionDate: string;
   totalContributions: number;
-  probabilityOfSuccess: number;
+  // No probabilityOfSuccess: it had no outcome data behind it (G-010).
   assumptions: string[];
 }
 

@@ -142,7 +142,6 @@ export const mockAIData = {
     ],
   },
   disputes: {
-    strategyScore: 85,
     disputes: [],
   },
   investments: {
@@ -154,12 +153,9 @@ export const mockAIData = {
     milestones: [],
   },
   creditRepair: {
-    repairScore: 88,
     successMetrics: {
-      overallSuccessProbability: 82,
       estimatedScoreIncrease: 100,
       estimatedTimeframe: "90-120 days",
-      confidenceLevel: "high" as const,
       riskFactors: [],
     },
   },

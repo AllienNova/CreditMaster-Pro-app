@@ -11,6 +11,7 @@ import {
   CreditItem,
   UserProfile,
 } from "../ml-strategy-integration";
+import { ADVANCED_STRATEGIES } from "../index";
 
 describe("MLStrategyIntegration", () => {
   const mockCreditItem: CreditItem = {
@@ -61,13 +62,14 @@ describe("MLStrategyIntegration", () => {
       const rec = recommendations[0];
       expect(rec).toHaveProperty("strategy");
       expect(rec).toHaveProperty("score");
-      expect(rec).toHaveProperty("successProbability");
       expect(rec).toHaveProperty("estimatedTimeline");
       expect(rec).toHaveProperty("requiredActions");
       expect(rec).toHaveProperty("legalBasis");
       expect(rec).toHaveProperty("reasoning");
-      expect(rec).toHaveProperty("roi");
       expect(rec).toHaveProperty("confidence");
+      // No success probability or expected score gain (G-010).
+      expect(rec).not.toHaveProperty("successProbability");
+      expect(rec).not.toHaveProperty("roi");
     });
 
     it("should filter out previously attempted strategies", async () => {
@@ -91,17 +93,21 @@ describe("MLStrategyIntegration", () => {
       expect(hasFirstStrategy).toBe(false);
     });
 
-    it("should prioritize high-success-rate strategies", async () => {
+    it("should rank strategies in catalogue priority order", async () => {
       const recommendations = await mlStrategyIntegration.recommendStrategies(
         mockCreditItem,
         mockUserProfile,
         [],
       );
 
-      // Top recommendation should have high success rate
-      expect(recommendations[0].successProbability).toBeGreaterThan(0.5);
+      // Priority ascending (1 = first) ...
+      for (let i = 0; i < recommendations.length - 1; i++) {
+        expect(recommendations[i].strategy.priority).toBeLessThan(
+          recommendations[i + 1].strategy.priority,
+        );
+      }
 
-      // Recommendations should be sorted by score (descending)
+      // ... which is still score-descending, as the old sort was
       for (let i = 0; i < recommendations.length - 1; i++) {
         expect(recommendations[i].score).toBeGreaterThanOrEqual(
           recommendations[i + 1].score,
@@ -143,7 +149,7 @@ describe("MLStrategyIntegration", () => {
       expect(recommendations[0].estimatedTimeline).toContain("90-180 days");
     });
 
-    it("should calculate ROI based on item type and amount", async () => {
+    it("should claim no success rate or score gain in its reasoning", async () => {
       const highAmountItem: CreditItem = {
         ...mockCreditItem,
         amount: 10000,
@@ -155,7 +161,24 @@ describe("MLStrategyIntegration", () => {
         [],
       );
 
-      expect(recommendations[0].roi).toBeGreaterThan(0);
+      for (const rec of recommendations) {
+        expect(rec.reasoning).not.toMatch(/\d+\s*%/);
+        expect(rec.reasoning).not.toMatch(/success rate/i);
+        expect(rec).not.toHaveProperty("roi");
+      }
+    });
+
+    it("keeps the catalogue in its former order: priority 1..n, tiers non-decreasing", () => {
+      ADVANCED_STRATEGIES.forEach((strategy, index) => {
+        expect(strategy.priority).toBe(index + 1);
+        expect(strategy).not.toHaveProperty("success_rate");
+        if (index > 0) {
+          expect(strategy.tier).toBeGreaterThanOrEqual(
+            ADVANCED_STRATEGIES[index - 1].tier,
+          );
+        }
+      });
+      expect(ADVANCED_STRATEGIES[0].id).toBe("mov_request");
     });
 
     it("should include required actions for each strategy", async () => {
@@ -191,7 +214,11 @@ describe("MLStrategyIntegration", () => {
 
       expect(recommendations[0].reasoning).toBeDefined();
       expect(typeof recommendations[0].reasoning).toBe("string");
-      expect(recommendations[0].reasoning).toContain("success rate");
+      // The reasoning cites the legal basis, never an invented rate (G-010).
+      expect(recommendations[0].reasoning).toContain(
+        recommendations[0].legalBasis,
+      );
+      expect(recommendations[0].reasoning).not.toMatch(/success rate|\d+\s*%/i);
     });
 
     it("should handle low credit scores appropriately", async () => {

@@ -61,8 +61,12 @@ export interface LetterTemplate {
   body: string;
   requiredVariables: string[];
   optionalVariables: string[];
-  successRate: number;
-  useCount: number;
+  /**
+   * Order to suggest this template in: 1 = first. An ordinal, never rendered.
+   * It replaces per-template "success rates" and usage counts that had no
+   * data behind them (G-010).
+   */
+  priority: number;
 }
 
 export interface CreateLetterInput {
@@ -162,8 +166,7 @@ Email: {{userEmail}}`,
       "userPhone",
       "userEmail",
     ],
-    successRate: 0.45,
-    useCount: 1250,
+    priority: 2,
   },
   {
     id: "tpl-hardship-1",
@@ -224,8 +227,7 @@ Email: {{userEmail}}`,
       "hardshipExplanation",
     ],
     optionalVariables: ["creditorAddress", "userPhone", "userEmail"],
-    successRate: 0.38,
-    useCount: 890,
+    priority: 4,
   },
   {
     id: "tpl-long-term-1",
@@ -287,8 +289,7 @@ Email: {{userEmail}}`,
       "userPhone",
       "userEmail",
     ],
-    successRate: 0.52,
-    useCount: 2100,
+    priority: 1,
   },
   {
     id: "tpl-paid-in-full-1",
@@ -343,8 +344,7 @@ Email: {{userEmail}}`,
       "totalAmountPaid",
     ],
     optionalVariables: ["creditorAddress", "userPhone", "userEmail"],
-    successRate: 0.35,
-    useCount: 750,
+    priority: 5,
   },
   {
     id: "tpl-medical-1",
@@ -407,8 +407,7 @@ Email: {{userEmail}}`,
       "userPhone",
       "userEmail",
     ],
-    successRate: 0.42,
-    useCount: 560,
+    priority: 3,
   },
 ];
 
@@ -465,8 +464,8 @@ export class GoodwillLetterService {
       recommended.push(...this.getTemplatesByType("late_payment"));
     }
 
-    // Sort by success rate
-    return recommended.sort((a, b) => b.successRate - a.successRate);
+    // Suggestion order (1 = first); same order the removed rates produced.
+    return recommended.sort((a, b) => a.priority - b.priority);
   }
 
   // ==========================================================================

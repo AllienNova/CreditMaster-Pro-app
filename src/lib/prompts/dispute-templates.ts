@@ -34,7 +34,7 @@ export interface DisputeTemplate {
   name: string;
   scenario: string;
   description: string;
-  successRate: number; // 0-100
+  // No successRate: none of these templates has outcome data behind one (G-010).
   tone: "formal" | "humble" | "assertive" | "legal";
   fcraSection: string[];
   additionalLaws?: string[];
@@ -162,7 +162,6 @@ export const UNAUTHORIZED_HARD_INQUIRY: DisputeTemplate = {
     "A hard inquiry appears on your credit report without your permission or knowledge",
   description:
     "Disputes hard inquiries made without proper authorization. Under FCRA §604, creditors must have permissible purpose and consumer consent for hard pulls.",
-  successRate: 62,
   tone: "assertive",
   fcraSection: ["§604(a)", "§604(f)", "§611(a)", "§616", "§617"],
   additionalLaws: [
@@ -250,7 +249,6 @@ export const OBSOLETE_DEBT: DisputeTemplate = {
     "A negative account older than 7 years (or 7.5 years from DOFD) is still reporting",
   description:
     "Under FCRA §605(a)(4), most negative information must be removed after 7 years from the date of first delinquency (DOFD). This template demands removal of time-barred items.",
-  successRate: 78,
   tone: "legal",
   fcraSection: ["§605(a)(4)", "§605(c)", "§611(a)", "§623(a)(5)"],
   additionalLaws: ["State statute of limitations on debt collection"],
@@ -350,7 +348,6 @@ export const MIXED_CREDIT_FILE: DisputeTemplate = {
     "Information from another person with a similar name or SSN is appearing on your credit report",
   description:
     "Addresses mixed file situations where credit bureau algorithms incorrectly merge information from two or more consumers. Common with similar names, family members, or Jr/Sr designations.",
-  successRate: 71,
   tone: "assertive",
   fcraSection: ["§607(b)", "§611(a)", "§616", "§617"],
   additionalLaws: [
@@ -451,7 +448,6 @@ export const INCORRECT_ACCOUNT_STATUS: DisputeTemplate = {
     "Account is showing as open when it should be closed, or closed when it should be open",
   description:
     "Disputes incorrect account status reporting such as open/closed status, account type misclassification, or incorrect current status.",
-  successRate: 68,
   tone: "formal",
   fcraSection: ["§611(a)", "§623(a)(1)", "§623(b)"],
   additionalLaws: [
@@ -547,7 +543,6 @@ export const PAID_COLLECTION_REPORTING: DisputeTemplate = {
     "A collection account continues to show as unpaid or outstanding after you have paid it in full",
   description:
     "Disputes collection accounts that have been paid but are not updated to reflect paid status.",
-  successRate: 74,
   tone: "assertive",
   fcraSection: ["§611(a)", "§623(a)(1)", "§623(a)(2)", "§623(b)"],
   additionalLaws: ["FDCPA §807 (False representations)"],
@@ -632,7 +627,6 @@ export const CHARGEOFF_AFTER_SETTLEMENT: DisputeTemplate = {
     "Account still shows as charge-off despite settlement being fulfilled",
   description:
     "Disputes accounts continuing to report charge-off status after settlement.",
-  successRate: 65,
   tone: "legal",
   fcraSection: ["§611(a)", "§623(a)(1)", "§623(b)"],
   additionalLaws: ["Contract Law - Settlement Agreement"],
@@ -687,7 +681,6 @@ export const INACCURATE_PAYMENT_HISTORY: DisputeTemplate = {
   scenario: "Multiple late payments incorrectly reported on an account",
   description:
     "Disputes accounts showing incorrect late payment history when payments were made on time.",
-  successRate: 58,
   tone: "assertive",
   fcraSection: ["§611(a)", "§623(a)(1)", "§607(b)"],
   additionalLaws: ["Metro 2 Reporting Format Requirements"],
@@ -762,7 +755,6 @@ export const MEDICAL_DEBT_UNDER_500: DisputeTemplate = {
   scenario: "Medical collection debt under $500 appearing on credit report",
   description:
     "Leverages new FCRA protections effective 2023 that remove medical debts under $500 from credit reports.",
-  successRate: 85,
   tone: "legal",
   fcraSection: ["§605(a)(6)", "§611(a)"],
   additionalLaws: [
@@ -848,7 +840,6 @@ export const STUDENT_LOAN_REHABILITATION: DisputeTemplate = {
   scenario: "Completed loan rehabilitation but default status still showing",
   description:
     "After completing student loan rehabilitation, default status should be removed per federal regulations.",
-  successRate: 82,
   tone: "formal",
   fcraSection: ["§611(a)", "§623(a)(1)"],
   additionalLaws: [
@@ -935,7 +926,6 @@ export const BANKRUPTCY_DISCHARGE: DisputeTemplate = {
     "Accounts included in bankruptcy still showing balances or active status",
   description:
     "Disputes accounts that were discharged in bankruptcy but not properly updated.",
-  successRate: 76,
   tone: "legal",
   fcraSection: ["§611(a)", "§623(a)(1)", "§605(a)(1)"],
   additionalLaws: ["11 U.S.C. §524 (Discharge injunction)", "Bankruptcy Code"],

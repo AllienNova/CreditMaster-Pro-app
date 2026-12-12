@@ -38,7 +38,7 @@ export interface DisputeStrategyDTO {
   id: string;
   name: string;
   description: string;
-  successRate: number;
+  // No successRate: no outcome data supports one for any strategy (G-010).
   difficulty: AdvancedStrategy["difficulty"];
   riskLevel: AdvancedStrategy["riskLevel"];
   /** Human-readable range, e.g. "30–60 days". The client type wants a string. */
@@ -63,7 +63,6 @@ export function toDisputeStrategyDTO(s: AdvancedStrategy): DisputeStrategyDTO {
     id: s.id,
     name: s.name,
     description: s.description,
-    successRate: s.successRate,
     difficulty: s.difficulty,
     riskLevel: s.riskLevel,
     // Rendered from the real bounds rather than a single invented number — the

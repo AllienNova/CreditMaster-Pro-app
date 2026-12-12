@@ -93,7 +93,7 @@ export const GET = withPermission(
       const analyzer = createDisputeAnalyzer({
         userId: user.id,
         aggressiveness: "moderate",
-        prioritize: "success_rate",
+        prioritize: "reason_priority",
       });
 
       const [analysis, currentScore] = await Promise.all([

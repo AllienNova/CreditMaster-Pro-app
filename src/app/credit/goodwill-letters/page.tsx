@@ -15,7 +15,6 @@ import {
   Copy,
   Trash2,
   HelpCircle,
-  Star,
   Filter,
   Loader2,
   AlertCircle,
@@ -42,7 +41,6 @@ interface LetterTemplate {
   type: LetterType;
   name: string;
   description: string;
-  successRate: number;
 }
 
 const LETTER_TEMPLATES: LetterTemplate[] = [
@@ -51,35 +49,30 @@ const LETTER_TEMPLATES: LetterTemplate[] = [
     type: "late_payment",
     name: "Late Payment - First Time",
     description: "For a single late payment on an otherwise clean history",
-    successRate: 45,
   },
   {
     id: "tpl-2",
     type: "long_term_customer",
     name: "Long-Term Customer Appeal",
     description: "Emphasizes loyalty and long customer relationship",
-    successRate: 52,
   },
   {
     id: "tpl-3",
     type: "hardship",
     name: "Financial Hardship",
     description: "For documented financial hardship situations",
-    successRate: 38,
   },
   {
     id: "tpl-4",
     type: "paid_in_full",
     name: "Paid in Full Request",
     description: "For accounts that have been fully paid off",
-    successRate: 35,
   },
   {
     id: "tpl-5",
     type: "medical_debt",
     name: "Medical Debt Goodwill",
     description: "For medical debt situations",
-    successRate: 42,
   },
 ];
 
@@ -436,12 +429,6 @@ export default function GoodwillLettersPage() {
                         <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
                           {template.description}
                         </p>
-                      </div>
-                      <div className="flex items-center gap-1 text-amber-500">
-                        <Star className="w-4 h-4 fill-current" />
-                        <span className="text-sm font-medium">
-                          {template.successRate}%
-                        </span>
                       </div>
                     </div>
                   </button>

@@ -76,7 +76,7 @@ const PERSONALITY_DESCRIPTIONS: Record<FinancialPersonality, string> = {
   balanced:
     "You maintain equilibrium between saving, spending, and investing. You adapt well to different situations.",
   cautious:
-    "You prefer stability and guaranteed outcomes. Security is your primary financial motivator.",
+    "You prefer stability and predictable outcomes. Security is your primary financial motivator.",
   aggressive:
     "You pursue high-growth opportunities and are comfortable with volatility for potential higher returns.",
 };

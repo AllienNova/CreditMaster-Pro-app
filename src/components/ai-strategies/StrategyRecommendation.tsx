@@ -176,32 +176,13 @@ export default function StrategyRecommendation({
 
         {/* Predictive Metrics */}
         {strategy.predictive_analysis && (
-          <div className="grid grid-cols-3 gap-4 mb-4 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">
-                Success Rate
-              </p>
-              <p className="text-lg font-bold text-gray-900 dark:text-white">
-                {Math.round(
-                  strategy.predictive_analysis.predicted_success_rate * 100,
-                )}
-                %
-              </p>
-            </div>
+          <div className="grid grid-cols-1 gap-4 mb-4 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
             <div>
               <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">
                 Timeline
               </p>
               <p className="text-lg font-bold text-gray-900 dark:text-white">
                 {strategy.predictive_analysis.predicted_timeline} days
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">
-                Credit Impact
-              </p>
-              <p className="text-lg font-bold text-gray-900 dark:text-white">
-                +{strategy.predictive_analysis.predicted_credit_impact} pts
               </p>
             </div>
           </div>

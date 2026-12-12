@@ -114,7 +114,6 @@ class DisputeService {
     const strategies: Record<InaccuracyType, StrategyRecommendation> = {
       not_mine: {
         strategy: "identity_theft",
-        successRate: 85,
         timeline: "30-45 days",
         difficulty: "medium",
         legalBasis: "FCRA Section 611 - Identity theft protection",
@@ -129,7 +128,6 @@ class DisputeService {
       },
       incorrect_balance: {
         strategy: "basic_dispute",
-        successRate: 70,
         timeline: "30 days",
         difficulty: "easy",
         legalBasis: "FCRA Section 611 - Dispute of inaccurate information",
@@ -143,7 +141,6 @@ class DisputeService {
       },
       incorrect_payment_history: {
         strategy: "method_of_verification",
-        successRate: 65,
         timeline: "30-45 days",
         difficulty: "medium",
         legalBasis: "FCRA Section 611 - Method of verification",
@@ -157,7 +154,6 @@ class DisputeService {
       },
       incorrect_date: {
         strategy: "basic_dispute",
-        successRate: 75,
         timeline: "30 days",
         difficulty: "easy",
         legalBasis: "FCRA Section 611 - Dispute of inaccurate information",
@@ -171,7 +167,6 @@ class DisputeService {
       },
       duplicate: {
         strategy: "basic_dispute",
-        successRate: 90,
         timeline: "30 days",
         difficulty: "easy",
         legalBasis: "FCRA Section 611 - Duplicate reporting",
@@ -185,7 +180,6 @@ class DisputeService {
       },
       outdated: {
         strategy: "statute_of_limitations",
-        successRate: 95,
         timeline: "30 days",
         difficulty: "easy",
         legalBasis: "FCRA Section 605 - 7-year reporting limit",
@@ -199,7 +193,6 @@ class DisputeService {
       },
       unauthorized_inquiry: {
         strategy: "basic_dispute",
-        successRate: 50,
         timeline: "30 days",
         difficulty: "easy",
         legalBasis: "FCRA Section 604 - Permissible purposes",
@@ -213,7 +206,6 @@ class DisputeService {
       },
       identity_theft: {
         strategy: "identity_theft",
-        successRate: 90,
         timeline: "30-45 days",
         difficulty: "medium",
         legalBasis: "FCRA Section 605B - Identity theft protection",
@@ -228,7 +220,6 @@ class DisputeService {
       },
       mixed_file: {
         strategy: "mixed_file",
-        successRate: 85,
         timeline: "30-45 days",
         difficulty: "medium",
         legalBasis: "FCRA Section 611 - Mixed file correction",
@@ -242,7 +233,6 @@ class DisputeService {
       },
       other: {
         strategy: "basic_dispute",
-        successRate: 60,
         timeline: "30 days",
         difficulty: "easy",
         legalBasis: "FCRA Section 611 - General dispute",

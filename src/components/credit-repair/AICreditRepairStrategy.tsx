@@ -12,8 +12,8 @@ interface RepairAction {
     | "utilization"
     | "payment_history"
     | "credit_building";
-  impact: number; // credit score points
-  successProbability: number; // 0-100
+  /** Modelled points, or null when nothing supports a figure (disputes). */
+  impact: number | null;
   timeframe: string;
   difficulty: "easy" | "medium" | "hard";
   priority: "critical" | "high" | "medium" | "low";
@@ -26,7 +26,6 @@ interface ImpactPrediction {
   currentScore: number;
   predictedScore: number;
   scoreIncrease: number;
-  confidence: number; // 0-100
   timeToImpact: string;
 }
 
@@ -42,10 +41,8 @@ interface TimelineEstimate {
 }
 
 interface SuccessMetrics {
-  overallSuccessProbability: number; // 0-100
   estimatedScoreIncrease: number;
   estimatedTimeframe: string;
-  confidenceLevel: "high" | "medium" | "low";
   riskFactors: string[];
 }
 
@@ -57,7 +54,6 @@ interface StrategyOptimization {
   cons: string[];
   bestFor: string[];
   expectedOutcome: string;
-  successRate: number; // 0-100
 }
 
 interface AICreditRepairData {
@@ -66,7 +62,6 @@ interface AICreditRepairData {
   timelineEstimates: TimelineEstimate[];
   successMetrics: SuccessMetrics;
   strategyOptimizations: StrategyOptimization[];
-  repairScore: number; // 0-100 - overall repair strategy effectiveness
   quickWins: string[];
 }
 
@@ -179,7 +174,7 @@ export default function AICreditRepairStrategy() {
           <div>
             <h2 className="text-xl font-bold">AI Credit Repair Strategy</h2>
             <p className="text-blue-100 text-sm">
-              Optimized plan for maximum score improvement
+              Ordered plan built from your accounts
             </p>
           </div>
         </div>
@@ -222,30 +217,14 @@ export default function AICreditRepairStrategy() {
 
       {isExpanded && (
         <div className="space-y-6">
-          {/* Repair Score & Success Metrics */}
+          {/* Plan summary. No success probability, confidence level or
+              effectiveness score: no outcome data supports any of them
+              (G-010). The point figure is the utilization model's only. */}
           <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold flex items-center space-x-2">
-                <span className="text-xl"></span>
-                <span>Repair Strategy Effectiveness</span>
-              </h3>
-              <span className="text-2xl font-bold">{data.repairScore}/100</span>
-            </div>
-            <div className="w-full bg-white/20 rounded-full h-3 mb-4">
-              <div
-                className="bg-white dark:bg-slate-800 rounded-full h-3 transition-all duration-500"
-                style={{ width: `${data.repairScore}%` }}
-              ></div>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+            <h3 className="font-semibold mb-3">Plan Summary</h3>
+            <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
-                <div className="text-blue-100">Success Probability</div>
-                <div className="text-xl font-bold">
-                  {data.successMetrics.overallSuccessProbability}%
-                </div>
-              </div>
-              <div>
-                <div className="text-blue-100">Expected Increase</div>
+                <div className="text-blue-100">Modelled Utilization Change</div>
                 <div className="text-xl font-bold text-green-300">
                   +{data.successMetrics.estimatedScoreIncrease} pts
                 </div>
@@ -257,19 +236,10 @@ export default function AICreditRepairStrategy() {
                 </div>
               </div>
             </div>
-            <div className="mt-3 flex items-center space-x-2">
-              <span
-                className={`px-2 py-1 rounded text-xs font-medium ${
-                  data.successMetrics.confidenceLevel === "high"
-                    ? "bg-green-100 text-green-700"
-                    : data.successMetrics.confidenceLevel === "medium"
-                      ? "bg-yellow-100 text-yellow-700"
-                      : "bg-red-100 text-red-700"
-                }`}
-              >
-                {data.successMetrics.confidenceLevel.toUpperCase()} CONFIDENCE
-              </span>
-            </div>
+            <p className="text-xs text-blue-200 mt-3">
+              Dispute results depend on what the bureaus find, so no point
+              figure is shown for them.
+            </p>
           </div>
 
           {/* Quick Wins */}
@@ -328,12 +298,11 @@ export default function AICreditRepairStrategy() {
                       </div>
                     </div>
                     <div className="text-right flex-shrink-0 ml-3">
-                      <div className="text-sm font-bold text-green-300">
-                        +{action.impact} pts
-                      </div>
-                      <div className="text-xs text-blue-200">
-                        {action.successProbability}% success
-                      </div>
+                      {action.impact !== null && (
+                        <div className="text-sm font-bold text-green-300">
+                          +{action.impact} pts
+                        </div>
+                      )}
                       <div className="text-xs text-blue-200">
                         {action.timeframe}
                       </div>
@@ -365,7 +334,7 @@ export default function AICreditRepairStrategy() {
           <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl"></span>
-              <span>Score Impact Predictions</span>
+              <span>Modelled Score Impact</span>
             </h3>
             <div className="space-y-2">
               {data.impactPredictions.slice(0, 4).map((pred, idx) => (
@@ -383,7 +352,6 @@ export default function AICreditRepairStrategy() {
                     <span>
                       {pred.currentScore} → {pred.predictedScore}
                     </span>
-                    <span>{pred.confidence}% confidence</span>
                     <span>{pred.timeToImpact}</span>
                   </div>
                 </div>
@@ -442,9 +410,6 @@ export default function AICreditRepairStrategy() {
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium">{strategy.strategy}</span>
-                    <span className="text-sm font-bold text-green-300">
-                      {strategy.successRate}% success
-                    </span>
                   </div>
                   <p className="text-sm text-blue-100 mb-2">
                     {strategy.description}

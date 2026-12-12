@@ -378,8 +378,9 @@ describe("CreditRepairService", () => {
         (qw: { id: string }) => qw.id === "optimize_payment_timing",
       );
       expect(paymentTiming).toBeDefined();
-      expect(paymentTiming!.impact).toBe(15);
-      expect(paymentTiming!.successRate).toBe(100);
+      // No point gain or success rate is claimed (G-010).
+      expect(paymentTiming).not.toHaveProperty("impact");
+      expect(paymentTiming).not.toHaveProperty("successRate");
     });
 
     it("should include pay_down_utilization when high utilization cards exist", async () => {
@@ -396,8 +397,9 @@ describe("CreditRepairService", () => {
         (qw: { id: string }) => qw.id === "pay_down_utilization",
       );
       expect(payDown).toBeDefined();
-      expect(payDown!.impact).toBe(35);
-      expect(payDown!.successRate).toBe(95);
+      expect(payDown).not.toHaveProperty("impact");
+      expect(payDown).not.toHaveProperty("successRate");
+      expect(payDown!.description).not.toMatch(/points|%\s*success/i);
     });
 
     it("should not include pay_down_utilization when no high utilization", async () => {
@@ -434,8 +436,9 @@ describe("CreditRepairService", () => {
         (qw: { id: string }) => qw.id === "remove_inquiries",
       );
       expect(removeInq).toBeDefined();
-      expect(removeInq!.impact).toBe(14); // 2 inquiries * 7
-      expect(removeInq!.successRate).toBe(50);
+      expect(removeInq).not.toHaveProperty("impact");
+      expect(removeInq).not.toHaveProperty("successRate");
+      expect(removeInq!.description).not.toMatch(/points/i);
     });
 
     it("should not include dispute_errors when no obvious errors", async () => {
@@ -450,7 +453,7 @@ describe("CreditRepairService", () => {
       expect(disputeErrors).toBeUndefined();
     });
 
-    it("should sort quick wins by impact descending", async () => {
+    it("should keep the order the old point figures gave, by priority", async () => {
       const accounts = [
         makeAccount({ balance: 4000, credit_limit: 5000 }), // high utilization
       ];
@@ -467,8 +470,14 @@ describe("CreditRepairService", () => {
 
       const result = await creditRepairService.getQuickWins("u-1");
 
+      // Same order the removed figures produced for this report (35, 15, 7).
+      expect(result.map((qw: { id: string }) => qw.id)).toEqual([
+        "pay_down_utilization",
+        "optimize_payment_timing",
+        "remove_inquiries",
+      ]);
       for (let i = 1; i < result.length; i++) {
-        expect(result[i - 1].impact).toBeGreaterThanOrEqual(result[i].impact);
+        expect(result[i - 1].priority).toBeLessThan(result[i].priority);
       }
     });
 

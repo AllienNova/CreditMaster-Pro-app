@@ -36,83 +36,9 @@ interface ModelMonitoringProps {
   className?: string;
 }
 
-// Sample data for demonstration
-const SAMPLE_USAGE_DATA: ModelUsageData[] = [
-  {
-    modelId: "gpt-4o",
-    modelName: "GPT-4o",
-    provider: "OpenAI",
-    requests: 12450,
-    inputTokens: 8234000,
-    outputTokens: 2156000,
-    totalCost: 73.42,
-    avgLatency: 2340,
-    errorRate: 0.8,
-    successRate: 99.2,
-  },
-  {
-    modelId: "gpt-4o-mini",
-    modelName: "GPT-4o Mini",
-    provider: "OpenAI",
-    requests: 45230,
-    inputTokens: 12456000,
-    outputTokens: 4567000,
-    totalCost: 4.61,
-    avgLatency: 890,
-    errorRate: 0.3,
-    successRate: 99.7,
-  },
-  {
-    modelId: "claude-3-5-sonnet",
-    modelName: "Claude 3.5 Sonnet",
-    provider: "Anthropic",
-    requests: 8920,
-    inputTokens: 5678000,
-    outputTokens: 1890000,
-    totalCost: 45.38,
-    avgLatency: 1890,
-    errorRate: 0.5,
-    successRate: 99.5,
-  },
-  {
-    modelId: "llama-3.1-70b",
-    modelName: "Llama 3.1 70B",
-    provider: "Meta",
-    requests: 23450,
-    inputTokens: 9876000,
-    outputTokens: 3210000,
-    totalCost: 4.74,
-    avgLatency: 1234,
-    errorRate: 1.2,
-    successRate: 98.8,
-  },
-  {
-    modelId: "mistral-large",
-    modelName: "Mistral Large",
-    provider: "Mistral",
-    requests: 6780,
-    inputTokens: 3456000,
-    outputTokens: 1234000,
-    totalCost: 14.32,
-    avgLatency: 1567,
-    errorRate: 0.6,
-    successRate: 99.4,
-  },
-];
-
-const SAMPLE_TRENDS: UsageTrend[] = [
-  { date: "2024-01-01", requests: 2340, cost: 12.45, tokens: 1234000 },
-  { date: "2024-01-02", requests: 2890, cost: 15.67, tokens: 1567000 },
-  { date: "2024-01-03", requests: 3120, cost: 18.23, tokens: 1890000 },
-  { date: "2024-01-04", requests: 2780, cost: 14.56, tokens: 1456000 },
-  { date: "2024-01-05", requests: 3450, cost: 21.34, tokens: 2134000 },
-  { date: "2024-01-06", requests: 4120, cost: 25.67, tokens: 2567000 },
-  { date: "2024-01-07", requests: 3890, cost: 22.89, tokens: 2289000 },
-];
-
 export default function ModelMonitoring({
-  usageData = SAMPLE_USAGE_DATA,
-  trends = SAMPLE_TRENDS,
+  usageData = [],
+  trends = [],
   dateRange = "week",
   onDateRangeChange,
   className = "",
@@ -164,6 +90,23 @@ export default function ModelMonitoring({
   const formatCurrency = (n: number) => `$${n.toFixed(2)}`;
   const formatTokens = (n: number) =>
     n >= 1000000 ? `${(n / 1000000).toFixed(1)}M` : `${(n / 1000).toFixed(0)}K`;
+
+  // No usage recorded: say so. Never fill the dashboard with sample figures.
+  if (usageData.length === 0) {
+    return (
+      <div className={`space-y-6 ${className}`}>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+          AI Model Monitoring
+        </h2>
+        <div
+          className="bg-white dark:bg-slate-800 rounded-xl shadow-md p-6 text-center text-gray-600 dark:text-slate-300"
+          data-testid="model-monitoring-empty"
+        >
+          No model usage recorded yet.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`space-y-6 ${className}`}>
@@ -226,6 +169,11 @@ export default function ModelMonitoring({
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Usage Trend
         </h3>
+        {trends.length === 0 && (
+          <p className="text-sm text-gray-500 dark:text-slate-400">
+            No usage trend recorded yet.
+          </p>
+        )}
         <div className="flex items-end justify-between h-32 gap-2">
           {trends.map((trend, i) => {
             const maxCost = Math.max(...trends.map((t) => t.cost));

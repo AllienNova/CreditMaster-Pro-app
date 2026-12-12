@@ -248,7 +248,7 @@ const CHALLENGE_TEMPLATES: ChallengeTemplate[] = [
     id: "credit-boost",
     name: "Credit Score Boost",
     type: "credit_improvement",
-    description: "Improve your credit score by 20 points",
+    description: "Work toward a credit score goal you set (20 points by default)",
     defaultGoal: 20,
     goalUnit: "points",
     defaultDuration: 90,

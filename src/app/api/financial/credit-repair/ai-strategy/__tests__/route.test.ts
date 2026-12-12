@@ -123,7 +123,8 @@ describe("GET /api/financial/credit-repair/ai-strategy", () => {
     expect(body.success).toBe(true);
     expect(body.data.prioritizedActions).toEqual([]);
     expect(body.data.quickWins).toEqual([]);
-    expect(body.data.repairScore).toBe(0);
+    // The repair score was a weighted sum of invented rates; it is gone.
+    expect(body.data).not.toHaveProperty("repairScore");
     expect(body._meta.accountsRead).toBe(0);
   });
 

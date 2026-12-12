@@ -845,8 +845,6 @@ class CreditBuilderService {
         title: "Professional Tradeline",
         description: "Purchase tradeline access from authorized user service",
         pros: [
-          "Guaranteed account quality",
-          "Predictable results",
           "No personal relationship risk",
           "Quick setup",
         ],

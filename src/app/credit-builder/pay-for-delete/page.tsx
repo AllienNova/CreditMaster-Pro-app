@@ -27,7 +27,6 @@ interface LetterTemplate {
   id: string;
   name: string;
   description: string;
-  successRate: number;
   tone: "formal" | "humble" | "assertive" | "legal";
   bestFor: string[];
   template: string;
@@ -38,7 +37,6 @@ interface NegotiationStrategy {
   name: string;
   description: string;
   steps: string[];
-  successRate: number;
   difficulty: "easy" | "medium" | "hard";
 }
 
@@ -60,7 +58,6 @@ export default function PayForDeleteNegotiator() {
       id: "initial_pfd",
       name: "Initial Pay-for-Delete Request",
       description: "First contact requesting deletion in exchange for payment",
-      successRate: 45,
       tone: "formal",
       bestFor: ["Collections under 2 years old", "First-time negotiation"],
       template: `[Your Name]
@@ -99,7 +96,6 @@ Sincerely,
       id: "hardship_pfd",
       name: "Hardship-Based Pay-for-Delete",
       description: "Emphasizes financial hardship while offering settlement",
-      successRate: 52,
       tone: "humble",
       bestFor: ["Medical collections", "Recent hardship situations"],
       template: `[Your Name]
@@ -138,7 +134,6 @@ Respectfully,
       id: "percentage_pfd",
       name: "Percentage-Based Offer",
       description: "Straightforward percentage offer with deletion request",
-      successRate: 48,
       tone: "formal",
       bestFor: ["Older debts", "Clear settlement goal"],
       template: `[Your Name]
@@ -187,7 +182,6 @@ Sincerely,
       id: "legal_leverage",
       name: "Legal Leverage Letter",
       description: "Uses legal knowledge to strengthen negotiation position",
-      successRate: 55,
       tone: "assertive",
       bestFor: ["Statute of limitations near", "Potential FDCPA violations"],
       template: `[Your Name]
@@ -242,7 +236,6 @@ CC: Consumer Financial Protection Bureau (for record)`,
       id: "final_offer",
       name: "Final Settlement Offer",
       description: "Last attempt before considering other options",
-      successRate: 42,
       tone: "assertive",
       bestFor: ["After previous rejections", "Near statute expiration"],
       template: `[Your Name]
@@ -305,7 +298,6 @@ Sincerely,
         'Third offer: 40-50% as "final offer"',
         "Maximum: Never exceed 60% of balance",
       ],
-      successRate: 68,
       difficulty: "medium",
     },
     {
@@ -319,7 +311,6 @@ Sincerely,
         "Make it clear this is one-time offer",
         "Stress urgency of getting paid now vs. waiting",
       ],
-      successRate: 62,
       difficulty: "easy",
     },
     {
@@ -333,7 +324,6 @@ Sincerely,
         "Emphasize this is last chance to collect anything",
         "Wait for them to realize time is running out",
       ],
-      successRate: 71,
       difficulty: "hard",
     },
     {
@@ -347,7 +337,6 @@ Sincerely,
         "Request deletion on all accounts",
         "Present as package - all or nothing",
       ],
-      successRate: 65,
       difficulty: "medium",
     },
     {
@@ -361,7 +350,6 @@ Sincerely,
         'Request deletion as "fresh start" measure',
         "Appeal to their humanity and company policy",
       ],
-      successRate: 58,
       difficulty: "easy",
     },
   ];
@@ -506,17 +494,6 @@ Sincerely,
                   <p className="text-sm text-gray-700 dark:text-slate-200 mb-4">
                     {strategy.description}
                   </p>
-                  <div className="mb-4">
-                    <p className="text-sm font-semibold text-blue-600 mb-2">
-                      Success Rate: {strategy.successRate}%
-                    </p>
-                    <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-2">
-                      <div
-                        className="bg-blue-600 h-2 rounded-full"
-                        style={{ width: `${strategy.successRate}%` }}
-                      ></div>
-                    </div>
-                  </div>
                   <div>
                     <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">
                       Steps:
@@ -701,9 +678,6 @@ Sincerely,
                         <p className="font-semibold text-gray-900 dark:text-white">
                           {template.name}
                         </p>
-                        <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-semibold">
-                          {template.successRate}% success
-                        </span>
                       </div>
                       <p className="text-sm text-gray-600 dark:text-slate-300 mb-2">
                         {template.description}

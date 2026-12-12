@@ -10,15 +10,20 @@
 
 import { Strategy } from "@/types/student-loan";
 
-// All 28 Advanced Credit Repair Strategies
+// All 28 Advanced Credit Repair Strategies.
+//
+// `priority` is the catalogue order (1 = consider first), which is the order
+// the former per-strategy "success rates" sorted them into. Those rates had no
+// outcome data behind them (G-010) and were removed; `priority` is an ordinal
+// and must never be rendered or treated as a likelihood.
 export const ADVANCED_STRATEGIES: Strategy[] = [
-  // Tier 1: High-Impact Strategies (80%+ Success Rate)
+  // Tier 1: High-Impact Strategies
   {
     id: "mov_request",
     name: "Method of Verification (MOV) Requests",
     strategy_type: "verification_challenge",
     legal_basis: "FCRA Section 611(a)(7)",
-    success_rate: 0.85,
+    priority: 1,
     tier: 1,
     target_items: ["account", "collection", "public_record"],
     key_tactics: [
@@ -35,7 +40,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Identity Theft Affidavit Strategy",
     strategy_type: "identity_theft_block",
     legal_basis: "FCRA Section 605B - Identity theft blocks",
-    success_rate: 0.85,
+    priority: 2,
     tier: 1,
     target_items: ["account", "inquiry", "collection"],
     key_tactics: [
@@ -52,7 +57,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Bankruptcy Removal (Court Verification Method)",
     strategy_type: "court_verification",
     legal_basis: "FCRA Section 623(a)(1) - False furnisher identification",
-    success_rate: 0.85,
+    priority: 3,
     tier: 1,
     target_items: ["public_record"],
     key_tactics: [
@@ -69,7 +74,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Statute of Limitations Challenges",
     strategy_type: "legal_challenge",
     legal_basis: "State statute of limitations laws",
-    success_rate: 0.8,
+    priority: 4,
     tier: 1,
     target_items: ["collection", "account"],
     key_tactics: [
@@ -82,13 +87,13 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     created_at: new Date().toISOString(),
   },
 
-  // Tier 2: Core Professional Strategies (65-75% Success Rate)
+  // Tier 2: Core Professional Strategies
   {
     id: "debt_validation",
     name: "Debt Validation Letters",
     strategy_type: "validation_request",
     legal_basis: "FDCPA Section 809(b)",
-    success_rate: 0.75,
+    priority: 5,
     tier: 2,
     target_items: ["collection"],
     key_tactics: [
@@ -105,7 +110,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Round-Based Escalation System",
     strategy_type: "systematic_escalation",
     legal_basis: "Strategic escalation through multiple FCRA tactics",
-    success_rate: 0.75,
+    priority: 6,
     tier: 2,
     target_items: ["account", "collection", "inquiry", "public_record"],
     key_tactics: [
@@ -122,7 +127,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Factual Dispute Methodology",
     strategy_type: "accuracy_challenge",
     legal_basis: "FCRA Section 611 - Right to dispute inaccurate information",
-    success_rate: 0.7,
+    priority: 7,
     tier: 2,
     target_items: ["account", "collection", "inquiry", "public_record"],
     key_tactics: [
@@ -139,7 +144,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Estoppel by Silence",
     strategy_type: "legal_leverage",
     legal_basis: "FCRA Section 611(a)(1)(A) + Legal doctrine of estoppel",
-    success_rate: 0.7,
+    priority: 8,
     tier: 2,
     target_items: ["account", "collection", "inquiry", "public_record"],
     key_tactics: [
@@ -156,7 +161,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Pay-for-Delete Agreements",
     strategy_type: "negotiated_settlement",
     legal_basis: "Contractual negotiation (legally permissible)",
-    success_rate: 0.7,
+    priority: 9,
     tier: 2,
     target_items: ["collection", "account"],
     key_tactics: [
@@ -173,7 +178,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Goodwill Adjustment Letters",
     strategy_type: "goodwill_request",
     legal_basis: "Voluntary creditor cooperation",
-    success_rate: 0.65,
+    priority: 10,
     tier: 2,
     target_items: ["account"],
     key_tactics: [
@@ -186,13 +191,13 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     created_at: new Date().toISOString(),
   },
 
-  // Tier 3: Specialized Strategies (50-65% Success Rate)
+  // Tier 3: Specialized Strategies
   {
     id: "furnisher_direct_disputes",
     name: "Furnisher Direct Disputes (FCRA Section 623)",
     strategy_type: "direct_furnisher",
     legal_basis: "FCRA Section 623(b) - Duties of furnishers",
-    success_rate: 0.6,
+    priority: 11,
     tier: 3,
     target_items: ["account", "collection"],
     key_tactics: [
@@ -209,7 +214,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "CFPB Complaint Strategy",
     strategy_type: "regulatory_complaint",
     legal_basis: "Consumer Financial Protection Bureau oversight",
-    success_rate: 0.6,
+    priority: 12,
     tier: 3,
     target_items: ["account", "collection", "inquiry"],
     key_tactics: [
@@ -226,7 +231,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Credit Mix Optimization",
     strategy_type: "score_optimization",
     legal_basis: "FICO scoring methodology",
-    success_rate: 0.6,
+    priority: 13,
     tier: 3,
     target_items: ["account"],
     key_tactics: [
@@ -243,7 +248,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Hard Inquiry Removal",
     strategy_type: "inquiry_challenge",
     legal_basis: "FCRA Section 604 - Permissible purposes",
-    success_rate: 0.55,
+    priority: 14,
     tier: 3,
     target_items: ["inquiry"],
     key_tactics: [
@@ -260,7 +265,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Account Age Preservation",
     strategy_type: "score_protection",
     legal_basis: "FICO age of credit factor",
-    success_rate: 0.55,
+    priority: 15,
     tier: 3,
     target_items: ["account"],
     key_tactics: [
@@ -277,7 +282,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Credit Utilization Optimization",
     strategy_type: "score_optimization",
     legal_basis: "FICO utilization factor (30% of score)",
-    success_rate: 0.55,
+    priority: 16,
     tier: 3,
     target_items: ["account"],
     key_tactics: [
@@ -294,7 +299,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Rapid Rescore Strategy",
     strategy_type: "expedited_update",
     legal_basis: "Lender-initiated bureau updates",
-    success_rate: 0.5,
+    priority: 17,
     tier: 3,
     target_items: ["account", "collection"],
     key_tactics: [
@@ -307,13 +312,13 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     created_at: new Date().toISOString(),
   },
 
-  // Tier 4: Advanced/Aggressive Strategies (40-50% Success Rate)
+  // Tier 4: Advanced/Aggressive Strategies
   {
     id: "metro2_compliance",
     name: "Metro 2 Compliance Challenges",
     strategy_type: "technical_challenge",
     legal_basis: "Metro 2 reporting format requirements",
-    success_rate: 0.5,
+    priority: 18,
     tier: 4,
     target_items: ["account", "collection"],
     key_tactics: [
@@ -330,7 +335,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Strategic Credit Freeze",
     strategy_type: "protective_measure",
     legal_basis: "FCRA Section 605A - Security freezes",
-    success_rate: 0.5,
+    priority: 19,
     tier: 4,
     target_items: ["inquiry"],
     key_tactics: [
@@ -347,7 +352,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Mixed File Correction",
     strategy_type: "file_correction",
     legal_basis: "FCRA Section 611 - Accuracy requirements",
-    success_rate: 0.45,
+    priority: 20,
     tier: 4,
     target_items: ["account", "inquiry", "public_record"],
     key_tactics: [
@@ -364,7 +369,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Strategic Authorized User Additions",
     strategy_type: "score_boost",
     legal_basis: "FICO authorized user scoring",
-    success_rate: 0.45,
+    priority: 21,
     tier: 4,
     target_items: ["account"],
     key_tactics: [
@@ -381,7 +386,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Debt Settlement Negotiation",
     strategy_type: "financial_settlement",
     legal_basis: "Contractual negotiation",
-    success_rate: 0.45,
+    priority: 22,
     tier: 4,
     target_items: ["collection", "account"],
     key_tactics: [
@@ -398,7 +403,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Credit Builder Loan Strategy",
     strategy_type: "positive_addition",
     legal_basis: "FICO payment history factor",
-    success_rate: 0.4,
+    priority: 23,
     tier: 4,
     target_items: ["account"],
     key_tactics: [
@@ -415,7 +420,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Secured Credit Card Strategy",
     strategy_type: "positive_addition",
     legal_basis: "FICO payment history and utilization factors",
-    success_rate: 0.4,
+    priority: 24,
     tier: 4,
     target_items: ["account"],
     key_tactics: [
@@ -432,7 +437,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Charge-Off Rehabilitation",
     strategy_type: "account_rehabilitation",
     legal_basis: "Creditor voluntary cooperation",
-    success_rate: 0.4,
+    priority: 25,
     tier: 4,
     target_items: ["account"],
     key_tactics: [
@@ -449,7 +454,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Collection Validation + Dispute Combo",
     strategy_type: "combined_approach",
     legal_basis: "FDCPA Section 809(b) + FCRA Section 611",
-    success_rate: 0.4,
+    priority: 26,
     tier: 4,
     target_items: ["collection"],
     key_tactics: [
@@ -466,7 +471,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Student Loan Rehabilitation",
     strategy_type: "loan_rehabilitation",
     legal_basis: "Higher Education Act - Loan rehabilitation provisions",
-    success_rate: 0.4,
+    priority: 27,
     tier: 4,
     target_items: ["account"],
     key_tactics: [
@@ -483,7 +488,7 @@ export const ADVANCED_STRATEGIES: Strategy[] = [
     name: "Post-Bankruptcy Reaffirmation Strategy",
     strategy_type: "post_bankruptcy",
     legal_basis: "Bankruptcy Code Section 524(c)",
-    success_rate: 0.4,
+    priority: 28,
     tier: 4,
     target_items: ["account"],
     key_tactics: [
@@ -532,13 +537,4 @@ export function getHighImpactStrategies(): Strategy[] {
  */
 export function getAllActiveStrategies(): Strategy[] {
   return ADVANCED_STRATEGIES.filter((s) => s.is_active);
-}
-
-/**
- * Get strategies by success rate threshold
- */
-export function getStrategiesBySuccessRate(minRate: number): Strategy[] {
-  return ADVANCED_STRATEGIES.filter(
-    (s) => s.success_rate >= minRate && s.is_active,
-  );
 }

@@ -54,7 +54,6 @@ const OBSOLETE_DEBT = {
   category: { id: "time_barred", name: "Time-Barred & Obsolete Debts" },
   scenario: "A debt older than seven years still on the report",
   description: "Longer description",
-  successRate: 78,
   tone: "legal",
   fcraSection: ["§605(a)"],
   additionalLaws: [],
@@ -130,6 +129,12 @@ describe("the form", () => {
     expect(screen.getByText("• Send by certified mail")).toBeTruthy();
     expect(screen.getByText(/Writing it uses no credits/)).toBeTruthy();
     expect(mockGetTemplate).toHaveBeenCalledWith("obsolete_debt");
+  });
+
+  it("shows no success rate for the template (G-010)", async () => {
+    render(<UseTemplateScreen />);
+    await screen.findByLabelText(CREDITOR);
+    expect(screen.queryAllByText(/%\s*success/i)).toHaveLength(0);
   });
 
   it("asks for no name or address: the server signs the letter from the profile", async () => {

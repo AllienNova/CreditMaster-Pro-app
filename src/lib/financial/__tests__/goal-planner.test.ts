@@ -157,10 +157,9 @@ describe("GoalPlanner", () => {
         monthlyContribution: 300,
         projectedCompletionDate: "2026-06-01",
         totalContributions: 5400,
-        probabilityOfSuccess: 85,
         assumptions: ["Consistent monthly contributions", "No major expenses"],
       };
-      expect(scenario.probabilityOfSuccess).toBe(85);
+      expect(scenario.totalContributions).toBe(5400);
       expect(Array.isArray(scenario.assumptions)).toBe(true);
     });
   });

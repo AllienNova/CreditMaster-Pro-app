@@ -178,7 +178,8 @@ describe("AI API Endpoints", () => {
       const data = await response.json();
 
       expect(response.ok).toBe(true);
-      expect(data.data).toHaveProperty("strategyScore");
+      // No invented strategy score (G-010).
+      expect(data.data).not.toHaveProperty("strategyScore");
       expect(data.data).toHaveProperty("disputes");
       expect(data.data).toHaveProperty("recommendations");
       expect(data.data).toHaveProperty("templates");
@@ -237,7 +238,7 @@ describe("AI API Endpoints", () => {
       const data = await response.json();
 
       expect(response.ok).toBe(true);
-      expect(data.data).toHaveProperty("repairScore");
+      expect(data.data).not.toHaveProperty("repairScore");
       expect(data.data).toHaveProperty("successMetrics");
       expect(data.data).toHaveProperty("quickWins");
       expect(data.data).toHaveProperty("prioritizedActions");
@@ -252,12 +253,12 @@ describe("AI API Endpoints", () => {
       );
       const data = await response.json();
 
-      expect(data.data.successMetrics).toHaveProperty(
+      expect(data.data.successMetrics).not.toHaveProperty(
         "overallSuccessProbability",
       );
       expect(data.data.successMetrics).toHaveProperty("estimatedScoreIncrease");
       expect(data.data.successMetrics).toHaveProperty("estimatedTimeframe");
-      expect(data.data.successMetrics).toHaveProperty("confidenceLevel");
+      expect(data.data.successMetrics).not.toHaveProperty("confidenceLevel");
     });
 
     it("should validate impact predictions", async () => {
@@ -273,7 +274,7 @@ describe("AI API Endpoints", () => {
         expect(prediction).toHaveProperty("currentScore");
         expect(prediction).toHaveProperty("predictedScore");
         expect(prediction).toHaveProperty("scoreIncrease");
-        expect(prediction).toHaveProperty("confidence");
+        expect(prediction).not.toHaveProperty("confidence");
       }
     });
   });
