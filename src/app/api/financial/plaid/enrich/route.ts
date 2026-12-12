@@ -5,6 +5,7 @@ import {
 } from "@/lib/financial/plaid-enrich-service";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { plaidLogFields } from "@/lib/financial/plaid-error";
 
 /**
  * POST /api/financial/plaid/enrich
@@ -104,7 +105,7 @@ export const POST = withPermission(
       data: result,
     });
   } catch (error) {
-    console.error("Error enriching transactions:", error);
+    console.error("Error enriching transactions:", plaidLogFields(error));
     return NextResponse.json(
       { error: "Failed to enrich transactions" },
       { status: 500 },

@@ -3,6 +3,7 @@ import { plaidInvestmentsService } from "@/lib/financial/plaid-investments-servi
 import { plaidService } from "@/lib/financial/plaid-service";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { plaidLogFields } from "@/lib/financial/plaid-error";
 
 /**
  * GET /api/financial/plaid/investments
@@ -71,7 +72,7 @@ export const GET = withPermission(
         data: result,
       });
     } catch (error) {
-      console.error("Error fetching investment holdings:", error);
+      console.error("Error fetching investment holdings:", plaidLogFields(error));
       return NextResponse.json(
         { error: "Failed to fetch investment holdings" },
         { status: 500 },
@@ -132,7 +133,7 @@ export const POST = withPermission(
       data: result,
     });
   } catch (error) {
-    console.error("Error fetching investment transactions:", error);
+    console.error("Error fetching investment transactions:", plaidLogFields(error));
     return NextResponse.json(
       { error: "Failed to fetch investment transactions" },
       { status: 500 },

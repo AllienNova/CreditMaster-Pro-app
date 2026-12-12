@@ -125,4 +125,29 @@ describe("POST /api/financial/plaid/exchange-token", () => {
     const response = await POST(request);
     expect(response.status).toBe(500);
   });
+
+  // R-PLD-02a (G-009): the SDK's AxiosError carries PLAID-SECRET in its config
+  // headers and the token in its request body; none of it may reach a log.
+  it("logs only Plaid's error identifiers when the SDK throws", async () => {
+    const secret = "plaid-secret-value-123";
+    const token = "access-sandbox-token-456";
+    const sdkError = Object.assign(new Error("Request failed with status code 400"), {
+      name: "AxiosError",
+      config: { headers: { "PLAID-SECRET": secret }, data: JSON.stringify({ access_token: token }) },
+      response: { status: 400, data: { error_code: "INVALID_PUBLIC_TOKEN", error_type: "INVALID_INPUT", request_id: "req-1" } },
+    });
+    (plaidService.exchangePublicToken as jest.Mock).mockRejectedValue(sdkError);
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const response = await POST(createMockRequest(
+      "http://localhost:3000/api/financial/plaid/exchange-token",
+      { publicToken: "public-sandbox-abc123" },
+    ));
+    expect(response.status).toBe(500);
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
+    expect(logged).toContain("INVALID_PUBLIC_TOKEN");
+    expect(logged).not.toContain(secret);
+    expect(logged).not.toContain(token);
+    expect(logged).not.toMatch(/PLAID-SECRET|access_token/);
+  });
 });

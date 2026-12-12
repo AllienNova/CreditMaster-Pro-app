@@ -3,6 +3,7 @@ import { plaidService } from "@/lib/financial/plaid-service";
 import { plaidIncomeService } from "@/lib/financial/plaid-income-service";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { plaidLogFields } from "@/lib/financial/plaid-error";
 
 /**
  * GET /api/financial/plaid/income
@@ -102,7 +103,7 @@ export const GET = withPermission(
         data: result,
       });
     } catch (error) {
-      console.error("Error fetching income data:", error);
+      console.error("Error fetching income data:", plaidLogFields(error));
       return NextResponse.json(
         { error: "Failed to fetch income data" },
         { status: 500 },
@@ -183,7 +184,7 @@ export const POST = withPermission(
       data: result,
     });
   } catch (error) {
-    console.error("Error processing income request:", error);
+    console.error("Error processing income request:", plaidLogFields(error));
     return NextResponse.json(
       { error: "Failed to process income request" },
       { status: 500 },

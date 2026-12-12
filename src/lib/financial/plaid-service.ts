@@ -7,6 +7,7 @@
 import { CountryCode, Products } from "plaid";
 import { getPlaidClient } from "@/lib/financial/plaid-client";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
+import { plaidErrorCode, plaidLogFields } from "@/lib/financial/plaid-error";
 
 /**
  * Service-role client for plaid_items/financial_accounts.
@@ -218,24 +219,6 @@ interface BankConnectionRow {
  * gone"; every other failure is treated as a live Item we failed to revoke.
  */
 const PLAID_INVALID_ACCESS_TOKEN = "INVALID_ACCESS_TOKEN";
-
-/**
- * Pull Plaid's error_code out of a thrown SDK error.
- *
- * The SDK is axios-based, so a Plaid API error arrives as an AxiosError whose
- * `response.data` is Plaid's error body. Returns null for a transport failure
- * (no response at all), which is exactly the case that must NOT be mistaken
- * for a successful revocation.
- */
-function plaidErrorCode(error: unknown): string | null {
-  if (typeof error !== "object" || error === null) return null;
-  const response = (error as { response?: unknown }).response;
-  if (typeof response !== "object" || response === null) return null;
-  const data = (response as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null) return null;
-  const code = (data as { error_code?: unknown }).error_code;
-  return typeof code === "string" ? code : null;
-}
 
 /**
  * Plaid Service Class
@@ -567,7 +550,7 @@ class PlaidService {
       // can sync or disconnect until it is fixed.
       console.error(
         `[PlaidService] no usable credential for connection ${connection.id} — cannot revoke at provider`,
-        credentialError,
+        plaidLogFields(credentialError),
       );
       return {
         outcome: "credential_error",
@@ -588,7 +571,7 @@ class PlaidService {
             : "Unknown provider error";
         console.error(
           `[PlaidService] itemRemove failed for connection ${connection.id}:`,
-          removeError,
+          plaidLogFields(removeError),
         );
         return { outcome: "provider_error", message };
       }
@@ -724,7 +707,7 @@ class PlaidService {
     } catch (error) {
       console.warn(
         `[PlaidService] Could not resolve institution ${institutionId}:`,
-        error,
+        plaidLogFields(error),
       );
       return null;
     }

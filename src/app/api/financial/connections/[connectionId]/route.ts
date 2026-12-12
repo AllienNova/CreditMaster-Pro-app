@@ -33,6 +33,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withPermission, type AuthedUser } from "@/lib/auth/api-guard";
 import { plaidService } from "@/lib/financial/plaid-service";
+import { plaidLogFields } from "@/lib/financial/plaid-error";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,7 +102,7 @@ export const DELETE = withPermission(
       // here. Say so instead of reporting success.
       console.error(
         `[financial/connections/:id] cleanup failed after revocation`,
-        error,
+        plaidLogFields(error),
       );
       return NextResponse.json(
         {

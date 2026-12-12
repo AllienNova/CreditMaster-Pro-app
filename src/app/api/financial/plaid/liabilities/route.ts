@@ -3,6 +3,7 @@ import { plaidLiabilitiesService } from "@/lib/financial/plaid-liabilities-servi
 import { plaidService } from "@/lib/financial/plaid-service";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { plaidLogFields } from "@/lib/financial/plaid-error";
 
 const VALID_LIABILITY_TYPES = ["credit", "student", "mortgage"] as const;
 type LiabilityType = (typeof VALID_LIABILITY_TYPES)[number];
@@ -118,7 +119,7 @@ export const GET = withPermission(
         data: result,
       });
     } catch (error) {
-      console.error("Error fetching liabilities:", error);
+      console.error("Error fetching liabilities:", plaidLogFields(error));
       return NextResponse.json(
         { error: "Failed to fetch liabilities" },
         { status: 500 },

@@ -14,6 +14,7 @@ import { CountryCode, Products } from "plaid";
 import { getPlaidClient } from "@/lib/financial/plaid-client";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { plaidLogFields } from "@/lib/financial/plaid-error";
 
 const DEFAULT_REDIRECT_URI = "fynvita://plaid-callback";
 
@@ -79,7 +80,7 @@ export const POST = withPermission(
       },
     });
   } catch (error) {
-    console.error("Error creating hosted link:", error);
+    console.error("Error creating hosted link:", plaidLogFields(error));
     return NextResponse.json(
       { error: "Failed to create hosted link" },
       { status: 500 },

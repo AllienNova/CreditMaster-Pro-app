@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 import { plaidService } from "@/lib/financial/plaid-service";
+import { plaidLogFields } from "@/lib/financial/plaid-error";
 
 const supabase = getServiceRoleClient();
 
@@ -76,7 +77,7 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       syncedAt: new Date().toISOString(),
     });
   } catch (error) {
-    console.error(`Account sync failed for ${accountId}:`, error);
+    console.error(`Account sync failed for ${accountId}:`, plaidLogFields(error));
     // The upstream provider failed, not this app.
     return NextResponse.json({ error: "Failed to sync account" }, { status: 502 });
   }
