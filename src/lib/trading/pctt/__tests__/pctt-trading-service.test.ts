@@ -121,6 +121,9 @@ jest.mock("@/lib/trading/risk/risk-gateway", () => ({
     validateTradeEnhanced(...args: unknown[]) {
       return mockValidateTradeEnhanced(...args);
     }
+    getKillSwitchStatus() {
+      return { active: false };
+    }
   },
 }));
 

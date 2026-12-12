@@ -1186,6 +1186,41 @@ describe("OperatingModeManager", () => {
       expect(perms.requiresConfirmation).toBe(false);
       expect(perms.canAutoExecute).toBe(true);
     });
+
+    // R-TRD-01: permissions come from the account row, so a row that cannot
+    // be read, is inactive or is halted grants nothing.
+    it("refuses when the account cannot be loaded", async () => {
+      setupSelectMock(null, { message: "connection refused" });
+
+      const result = await manager.getModePermissions();
+
+      expect(result).toEqual({ success: false, error: "Failed to load account: connection refused" });
+    });
+
+    it("refuses an inactive account", async () => {
+      setupSelectMock(makeAutonomousAccountRow({ is_active: false }));
+
+      const result = await manager.getModePermissions();
+
+      expect(result).toEqual({ success: false, error: "Account is inactive" });
+    });
+
+    it("refuses a halted account in any mode", async () => {
+      setupSelectMock(makeAutonomousAccountRow({ trading_halted: true }));
+
+      const result = await manager.getModePermissions();
+
+      expect(result).toEqual({ success: false, error: "Trading halted" });
+    });
+
+    it("reports the halt in the mode status", async () => {
+      setupSelectMock(makeWatchAccountRow({ trading_halted: true }));
+
+      const result = await manager.getModeStatus();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.tradingHalted).toBe(true);
+    });
   });
 
   describe("getPermissionsForMode (static)", () => {

@@ -391,28 +391,21 @@ export class PCTTTradingService {
     // OPERATING MODE CHECK
     // ========================================================================
 
-    let currentMode: OperatingMode = "guided"; // Safe default
-    let permissions: ModePermissions = {
-      mode: "guided",
-      canViewSignals: true,
-      canPaperTrade: true,
-      canPlaceLiveOrders: true,
-      requiresConfirmation: true,
-      canAutoExecute: false,
-    };
-    let modeManagerAvailable = false;
-
+    // R-TRD-01 (SEC-013): no mode, no trade. A failed lookup used to fall
+    // back to GUIDED with live orders allowed; a halted account answers as a
+    // failed lookup too (operating-mode-manager getModePermissions).
+    let permissions: ModePermissions;
     try {
-      const modeManager = createOperatingModeManager(this.userId);
-      const permResult = await modeManager.getModePermissions();
-      if (permResult.success && permResult.data) {
-        permissions = permResult.data;
-        currentMode = permissions.mode;
-        modeManagerAvailable = true;
+      const permResult = await createOperatingModeManager(this.userId).getModePermissions();
+      if (!permResult.success || !permResult.data) {
+        return { success: false, error: `Trading refused: ${permResult.error ?? "operating mode unavailable"}`, timestamp };
       }
-    } catch (_err) {
-      // Mode manager unavailable — default to GUIDED (safest fallback)
+      permissions = permResult.data;
+    } catch (modeErr) {
+      console.error("[PCTTTradingService] mode lookup failed; trade refused:", modeErr instanceof Error ? modeErr.message : modeErr);
+      return { success: false, error: "Trading refused: operating mode unavailable", timestamp };
     }
+    const currentMode: OperatingMode = permissions.mode;
 
     // WATCH mode: block live trades (only paper trades allowed)
     if (!permissions.canPlaceLiveOrders && !this.config.paperTrading) {
@@ -433,7 +426,6 @@ export class PCTTTradingService {
       try {
         const brokerConnected = this.broker?.getConnectionStatus().connected ?? false;
         let accountEquity = this.config.accountSize;
-        let killSwitchActive = false;
 
         if (this.broker) {
           try {
@@ -444,12 +436,8 @@ export class PCTTTradingService {
           }
         }
 
-        try {
-          const riskGw = new RiskGateway(this.userId);
-          killSwitchActive = riskGw.getKillSwitchStatus().active;
-        } catch {
-          // Risk gateway unavailable
-        }
+        // An unreadable kill switch is a checklist error, not an inactive switch.
+        const killSwitchActive = new RiskGateway(this.userId).getKillSwitchStatus().active;
 
         const preMarketCtx: PreMarketContext = {
           brokerConnected,
@@ -470,9 +458,15 @@ export class PCTTTradingService {
 
         this.preMarketCheckDone = true;
       } catch (preMarketErr) {
-        // Pre-market checklist error is non-fatal — log and continue
-        console.error("[PreMarketChecklist] Error:", preMarketErr);
-        this.preMarketCheckDone = true; // Don't block retries on error
+        // R-TRD-01: a checklist that cannot run has not passed. The next trade
+        // runs it again.
+        console.error("[PreMarketChecklist] Error; trade refused:", preMarketErr instanceof Error ? preMarketErr.message : preMarketErr);
+        return {
+          success: false,
+          error: "Pre-market checklist unavailable; trade refused",
+          timestamp,
+          operatingMode: currentMode,
+        };
       }
     }
 
@@ -539,9 +533,16 @@ export class PCTTTradingService {
           requiresConfirmation: false,
         };
       }
-    } catch (_err) {
-      // Risk gateway error — log but don't block (fail-open for now)
-      // In production, this should be configurable (fail-open vs fail-closed)
+    } catch (riskErr) {
+      // R-TRD-01: a risk check that cannot run has not approved the trade.
+      console.error("[PCTTTradingService] risk validation unavailable; trade refused:", riskErr instanceof Error ? riskErr.message : riskErr);
+      return {
+        success: false,
+        error: "Risk validation unavailable; trade refused",
+        timestamp,
+        operatingMode: currentMode,
+        requiresConfirmation: false,
+      };
     }
 
     // ========================================================================
@@ -646,7 +647,7 @@ export class PCTTTradingService {
       // ====================================================================
       // GRADUATION RECORDING (live trades only, not paper)
       // ====================================================================
-      if (!this.config.paperTrading && modeManagerAvailable) {
+      if (!this.config.paperTrading) {
         try {
           const modeManager = createOperatingModeManager(this.userId);
           // Record the live trade for graduation tracking

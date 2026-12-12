@@ -42,6 +42,7 @@ jest.mock("../autonomous-scheduler", () => ({
 
 import http from "node:http";
 import { createAutonomousScheduler } from "../autonomous-scheduler";
+import { pollAutonomousUsers, type PollDependencies } from "../poll-autonomous-users";
 
 // ============================================================================
 // HELPER: Create a mock scheduler instance
@@ -84,46 +85,17 @@ interface ManagedScheduler {
   startedAt: number;
 }
 
+// The real poll (poll-autonomous-users.ts), not a copy: the previous copy here
+// still queried current_mode/config and passed whatever the server did.
 async function pollForAutonomousUsers(
   supabase: { from: jest.Mock },
   schedulers: Map<string, ManagedScheduler>,
 ): Promise<void> {
-  const { data: accounts, error } = await supabase
-    .from("trading_accounts")
-    .select("user_id, current_mode, config")
-    .eq("current_mode", "autonomous")
-    .eq("is_active", true);
-
-  if (error) return;
-
-  const activeUserIds = new Set(
-    (accounts || []).map((a: { user_id: string }) => a.user_id),
-  );
-
-  for (const account of accounts || []) {
-    if (!schedulers.has(account.user_id)) {
-      const scheduler = createAutonomousScheduler(
-        account.user_id,
-        account.config || {},
-      ) as unknown as MockScheduler;
-      const result = await scheduler.start();
-
-      if (result.success) {
-        schedulers.set(account.user_id, {
-          scheduler,
-          userId: account.user_id,
-          startedAt: Date.now(),
-        });
-      }
-    }
-  }
-
-  for (const [userId, managed] of schedulers.entries()) {
-    if (!activeUserIds.has(userId)) {
-      await managed.scheduler.stop();
-      schedulers.delete(userId);
-    }
-  }
+  return pollAutonomousUsers({
+    supabase: supabase as unknown as PollDependencies["supabase"],
+    schedulers: schedulers as unknown as PollDependencies["schedulers"],
+    createScheduler: createAutonomousScheduler as unknown as PollDependencies["createScheduler"],
+  });
 }
 
 function getServiceMetrics(
@@ -189,7 +161,7 @@ describe("Standalone Server - Polling Logic", () => {
       from: jest.fn().mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            eq: mockEq2,
+            eq: jest.fn().mockReturnValue({ eq: mockEq2 }),
           }),
         }),
       }),
@@ -207,7 +179,7 @@ describe("Standalone Server - Polling Logic", () => {
 
     expect(schedulers.size).toBe(1);
     expect(schedulers.has("user-1")).toBe(true);
-    expect(createAutonomousScheduler).toHaveBeenCalledWith("user-1", {});
+    expect(createAutonomousScheduler).toHaveBeenCalledWith("user-1");
   });
 
   it("should not duplicate schedulers for existing users", async () => {
@@ -232,7 +204,7 @@ describe("Standalone Server - Polling Logic", () => {
     mockSupabase.from = jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+          eq: jest.fn().mockReturnValue({ eq: jest.fn().mockResolvedValue({ data: [], error: null }) }),
         }),
       }),
     });
@@ -246,14 +218,14 @@ describe("Standalone Server - Polling Logic", () => {
     mockSupabase.from = jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: jest.fn().mockReturnValue({ eq: jest.fn().mockResolvedValue({
             data: [
               { user_id: "user-1", current_mode: "autonomous", config: {} },
               { user_id: "user-2", current_mode: "autonomous", config: { maxPositions: 5 } },
               { user_id: "user-3", current_mode: "autonomous", config: {} },
             ],
             error: null,
-          }),
+          }) }),
         }),
       }),
     });
@@ -267,10 +239,10 @@ describe("Standalone Server - Polling Logic", () => {
     mockSupabase.from = jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: jest.fn().mockReturnValue({ eq: jest.fn().mockResolvedValue({
             data: null,
             error: { message: "Connection refused" },
-          }),
+          }) }),
         }),
       }),
     });
@@ -296,13 +268,13 @@ describe("Standalone Server - Polling Logic", () => {
     mockSupabase.from = jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: jest.fn().mockReturnValue({ eq: jest.fn().mockResolvedValue({
             data: [
               { user_id: "user-1", current_mode: "autonomous", config: {} },
               { user_id: "user-2", current_mode: "autonomous", config: {} },
             ],
             error: null,
-          }),
+          }) }),
         }),
       }),
     });
@@ -314,12 +286,12 @@ describe("Standalone Server - Polling Logic", () => {
     mockSupabase.from = jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: jest.fn().mockReturnValue({ eq: jest.fn().mockResolvedValue({
             data: [
               { user_id: "user-2", current_mode: "autonomous", config: {} },
             ],
             error: null,
-          }),
+          }) }),
         }),
       }),
     });
@@ -327,6 +299,37 @@ describe("Standalone Server - Polling Logic", () => {
     await pollForAutonomousUsers(mockSupabase, schedulers);
     expect(schedulers.size).toBe(1);
     expect(schedulers.has("user-2")).toBe(true);
+    expect(schedulers.has("user-1")).toBe(false);
+  });
+});
+
+// R-TRD-01: the halt is a filter on the poll, so a halted account's scheduler
+// stops on the next poll after halt_trading sets trading_halted.
+describe("Standalone Server - halt stops the scheduler within one poll", () => {
+  function accountsTable(rows: Array<{ user_id: string }>, eqCalls: Array<[string, unknown]>) {
+    const q: Record<string, unknown> = {};
+    q.select = () => q;
+    q.eq = (column: string, value: unknown) => {
+      eqCalls.push([column, value]);
+      return q;
+    };
+    q.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+      Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+    return { from: jest.fn(() => q) };
+  }
+
+  it("selects only accounts that are not halted, and stops the scheduler of one that is", async () => {
+    (createAutonomousScheduler as jest.Mock).mockReturnValue(createMockScheduler());
+    const schedulers = new Map<string, ManagedScheduler>();
+    const eqCalls: Array<[string, unknown]> = [];
+
+    await pollForAutonomousUsers(accountsTable([{ user_id: "user-1" }], eqCalls), schedulers);
+    expect(eqCalls).toContainEqual(["trading_halted", false]);
+    const managed = schedulers.get("user-1")!;
+
+    // halt_trading ran: user-1 no longer matches trading_halted = false.
+    await pollForAutonomousUsers(accountsTable([], []), schedulers);
+    expect(managed.scheduler.stop).toHaveBeenCalledTimes(1);
     expect(schedulers.has("user-1")).toBe(false);
   });
 });

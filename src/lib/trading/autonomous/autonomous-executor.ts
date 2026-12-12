@@ -50,6 +50,18 @@ export async function executeAutonomousTrade(
     };
   }
 
+  // R-TRD-01: the kill switch's halt stops every execution, whatever the mode.
+  if (modeStatus.data.tradingHalted) {
+    return {
+      success: false,
+      symbol: scanResult.symbol,
+      side: scanResult.side ?? "buy",
+      error: "Cannot auto-execute: trading is halted",
+      executedAt: Date.now(),
+      latencyMs: Date.now() - startTime,
+    };
+  }
+
   const currentMode = modeStatus.data.currentMode;
   if (currentMode !== "autonomous") {
     return {
@@ -181,9 +193,19 @@ export async function checkPortfolioHealth(
         threshold: 0.03,
       });
 
-      // Trigger kill switch for critical loss velocity
-      killSwitchTriggered = true;
-      await triggerAutonomousKillSwitch(userId, "loss_velocity", lossVelocity);
+      // Trigger kill switch for critical loss velocity. A halt that did not
+      // land is reported as its own critical alert, never as triggered.
+      const outcome = await triggerAutonomousKillSwitch(userId, "loss_velocity", lossVelocity);
+      killSwitchTriggered = outcome.halted;
+      if (!outcome.halted) {
+        alerts.push({
+          severity: "critical",
+          type: "kill_switch_failed",
+          message: `Kill switch could not halt trading: ${outcome.error}`,
+          value: lossVelocity,
+          threshold: 0.03,
+        });
+      }
     }
 
     // Check if cannot trade due to existing limits
@@ -302,13 +324,15 @@ async function calculateLossVelocity(userId: string): Promise<number> {
     const oneHourAgo = new Date(Date.now() - 3600_000).toISOString();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data } = await (supabaseAdmin as any)
+    const { data, error: lossError } = await (supabaseAdmin as any)
       .from("trade_history")
       .select("realized_pnl")
       .eq("user_id", userId)
       .gte("closed_at", oneHourAgo)
       .lt("realized_pnl", 0);
 
+    // An unreadable loss history is not an empty one.
+    if (lossError) throw new Error(`trade_history read failed: ${lossError.message ?? String(lossError)}`);
     if (!data || data.length === 0) return 0;
 
     const totalLoss = data.reduce(
@@ -348,40 +372,60 @@ async function calculateLossVelocity(userId: string): Promise<number> {
     }
 
     return totalLoss / accountEquity;
-  } catch {
-    return 0;
+  } catch (err) {
+    // Unknown velocity trips the breaker; 0 would read as "no losses" (R-TRD-01).
+    console.error("calculateLossVelocity failed; failing closed", { userId, error: err instanceof Error ? err.message : String(err) });
+    return Number.POSITIVE_INFINITY;
   }
 }
 
+interface KillSwitchOutcome {
+  halted: boolean;
+  error?: string;
+}
+
+/**
+ * Halt first, record second: stopping trading matters more than the record.
+ * halt_trading sets trading_halted, operating_mode='watch' and clears
+ * autonomous_enabled in one statement (R-TRD-01). Every failure is returned
+ * and logged as an alert, never swallowed.
+ */
 async function triggerAutonomousKillSwitch(
   userId: string,
   reason: string,
   value: number,
-): Promise<void> {
+): Promise<KillSwitchOutcome> {
+  let haltError: string | undefined;
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-    await (supabaseAdmin as any).from("circuit_breaker_events").insert({
-      user_id: userId,
-      breaker_type: "autonomous_kill_switch",
-      severity: "critical",
-      trigger_value: value,
-      threshold_value: 0.03,
-      action_taken: "halt_autonomous_trading",
-      details: { reason, source: "autonomous-executor" },
-      resolved: false,
-      operating_mode: "autonomous",
-    });
-
-    // Update trading account to pause autonomous
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabaseAdmin as any)
-      .from("trading_accounts")
-      .update({ autonomous_enabled: false })
-      .eq("user_id", userId);
-  } catch {
-    console.error(`[autonomous] Failed to trigger kill switch for user ${userId}`);
+    const { error } = await (supabaseAdmin as any).rpc("halt_trading", { p_user_id: userId, p_reason: reason });
+    if (error) haltError = error.message ?? String(error);
+  } catch (err) {
+    haltError = err instanceof Error ? err.message : String(err);
   }
+  if (haltError) {
+    console.error("[ALERT] halt_write_failed", { alert: "halt_write_failed", userId, reason, error: haltError });
+    return { halted: false, error: haltError };
+  }
+  console.error("[ALERT] kill_switch_fired", { alert: "kill_switch_fired", userId, reason, value });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
+  const { error: eventError } = await (supabaseAdmin as any).from("circuit_breaker_events").insert({
+    user_id: userId,
+    breaker_type: "autonomous_kill_switch",
+    severity: "critical",
+    trigger_value: value,
+    threshold_value: 0.03,
+    action_taken: "halt_trading",
+    details: { reason, source: "autonomous-executor" },
+    resolved: false,
+    operating_mode: "autonomous",
+  });
+  if (eventError) {
+    console.error("[ALERT] kill_switch_event_write_failed", { alert: "kill_switch_event_write_failed", userId, error: eventError.message });
+  }
+  return { halted: true };
 }
 
 // autonomous_execution_logs does not exist in the Next.js app's Supabase

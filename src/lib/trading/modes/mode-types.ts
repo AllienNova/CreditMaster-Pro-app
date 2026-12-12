@@ -75,6 +75,8 @@ export interface ModeStatus {
   nextModeAvailable: boolean;
   /** Whether the account is active */
   isActive: boolean;
+  /** Kill switch fired; no trade in any mode until cleared (R-TRD-01). */
+  tradingHalted: boolean;
 }
 
 // ============================================================================
@@ -123,6 +125,8 @@ export interface TradingAccountState {
   maxPositionValue: number;
   maxDailyLossPct: number;
   autonomousEnabled: boolean;
+  /** Set by the kill switch (halt_trading RPC); blocks every trade until cleared. */
+  tradingHalted: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

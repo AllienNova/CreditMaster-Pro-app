@@ -53,6 +53,7 @@ interface TradingAccountRow {
   max_position_value: number;
   max_daily_loss_pct: number;
   autonomous_enabled: boolean;
+  trading_halted: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -100,6 +101,7 @@ function rowToAccountState(row: TradingAccountRow): TradingAccountState {
     maxPositionValue: Number(row.max_position_value),
     maxDailyLossPct: Number(row.max_daily_loss_pct),
     autonomousEnabled: row.autonomous_enabled,
+    tradingHalted: row.trading_halted === true,
     isActive: row.is_active,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -302,6 +304,7 @@ export class OperatingModeManager {
         graduationProgress,
         nextModeAvailable: graduationProgress.allCriteriaMet,
         isActive: account.isActive,
+        tradingHalted: account.tradingHalted,
       },
     };
   }
@@ -570,14 +573,17 @@ export class OperatingModeManager {
    * Get the permissions for the user's current operating mode.
    */
   async getModePermissions(): Promise<OperationResult<ModePermissions>> {
-    const modeResult = await this.getCurrentMode();
-    if (!modeResult.success || !modeResult.data) {
-      return { success: false, error: modeResult.error ?? "Could not determine mode" };
+    const accountResult = await this.getAccount();
+    if (!accountResult.success || !accountResult.data) {
+      return { success: false, error: accountResult.error ?? "Could not determine mode" };
     }
+    if (!accountResult.data.isActive) return { success: false, error: "Account is inactive" };
+    // R-TRD-01: a halted account may not trade in any mode until it is cleared.
+    if (accountResult.data.tradingHalted) return { success: false, error: "Trading halted" };
 
     return {
       success: true,
-      data: { ...MODE_PERMISSIONS[modeResult.data] },
+      data: { ...MODE_PERMISSIONS[accountResult.data.operatingMode] },
     };
   }
 

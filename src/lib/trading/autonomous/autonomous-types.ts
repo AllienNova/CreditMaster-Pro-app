@@ -169,7 +169,8 @@ export interface HealthAlert {
     | "drawdown"
     | "concentration"
     | "consecutive_losses"
-    | "exposure_limit";
+    | "exposure_limit"
+    | "kill_switch_failed";
   message: string;
   value: number;
   threshold: number;

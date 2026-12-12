@@ -1,17 +1,42 @@
-jest.mock("@/lib/supabase/server", () => ({
-  supabaseAdmin: {
-    from: jest.fn().mockReturnThis(),
-    select: jest.fn().mockReturnThis(),
-    eq: jest.fn().mockReturnThis(),
-    gte: jest.fn().mockReturnThis(),
-    lt: jest.fn().mockReturnThis(),
-    single: jest.fn().mockResolvedValue({ data: null, error: null }),
-    insert: jest.fn().mockResolvedValue({ data: null, error: null }),
-    update: jest.fn().mockReturnValue({
-      eq: jest.fn().mockResolvedValue({ data: null, error: null }),
-    }),
-  },
-}));
+// Plain functions (resetMocks wipes jest.fn implementations between tests).
+// Each table answers what the current test sets in `db`.
+const db: {
+  lossRows: { data: unknown; error: unknown };
+  equity: { data: unknown; error: unknown };
+  rpc: { error: unknown };
+  insert: { error: unknown };
+  rpcCalls: Array<[string, unknown]>;
+  // Set to make the read or the RPC reject with this value (not always an Error).
+  lossThrow?: unknown;
+  rpcThrow?: unknown;
+} = {
+  lossRows: { data: [], error: null },
+  equity: { data: { equity: 100000 }, error: null },
+  rpc: { error: null },
+  insert: { error: null },
+  rpcCalls: [],
+};
+jest.mock("@/lib/supabase/server", () => {
+  const builder = (table: string) => {
+    const q: Record<string, unknown> = {};
+    q.select = () => q;
+    q.eq = () => q;
+    q.gte = () => q;
+    q.lt = () => ("lossThrow" in db ? Promise.reject(db.lossThrow) : Promise.resolve(db.lossRows));
+    q.single = () => Promise.resolve(table === "user_risk_settings" ? db.equity : { data: null, error: null });
+    q.insert = () => Promise.resolve(db.insert);
+    return q;
+  };
+  return {
+    supabaseAdmin: {
+      from: (table: string) => builder(table),
+      rpc: (fn: string, args: unknown) => {
+        db.rpcCalls.push([fn, args]);
+        return "rpcThrow" in db ? Promise.reject(db.rpcThrow) : Promise.resolve(db.rpc);
+      },
+    },
+  };
+});
 
 jest.mock("@/lib/trading/modes/operating-mode-manager", () => ({
   createOperatingModeManager: jest.fn(),
@@ -89,6 +114,13 @@ function makeMockService(overrides: Record<string, unknown> = {}): PCTTTradingSe
 describe("autonomous-executor", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    db.lossRows = { data: [], error: null };
+    db.equity = { data: { equity: 100000 }, error: null };
+    db.rpc = { error: null };
+    db.insert = { error: null };
+    db.rpcCalls = [];
+    delete db.lossThrow;
+    delete db.rpcThrow;
     (createOperatingModeManager as jest.Mock).mockReturnValue(mockModeManager);
     mockModeManager.getModeStatus.mockResolvedValue({
       success: true,
@@ -414,6 +446,106 @@ describe("autonomous-executor", () => {
 
       expect(result.graduated).toBe(false);
       expect(result.reason).toContain("Graduation failed");
+    });
+  });
+
+  // ========================================================================
+  // R-TRD-01: one halt, read everywhere; kill switch failures surface
+  // ========================================================================
+  describe("R-TRD-01 halt and kill switch", () => {
+    const losing = () => makeMockService({
+      getTradingStats: jest.fn().mockResolvedValue({ dailyPL: 0, totalExposure: 50000, openPositionCount: 1, canTrade: true }),
+    });
+
+    it("refuses to execute for a halted account in any mode", async () => {
+      mockModeManager.getModeStatus.mockResolvedValue({
+        success: true,
+        data: { currentMode: "autonomous", tradingHalted: true },
+      });
+      const service = makeMockService({ executeTrade: jest.fn() });
+      const result = await executeAutonomousTrade("user_1", makeScanResult(), service);
+      expect(result.success).toBe(false);
+      expect(result.error).toBe("Cannot auto-execute: trading is halted");
+      expect(service.executeTrade).not.toHaveBeenCalled();
+    });
+
+    it("halts through the halt_trading RPC when loss velocity breaches", async () => {
+      db.lossRows = { data: [{ realized_pnl: -5000 }], error: null };
+      const result = await checkPortfolioHealth("user_1", losing());
+      expect(db.rpcCalls).toEqual([["halt_trading", { p_user_id: "user_1", p_reason: "loss_velocity" }]]);
+      expect(result.killSwitchTriggered).toBe(true);
+    });
+
+    it("reports a halt that did not land as a critical alert, not as triggered", async () => {
+      db.lossRows = { data: [{ realized_pnl: -5000 }], error: null };
+      db.rpc = { error: { message: "permission denied" } };
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const result = await checkPortfolioHealth("user_1", losing());
+      const logged = JSON.stringify(spy.mock.calls);
+      spy.mockRestore();
+      expect(result.killSwitchTriggered).toBe(false);
+      expect(result.healthy).toBe(false);
+      expect(result.alerts.find((a) => a.type === "kill_switch_failed")).toMatchObject({ severity: "critical" });
+      expect(logged).toContain("halt_write_failed");
+    });
+
+    it("trips the breaker when the loss history cannot be read", async () => {
+      db.lossRows = { data: null, error: { message: "relation does not exist" } };
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const result = await checkPortfolioHealth("user_1", losing());
+      spy.mockRestore();
+      expect(result.lossVelocity).toBe(Number.POSITIVE_INFINITY);
+      expect(db.rpcCalls.map(([fn]) => fn)).toEqual(["halt_trading"]);
+    });
+
+    it("refuses a halted account even when the scan carries no side", async () => {
+      mockModeManager.getModeStatus.mockResolvedValue({
+        success: true,
+        data: { currentMode: "autonomous", tradingHalted: true },
+      });
+      const result = await executeAutonomousTrade("user_1", makeScanResult({ side: undefined }), makeMockService());
+      expect(result).toMatchObject({ success: false, side: "buy", error: "Cannot auto-execute: trading is halted" });
+    });
+
+    it("keeps the halt when only the breaker event write fails, and says so", async () => {
+      db.lossRows = { data: [{ realized_pnl: -5000 }], error: null };
+      db.insert = { error: { message: "insert denied" } };
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const result = await checkPortfolioHealth("user_1", losing());
+      const logged = JSON.stringify(spy.mock.calls);
+      spy.mockRestore();
+      expect(result.killSwitchTriggered).toBe(true);
+      expect(result.alerts.some((a) => a.type === "kill_switch_failed")).toBe(false);
+      expect(logged).toContain("kill_switch_event_write_failed");
+      expect(logged).toContain("insert denied");
+    });
+
+    it.each([
+      ["a thrown non-Error", () => { db.rpcThrow = "socket hang up"; }, "socket hang up"],
+      ["an error without a message", () => { db.rpc = { error: "PGRST301" }; }, "PGRST301"],
+    ])("reports a halt RPC failing with %s", async (_label, arrange, expected) => {
+      db.lossRows = { data: [{ realized_pnl: -5000 }], error: null };
+      arrange();
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const result = await checkPortfolioHealth("user_1", losing());
+      spy.mockRestore();
+      expect(result.killSwitchTriggered).toBe(false);
+      expect(result.alerts.find((a) => a.type === "kill_switch_failed")?.message).toBe(
+        `Kill switch could not halt trading: ${expected}`,
+      );
+    });
+
+    it.each([
+      ["an error without a message", () => { db.lossRows = { data: null, error: "boom" }; }, "trade_history read failed: boom"],
+      ["a thrown non-Error", () => { db.lossThrow = "socket hang up"; }, "socket hang up"],
+    ])("fails closed when the loss read fails with %s", async (_label, arrange, expected) => {
+      arrange();
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const result = await checkPortfolioHealth("user_1", losing());
+      const logged = JSON.stringify(spy.mock.calls);
+      spy.mockRestore();
+      expect(result.lossVelocity).toBe(Number.POSITIVE_INFINITY);
+      expect(logged).toContain(expected);
     });
   });
 });

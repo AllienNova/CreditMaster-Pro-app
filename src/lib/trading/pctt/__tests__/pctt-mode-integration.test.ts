@@ -124,11 +124,17 @@ jest.mock("@/lib/trading/modes/operating-mode-manager", () => ({
 
 // Risk Gateway mock
 const mockValidateTradeEnhanced = jest.fn();
+// Set to make the kill-switch read throw this value (an Error or not).
+let killSwitchFailure: unknown = null;
 
 jest.mock("@/lib/trading/risk/risk-gateway", () => ({
   RiskGateway: class {
     validateTradeEnhanced(...args: unknown[]) {
       return mockValidateTradeEnhanced(...args);
+    }
+    getKillSwitchStatus() {
+      if (killSwitchFailure !== null) throw killSwitchFailure;
+      return { active: false };
     }
   },
 }));
@@ -689,7 +695,7 @@ describe("3-gate risk validation", () => {
     );
   });
 
-  it("fails open when risk gateway throws an error", async () => {
+  it("refuses the trade when the risk gateway throws (R-TRD-01, fail closed)", async () => {
     mockValidateTradeEnhanced.mockRejectedValue(
       new Error("Risk service unavailable"),
     );
@@ -697,8 +703,23 @@ describe("3-gate risk validation", () => {
     const service = await createConnectedService();
     const result = await service.executeTrade(makeValidTradeSetup());
 
-    // Should still proceed (fail-open behavior)
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Risk validation unavailable; trade refused");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
+  });
+
+  it("refuses and logs when the risk gateway throws a non-Error", async () => {
+    mockValidateTradeEnhanced.mockRejectedValue("gateway 502");
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const service = await createConnectedService();
+    const result = await service.executeTrade(makeValidTradeSetup());
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
+
+    expect(result.error).toBe("Risk validation unavailable; trade refused");
+    expect(logged).toContain("gateway 502");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
   });
 
   it("passes trade through when all gates approve", async () => {
@@ -792,7 +813,7 @@ describe("graduation recording after successful trades", () => {
     expect(result.tradeId).toBeDefined();
   });
 
-  it("does NOT record graduation when mode manager was unavailable", async () => {
+  it("records no graduation when the mode is unknown, because no trade is placed", async () => {
     mockGetModePermissions.mockRejectedValue(
       new Error("Mode manager unavailable"),
     );
@@ -800,9 +821,7 @@ describe("graduation recording after successful trades", () => {
     const service = await createConnectedService();
     const result = await service.executeTrade(makeValidTradeSetup());
 
-    // Trade succeeds with default GUIDED mode
-    expect(result.success).toBe(true);
-    // But graduation should NOT be recorded (modeManagerAvailable = false)
+    expect(result.success).toBe(false);
     expect(mockRecordLiveTrade).not.toHaveBeenCalled();
   });
 });
@@ -811,8 +830,10 @@ describe("graduation recording after successful trades", () => {
 // TESTS: MODE MANAGER FALLBACK
 // ============================================================================
 
-describe("mode manager unavailability fallback", () => {
-  it("defaults to GUIDED mode when mode manager throws", async () => {
+// R-TRD-01 / SEC-013: a mode that cannot be read used to fall back to GUIDED
+// with live orders allowed. No mode, no trade.
+describe("mode manager unavailable: trade refused (fail closed)", () => {
+  it("refuses when the mode manager throws", async () => {
     mockGetModePermissions.mockRejectedValue(
       new Error("Service unavailable"),
     );
@@ -820,13 +841,12 @@ describe("mode manager unavailability fallback", () => {
     const service = await createConnectedService();
     const result = await service.executeTrade(makeValidTradeSetup());
 
-    // Should succeed with GUIDED defaults (allows live, requires confirmation)
-    expect(result.success).toBe(true);
-    expect(result.operatingMode).toBe("guided");
-    expect(result.requiresConfirmation).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Trading refused: operating mode unavailable");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
   });
 
-  it("defaults to GUIDED mode when getModePermissions returns failure", async () => {
+  it("refuses when getModePermissions returns failure", async () => {
     mockGetModePermissions.mockResolvedValue({
       success: false,
       error: "Account not found",
@@ -835,22 +855,47 @@ describe("mode manager unavailability fallback", () => {
     const service = await createConnectedService();
     const result = await service.executeTrade(makeValidTradeSetup());
 
-    expect(result.success).toBe(true);
-    expect(result.operatingMode).toBe("guided");
-    expect(result.requiresConfirmation).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Trading refused: Account not found");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
   });
 
-  it("still allows trades with default permissions when mode manager fails", async () => {
+  it("refuses a halted account (getModePermissions answers 'Trading halted')", async () => {
     mockGetModePermissions.mockResolvedValue({
       success: false,
-      error: "DB connection error",
+      error: "Trading halted",
     });
 
     const service = await createConnectedService();
     const result = await service.executeTrade(makeValidTradeSetup());
 
-    expect(result.success).toBe(true);
-    expect(mockBrokerPlaceBracketOrder).toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Trading refused: Trading halted");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
+  });
+
+  it("refuses when getModePermissions fails without saying why", async () => {
+    mockGetModePermissions.mockResolvedValue({ success: false });
+
+    const service = await createConnectedService();
+    const result = await service.executeTrade(makeValidTradeSetup());
+
+    expect(result.error).toBe("Trading refused: operating mode unavailable");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
+  });
+
+  it("refuses and logs when the mode manager throws a non-Error", async () => {
+    mockGetModePermissions.mockRejectedValue("socket hang up");
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const service = await createConnectedService();
+    const result = await service.executeTrade(makeValidTradeSetup());
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
+
+    expect(result.error).toBe("Trading refused: operating mode unavailable");
+    expect(logged).toContain("socket hang up");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
   });
 });
 
@@ -1064,5 +1109,35 @@ describe("end-to-end trade execution flow", () => {
     expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
     // And graduation should NOT be recorded
     expect(mockRecordLiveTrade).not.toHaveBeenCalled();
+  });
+});
+
+// R-TRD-01 / SEC-013: a pre-market checklist that cannot run has not passed.
+describe("pre-market checklist error: trade refused (fail closed)", () => {
+  afterEach(() => { killSwitchFailure = null; });
+
+  it("refuses when the checklist throws, and runs it again on the next trade", async () => {
+    killSwitchFailure = new Error("kill switch state unreadable");
+    const service = await createConnectedService();
+    const first = await service.executeTrade(makeValidTradeSetup());
+    expect(first.success).toBe(false);
+    expect(first.error).toBe("Pre-market checklist unavailable; trade refused");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
+
+    killSwitchFailure = null;
+    const second = await service.executeTrade(makeValidTradeSetup());
+    expect(second.success).toBe(true);
+  });
+
+  it("refuses when the checklist throws a non-Error, and logs it", async () => {
+    killSwitchFailure = "redis timeout";
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const service = await createConnectedService();
+    const result = await service.executeTrade(makeValidTradeSetup());
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
+    expect(result.error).toBe("Pre-market checklist unavailable; trade refused");
+    expect(logged).toContain("redis timeout");
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
   });
 });

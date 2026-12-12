@@ -856,8 +856,22 @@ describe("Trading Pipeline Integration", () => {
         writable: true,
       });
 
+      // No losing trades in the last hour. The loss-velocity read now fails
+      // closed (R-TRD-01), so an unanswered query is no longer "healthy".
+      const lossQuery = {
+        select: () => lossQuery,
+        eq: () => lossQuery,
+        gte: () => lossQuery,
+        lt: () => Promise.resolve({ data: [], error: null }),
+      };
+      mockFrom.mockImplementation((table: string) => {
+        if (table !== "trade_history") throw new Error(`unexpected table ${table}`);
+        return lossQuery;
+      });
+
       const health = await checkPortfolioHealth("user-123", service);
 
+      expect(health.alerts).toEqual([]);
       expect(health.healthy).toBe(true);
       expect(health.dailyPL).toBe(2000);
       expect(health.openPositions).toBe(3);
