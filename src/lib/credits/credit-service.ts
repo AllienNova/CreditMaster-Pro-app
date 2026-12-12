@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
-import type { CreditAction, CreditBalance, CreditTransaction } from "./types";
+import type { ChargeableAction, CreditAction, CreditBalance, CreditTransaction } from "./types";
 import { CREDIT_COSTS } from "./credit-costs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -63,7 +63,7 @@ export class CreditService {
 
   async deductCredits(
     userId: string,
-    action: CreditAction,
+    action: ChargeableAction,
     metadata: Record<string, unknown> = {},
   ): Promise<{ success: boolean; remaining: number }> {
     const cost = CREDIT_COSTS[action];

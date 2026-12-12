@@ -213,7 +213,7 @@ describe("CreditService", () => {
         error: null,
       });
 
-      const result = await service.deductCredits("user-1", "trade_execution");
+      const result = await service.deductCredits("user-1", "signal_analysis");
 
       expect(result.success).toBe(true);
       expect(result.remaining).toBe(100);

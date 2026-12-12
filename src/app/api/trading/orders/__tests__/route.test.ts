@@ -28,6 +28,7 @@ const orderB = { id: "order-B", userId: "user-B", symbol: "MSFT" };
 const allOrders = [orderA, orderB];
 
 const mockGetOrders = jest.fn();
+const mockCreateOrder = jest.fn();
 const mockOrderManager = {
   getBlotter: () => ({
     openOrders: [...allOrders],
@@ -40,6 +41,7 @@ const mockOrderManager = {
   getOrder: (id: string) => allOrders.find((o) => o.id === id),
   getOrders: (...args: unknown[]) => mockGetOrders(...args),
   getOrderEvents: () => [],
+  createOrder: (...args: unknown[]) => mockCreateOrder(...args),
 };
 
 jest.mock("@/lib/supabase/server", () => ({ supabaseAdmin: {} }));
@@ -55,7 +57,15 @@ jest.mock("@/lib/trading/paper/PaperTradingEngine", () => ({
 jest.mock("@/lib/trading/compliance/gate-runner", () => ({
   runAllGates: jest.fn(),
 }));
-jest.mock("@/lib/credits", () => ({ creditService: {}, CREDIT_COSTS: {} }));
+const mockCheckCredits = jest.fn();
+const mockDeductCredits = jest.fn();
+jest.mock("@/lib/credits", () => ({
+  creditService: {
+    checkSufficientCredits: (...a: unknown[]) => mockCheckCredits(...a),
+    deductCredits: (...a: unknown[]) => mockDeductCredits(...a),
+  },
+  CREDIT_COSTS: {},
+}));
 
 import { GET, POST, DELETE } from "../route";
 
@@ -170,5 +180,30 @@ describe("IDOR – /api/trading/orders", () => {
       ),
     );
     expect(res.status).toBe(200);
+  });
+});
+
+// R-TRD-06 (TR-02): a per-trade charge is transaction-based compensation.
+// Creating an order neither checks nor deducts credits.
+describe("R-TRD-06 – orders debit no credits", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidateFromHeaders.mockResolvedValue({ valid: true, user: { id: "user-A", email: "a@example.com" } });
+    mockResolveRoleFromDb.mockResolvedValue("user");
+    const { runAllGates } = jest.requireMock("@/lib/trading/compliance/gate-runner");
+    (runAllGates as jest.Mock).mockReturnValue({ allPassed: true, blockedGates: [] });
+    mockCreateOrder.mockResolvedValue({ order: { id: "order-new", userId: "user-A" }, validation: { valid: true } });
+  });
+
+  it("creates an order without touching the credit ledger", async () => {
+    const req = createMockRequest("http://localhost:3000/api/trading/orders", "POST");
+    (req.json as jest.Mock).mockResolvedValue({
+      action: "create", symbol: "AAPL", side: "buy", quantity: 1, type: "limit", limitPrice: 100,
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(mockCreateOrder).toHaveBeenCalledTimes(1);
+    expect(mockCheckCredits).not.toHaveBeenCalled();
+    expect(mockDeductCredits).not.toHaveBeenCalled();
   });
 });

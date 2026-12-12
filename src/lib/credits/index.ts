@@ -1,5 +1,6 @@
 export type {
   CreditAction,
+  ChargeableAction,
   CreditBalance,
   CreditTransaction,
   CreditPackType,

@@ -6,7 +6,7 @@ import {
   getActionCost,
   estimateCost,
 } from "../credit-costs";
-import type { CreditAction } from "../types";
+import type { ChargeableAction } from "../types";
 
 describe("credit-costs", () => {
   describe("getActionCost", () => {
@@ -14,8 +14,8 @@ describe("credit-costs", () => {
       expect(getActionCost("signal_analysis")).toBe(50);
     });
 
-    it("returns correct cost for trade_execution", () => {
-      expect(getActionCost("trade_execution")).toBe(2);
+    it("has no cost for trade_execution: nothing charges per trade (R-TRD-06, TR-02)", () => {
+      expect(Object.prototype.hasOwnProperty.call(CREDIT_COSTS, "trade_execution")).toBe(false);
     });
 
     it("returns correct cost for chat_message", () => {
@@ -29,9 +29,8 @@ describe("credit-costs", () => {
     });
 
     it("returns correct cost for all defined actions", () => {
-      const expectedCosts: Record<CreditAction, number> = {
+      const expectedCosts: Record<ChargeableAction, number> = {
         signal_analysis: 50,
-        trade_execution: 2,
         backtest_standard: 60,
         backtest_ai: 500,
         chat_message: 15,
@@ -44,19 +43,19 @@ describe("credit-costs", () => {
       };
 
       for (const [action, cost] of Object.entries(expectedCosts)) {
-        expect(getActionCost(action as CreditAction)).toBe(cost);
+        expect(getActionCost(action as ChargeableAction)).toBe(cost);
       }
     });
   });
 
   describe("estimateCost", () => {
     it("sums costs for multiple actions", () => {
-      const actions: CreditAction[] = [
+      const actions: ChargeableAction[] = [
         "signal_analysis",
         "chat_message",
-        "trade_execution",
+        "credit_analysis",
       ];
-      expect(estimateCost(actions)).toBe(50 + 15 + 2);
+      expect(estimateCost(actions)).toBe(50 + 15 + 12);
     });
 
     it("returns 0 for empty array", () => {
@@ -64,12 +63,12 @@ describe("credit-costs", () => {
     });
 
     it("handles duplicate actions", () => {
-      const actions: CreditAction[] = ["chat_message", "chat_message"];
+      const actions: ChargeableAction[] = ["chat_message", "chat_message"];
       expect(estimateCost(actions)).toBe(30);
     });
 
     it("handles free actions in the mix", () => {
-      const actions: CreditAction[] = [
+      const actions: ChargeableAction[] = [
         "signal_analysis",
         "monthly_reset",
         "credit_purchase",
@@ -152,9 +151,8 @@ describe("credit-costs", () => {
 
   describe("CREDIT_COSTS consistency", () => {
     it("all actions in type have a cost defined", () => {
-      const allActions: CreditAction[] = [
+      const allActions: ChargeableAction[] = [
         "signal_analysis",
-        "trade_execution",
         "backtest_standard",
         "backtest_ai",
         "chat_message",

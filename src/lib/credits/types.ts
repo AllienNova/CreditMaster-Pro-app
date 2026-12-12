@@ -11,6 +11,13 @@ export type CreditAction =
   | "credit_purchase"
   | "addon_credit";
 
+/**
+ * Actions that may cost credits. "trade_execution" stays in CreditAction so
+ * ledger history written before R-TRD-06 still reads, but nothing may charge
+ * for a trade: per-trade pay is transaction-based compensation (TR-02).
+ */
+export type ChargeableAction = Exclude<CreditAction, "trade_execution">;
+
 export interface CreditBalance {
   userId: string;
   creditBalance: number;

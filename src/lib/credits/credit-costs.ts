@@ -1,8 +1,7 @@
-import type { CreditAction, CreditPack, AddonBundle } from "./types";
+import type { ChargeableAction, CreditPack, AddonBundle } from "./types";
 
-export const CREDIT_COSTS: Record<CreditAction, number> = {
+export const CREDIT_COSTS: Record<ChargeableAction, number> = {
   signal_analysis: 50,
-  trade_execution: 2,
   backtest_standard: 60,
   backtest_ai: 500,
   chat_message: 15,
@@ -71,10 +70,10 @@ export const TIER_CREDITS: Record<string, number> = {
   "family-plus": 50000,
 };
 
-export function getActionCost(action: CreditAction): number {
+export function getActionCost(action: ChargeableAction): number {
   return CREDIT_COSTS[action];
 }
 
-export function estimateCost(actions: CreditAction[]): number {
+export function estimateCost(actions: ChargeableAction[]): number {
   return actions.reduce((sum, action) => sum + CREDIT_COSTS[action], 0);
 }

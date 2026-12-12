@@ -85,7 +85,6 @@ jest.mock("@/lib/credits", () => ({
   },
   CREDIT_COSTS: {
     signal_analysis: 50,
-    trade_execution: 2,
     backtest_standard: 60,
     backtest_ai: 500,
     chat_message: 15,
