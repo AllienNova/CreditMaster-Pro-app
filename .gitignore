@@ -103,3 +103,10 @@ assets/raw/
 docs/specs/evidence/lint-baseline.json
 docs/specs/evidence/jest-full-after-portfolio-fix.json
 docs/specs/evidence/jest-full-after-portfolio-fix.log
+
+# Apple signing material and App Store Connect keys never enter git (R-SEC-01, G-001).
+# Keep them in EAS secrets or Doppler.
+mobile-app/credentials/
+*.p8
+*.mobileprovision
+*.certSigningRequest
