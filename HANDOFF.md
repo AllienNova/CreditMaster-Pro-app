@@ -1,35 +1,38 @@
 # HANDOFF — Program 2026-12-11 (dogfood everything, agent runtime, Plaid, trading + credit-repair refresh)
 
-**Goal:** dogfood every web page, API handler and mobile screen against a real backend; move all model
-calls onto one AgentRuntime port with OpenAI Agents SDK, Anthropic SDK and Google ADK adapters in
-production; Plaid sandbox end to end; trading and credit-repair correctness, regulatory and broker refresh.
+**Goal:** dogfood every web page, API handler and mobile screen against a real backend; one AgentRuntime
+port (OpenAI Agents SDK, Anthropic SDK, Google ADK); Plaid sandbox end to end; trading and credit-repair
+correctness. Plan: `docs/specs/program-20261211/` (remediation-plan.md, delivery-plan.md).
 
-**State:** plan approved (team-plan-critic cycle 2, conditions in `docs/specs/program-20261211/delivery-plan.md` §8).
-R-D1-01 DONE 2026-12-12: 989c1a5 (dispute slices 9-9d, ADR-0019/0020) and 9a32c60 (audit ip_address null for
-inet), each verified in a clean worktree with only its paths applied; pushed to `feat/uiux-review`.
+**State (2026-12-12):** M1 long-run ended with STOP-CONDITION-MET on branch `program/m1` (worktree
+`../Fynvita-m1`, base 1be543e). DONE: R-SEC-01 7e4980e, R-AG-00 c0db066, R-PLD-02a 5288dcd, R-TRD-06 5c6c899,
+R-TRD-02 4da798c (+IDOR fix e4a0dd6), R-TRD-01 770e3ae (+121148a Codex fix), R-SEC-02 220578f,
+R-CR-01 d429f1f (+252c860 erasure cascade), R-CR-03 d334003.
+BLOCKED on the turn cap (1146): R-DEP-01, R-OBS-01 (also Sentry DSN + staging), R-SEC-03, R-CR-07.
+Run log and queue: main tree `.claude/memory/runs/m1-20261212/` (RUNLOG.md, queue.md, check-stop.sh).
 
-**Acceptance check for the program:** `docs/specs/evidence/dogfood-20261211/summary.json` complete for
-203 web × roles, 233 iOS + Android render, 8 journeys, 283 cross-user probes; zero open P0/P1; 3 adapters
-at 100% production per R-AG-10.
+**Acceptance check:** `check-stop.sh` -> STOP-CONDITION-MET (type-check 0, lint 0, jest 19,511 pass / 0 fail).
+Independent check: Codex review of 1be543e..program/m1, one P2 finding (halted row delete-and-recreate),
+fixed in 121148a with pgTAP 12/12 and a negative control.
 
-**Next step:** M1 as a `long-run`. Needs the owner's approval in conversation, then the `long-run` skill
-(spec, script-checkable stop condition, caps). Check = remediation-plan.md M1 acceptance column.
-Grilling 2026-12-12 resolved D1-D10 except D4; glossary in `CONTEXT.md`. Total 120-197 days (hypothesis).
+**Next step:** owner reviews `program/m1` and decides the merge; then a new long-run for the four
+BLOCKED items. R-DEP-01 first: needs a worktree-local `npm ci` (worktree node_modules is a symlink to the
+main tree, which other sessions use).
 
-**Urgent owner actions:**
-1. Revoke the App Store Connect key `mobile-app/credentials/asc_api_key.p8` (pushed to origin/main, 8e5481d).
-2. Request ZDR from OpenAI, Anthropic, Google (R-OWN-05).
-3. Create Doppler project `fynvita` with the six key names (R-OWN-03); import the newer Strativion Package (R-OWN-06).
-4. Engage counsel (CROA advance fees, platform-key live trading, adviser status) by 2026-12-22.
+**Owner actions:**
+1. Revoke the App Store Connect key (R-OWN-02); merging 7e4980e removes `mobile-app/credentials/` from
+   any checkout that tracks it (files stay on disk here).
+2. Counsel (R-OWN-04): pull instruction text in `src/lib/credit-bureau/pull-consent.ts`; whether
+   credit_pull_consents must outlive erasure; D4.
+3. Doppler `fynvita` keys (R-OWN-03), ZDR requests (R-OWN-05), Strativion package (R-OWN-06).
 
-**Open decisions:** D4 only (counsel), delivery-plan.md §7.
+**New migrations (never applied to a shared or remote DB):** 20261212000000 trading halt,
+20261212010000 credit_pull_consents + flag rows, 20261212010100 erasure cascade. Rollbacks in
+`supabase/rollbacks/` (new convention). Gate F in `docs/deployment/LAUNCH_CHECKLIST.md` lists what must
+happen before `credit_bureau_pull` turns on.
 
-**Files:** `docs/specs/program-20261211/` (BRIEF, research-notes, codebase-index, current-architecture,
-route-inventory, security-findings + part2, regulatory-review, integration-review, smoke-test-report,
-product-spec, architecture, gap-analysis, remediation-plan, delivery-plan, contracts/ x7);
-`docs/specs/adr/0024..0034`; `CONTEXT.md`; `docs/specs/critic-review.md` (cycles 1-2).
+**Findings for R-SEC-03:** orders route reads accountEquity/dayTradesInWindow from the client body;
+`broker_connections` absent from migrations; `useOrderExecution` takes broker keys in the browser;
+trading_accounts FOR ALL policy lets a client set operating_mode=autonomous.
 
-**Last gates (2026-12-12, after R-D1-01):** full working tree: lint PASS, web types PASS, web Jest 19,577 pass /
-0 fail. At 989c1a5 alone: mobile tsc PASS, mobile Jest 1,883 pass, build PASS. npm audit 69 (3 critical,
-26 high), not re-run. About 185 uncommitted paths from other slices (1-8, 10-11, staged payments) are untouched.
-Not run: commit-gate hook, `supabase/tests/audit_rows_test.sql`, device rendering of the dispute screens.
+**Not run:** build, browser/device render of the screens R-CR-03 changed, staging soak of R-SEC-02.
