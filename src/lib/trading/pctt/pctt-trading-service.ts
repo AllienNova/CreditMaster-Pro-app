@@ -44,6 +44,7 @@ import {
   runPreMarketChecklist,
   type PreMarketContext,
 } from "@/lib/trading/calendar/pre-market-checklist";
+import { decideLiveOrder } from "@/lib/trading/live-orders";
 
 // ============================================================================
 // TYPES
@@ -210,6 +211,7 @@ export class PCTTTradingService {
     brokerType: "alpaca",
     credentials: { apiKey: string; apiSecret: string },
   ): Promise<boolean> {
+    if (!this.config.paperTrading && !(await decideLiveOrder()).allowed) return false;
     try {
       if (brokerType === "alpaca") {
         this.broker = new AlpacaBroker();
@@ -364,6 +366,13 @@ export class PCTTTradingService {
    */
   async executeTrade(setup: TradeSetup): Promise<ExecutionResult> {
     const timestamp = new Date();
+
+    // R-TRD-02 (ADR-0026): a live trade needs the user's own broker account;
+    // checked before anything else so no later step can place it.
+    if (!this.config.paperTrading) {
+      const live = await decideLiveOrder();
+      if (!live.allowed) return { success: false, error: live.message, timestamp };
+    }
 
     // Pre-flight checks
     if (!this.broker) {

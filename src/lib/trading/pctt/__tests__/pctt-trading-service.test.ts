@@ -30,6 +30,12 @@ const mockSelect = jest.fn();
 const mockFrom = jest.fn();
 const mockSupabaseClient = { from: (...a: unknown[]) => mockFrom(...a) };
 
+// R-TRD-02: the live-order policy reads trading_live_orders through this.
+const mockLiveFlag = jest.fn();
+jest.mock("@/lib/flags", () => ({
+  isFlagEnabledFailClosed: (...a: unknown[]) => mockLiveFlag(...a),
+}));
+
 jest.mock("@/lib/supabase/server", () => ({
   createClient: () => Promise.resolve(mockSupabaseClient),
 }));
@@ -1441,5 +1447,46 @@ describe("createPCTTTradingService", () => {
 
     expect(service.getConfig().accountSize).toBe(50000);
     expect(service.getConfig().paperTrading).toBe(false);
+  });
+});
+
+// ============================================================================
+// R-TRD-02: live orders refused until the user's own broker account exists
+// ============================================================================
+
+describe("PCTTTradingService - live orders contained (R-TRD-02, ADR-0026)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockLiveFlag.mockResolvedValue(true);
+  });
+
+  test("connectBroker refuses a live connection with the flag on", async () => {
+    const service = new PCTTTradingService("user-123", { paperTrading: false });
+    const result = await service.connectBroker("alpaca", { apiKey: "k", apiSecret: "s" });
+    expect(result).toBe(false);
+    expect(mockBrokerConnect).not.toHaveBeenCalled();
+    expect(service.isBrokerConnected()).toBe(false);
+  });
+
+  test("executeTrade refuses a live trade before any broker or mode check", async () => {
+    const service = new PCTTTradingService("user-123", { paperTrading: false });
+    const result = await service.executeTrade(makeValidTradeSetup());
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/your own brokerage account/);
+    expect(mockBrokerPlaceBracketOrder).not.toHaveBeenCalled();
+    expect(mockBrokerPlaceOrder).not.toHaveBeenCalled();
+  });
+
+  test("a read failure of the flag also refuses", async () => {
+    mockLiveFlag.mockResolvedValue(false);
+    const service = new PCTTTradingService("user-123", { paperTrading: false });
+    const result = await service.executeTrade(makeValidTradeSetup());
+    expect(result.error).toBe("Live orders are turned off.");
+  });
+
+  test("paper trading never consults the live policy", async () => {
+    const service = new PCTTTradingService("user-123", { paperTrading: true });
+    expect(await service.connectBroker("alpaca", { apiKey: "k", apiSecret: "s" })).toBe(true);
+    expect(mockLiveFlag).not.toHaveBeenCalled();
   });
 });

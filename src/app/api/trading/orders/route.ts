@@ -16,13 +16,7 @@ import {
   OrderRequest,
   OrderFilter,
   OrderStatus,
-  type BrokerClient,
-  type BrokerOrderParams,
-  type BrokerOrderResponse,
-  type BrokerOrder,
 } from "@/lib/trading/orders";
-import { getBrokerFactory } from "@/lib/trading/brokers/broker-factory";
-import type { BrokerCredentials } from "@/lib/trading/brokers/broker-interface";
 import { PaperTradingEngine } from "@/lib/trading/paper/PaperTradingEngine";
 import { runAllGates, type GateRunnerInput } from "@/lib/trading/compliance/gate-runner";
 
@@ -336,90 +330,18 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
           }
         }
 
-        // Live trading path — use Alpaca via broker factory
-        const alpacaKey = process.env.ALPACA_API_KEY;
-        const alpacaSecret = process.env.ALPACA_API_SECRET;
-
-        if (!alpacaKey || !alpacaSecret) {
-          return NextResponse.json(
-            { error: "Connect a broker to execute trades" },
-            { status: 400 },
-          );
-        }
-
-        const broker = getBrokerFactory().create("alpaca");
-        const credentials: BrokerCredentials = {
-          apiKey: alpacaKey,
-          apiSecret: alpacaSecret,
-          paperTrading: false,
-        };
-
-        await broker.connect(credentials);
-
-        // Adapt BrokerInterface.placeOrder result to BrokerClient interface
-        const brokerClientAdapter: BrokerClient = {
-          async submitOrder(params: BrokerOrderParams): Promise<BrokerOrderResponse> {
-            const result = await broker.placeOrder({
-              symbol: params.symbol,
-              side: params.side as "buy" | "sell",
-              quantity: params.qty,
-              type: params.type as "market" | "limit" | "stop" | "stop_limit" | "trailing_stop",
-              limitPrice: params.limit_price,
-              stopPrice: params.stop_price,
-              timeInForce: (params.time_in_force || "day") as "day" | "gtc" | "ioc" | "fok" | "opg" | "cls",
-              clientOrderId: params.client_order_id,
-            });
-
-            if (!result.success || !result.order) {
-              throw new Error(result.error || "Broker rejected order");
-            }
-
-            return {
-              id: result.order.id,
-              client_order_id: result.order.clientOrderId ?? params.client_order_id ?? "",
-              status: result.order.status,
-            };
+        // Live orders need the user's own broker account (ADR-0026, ADR-0034).
+        // This route holds no broker code: a live submit is refused whatever
+        // trading_live_orders says, and Fynvita's own broker keys are never
+        // used for a user's order (R-TRD-02, G-005).
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Live orders need your own brokerage account, which is not available yet.",
+            code: "LIVE_ORDERS_UNAVAILABLE",
           },
-          async cancelOrder(cancelOrderId: string): Promise<void> {
-            await broker.cancelOrder(cancelOrderId);
-          },
-          async getOrders(): Promise<BrokerOrder[]> {
-            const orders = await broker.getOrders();
-            return orders.map((o) => ({
-              id: o.id,
-              client_order_id: o.clientOrderId ?? "",
-              status: o.status,
-              filled_qty: o.filledQuantity,
-              filled_avg_price: o.filledAvgPrice,
-            }));
-          },
-          async getOrder(getOrderId: string): Promise<BrokerOrder> {
-            const o = await broker.getOrder(getOrderId);
-            if (!o) throw new Error(`Order ${getOrderId} not found`);
-            return {
-              id: o.id,
-              client_order_id: o.clientOrderId ?? "",
-              status: o.status,
-              filled_qty: o.filledQuantity,
-              filled_avg_price: o.filledAvgPrice,
-            };
-          },
-        };
-
-        const submitted = await orderManager.submitOrder(orderId, brokerClientAdapter);
-
-        if (!submitted) {
-          return NextResponse.json(
-            { error: "Order submission failed" },
-            { status: 400 },
-          );
-        }
-
-        return NextResponse.json({
-          success: submitted.status !== "error",
-          data: { order: submitted, mode: "live" },
-          ...(submitted.status === "error" && { error: submitted.errorMessage }),
-        });
+          { status: 403 },
+        );
       }
 
       case "validate": {

@@ -44,7 +44,16 @@ const mockOrderManager = {
   createOrder: (...args: unknown[]) => mockCreateOrder(...args),
 };
 
-jest.mock("@/lib/supabase/server", () => ({ supabaseAdmin: {} }));
+const mockBrokerConn = jest.fn();
+jest.mock("@/lib/supabase/server", () => {
+  const chain = {
+    select: () => chain, eq: () => chain, order: () => chain, limit: () => chain,
+    single: () => mockBrokerConn(),
+  };
+  return { supabaseAdmin: { from: () => chain } };
+});
+const mockFlag = jest.fn();
+jest.mock("@/lib/flags", () => ({ isFlagEnabledFailClosed: (...a: unknown[]) => mockFlag(...a) }));
 jest.mock("@/lib/trading/orders", () => ({
   getOrderManager: () => mockOrderManager,
 }));
@@ -205,5 +214,38 @@ describe("R-TRD-06 – orders debit no credits", () => {
     expect(mockCreateOrder).toHaveBeenCalledTimes(1);
     expect(mockCheckCredits).not.toHaveBeenCalled();
     expect(mockDeductCredits).not.toHaveBeenCalled();
+  });
+});
+
+// R-TRD-02 (G-005, G-019): no live order may go out on Fynvita's own Alpaca
+// keys. Until a user's own broker account exists (ADR-0034), a live submit is
+// refused even with trading_live_orders on, and no ALPACA_* variable is read.
+describe("R-TRD-02 – live submit never uses platform broker keys", () => {
+  const realEnv = process.env;
+  let envReads: string[];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    envReads = [];
+    process.env = new Proxy(
+      { ...realEnv, ALPACA_API_KEY: "platform-key", ALPACA_API_SECRET: "platform-secret" },
+      { get(target, key) { if (typeof key === "string") envReads.push(key); return Reflect.get(target, key); } },
+    );
+    mockValidateFromHeaders.mockResolvedValue({ valid: true, user: { id: "user-A", email: "a@example.com" } });
+    mockResolveRoleFromDb.mockResolvedValue("user");
+    mockFlag.mockResolvedValue(true);
+    mockBrokerConn.mockResolvedValue({ data: { broker: "alpaca", paper_trading: false, account_id: "acct-1" }, error: null });
+  });
+  afterEach(() => { process.env = realEnv; });
+
+  it("refuses a live submit with the flag on and no per-user credential", async () => {
+    const req = createMockRequest("http://localhost:3000/api/trading/orders", "POST");
+    (req.json as jest.Mock).mockResolvedValue({ action: "submit", orderId: "order-A" });
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "LIVE_ORDERS_UNAVAILABLE" });
+    expect(envReads.filter((k) => k.startsWith("ALPACA"))).toEqual([]);
+    const { getBrokerFactory } = jest.requireMock("@/lib/trading/brokers/broker-factory");
+    expect(getBrokerFactory).not.toHaveBeenCalled();
   });
 });

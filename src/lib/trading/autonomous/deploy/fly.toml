@@ -42,5 +42,5 @@ primary_region = "iad"
 #   SUPABASE_SERVICE_ROLE_KEY
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
 #   AIML_API_KEY (for AI agent providers)
-#   ALPACA_API_KEY (for broker execution)
-#   ALPACA_API_SECRET
+# No broker keys: the service never holds Fynvita's own broker credentials for
+# user orders (ADR-0026, R-TRD-02). Live orders need the user's own account.

@@ -36,6 +36,15 @@ const mockSelect = jest.fn();
 const mockFrom = jest.fn();
 const mockSupabaseClient = { from: (...a: unknown[]) => mockFrom(...a) };
 
+// These tests exercise the live pipeline that sits behind the live-order gate
+// (mode checks, risk gates, graduation recording), which ADR-0034 reuses once
+// users trade on their own broker accounts. The gate itself refuses every live
+// order today; that refusal is tested in live-orders.test.ts and in
+// pctt-trading-service.test.ts ("live orders contained"). Here it is opened.
+jest.mock("@/lib/trading/live-orders", () => ({
+  decideLiveOrder: () => Promise.resolve({ allowed: true }),
+}));
+
 jest.mock("@/lib/supabase/server", () => ({
   createClient: () => Promise.resolve(mockSupabaseClient),
   supabaseAdmin: { from: jest.fn() },

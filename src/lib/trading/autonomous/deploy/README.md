@@ -38,8 +38,6 @@ fly secrets set \
   SUPABASE_SERVICE_ROLE_KEY="eyJ..." \
   NEXT_PUBLIC_SUPABASE_ANON_KEY="eyJ..." \
   AIML_API_KEY="..." \
-  ALPACA_API_KEY="..." \
-  ALPACA_API_SECRET="..." \
   --config src/lib/trading/autonomous/deploy/fly.toml
 
 # 5. Deploy
@@ -70,5 +68,6 @@ fly logs --config src/lib/trading/autonomous/deploy/fly.toml
 | `PORT` | No | `8080` | HTTP server port |
 | `POLL_INTERVAL_MS` | No | `60000` | User poll interval (ms) |
 | `AIML_API_KEY` | Yes | — | AI model provider key |
-| `ALPACA_API_KEY` | Yes | — | Alpaca broker API key |
-| `ALPACA_API_SECRET` | Yes | — | Alpaca broker secret |
+
+No broker keys belong here. The service never places a user's order on Fynvita's own broker
+credentials (ADR-0026, R-TRD-02); live orders need the user's own brokerage account (ADR-0034).
