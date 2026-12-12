@@ -1,11 +1,12 @@
 /**
  * Disputes Database Service
  *
- * Provides database operations for credit report disputes.
- * Includes full CRUD operations, error handling, and TypeScript types.
+ * Reads, updates and deletes the signed-in user's credit report disputes.
+ * Disputes are created through /api/disputes (src/lib/disputes/
+ * dispute-service-db.ts), their one writer (slice 9d).
  *
  * Features:
- * - Dispute CRUD operations
+ * - Dispute reads, updates and deletes
  * - Status tracking
  * - Bureau filtering
  * - Strategy filtering
@@ -22,21 +23,6 @@ import type { Dispute, DisputeStrategy, DisputeStatus, Bureau } from "./types";
 // ============================================================================
 // TYPES
 // ============================================================================
-
-export interface CreateDisputeInput {
-  userId: string;
-  itemType: string;
-  itemDescription: string;
-  creditorName?: string;
-  accountNumber?: string;
-  balance?: number;
-  inaccuracyType: string;
-  strategy: DisputeStrategy;
-  letterContent?: string;
-  status?: DisputeStatus;
-  bureau: Bureau;
-  notes?: string;
-}
 
 export interface UpdateDisputeInput {
   itemType?: string;
@@ -102,44 +88,8 @@ type DisputeUpdateRow = Partial<{
 }>;
 
 // ============================================================================
-// DISPUTE CRUD OPERATIONS
+// DISPUTE OPERATIONS
 // ============================================================================
-
-/**
- * Create a new dispute
- */
-export async function createDispute(
-  input: CreateDisputeInput,
-): Promise<Dispute> {
-  try {
-    const { data, error } = await supabase
-      // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-      .from("disputes")
-      .insert({
-        user_id: input.userId,
-        item_type: input.itemType,
-        item_description: input.itemDescription,
-        creditor_name: input.creditorName,
-        account_number: input.accountNumber,
-        balance: input.balance,
-        inaccuracy_type: input.inaccuracyType,
-        strategy: input.strategy,
-        letter_content: input.letterContent,
-        status: input.status || "draft",
-        bureau: input.bureau,
-        notes: input.notes,
-      })
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    return mapDisputeFromDb(data as DisputeRow);
-  } catch (error) {
-    // DisputesDB error: Error creating dispute
-    throw new Error(`Failed to create dispute: ${(error as Error).message}`);
-  }
-}
 
 /**
  * Get a single dispute by ID
@@ -508,7 +458,6 @@ function mapDisputeFromDb(data: DisputeRow): Dispute {
 // ============================================================================
 
 export const disputesDbService = {
-  createDispute,
   getDispute,
   getDisputesByUser,
   getDisputesByStatus,

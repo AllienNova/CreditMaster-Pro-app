@@ -1,156 +1,410 @@
 /**
- * dispute/use-strategy — the screen that was doubly broken.
+ * dispute/use-strategy: a strategy letter (ADR-0020).
  *
- * It imported the parallel client (mobile-app/services/api.ts), which does NOT
- * unwrap the `{ success, data }` envelope. Both of its calls read a field off
- * the wrong level:
- *
- *   getStrategy         `data.strategy` — undefined, so the strategy never
- *                       loaded and the form never appeared
- *   generateFromStrategy `data.letter`  — undefined twice over: wrong level
- *                       AND wrong name. The route returns `disputeLetter`
- *                       (src/app/api/disputes/generate/route.ts:188-198); both
- *                       clients declared `{ letter, strategy, nextSteps }`,
- *                       none of which it sends.
- *
- * So a user could reach this screen and never see a strategy or a letter.
- * These tests pin both paths against the shapes the routes actually return.
+ * The screen asked for a list of fields of its own (seven, for strategies
+ * whose prompts read 25), so the prompts went to the model with literal
+ * `{PLACEHOLDERS}`; it never asked who a letter to a company went to; and it
+ * sent the account number in full. It now renders what the strategy declares:
+ * its inputs, its recipient (a bureau, or the company's mailing address) and
+ * the account's last four digits. The letter costs credits, so the store sends
+ * one request at a time and never queues or retries it.
  */
-
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
+import { Alert, Share } from "react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import UseStrategyScreen from "../../../app/dispute/use-strategy";
+
+// What Copy puts on the clipboard (the global mock's function is not a spy).
+const mockSetString = jest.fn();
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: (...args: unknown[]) => mockSetString(...args),
+}));
 
 const mockGetStrategy = jest.fn();
-const mockGenerate = jest.fn();
 jest.mock("../../services/api/disputes", () => ({
   disputeResourcesApi: {
     getStrategy: (...a: unknown[]) => mockGetStrategy(...a),
   },
-  disputeLetterApi: {
-    generateFromStrategy: (...a: unknown[]) => mockGenerate(...a),
+}));
+
+const mockGenerate = jest.fn();
+let mockGenerating = false;
+jest.mock("../../store/disputeStore", () => ({
+  useDisputeStore: () => ({ generateStrategyLetter: mockGenerate, isGeneratingLetter: mockGenerating }),
+}));
+
+let mockStrategyId = "escalation_tactics";
+let mockStrategyName = "Strategy";
+const mockBack = jest.fn();
+const mockNavigate = jest.fn();
+// What leaving is checked against: the listeners the screen adds, the options
+// it gives its stack screen, and the leaving it lets through.
+type BeforeRemove = (event: { preventDefault: () => void; data: { action: unknown } }) => void;
+let mockListeners: BeforeRemove[] = [];
+let mockScreenOptions: { gestureEnabled?: boolean }[] = [];
+const mockDispatch = jest.fn();
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockNavigate, back: mockBack }),
+  useLocalSearchParams: () => ({ strategyId: mockStrategyId, strategyName: mockStrategyName }),
+  useNavigation: () => ({
+    addListener: (_event: string, listener: BeforeRemove) => {
+      mockListeners = [...mockListeners, listener];
+      return () => {
+        mockListeners = mockListeners.filter((l) => l !== listener);
+      };
+    },
+    dispatch: (action: unknown) => mockDispatch(action),
+  }),
+  Stack: {
+    Screen: ({ options }: { options: { gestureEnabled?: boolean } }) => {
+      mockScreenOptions = [...mockScreenOptions, options];
+      return null;
+    },
   },
 }));
 
-jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
-  useLocalSearchParams: () => ({
-    strategyId: "escalation_tactics",
-    strategyName: "Multi-Level Escalation",
-  }),
-  router: { push: jest.fn(), back: jest.fn() },
-}));
-
-import UseStrategyScreen from "../../../app/dispute/use-strategy";
-
-/** Exactly what DisputeStrategyDTO carries — no more. */
-const STRATEGY = {
+/** What DisputeStrategyDTO carries for a letter to a bureau. */
+const BUREAU_STRATEGY = {
   id: "escalation_tactics",
   name: "Multi-Level Escalation",
-  description: "Progressive escalation through regulatory channels",
+  description: "Escalate a dispute the bureau verified",
   successRate: 72,
   difficulty: "advanced",
   riskLevel: "medium",
   timeline: "60–90 days",
   steps: [
-    { step: 1, title: "Send the initial dispute", description: "Certified mail." },
+    { step: 1, title: "Send the escalation letter", description: "Certified mail." },
     { step: 2, title: "Escalate to the CFPB", description: "File a complaint." },
   ],
+  letter: {
+    recipient: "bureau",
+    recipientNameInput: null,
+    recipientAddress: null,
+    inputs: [
+      { key: "DISPUTE_DETAILS", label: "The item you are disputing", maxLength: 1000, required: true },
+      { key: "PREVIOUS_RESPONSES", label: "What the bureau answered before", maxLength: 2000, required: false },
+    ],
+  },
 };
+
+/** And for a letter to a company. */
+const COMPANY_STRATEGY = {
+  ...BUREAU_STRATEGY,
+  id: "debt_validation",
+  name: "Debt Validation",
+  letter: {
+    recipient: "collection agency",
+    recipientNameInput: "COLLECTOR_NAME",
+    recipientAddress: { label: "The collection agency's mailing address", maxLength: 300 },
+    inputs: [{ key: "COLLECTOR_NAME", label: "The collection agency", maxLength: 120, required: true }],
+  },
+};
+
+const LETTER = "Jane Doe\n1 Main St\n\nDear Sir or Madam,\n\nI dispute the item.";
+
+function strategyAnswer(strategy: unknown) {
+  return { success: true, data: { strategy } };
+}
+
+function writeButton() {
+  return screen.getByRole("button", { name: "Write Letter" });
+}
+
+const ACCOUNT_LAST4 = "The last four digits of the account number, optional";
+
+function isDisabled(): boolean {
+  return writeButton().props.accessibilityState?.disabled === true;
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
-  // The route wraps it: data: { strategy }.
-  mockGetStrategy.mockResolvedValue({
-    success: true,
-    data: { strategy: STRATEGY },
+  mockStrategyId = "escalation_tactics";
+  mockStrategyName = "Strategy";
+  mockGenerating = false;
+  mockListeners = [];
+  mockScreenOptions = [];
+  mockGetStrategy.mockResolvedValue(strategyAnswer(BUREAU_STRATEGY));
+  mockGenerate.mockResolvedValue({ written: true, letter: LETTER });
+});
+
+describe("a letter to a bureau", () => {
+  it("asks for the strategy's own inputs and the bureau, and for no address", async () => {
+    render(<UseStrategyScreen />);
+
+    expect(await screen.findByLabelText("The item you are disputing")).toBeTruthy();
+    // An optional input says so to a screen reader, as it does on screen.
+    expect(screen.getByLabelText("What the bureau answered before, optional")).toBeTruthy();
+    expect(screen.getByLabelText("Which bureau is it to?").props.accessibilityRole).toBe("radiogroup");
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    expect(screen.queryByLabelText("The collection agency's mailing address")).toBeNull();
+    expect(mockGetStrategy).toHaveBeenCalledWith("escalation_tactics");
   });
-  mockGenerate.mockResolvedValue({
-    success: true,
-    // `disputeLetter`, which is what the route actually sends.
-    data: { disputeLetter: "Dear Experian,\n\nI dispute...", mode: "ai" },
+
+  it("writes only once every required input and the bureau are given", async () => {
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The item you are disputing");
+
+    expect(isDisabled()).toBe(true);
+    fireEvent.changeText(screen.getByLabelText("The item you are disputing"), "   ");
+    fireEvent.press(screen.getByLabelText("Equifax"));
+    expect(isDisabled()).toBe(true);
+    fireEvent.changeText(screen.getByLabelText("The item you are disputing"), "A late payment");
+
+    expect(isDisabled()).toBe(false);
+  });
+
+  it("sends the inputs given, trimmed, optional ones included, and the bureau", async () => {
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The item you are disputing");
+
+    fireEvent.changeText(screen.getByLabelText("The item you are disputing"), "  A late payment ");
+    fireEvent.changeText(screen.getByLabelText("What the bureau answered before, optional"), " Verified ");
+    fireEvent.press(screen.getByLabelText("Equifax"));
+    fireEvent.press(writeButton());
+
+    expect(await screen.findByText(LETTER)).toBeTruthy();
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+    expect(mockGenerate).toHaveBeenCalledWith({
+      strategyId: "escalation_tactics",
+      variables: { DISPUTE_DETAILS: "A late payment", PREVIOUS_RESPONSES: "Verified" },
+      bureau: "equifax",
+    });
   });
 });
 
-/**
- * The screen gates generation on every required variable being filled
- * (getRequiredVariables -> escalation_tactics needs four). Fill them the way a
- * user would, by typing into the inputs, so the test exercises the real guard
- * rather than reaching past it.
- */
-function fillRequiredFields() {
-  // Placeholders are built as `Enter ${label.toLowerCase()}` from
-  // VARIABLE_LABELS, so match the prefix rather than the variable name.
-  const inputs = screen.getAllByPlaceholderText(/^Enter /);
-  expect(inputs).toHaveLength(4); // escalation_tactics requires four
-  inputs.forEach((input) => fireEvent.changeText(input, "x"));
-}
-
-describe("dispute/use-strategy", () => {
-  it("loads the strategy from the wrapped payload", async () => {
-    render(<UseStrategyScreen />);
-    await waitFor(() => expect(mockGetStrategy).toHaveBeenCalledWith("escalation_tactics"));
-    expect(await screen.findByText("Multi-Level Escalation")).toBeTruthy();
+describe("a letter to a company", () => {
+  beforeEach(() => {
+    mockStrategyId = "debt_validation";
+    mockGetStrategy.mockResolvedValue(strategyAnswer(COMPANY_STRATEGY));
   });
 
-  it("does not load a strategy from the unwrapped level", async () => {
-    // What the parallel client used to deliver: the whole body, so the screen
-    // read data.strategy off an object whose only key was `data`.
-    mockGetStrategy.mockResolvedValue({
-      success: true,
-      data: { data: { strategy: STRATEGY } },
-    });
+  it("asks for the company's mailing address instead of a bureau", async () => {
     render(<UseStrategyScreen />);
-    await waitFor(() => expect(mockGetStrategy).toHaveBeenCalled());
-    // Nothing crashes, and the strategy simply is not there — which is the
-    // state every user was in.
-    expect(screen.queryByText("Progressive escalation through regulatory channels")).toBeNull();
+
+    expect(await screen.findByLabelText("The collection agency's mailing address")).toBeTruthy();
+    expect(screen.getByText("Who it goes to: the collection agency")).toBeTruthy();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
   });
 
-  describe("generating a letter", () => {
-    it("renders the letter from `disputeLetter`", async () => {
-      render(<UseStrategyScreen />);
-      await screen.findByText("Multi-Level Escalation");
+  it("writes only with the address, and sends it in place of a bureau", async () => {
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The collection agency");
 
-      fillRequiredFields();
-      fireEvent.press(screen.getByText("Apply Strategy"));
+    fireEvent.changeText(screen.getByLabelText("The collection agency"), "Acme Recovery");
+    expect(isDisabled()).toBe(true);
+    fireEvent.changeText(screen.getByLabelText("The collection agency's mailing address"), " PO Box 1\nAustin, TX ");
+    expect(isDisabled()).toBe(false);
+    fireEvent.press(writeButton());
 
-      expect(await screen.findByText(/I dispute/)).toBeTruthy();
-    });
+    await waitFor(() =>
+      expect(mockGenerate).toHaveBeenCalledWith({
+        strategyId: "debt_validation",
+        variables: { COLLECTOR_NAME: "Acme Recovery" },
+        recipientAddress: "PO Box 1\nAustin, TX",
+      }),
+    );
+  });
+});
 
-    it("shows the strategy's own steps as next steps", async () => {
-      // The response has no nextSteps field. The steps already loaded with the
-      // strategy are the honest source.
-      render(<UseStrategyScreen />);
-      await screen.findByText("Multi-Level Escalation");
+describe("the account's last four digits", () => {
+  async function fillBureauLetter() {
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The item you are disputing");
+    fireEvent.changeText(screen.getByLabelText("The item you are disputing"), "A late payment");
+    fireEvent.press(screen.getByLabelText("Experian"));
+  }
 
-      fillRequiredFields();
-      fireEvent.press(screen.getByText("Apply Strategy"));
-      await screen.findByText(/I dispute/);
+  it("holds the letter back while only some digits are given", async () => {
+    await fillBureauLetter();
 
-      // Each title now appears TWICE: once in the strategy's own step list
-      // further up the screen, once under "Next Steps". Asserting the count
-      // is what distinguishes "next steps came from the strategy" from "next
-      // steps are missing and I am matching the step list".
-      expect(screen.getByText("🎯 Next Steps")).toBeTruthy();
-      expect(screen.getAllByText("Send the initial dispute")).toHaveLength(2);
-      expect(screen.getAllByText("Escalate to the CFPB")).toHaveLength(2);
-    });
+    fireEvent.changeText(screen.getByLabelText("The last four digits of the account number, optional"), "12");
 
-    it("renders nothing rather than an empty letter when the field is absent", async () => {
-      // The old declaration promised `letter`; the route sends
-      // `disputeLetter`. Reading the wrong name produced an empty letter view
-      // that looked like a successful generation.
-      mockGenerate.mockResolvedValue({
-        success: true,
-        data: { letter: "wrong field name", mode: "ai" },
-      });
-      render(<UseStrategyScreen />);
-      await screen.findByText("Multi-Level Escalation");
+    expect(isDisabled()).toBe(true);
+  });
 
-      fillRequiredFields();
-      fireEvent.press(screen.getByText("Apply Strategy"));
-      await waitFor(() => expect(mockGenerate).toHaveBeenCalled());
-      expect(screen.queryByText("wrong field name")).toBeNull();
-    });
+  it("sends four digits as the account number", async () => {
+    await fillBureauLetter();
+
+    fireEvent.changeText(screen.getByLabelText("The last four digits of the account number, optional"), "1234");
+    fireEvent.press(writeButton());
+
+    await waitFor(() =>
+      expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({ accountNumber: "1234" })),
+    );
+  });
+});
+
+describe("a letter not written", () => {
+  async function write() {
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The item you are disputing");
+    fireEvent.changeText(screen.getByLabelText("The item you are disputing"), "A late payment");
+    fireEvent.press(screen.getByLabelText("Experian"));
+    fireEvent.press(writeButton());
+  }
+
+  it("offers the profile when the profile cannot sign it", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    mockGenerate.mockResolvedValue({ written: false, reason: "profile_incomplete", message: "Add your address." });
+    await write();
+
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Add your name and address", "Add your address.", expect.any(Array)));
+    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    buttons.find((b) => b.text === "Open Profile")?.onPress?.();
+    expect(mockNavigate).toHaveBeenCalledWith("/settings/profile");
+  });
+
+  it("passes on the route's words, and keeps the form", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    mockGenerate.mockResolvedValue({ written: false, reason: "failed", message: "The item you are disputing must be 1000 characters or fewer" });
+    await write();
+
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith("Letter not written", "The item you are disputing must be 1000 characters or fewer"),
+    );
+    expect(screen.getByLabelText("The item you are disputing")).toBeTruthy();
+  });
+});
+
+// A letter costs credits: while one is on its way the button says so and
+// takes no second tap (the store sends one request at a time), and the form
+// holds what the letter is being written from.
+describe("while a letter is being written", () => {
+  beforeEach(() => {
+    mockGenerating = true;
+  });
+
+  it("takes no second tap, and holds the form", async () => {
+    render(<UseStrategyScreen />);
+    const details = await screen.findByLabelText("The item you are disputing");
+
+    fireEvent.changeText(details, "A late payment");
+    fireEvent.press(screen.getByLabelText("Experian"));
+    fireEvent.changeText(screen.getByLabelText(ACCOUNT_LAST4), "1234");
+    const busy = screen.getByRole("button", { name: "Writing…" });
+    fireEvent.press(busy);
+
+    expect(busy.props.accessibilityState).toEqual({ disabled: true, busy: true });
+    expect(screen.getByLabelText("The item you are disputing").props.value).toBe("");
+    expect(screen.getByLabelText("Experian").props.accessibilityState).toEqual({ checked: false, disabled: true });
+    expect(screen.getByLabelText(ACCOUNT_LAST4).props.value).toBe("");
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it("asks before leaving, and leaves only when told to", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The item you are disputing");
+    const preventDefault = jest.fn();
+    const goBack = { type: "GO_BACK" };
+
+    expect(mockScreenOptions.at(-1)).toEqual({ gestureEnabled: false });
+    expect(mockListeners).toHaveLength(1);
+    act(() => mockListeners[0]({ preventDefault, data: { action: goBack } }));
+
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith(
+      "Your letter is still being written",
+      "If you leave now, the letter still uses your credits and you won't see it.",
+      expect.any(Array),
+    );
+    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    buttons.find((b) => b.text === "Stay")?.onPress?.();
+    expect(mockDispatch).not.toHaveBeenCalled();
+    buttons.find((b) => b.text === "Leave")?.onPress?.();
+    expect(mockDispatch).toHaveBeenCalledWith(goBack);
+  });
+});
+
+it("lets the user leave freely while no letter is being written", async () => {
+  render(<UseStrategyScreen />);
+  await screen.findByLabelText("The item you are disputing");
+
+  expect(mockListeners).toHaveLength(0);
+  expect(mockScreenOptions.at(-1)).toEqual({ gestureEnabled: true });
+});
+
+it("starts clean when another strategy is opened on the screen", async () => {
+  const { rerender } = render(<UseStrategyScreen />);
+  fireEvent.changeText(await screen.findByLabelText("The item you are disputing"), "A late payment");
+  fireEvent.press(screen.getByLabelText("Experian"));
+  fireEvent.press(writeButton());
+  await screen.findByText(LETTER);
+
+  mockStrategyId = "debt_validation";
+  mockGetStrategy.mockResolvedValue(strategyAnswer(COMPANY_STRATEGY));
+  rerender(<UseStrategyScreen />);
+
+  expect(await screen.findByLabelText("The collection agency's mailing address")).toBeTruthy();
+  expect(screen.queryByText(LETTER)).toBeNull();
+  expect(mockGetStrategy).toHaveBeenLastCalledWith("debt_validation");
+});
+
+describe("loading", () => {
+  it("says the strategy did not load, keeps its title, and tries again", async () => {
+    mockStrategyName = "Multi-Level Escalation";
+    mockGetStrategy.mockResolvedValueOnce({ success: false, error: { code: "HTTP_500", message: "x" } });
+    render(<UseStrategyScreen />);
+
+    expect(await screen.findByText("We could not load this strategy.")).toBeTruthy();
+    expect(screen.getByText("Multi-Level Escalation")).toBeTruthy();
+    fireEvent.press(screen.getByText("Try Again"));
+
+    expect(await screen.findByLabelText("The item you are disputing")).toBeTruthy();
+    expect(mockGetStrategy).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats a request that throws as a strategy that did not load", async () => {
+    mockGetStrategy.mockRejectedValueOnce(new Error("offline"));
+    render(<UseStrategyScreen />);
+
+    expect(await screen.findByText("We could not load this strategy.")).toBeTruthy();
+  });
+});
+
+describe("the written letter", () => {
+  async function writeLetter() {
+    render(<UseStrategyScreen />);
+    await screen.findByLabelText("The item you are disputing");
+    fireEvent.changeText(screen.getByLabelText("The item you are disputing"), "A late payment");
+    fireEvent.press(screen.getByLabelText("Experian"));
+    fireEvent.press(writeButton());
+    await screen.findByText(LETTER);
+  }
+
+  it("says nothing was sent or filed, and lists what the strategy does next", async () => {
+    await writeLetter();
+
+    expect(screen.getByText(/Fynvita has not sent this letter or filed a dispute/)).toBeTruthy();
+    expect(screen.getByText("What the strategy does next")).toBeTruthy();
+    expect(screen.getByText("Escalate to the CFPB")).toBeTruthy();
+  });
+
+  it("shares and copies the letter written", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction });
+    await writeLetter();
+
+    fireEvent.press(screen.getByText("Share Letter"));
+    fireEvent.press(screen.getByText("Copy Letter"));
+
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: LETTER }));
+    expect(mockSetString).toHaveBeenCalledWith(LETTER);
+  });
+
+  it("goes back with Done", async () => {
+    await writeLetter();
+
+    fireEvent.press(screen.getByText("Done"));
+
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns to the form, as filled, from the letter", async () => {
+    await writeLetter();
+
+    fireEvent.press(screen.getByLabelText("Back"));
+
+    expect(screen.getByLabelText("The item you are disputing").props.value).toBe("A late payment");
+    expect(screen.queryByText(LETTER)).toBeNull();
   });
 });

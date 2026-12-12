@@ -1,71 +1,122 @@
 /**
- * Enhanced Dispute Generation API
+ * Dispute letter generation, in three modes:
+ * - ai: a letter to one bureau whose body a model writes from the dispute
+ * - template: one of the fixed letters in src/lib/prompts/dispute-templates.ts,
+ *   filled from its declared inputs; no model is called and nothing is charged
+ * - strategy: one of the strategies in src/lib/disputes/advanced-strategies.ts,
+ *   to a bureau or a company; a model writes the body from its declared inputs
+ * A response that a model wrote names the model.
  *
- * Generates professional credit dispute letters using AIML API's best models
- * (Claude 4.5 Sonnet for legal writing quality)
+ * It writes a letter; it files nothing. Until 2026-10-23 every mode also saved
+ * a dispute, as Experian when the caller named no bureau, so the dispute form
+ * (which generates, then submits to POST /api/disputes) filed two disputes for
+ * one, the first on the wrong bureau, and the /ai-tools generator filed one the
+ * user never asked for. A dispute is created where the user saves it.
  *
- * Supports:
- * - AI-generated custom letters
- * - Template-based letter generation (10 templates)
- * - Advanced strategy-based letters (7 strategies)
+ * AI letters follow ADR-0019: the model writes only the body, from the dispute
+ * alone; the letter is signed from the profile and addressed to the bureau's
+ * dispute address here. Until 2026-10-24 ai mode sent the caller's name,
+ * address and account number to the model and asked for the whole letter.
+ * Strategy letters follow ADR-0020: each strategy declares its recipient,
+ * reference line and inputs, and its body is written from those alone.
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import {
-  getAIOrchestrator,
-  DisputeGenerationInput,
-} from "@/lib/ai-orchestrator";
+import { z } from "zod";
+import { getAIOrchestrator } from "@/lib/ai-orchestrator";
 import {
   ALL_DISPUTE_TEMPLATES,
   getTemplateById,
+  type DisputeTemplate,
 } from "@/lib/prompts/dispute-templates";
 import {
   ALL_ADVANCED_STRATEGIES,
   getStrategyById,
-  recommendStrategy,
+  RECIPIENT_ADDRESS_MAX_LENGTH,
+  type AdvancedStrategy,
 } from "@/lib/disputes/advanced-strategies";
-import { disputeServiceDB } from "@/lib/disputes/dispute-service-db";
-import type { Bureau } from "@/lib/disputes/dispute-service-db";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { creditService, CREDIT_COSTS } from "@/lib/credits";
+import {
+  BUREAU_DISPUTE_ADDRESSES,
+  BUREAU_NAMES,
+} from "@/lib/credit-bureau/dispute-addresses";
+import {
+  loadMailingIdentity,
+  type MailingIdentityField,
+} from "@/lib/credit-repair/mailing-identity";
+import { AI_LETTER_LIMITS } from "@/lib/disputes/ai-letter-limits";
+import { composeDisputeLetter, composeLetter } from "@/lib/disputes/dispute-letter";
+import { readLetterInputs } from "@/lib/letters/letter-inputs";
+import {
+  findBodyProblem,
+  findIdentifyingText,
+  formatCalendarDate,
+  isLetterDate,
+  lastFourDigits,
+  todayInUtc,
+} from "@/lib/letters/letter-parts";
+
+/** Every letter this route writes goes to one recipient, so each costs one letter. */
+const LETTER_ACTION = "dispute_letter_single";
+
+function badRequest(error: string) {
+  return NextResponse.json({ success: false, error }, { status: 400 });
+}
+
+/** A 402 when the user cannot pay for the letter, otherwise null. */
+async function creditRefusal(userId: string) {
+  const required = CREDIT_COSTS[LETTER_ACTION];
+  if (await creditService.checkSufficientCredits(userId, required)) return null;
+  return NextResponse.json(
+    {
+      success: false,
+      error: "Insufficient credits",
+      code: "INSUFFICIENT_CREDITS",
+      required,
+      action: LETTER_ACTION,
+    },
+    { status: 402 },
+  );
+}
+
+const BAD_LETTER_DATE = "letterDate must be today's date where you are, as YYYY-MM-DD";
+const BAD_ACCOUNT_DIGITS = "Enter the last four digits of the account number";
+
+/** The letter's date: the user's own day, or today in UTC; null when it is not today anywhere. */
+function letterDateOf(given: string | undefined, now: Date): string | null {
+  const letterDate = given ?? todayInUtc(now);
+  return isLetterDate(letterDate, now) ? letterDate : null;
+}
+
+/** The account's last four digits; undefined when none was given, null when it has fewer than four. */
+function accountLast4Of(given: string | undefined): string | null | undefined {
+  const account = given?.trim();
+  return account ? lastFourDigits(account) : undefined;
+}
 
 // ============================================================================
 // MAIN POST HANDLER
 // ============================================================================
 
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  let parsed: unknown;
   try {
-    const body = await request.json();
-    const { mode = "ai" } = body;
+    parsed = await request.json();
+  } catch {
+    return badRequest("Request body must be JSON");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return badRequest("Request body must be a JSON object");
+  }
+  const body = parsed as Record<string, unknown>;
 
-    // Credit check for AI-powered modes (template mode is free — no AI call)
-    if (mode === "ai" || mode === "strategy") {
-      const allBureaus = Boolean(body.allBureaus);
-      const disputeAction = allBureaus ? "dispute_letter_all" as const : "dispute_letter_single" as const;
-      const disputeCost = CREDIT_COSTS[disputeAction];
-      const hasDisputeCredits = await creditService.checkSufficientCredits(user.id, disputeCost);
-      if (!hasDisputeCredits) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Insufficient credits",
-            code: "INSUFFICIENT_CREDITS",
-            required: disputeCost,
-            action: disputeAction,
-          },
-          { status: 402 },
-        );
-      }
-
-      // Store credit context for deduction after success
-      body._creditContext = { userId: user.id, action: disputeAction };
-    }
-
-    // Route to appropriate handler based on mode.
-    // `await` is required so handler rejections are caught by the outer
-    // try/catch and returned as 500 instead of escaping as unhandled rejections.
-    switch (mode) {
+  // `await` is required so handler rejections are caught by the try/catch and
+  // returned as 500 instead of escaping as unhandled rejections.
+  try {
+    switch (body.mode ?? "ai") {
       case "template":
+        // Template mode is free: no model is called.
         return await handleTemplateGeneration(body, user.id);
       case "strategy":
         return await handleStrategyGeneration(body, user.id);
@@ -74,115 +125,142 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         return await handleAIGeneration(body, user.id);
     }
   } catch (error) {
+    // Logged, not answered: the message can carry the database's or the
+    // model provider's words.
     console.error("Dispute generation error:", error);
     return NextResponse.json(
-      {
-        success: false,
-        error:
-          error instanceof Error ? error.message : "Failed to generate dispute",
-      },
+      { success: false, error: "Failed to generate dispute letter" },
       { status: 500 },
     );
   }
 });
 
 // ============================================================================
-// AI-POWERED GENERATION (Original)
+// AI-POWERED GENERATION (ADR-0019)
 // ============================================================================
 
-async function handleAIGeneration(body: Record<string, unknown>, userId: string) {
-  const { creditReport, disputeReason, userInfo } = body;
+const BUREAUS = ["experian", "equifax", "transunion"] as const;
 
-  if (!creditReport || !disputeReason || !userInfo) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Missing required fields: creditReport, disputeReason, userInfo",
-      },
-      { status: 400 },
-    );
-  }
+const AiDisputeRequest = z.object({
+  bureau: z.enum(BUREAUS, {
+    error: "bureau must be experian, equifax or transunion",
+  }),
+  itemDescription: z
+    .string({ error: "itemDescription is required" })
+    .trim()
+    .min(1, { error: "itemDescription is required" })
+    .max(AI_LETTER_LIMITS.itemDescription, {
+      error: `itemDescription must be ${AI_LETTER_LIMITS.itemDescription} characters or fewer`,
+    }),
+  itemType: z
+    .string({ error: "itemType must be text" })
+    .trim()
+    .max(AI_LETTER_LIMITS.itemType, {
+      error: `itemType must be ${AI_LETTER_LIMITS.itemType} characters or fewer`,
+    })
+    .optional(),
+  reason: z
+    .string({ error: "reason is required" })
+    .trim()
+    .min(1, { error: "reason is required" })
+    .max(AI_LETTER_LIMITS.reason, {
+      error: `reason must be ${AI_LETTER_LIMITS.reason} characters or fewer`,
+    }),
+  additionalContext: z
+    .string({ error: "additionalContext must be text" })
+    .trim()
+    .max(AI_LETTER_LIMITS.additionalContext, {
+      error: `additionalContext must be ${AI_LETTER_LIMITS.additionalContext} characters or fewer`,
+    })
+    .optional(),
+  accountNumber: z.string({ error: "accountNumber must be text" }).optional(),
+  letterDate: z
+    .string({ error: "letterDate must be a date as YYYY-MM-DD" })
+    .optional(),
+  reviewCompliance: z
+    .boolean({ error: "reviewCompliance must be true or false" })
+    .optional(),
+});
 
-  const userInfoObj = userInfo as { name?: string; address?: string };
-  if (!userInfoObj.name || !userInfoObj.address) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "userInfo must include name and address",
-      },
-      { status: 400 },
-    );
-  }
+const PROFILE_FIELD_NAMES: Record<MailingIdentityField, string> = {
+  full_name: "full name",
+  address: "address",
+};
 
-  // Parse creditReport - it can be a string (raw report text) or an object
-  let parsedCreditReport: import("@/lib/ai-orchestrator").CreditReport;
-  if (typeof creditReport === "string") {
-    // If it's a string, wrap it in a CreditReport structure with raw text in remarks
-    parsedCreditReport = {
-      accounts: [
-        {
-          remarks: creditReport,
-        },
-      ],
-    };
-  } else {
-    parsedCreditReport =
-      creditReport as import("@/lib/ai-orchestrator").CreditReport;
-  }
-
-  const input: DisputeGenerationInput = {
-    creditReport: parsedCreditReport,
-    disputeReason: disputeReason as string,
-    userInfo: userInfoObj as {
-      name: string;
-      address: string;
-      ssn?: string;
-      accountNumber?: string;
+function profileIncomplete(missing: MailingIdentityField[]) {
+  const names = missing.map((field) => PROFILE_FIELD_NAMES[field]).join(" and ");
+  return NextResponse.json(
+    {
+      success: false,
+      error: `A dispute letter is signed with your full name and carries your address as its return address. Add your ${names} in Settings → Profile.`,
+      reason: "profile_incomplete",
+      missing,
     },
-    additionalContext: body.additionalContext as string | undefined,
-  };
+    { status: 422 },
+  );
+}
+
+async function handleAIGeneration(body: Record<string, unknown>, userId: string) {
+  const parsed = AiDisputeRequest.safeParse(body);
+  if (!parsed.success) return badRequest(parsed.error.issues[0].message);
+  const input = parsed.data;
+
+  const letterDate = letterDateOf(input.letterDate, new Date());
+  if (!letterDate) return badRequest(BAD_LETTER_DATE);
+  const accountLast4 = accountLast4Of(input.accountNumber);
+  if (accountLast4 === null) return badRequest(BAD_ACCOUNT_DIGITS);
+
+  // Nothing is charged or generated for a profile that cannot sign the letter.
+  const identity = await loadMailingIdentity(userId);
+  if (!identity.complete) return profileIncomplete(identity.missing);
+  const identifying = findIdentifyingText(
+    [
+      { label: "The item description", value: input.itemDescription },
+      { label: "The item type", value: input.itemType },
+      { label: "The reason", value: input.reason },
+      { label: "The extra context", value: input.additionalContext },
+    ],
+    identity.identity,
+  );
+  if (identifying) return badRequest(identifying);
+
+  // The letter goes to one bureau, so it costs one letter.
+  const refused = await creditRefusal(userId);
+  if (refused) return refused;
 
   const orchestrator = getAIOrchestrator();
-  const disputeLetter = await orchestrator.generateDispute(input);
-
-  let complianceReview;
-  if (body.reviewCompliance) {
-    complianceReview = await orchestrator.reviewCompliance(
-      disputeLetter,
-      "dispute_letter",
-    );
+  const { body: letterBody, model } = await orchestrator.generateDisputeLetterBody({
+    bureauName: BUREAU_NAMES[input.bureau],
+    itemDescription: input.itemDescription,
+    itemType: input.itemType || undefined,
+    reason: input.reason,
+    additionalContext: input.additionalContext || undefined,
+  });
+  const problem = findBodyProblem(letterBody);
+  if (problem) {
+    throw new Error(`The generated dispute letter was not usable: ${problem}`);
   }
 
-  // Deduct credits after successful AI dispute generation
-  const creditCtx = body._creditContext as { userId: string; action: "dispute_letter_single" | "dispute_letter_all" } | undefined;
-  if (creditCtx) {
-    try {
-      await creditService.deductCredits(creditCtx.userId, creditCtx.action, {
-        mode: "ai",
-        disputeReason: body.disputeReason,
-      });
-    } catch (deductErr) {
-      console.error("[Credits] Failed to deduct for dispute generation:", deductErr);
-    }
-  }
+  // The review reads the body: the composed letter carries the identity.
+  const complianceReview = input.reviewCompliance
+    ? await orchestrator.reviewCompliance(letterBody, "dispute_letter")
+    : undefined;
 
-  // Persist the generated dispute to the database (TASK-CRD-3 gap fix).
-  // Best-effort: a DB failure should not surface as an error to the caller —
-  // the letter is already generated and the user has been charged.
-  let savedDisputeId: string | undefined;
+  const disputeLetter = composeDisputeLetter({
+    sender: identity.identity,
+    letterDate,
+    bureau: input.bureau,
+    accountLast4: accountLast4 ?? null,
+    body: letterBody,
+  });
+
   try {
-    const bureau = (body.bureau as Bureau | undefined) ?? "experian";
-    const saved = await disputeServiceDB.createDispute(
-      userId,
-      bureau,
-      "ai_generated",
-      String(disputeReason),
-      String(disputeReason),
-      typeof disputeLetter === "string" ? disputeLetter : JSON.stringify(disputeLetter),
-    );
-    savedDisputeId = saved.id;
-  } catch (persistErr) {
-    console.error("[Disputes] Failed to persist AI-generated dispute:", persistErr);
+    await creditService.deductCredits(userId, LETTER_ACTION, {
+      mode: "ai",
+      bureau: input.bureau,
+    });
+  } catch (deductErr) {
+    console.error("[Credits] Failed to deduct for dispute generation:", deductErr);
   }
 
   return NextResponse.json({
@@ -190,229 +268,206 @@ async function handleAIGeneration(body: Record<string, unknown>, userId: string)
     data: {
       disputeLetter,
       mode: "ai",
-      model: "anthropic/claude-4.5-sonnet",
+      model,
       complianceReview,
-      disputeId: savedDisputeId,
-      persistenceWarning: savedDisputeId === undefined ? true : undefined,
       timestamp: new Date().toISOString(),
     },
   });
 }
 
 // ============================================================================
-// TEMPLATE-BASED GENERATION
+// TEMPLATE-BASED GENERATION (ADR-0020)
 // ============================================================================
 
+const TemplateLetterRequest = z.object({
+  templateId: z
+    .string({ error: "templateId is required" })
+    .trim()
+    .min(1, { error: "templateId is required" }),
+  // Read against the template's declared inputs by readLetterInputs.
+  variables: z.unknown(),
+  bureau: z
+    .enum(BUREAUS, { error: "bureau must be experian, equifax or transunion" })
+    .optional(),
+  accountNumber: z.string({ error: "accountNumber must be text" }).optional(),
+  letterDate: z
+    .string({ error: "letterDate must be a date as YYYY-MM-DD" })
+    .optional(),
+});
+
+const TEMPLATE_KEY = /\[([A-Z0-9_]+)\]/g;
+
+/**
+ * The template's text with every key filled. A line holding a key with no
+ * value (an optional input left blank, or the account's last four digits
+ * when none were given) is left out rather than printed as a blank.
+ */
+function fillTemplate(template: DisputeTemplate, values: Record<string, string>): string {
+  return template.template
+    .split("\n")
+    .filter((line) => [...line.matchAll(TEMPLATE_KEY)].every(([, key]) => values[key] !== undefined))
+    .join("\n")
+    .replace(TEMPLATE_KEY, (_match, key: string) => values[key]);
+}
+
 async function handleTemplateGeneration(body: Record<string, unknown>, userId: string) {
-  const { templateId, placeholders } = body;
+  const parsed = TemplateLetterRequest.safeParse(body);
+  if (!parsed.success) return badRequest(parsed.error.issues[0].message);
+  const input = parsed.data;
 
-  if (!templateId) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Missing required field: templateId",
-        availableTemplates: ALL_DISPUTE_TEMPLATES.map((t) => ({
-          id: t.id,
-          name: t.name,
-          scenario: t.scenario,
-          successRate: t.successRate,
-        })),
-      },
-      { status: 400 },
-    );
-  }
-
-  const template = getTemplateById(templateId as string);
+  const template = getTemplateById(input.templateId);
   if (!template) {
     return NextResponse.json(
-      {
-        success: false,
-        error: `Template not found: ${templateId}`,
-        availableTemplates: ALL_DISPUTE_TEMPLATES.map((t) => t.id),
-      },
+      { success: false, error: `Template not found: ${input.templateId}` },
       { status: 404 },
     );
   }
-
-  // Replace placeholders in template
-  let letterContent = template.template;
-  const placeholderValues = (placeholders || {}) as Record<string, string>;
-
-  for (const [key, value] of Object.entries(placeholderValues)) {
-    letterContent = letterContent.replace(
-      new RegExp(`\\[${key}\\]`, "g"),
-      value,
-    );
+  const read = readLetterInputs(template.inputs, input.variables ?? {});
+  if (!read.ok) return badRequest(read.error);
+  if (!input.bureau) {
+    return badRequest("bureau is required: the letter goes to the bureau's dispute address");
   }
+  const letterDate = letterDateOf(input.letterDate, new Date());
+  if (!letterDate) return badRequest(BAD_LETTER_DATE);
+  const accountLast4 = accountLast4Of(input.accountNumber);
+  if (accountLast4 === null) return badRequest(BAD_ACCOUNT_DIGITS);
 
-  // Find missing placeholders
-  const missingPlaceholders = template.placeholders.filter((p) =>
-    letterContent.includes(p),
-  );
+  // Signed and addressed from the profile, like every letter (ADR-0019).
+  const identity = await loadMailingIdentity(userId);
+  if (!identity.complete) return profileIncomplete(identity.missing);
 
-  // Persist the generated dispute to the database (Fix 1 — template mode was missing this).
-  // Best-effort: a DB failure must not block letter delivery.
-  let savedDisputeId: string | undefined;
-  try {
-    const bureau = (body.bureau as Bureau | undefined) ?? "experian";
-    const saved = await disputeServiceDB.createDispute(
-      userId,
-      bureau,
-      "template",
-      template.name,
-      template.scenario,
-      letterContent,
-    );
-    savedDisputeId = saved.id;
-  } catch (persistErr) {
-    console.error("[Disputes] Failed to persist template dispute:", persistErr);
-  }
+  const disputeLetter = fillTemplate(template, {
+    ...read.values,
+    YOUR_NAME: identity.identity.fullName,
+    YOUR_ADDRESS: identity.identity.address,
+    DATE: formatCalendarDate(letterDate),
+    BUREAU_ADDRESS: BUREAU_DISPUTE_ADDRESSES[input.bureau],
+    ...(accountLast4 && { ACCOUNT_LAST4: accountLast4 }),
+  });
 
   return NextResponse.json({
     success: true,
     data: {
-      disputeLetter: letterContent,
+      disputeLetter,
       mode: "template",
-      template: {
-        id: template.id,
-        name: template.name,
-        successRate: template.successRate,
-        tone: template.tone,
-        fcraSection: template.fcraSection,
-        requiredDocuments: template.requiredDocuments,
-        bestPractices: template.bestPractices,
-      },
-      missingPlaceholders:
-        missingPlaceholders.length > 0 ? missingPlaceholders : undefined,
-      disputeId: savedDisputeId,
-      persistenceWarning: savedDisputeId === undefined ? true : undefined,
+      template: { id: template.id, name: template.name },
       timestamp: new Date().toISOString(),
     },
   });
 }
 
 // ============================================================================
-// STRATEGY-BASED GENERATION
+// STRATEGY-BASED GENERATION (ADR-0020)
 // ============================================================================
 
+const StrategyLetterRequest = z.object({
+  strategyId: z
+    .string({ error: "strategyId is required" })
+    .trim()
+    .min(1, { error: "strategyId is required" }),
+  // Read against the strategy's declared inputs by readLetterInputs.
+  variables: z.unknown(),
+  bureau: z
+    .enum(BUREAUS, { error: "bureau must be experian, equifax or transunion" })
+    .optional(),
+  recipientAddress: z.string({ error: "recipientAddress must be text" }).optional(),
+  accountNumber: z.string({ error: "accountNumber must be text" }).optional(),
+  letterDate: z
+    .string({ error: "letterDate must be a date as YYYY-MM-DD" })
+    .optional(),
+});
+type StrategyLetterInput = z.infer<typeof StrategyLetterRequest>;
+
+type Recipient =
+  | { ok: true; block: string; bureauName?: string }
+  | { ok: false; error: string };
+
+/**
+ * Who the letter is mailed to. A bureau letter goes to the bureau's dispute
+ * address; a company letter to the company its input names, at the address
+ * the user gives, which only the frame reads.
+ */
+function recipientOf(
+  strategy: AdvancedStrategy,
+  input: StrategyLetterInput,
+  values: Record<string, string>,
+): Recipient {
+  if (strategy.recipient.kind === "bureau") {
+    if (input.recipientAddress !== undefined) {
+      return { ok: false, error: "recipientAddress is not read: this letter goes to the bureau's dispute address" };
+    }
+    if (!input.bureau) return { ok: false, error: "bureau is required: this letter goes to a credit bureau" };
+    return { ok: true, block: BUREAU_DISPUTE_ADDRESSES[input.bureau], bureauName: BUREAU_NAMES[input.bureau] };
+  }
+  const { role, nameInput } = strategy.recipient;
+  if (input.bureau !== undefined) return { ok: false, error: `bureau is not read: this letter goes to the ${role}` };
+  const address = input.recipientAddress?.trim();
+  if (!address) return { ok: false, error: `recipientAddress is required: the ${role}'s mailing address` };
+  if (address.length > RECIPIENT_ADDRESS_MAX_LENGTH) {
+    return { ok: false, error: `recipientAddress must be ${RECIPIENT_ADDRESS_MAX_LENGTH} characters or fewer` };
+  }
+  return { ok: true, block: `${values[nameInput]}\n${address}` };
+}
+
 async function handleStrategyGeneration(body: Record<string, unknown>, userId: string) {
-  const { strategyId, variables, scenario } = body;
+  const parsed = StrategyLetterRequest.safeParse(body);
+  if (!parsed.success) return badRequest(parsed.error.issues[0].message);
+  const input = parsed.data;
 
-  // If no strategyId, recommend strategies based on scenario
-  if (!strategyId && scenario) {
-    const scenarioObj = scenario as {
-      disputeType: string;
-      previousAttempts: number;
-      hasEvidence: boolean;
-      accountAge: number;
-      isCollection: boolean;
-      hasRelationship: boolean;
-    };
-
-    const recommended = recommendStrategy(scenarioObj);
-    return NextResponse.json({
-      success: true,
-      data: {
-        recommendedStrategies: recommended.map((s) => ({
-          id: s.id,
-          name: s.name,
-          description: s.description,
-          successRate: s.successRate,
-          difficulty: s.difficulty,
-          riskLevel: s.riskLevel,
-          timeline: s.timeline,
-        })),
-        timestamp: new Date().toISOString(),
-      },
-    });
-  }
-
-  if (!strategyId) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Missing required field: strategyId or scenario",
-        availableStrategies: ALL_ADVANCED_STRATEGIES.map((s) => ({
-          id: s.id,
-          name: s.name,
-          successRate: s.successRate,
-        })),
-      },
-      { status: 400 },
-    );
-  }
-
-  const strategy = getStrategyById(strategyId as string);
+  const strategy = getStrategyById(input.strategyId);
   if (!strategy) {
     return NextResponse.json(
-      {
-        success: false,
-        error: `Strategy not found: ${strategyId}`,
-        availableStrategies: ALL_ADVANCED_STRATEGIES.map((s) => s.id),
-      },
+      { success: false, error: `Strategy not found: ${input.strategyId}` },
       { status: 404 },
     );
   }
+  const read = readLetterInputs(strategy.inputs, input.variables ?? {});
+  if (!read.ok) return badRequest(read.error);
+  const recipient = recipientOf(strategy, input, read.values);
+  if (!recipient.ok) return badRequest(recipient.error);
+  const letterDate = letterDateOf(input.letterDate, new Date());
+  if (!letterDate) return badRequest(BAD_LETTER_DATE);
+  const accountLast4 = accountLast4Of(input.accountNumber);
+  if (accountLast4 === null) return badRequest(BAD_ACCOUNT_DIGITS);
 
-  // Generate AI prompt with variables
-  let aiPrompt = strategy.aiPrompt;
-  const variableValues = (variables || {}) as Record<string, string>;
+  // Nothing is charged or generated for a profile that cannot sign the letter.
+  const identity = await loadMailingIdentity(userId);
+  if (!identity.complete) return profileIncomplete(identity.missing);
+  const identifying = findIdentifyingText(
+    strategy.inputs.map((field) => ({ label: field.label, value: read.values[field.key] })),
+    identity.identity,
+  );
+  if (identifying) return badRequest(identifying);
 
-  for (const [key, value] of Object.entries(variableValues)) {
-    aiPrompt = aiPrompt.replace(`{${key}}`, value);
+  const refused = await creditRefusal(userId);
+  if (refused) return refused;
+
+  const { body: letterBody, model } = await getAIOrchestrator().generateStrategyLetterBody({
+    strategy,
+    values: read.values,
+    ...(recipient.bureauName && { bureauName: recipient.bureauName }),
+  });
+  const problem = findBodyProblem(letterBody);
+  if (problem) {
+    throw new Error(`The generated strategy letter was not usable: ${problem}`);
   }
 
-  // Use AI to generate letter based on strategy prompt
-  const orchestrator = getAIOrchestrator();
-  const disputeDetails = variableValues.DISPUTE_DETAILS || "";
-  const disputeLetter = await orchestrator.generateDispute({
-    creditReport: disputeDetails
-      ? {
-          accounts: [
-            {
-              remarks: disputeDetails,
-            },
-          ],
-        }
-      : { accounts: [] },
-    disputeReason: strategy.name,
-    userInfo: {
-      name: variableValues.YOUR_NAME || "[YOUR_NAME]",
-      address: variableValues.YOUR_ADDRESS || "[YOUR_ADDRESS]",
-    },
-    additionalContext: aiPrompt,
+  const disputeLetter = composeLetter({
+    sender: identity.identity,
+    letterDate,
+    recipient: recipient.block,
+    subject: strategy.subject,
+    accountLast4: accountLast4 ?? null,
+    body: letterBody,
   });
 
-  // Deduct credits after successful strategy-based dispute generation
-  const stratCreditCtx = body._creditContext as { userId: string; action: "dispute_letter_single" | "dispute_letter_all" } | undefined;
-  if (stratCreditCtx) {
-    try {
-      await creditService.deductCredits(stratCreditCtx.userId, stratCreditCtx.action, {
-        mode: "strategy",
-        strategyId: body.strategyId,
-        strategyName: strategy.name,
-      });
-    } catch (deductErr) {
-      console.error("[Credits] Failed to deduct for strategy dispute generation:", deductErr);
-    }
-  }
-
-  // Persist the generated dispute to the database (TASK-CRD-3 gap fix).
-  // Best-effort: a DB failure should not surface as an error to the caller.
-  let savedDisputeId: string | undefined;
   try {
-    const bureau = (body.bureau as Bureau | undefined) ?? "experian";
-    const saved = await disputeServiceDB.createDispute(
-      userId,
-      bureau,
-      "strategy",
-      strategy.name,
-      strategy.name,
-      typeof disputeLetter === "string" ? disputeLetter : JSON.stringify(disputeLetter),
-    );
-    savedDisputeId = saved.id;
-  } catch (persistErr) {
-    console.error("[Disputes] Failed to persist strategy dispute:", persistErr);
+    await creditService.deductCredits(userId, LETTER_ACTION, {
+      mode: "strategy",
+      strategyId: strategy.id,
+    });
+  } catch (deductErr) {
+    console.error("[Credits] Failed to deduct for strategy dispute generation:", deductErr);
   }
 
   return NextResponse.json({
@@ -420,19 +475,8 @@ async function handleStrategyGeneration(body: Record<string, unknown>, userId: s
     data: {
       disputeLetter,
       mode: "strategy",
-      strategy: {
-        id: strategy.id,
-        name: strategy.name,
-        successRate: strategy.successRate,
-        difficulty: strategy.difficulty,
-        riskLevel: strategy.riskLevel,
-        legalBasis: strategy.legalBasis,
-        steps: strategy.steps,
-        timeline: strategy.timeline,
-        expectedOutcomes: strategy.expectedOutcomes,
-      },
-      disputeId: savedDisputeId,
-      persistenceWarning: savedDisputeId === undefined ? true : undefined,
+      model,
+      strategy: { id: strategy.id, name: strategy.name },
       timestamp: new Date().toISOString(),
     },
   });
@@ -448,27 +492,39 @@ export const GET = withAuth(async () => {
     version: "2.0.0",
     modes: {
       ai: {
-        description: "AI-powered custom letter generation",
-        requiredFields: ["creditReport", "disputeReason", "userInfo"],
-        optionalFields: ["additionalContext", "reviewCompliance"],
+        description:
+          "A dispute letter to one bureau: the model writes the body; it is signed with the name in the user's profile, and the address there is its return address",
+        requiredFields: ["bureau", "itemDescription", "reason"],
+        optionalFields: [
+          "itemType",
+          "accountNumber",
+          "additionalContext",
+          "letterDate",
+          "reviewCompliance",
+        ],
       },
       template: {
-        description: "Template-based letter generation",
-        requiredFields: ["templateId"],
-        optionalFields: ["placeholders"],
+        description:
+          "A fixed letter to a bureau, filled with the template's declared inputs (GET /api/disputes/templates); it is signed with the name in the user's profile, and the address there is its return address. No model is called.",
+        requiredFields: ["templateId", "variables", "bureau"],
+        optionalFields: ["accountNumber", "letterDate"],
         availableTemplates: ALL_DISPUTE_TEMPLATES.map((t) => ({
           id: t.id,
           name: t.name,
           scenario: t.scenario,
           successRate: t.successRate,
           tone: t.tone,
-          placeholders: t.placeholders,
         })),
       },
       strategy: {
-        description: "Advanced strategy-based letter generation",
-        requiredFields: ["strategyId OR scenario"],
-        optionalFields: ["variables"],
+        description:
+          "A strategy letter to a bureau or to a company: the model writes the body from the strategy's declared inputs (GET /api/disputes/strategies); it is signed with the name in the user's profile, and the address there is its return address",
+        requiredFields: [
+          "strategyId",
+          "variables",
+          "bureau, for a letter to a bureau, or recipientAddress, for a letter to a company",
+        ],
+        optionalFields: ["accountNumber", "letterDate"],
         availableStrategies: ALL_ADVANCED_STRATEGIES.map((s) => ({
           id: s.id,
           name: s.name,
@@ -479,6 +535,5 @@ export const GET = withAuth(async () => {
         })),
       },
     },
-    model: "anthropic/claude-4.5-sonnet",
   });
 });

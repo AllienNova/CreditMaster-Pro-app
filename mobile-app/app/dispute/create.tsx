@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -13,8 +13,9 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme } from "../../src/constants/theme";
 import { useDisputeStore } from "../../src/store/disputeStore";
+import { ConfirmLeaveWhileWriting, alertLetterNotWritten } from "../../src/components/disputes/LetterForm";
 import { creditRepairApi } from "../../src/services/api/creditRepair";
-import type { DisputableItem } from "../../src/services/api/creditRepair";
+import type { DisputableItem, InquiryBureau } from "../../src/services/api/creditRepair";
 
 const DISPUTE_TYPES = [
   { id: "late_payment", label: "Late Payment", icon: "time-outline" },
@@ -33,7 +34,7 @@ const DISPUTE_TYPES = [
   { id: "other", label: "Other", icon: "ellipsis-horizontal-outline" },
 ];
 
-const BUREAUS = [
+const BUREAUS: { id: InquiryBureau; label: string; color: string }[] = [
   { id: "experian", label: "Experian", color: "#0066CC" },
   { id: "equifax", label: "Equifax", color: "#CC0000" },
   { id: "transunion", label: "TransUnion", color: "#00AA00" },
@@ -55,7 +56,24 @@ function formatBalance(balance: number | null): string {
 }
 
 const TOTAL_STEPS = 6;
+const REVIEW_STEP = 5;
 const MAX_MESSAGE_LENGTH = 2000;
+
+// A bureau corrects only its own report: another one answers "not on our file".
+// An item whose bureau was not recorded is offered to every bureau, marked.
+function isOnReportOf(item: DisputableItem, bureau: string): boolean {
+  return item.bureau === null || item.bureau === bureau;
+}
+
+function elsewhereNote(count: number): string {
+  return count === 1
+    ? "1 item on another bureau's report is not shown. A bureau can only correct its own report."
+    : `${count} items on other bureaus' reports are not shown. A bureau can only correct its own report.`;
+}
+
+function bureauLabelOf(bureau: string): string {
+  return BUREAUS.find((b) => b.id === bureau)?.label ?? bureau;
+}
 
 function getTemplateMessage(disputeType: string): string {
   const templates: Record<string, string> = {
@@ -81,13 +99,19 @@ export default function CreateDisputeScreen() {
     useDisputeStore();
 
   const [step, setStep] = useState(1);
-  const [selectedBureau, setSelectedBureau] = useState("");
+  const [selectedBureau, setSelectedBureau] = useState<InquiryBureau | "">("");
   const [disputeType, setDisputeType] = useState("");
   const [items, setItems] = useState<DisputeItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(true);
   const [itemsError, setItemsError] = useState<string | null>(null);
   const [disputeMessage, setDisputeMessage] = useState("");
+  // The AI's letter, apart from the reason it was written from, and keyed to
+  // the dispute it was written for.
+  const [aiLetter, setAiLetter] = useState<{ writtenFor: string; text: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A second tap can reach the handler before the disabled Save does: the
+  // press handler is reconfigured after the render (usePressability's effect).
+  const saveInFlight = useRef(false);
 
   // Fetch the user's real disputable items on mount. `selected` is added locally
   // as UI state — the API never asserts a selection. The former MOCK_CREDIT_ITEMS
@@ -110,7 +134,18 @@ export default function CreateDisputeScreen() {
     loadItems();
   }, [loadItems]);
 
-  const selectedItems = items.filter((i) => i.selected);
+  // Only offered items count as selected, so a pick made for one bureau never
+  // goes into a dispute with a bureau that does not report it.
+  const offeredItems = items.filter((i) => isOnReportOf(i, selectedBureau));
+  const selectedItems = offeredItems.filter((i) => i.selected);
+
+  // A letter is addressed to one bureau about these items: once the dispute is
+  // about anything else it is not this dispute's letter. JSON, not a joined
+  // string, so no two item lists read the same.
+  const disputeKey = JSON.stringify([selectedBureau, disputeType, selectedItems.map((i) => i.id)]);
+  const letter = aiLetter?.writtenFor === disputeKey ? aiLetter.text : null;
+  // A letter the user emptied is no letter: the dispute is saved with their reason.
+  const letterToSave = letter?.trim() ? letter : null;
 
   const toggleItem = (id: string) => {
     setItems((prev) =>
@@ -121,8 +156,14 @@ export default function CreateDisputeScreen() {
   };
 
   const toggleSelectAll = () => {
-    const allSelected = items.every((i) => i.selected);
-    setItems((prev) => prev.map((item) => ({ ...item, selected: !allSelected })));
+    const allSelected = offeredItems.every((i) => i.selected);
+    setItems((prev) =>
+      prev.map((item) =>
+        isOnReportOf(item, selectedBureau)
+          ? { ...item, selected: !allSelected }
+          : item,
+      ),
+    );
   };
 
   const handleNext = () => {
@@ -147,11 +188,13 @@ export default function CreateDisputeScreen() {
       setDisputeMessage(getTemplateMessage(disputeType));
     }
 
-    if (step < TOTAL_STEPS) {
-      setStep(step + 1);
-    } else {
-      handleSubmit();
+    // The review's button saves. It used to advance to the completion step and
+    // never call handleSubmit, so no dispute was ever saved.
+    if (step === REVIEW_STEP) {
+      void handleSubmit();
+      return;
     }
+    setStep(step + 1);
   };
 
   const handleBack = () => {
@@ -164,41 +207,54 @@ export default function CreateDisputeScreen() {
     }
   };
 
-  const handleAIImprove = useCallback(async () => {
-    const result = await generateAILetter({
-      disputeType,
-      bureau: selectedBureau,
-      accountInfo: {
-        items: selectedItems.map((i) => i.accountName).join(", "),
-        originalMessage: disputeMessage,
-      },
-      tone: "professional",
-      includeStatutes: true,
-    });
-    if (result) {
-      setDisputeMessage(result);
-    } else {
-      Alert.alert("Error", "Failed to generate AI letter. Please try again.");
+  // The letter is written from the reason the user gave, never from a letter
+  // already written: that carries the name and address the model never gets
+  // (ADR-0019).
+  const handleAIImprove = async (bureau: InquiryBureau) => {
+    const reason = disputeMessage.trim();
+    if (!reason) {
+      Alert.alert("Required", "Write why you are disputing this, then try again.");
+      return;
     }
-  }, [disputeType, selectedBureau, selectedItems, disputeMessage, generateAILetter]);
+    const writtenFor = disputeKey;
+    const result = await generateAILetter({
+      bureau,
+      itemType: DISPUTE_TYPES.find((t) => t.id === disputeType)?.label ?? disputeType,
+      itemDescription: selectedItems.map((i) => i.accountName).join(", "),
+      reason,
+    });
+    if (result.written) {
+      setAiLetter({ writtenFor, text: result.letter });
+      return;
+    }
+    alertLetterNotWritten(result, () => router.push("/settings/profile"));
+  };
 
   const handleSubmit = async () => {
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
     setIsSubmitting(true);
-    const dispute = await createDispute({
-      bureau: selectedBureau as "experian" | "equifax" | "transunion",
-      status: "pending",
-      itemType: disputeType,
-      creditorName: selectedItems.map((i) => i.accountName).join(", "),
-      disputeReason: disputeMessage,
-      letterContent: disputeMessage,
-    });
-    setIsSubmitting(false);
-    if (dispute) {
-      Alert.alert("Success", "Your dispute has been submitted!", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
-    } else {
-      Alert.alert("Error", "Failed to submit dispute. Please try again.");
+    try {
+      const dispute = await createDispute({
+        bureau: selectedBureau as "experian" | "equifax" | "transunion",
+        // POST /api/disputes creates a draft; nothing is sent to the bureau.
+        status: "draft",
+        itemType: disputeType,
+        creditorName: selectedItems.map((i) => i.accountName).join(", "),
+        disputeReason: disputeMessage,
+        letterContent: letterToSave ?? disputeMessage,
+      });
+      if (dispute) {
+        setStep(TOTAL_STEPS);
+      } else {
+        Alert.alert(
+          "Dispute not saved",
+          "We couldn't save your dispute. Check your connection and try again.",
+        );
+      }
+    } finally {
+      saveInFlight.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -327,13 +383,30 @@ export default function CreateDisputeScreen() {
       );
     }
 
-    const allSelected = items.every((i) => i.selected);
+    const bureauLabel = bureauLabelOf(selectedBureau);
+    const hiddenCount = items.length - offeredItems.length;
+
+    if (offeredItems.length === 0) {
+      return (
+        <View style={styles.stepContent}>
+          <Text style={styles.stepTitle}>Select Items to Dispute</Text>
+          <View style={styles.itemsStateBox} testID="dispute-items-elsewhere">
+            <Text style={styles.itemsStateTitle}>
+              {`Nothing on your ${bureauLabel} report to dispute`}
+            </Text>
+            <Text style={styles.itemsStateText}>{elsewhereNote(hiddenCount)}</Text>
+          </View>
+        </View>
+      );
+    }
+
+    const allSelected = offeredItems.every((i) => i.selected);
 
     return (
       <View style={styles.stepContent}>
         <Text style={styles.stepTitle}>Select Items to Dispute</Text>
         <Text style={styles.stepDescription}>
-          Choose which items from your credit report to include
+          {`Choose which items from your ${bureauLabel} report to include`}
         </Text>
 
         <TouchableOpacity
@@ -353,11 +426,11 @@ export default function CreateDisputeScreen() {
             {allSelected ? "Deselect All" : "Select All"}
           </Text>
           <Text style={styles.selectedCount}>
-            {selectedItems.length} of {items.length} selected
+            {selectedItems.length} of {offeredItems.length} selected
           </Text>
         </TouchableOpacity>
 
-        {items.map((item) => (
+        {offeredItems.map((item) => (
           <TouchableOpacity
             key={item.id}
             style={[
@@ -380,10 +453,22 @@ export default function CreateDisputeScreen() {
             <View style={styles.itemInfo}>
               <Text style={styles.itemName}>{item.accountName}</Text>
               <Text style={styles.itemStatus}>{item.status}</Text>
+              {item.bureau === null && (
+                <Text style={styles.itemBureauUnknown}>Bureau not recorded</Text>
+              )}
             </View>
             <Text style={styles.itemBalance}>{formatBalance(item.balance)}</Text>
           </TouchableOpacity>
         ))}
+
+        {offeredItems.some((i) => i.bureau === null) && (
+          <Text style={styles.itemsNote}>
+            {`For an item marked Bureau not recorded, check that your ${bureauLabel} report shows it before you dispute it.`}
+          </Text>
+        )}
+        {hiddenCount > 0 && (
+          <Text style={styles.itemsNote}>{elsewhereNote(hiddenCount)}</Text>
+        )}
       </View>
     );
   };
@@ -392,30 +477,34 @@ export default function CreateDisputeScreen() {
     <View style={styles.stepContent}>
       <Text style={styles.stepTitle}>Customize Your Message</Text>
       <Text style={styles.stepDescription}>
-        Edit the dispute letter or use AI to improve it
+        Say why you are disputing. Save it as your letter, or have AI write the
+        letter from it.
       </Text>
 
-      <TouchableOpacity
-        style={[
-          styles.aiButton,
-          isGeneratingLetter && styles.buttonDisabled,
-        ]}
-        onPress={handleAIImprove}
-        disabled={isGeneratingLetter}
-      >
-        {isGeneratingLetter ? (
-          <ActivityIndicator size="small" color={lightTheme.colors.primary} />
-        ) : (
-          <Ionicons
-            name="sparkles"
-            size={20}
-            color={lightTheme.colors.primary}
-          />
-        )}
-        <Text style={styles.aiButtonText}>
-          {isGeneratingLetter ? "Generating..." : "Use AI to improve"}
-        </Text>
-      </TouchableOpacity>
+      {selectedBureau && (
+        <TouchableOpacity
+          style={[
+            styles.aiButton,
+            isGeneratingLetter && styles.buttonDisabled,
+          ]}
+          onPress={() => void handleAIImprove(selectedBureau)}
+          disabled={isGeneratingLetter}
+          accessibilityRole="button"
+        >
+          {isGeneratingLetter ? (
+            <ActivityIndicator size="small" color={lightTheme.colors.primary} />
+          ) : (
+            <Ionicons
+              name="sparkles"
+              size={20}
+              color={lightTheme.colors.primary}
+            />
+          )}
+          <Text style={styles.aiButtonText}>
+            {isGeneratingLetter ? "Generating..." : "Use AI to improve"}
+          </Text>
+        </TouchableOpacity>
+      )}
 
       <TextInput
         style={styles.messageInput}
@@ -428,16 +517,34 @@ export default function CreateDisputeScreen() {
         placeholder="Write your dispute message..."
         multiline
         textAlignVertical="top"
+        accessibilityLabel="Why you are disputing"
       />
       <Text style={styles.charCount}>
         {disputeMessage.length}/{MAX_MESSAGE_LENGTH}
       </Text>
+
+      {letter !== null && (
+        <View style={styles.aiLetter}>
+          <Text style={styles.aiLetterTitle}>Your letter, written with AI</Text>
+          <Text style={styles.itemsNote}>
+            It is signed with the name in your profile, and the address there is
+            its return address. Fynvita has not sent it.
+          </Text>
+          <TextInput
+            style={[styles.messageInput, styles.aiLetterInput]}
+            value={letter}
+            onChangeText={(text) => setAiLetter({ writtenFor: disputeKey, text })}
+            multiline
+            textAlignVertical="top"
+            accessibilityLabel="Your letter, written with AI"
+          />
+        </View>
+      )}
     </View>
   );
 
   const renderStep5Review = () => {
-    const bureauLabel =
-      BUREAUS.find((b) => b.id === selectedBureau)?.label ?? selectedBureau;
+    const bureauLabel = bureauLabelOf(selectedBureau);
     const typeLabel =
       DISPUTE_TYPES.find((t) => t.id === disputeType)?.label ?? disputeType;
 
@@ -445,7 +552,7 @@ export default function CreateDisputeScreen() {
       <View style={styles.stepContent}>
         <Text style={styles.stepTitle}>Review Your Dispute</Text>
         <Text style={styles.stepDescription}>
-          Confirm the details before submitting
+          Confirm the details before saving
         </Text>
 
         <View style={styles.reviewCard}>
@@ -502,6 +609,21 @@ export default function CreateDisputeScreen() {
           <Text style={styles.reviewMessagePreview} numberOfLines={4}>
             {disputeMessage}
           </Text>
+
+          {letterToSave !== null && (
+            <>
+              <View style={styles.reviewDivider} />
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewLabel}>Letter, written with AI</Text>
+                <TouchableOpacity onPress={() => goToStep(4)}>
+                  <Text style={styles.editLink}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.reviewMessagePreview} numberOfLines={4}>
+                {letterToSave}
+              </Text>
+            </>
+          )}
         </View>
       </View>
     );
@@ -517,10 +639,9 @@ export default function CreateDisputeScreen() {
             color={lightTheme.colors.success}
           />
         </View>
-        <Text style={styles.completeTitle}>Dispute Submitted</Text>
+        <Text style={styles.completeTitle}>Dispute saved</Text>
         <Text style={styles.completeDescription}>
-          Your dispute has been submitted successfully. You will be notified when
-          there are updates on your dispute status.
+          {`Your dispute is saved as a draft. Fynvita has not sent it to ${bureauLabelOf(selectedBureau)}.`}
         </Text>
         <TouchableOpacity
           style={styles.completeButton}
@@ -532,11 +653,12 @@ export default function CreateDisputeScreen() {
     </View>
   );
 
-  const isLastStep = step === 5;
+  const isLastStep = step === REVIEW_STEP;
   const submitting = isSubmitting || isCreating;
 
   return (
     <View style={styles.container}>
+      <ConfirmLeaveWhileWriting writing={isGeneratingLetter} />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="close" size={28} color={lightTheme.colors.text} />
@@ -585,8 +707,8 @@ export default function CreateDisputeScreen() {
             <Text style={styles.nextButtonText}>
               {isLastStep
                 ? submitting
-                  ? "Submitting..."
-                  : "Submit Dispute"
+                  ? "Saving..."
+                  : "Save Dispute"
                 : "Next"}
             </Text>
           </TouchableOpacity>
@@ -696,6 +818,18 @@ const styles = StyleSheet.create({
     color: lightTheme.colors.textSecondary,
     marginTop: 2,
   },
+  itemBureauUnknown: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: lightTheme.colors.textSecondary,
+    marginTop: 4,
+  },
+  itemsNote: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: lightTheme.colors.textSecondary,
+    marginTop: 12,
+  },
   itemBalance: {
     fontSize: 16,
     fontWeight: "600",
@@ -762,6 +896,13 @@ const styles = StyleSheet.create({
     textAlign: "right",
     marginTop: 8,
   },
+  aiLetter: { marginTop: 24 },
+  aiLetterTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: lightTheme.colors.text,
+  },
+  aiLetterInput: { marginTop: 12 },
 
   // Step 5 - Review
   reviewCard: {

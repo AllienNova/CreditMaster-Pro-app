@@ -21,6 +21,13 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
 
+// Mock expo-clipboard (native module). Plain functions: resetMocks would empty a
+// jest.fn's implementation. A test of what Copy does mocks the module itself.
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: () => Promise.resolve(true),
+  getStringAsync: () => Promise.resolve(""),
+}));
+
 // Mock expo-secure-store
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(),

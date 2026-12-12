@@ -1,20 +1,18 @@
 /**
  * Dispute Service
  *
- * Handles credit report dispute generation and tracking
- * Uses AI to generate personalized dispute letters
+ * Finds possible inaccuracies in a credit report, recommends a dispute
+ * strategy and tracks disputes. It writes no letters: dispute letters are
+ * written by POST /api/disputes/generate alone (ADR-0019, slice 9d).
  */
 
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 const supabase = getServiceRoleClient();
-import { getAIOrchestrator } from "@/lib/ai-orchestrator";
 import type {
   DisputeItem,
   InaccuracyType,
-  DisputeStrategy,
   StrategyRecommendation,
-  LetterGenerationResponse,
 } from "./types";
 
 interface CreditAccountSnapshot {
@@ -45,13 +43,6 @@ interface DisputeInaccuracy {
   account?: CreditAccountSnapshot;
   inquiry?: CreditInquirySnapshot;
   record?: CreditPublicRecordSnapshot;
-}
-
-interface DisputeUserInfo {
-  name?: string;
-  address?: string;
-  ssn?: string;
-  accountNumber?: string;
 }
 
 /**
@@ -269,53 +260,6 @@ class DisputeService {
   }
 
   /**
-   * Generate dispute letter using AI
-   */
-  async generateDisputeLetter(
-    item: DisputeInaccuracy | DisputeItem,
-    strategy: DisputeStrategy,
-    inaccuracyType: InaccuracyType,
-    userInfo: DisputeUserInfo,
-  ): Promise<LetterGenerationResponse> {
-    try {
-      // Generate letter using AI
-      const orchestrator = getAIOrchestrator();
-      const creditReportPayload = JSON.parse(JSON.stringify(item)) as Record<
-        string,
-        unknown
-      >;
-      const letter = await orchestrator.generateDispute({
-        creditReport: creditReportPayload,
-        disputeReason: inaccuracyType,
-        userInfo: {
-          name: userInfo.name || "User",
-          address: userInfo.address || "",
-          ssn: userInfo.ssn,
-          accountNumber: userInfo.accountNumber,
-        },
-        additionalContext: `Strategy: ${strategy}`,
-      });
-
-      // Generate tips
-      const tips = this.generateDisputeTips(strategy, inaccuracyType);
-
-      // Calculate follow-up date (30 days from now)
-      const followUpDate = new Date();
-      followUpDate.setDate(followUpDate.getDate() + 30);
-
-      return {
-        letter,
-        subject: `Dispute of Inaccurate Information - ${userInfo.name}`,
-        tips,
-        followUpDate,
-      };
-    } catch (error) {
-      // DisputeService error: Error generating dispute letter
-      throw error;
-    }
-  }
-
-  /**
    * Track dispute status
    */
   async trackDispute(
@@ -426,37 +370,6 @@ Sincerely,
     }
 
     return issues;
-  }
-
-  private createDisputePrompt(
-    item: DisputeInaccuracy | DisputeItem,
-    strategy: DisputeStrategy,
-    inaccuracyType: InaccuracyType,
-    userInfo: DisputeUserInfo,
-  ): string {
-    return `Generate a professional dispute letter for the following:
-    
-Item: ${JSON.stringify(item)}
-Strategy: ${strategy}
-Inaccuracy Type: ${inaccuracyType}
-User: ${userInfo.name}
-
-The letter should be professional, cite relevant FCRA sections, and clearly explain the inaccuracy.`;
-  }
-
-  private generateDisputeTips(
-    strategy: DisputeStrategy,
-    inaccuracyType: InaccuracyType,
-  ): string[] {
-    void strategy;
-    void inaccuracyType;
-    return [
-      "Send via certified mail with return receipt",
-      "Keep copies of all correspondence",
-      "Follow up after 30 days if no response",
-      "Document everything",
-      "Be persistent but professional",
-    ];
   }
 }
 

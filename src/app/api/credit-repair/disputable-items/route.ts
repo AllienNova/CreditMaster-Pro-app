@@ -24,11 +24,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 import { db } from "@/lib/credit-repair/db";
+import type { Bureau } from "@/lib/credit-repair/db/types";
 import { auditLogger } from "@/lib/security/audit-logging";
 
 /**
  * A single disputable item on the wire (union of a negative tradeline and an
  * undisputed inquiry).
+ *
+ * `bureau` is the bureau whose report shows the item, `null` when its report
+ * cannot be read: the dispute form offers an item only to a dispute with that
+ * bureau, since another bureau answers "not on our file". `accountType` is the
+ * tradeline's own type, `null` for an inquiry.
  */
 interface DisputableItem {
   id: string;
@@ -36,6 +42,8 @@ interface DisputableItem {
   status: string;
   balance: number | null;
   type: "account" | "inquiry";
+  bureau: Bureau | null;
+  accountType: string | null;
 }
 
 /**
@@ -103,6 +111,8 @@ export const GET = withPermission(
             status,
             balance: account.balance,
             type: "account" as const,
+            bureau: account.bureau ?? null,
+            accountType: account.accountType,
           },
         ];
       });
@@ -117,6 +127,8 @@ export const GET = withPermission(
           status: inquiry.inquiryType,
           balance: null,
           type: "inquiry" as const,
+          bureau: inquiry.bureau ?? null,
+          accountType: null,
         }));
 
       const items = [...accountItems, ...inquiryItems];

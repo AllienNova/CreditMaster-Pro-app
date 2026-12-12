@@ -17,18 +17,8 @@ jest.mock("@/lib/supabase/service-role", () => {
   return { getServiceRoleClient: () => _client };
 });
 
-jest.mock("@/lib/ai-orchestrator", () => ({
-  getAIOrchestrator: jest.fn(() => ({
-    generateDispute: jest.fn(),
-  })),
-}));
-
 function sb() {
   return require("@/lib/supabase/service-role").getServiceRoleClient();
-}
-
-function orchestrator() {
-  return require("@/lib/ai-orchestrator").getAIOrchestrator();
 }
 
 function chainMock(result: { data: unknown; error: unknown; count?: number }) {
@@ -247,94 +237,6 @@ describe("DisputeService", () => {
         expect(result.steps).toBeDefined();
         expect(result.steps.length).toBeGreaterThan(0);
       }
-    });
-  });
-
-  // --------------------------------------------------------------------------
-  // generateDisputeLetter
-  // --------------------------------------------------------------------------
-
-  describe("generateDisputeLetter", () => {
-    const dummyItem = { type: "account" as const, issues: ["negative_balance"] };
-    const dummyUser = { name: "John Doe", address: "123 Main St" };
-
-    let mockGenerateDispute: jest.Mock;
-
-    beforeEach(() => {
-      mockGenerateDispute = jest.fn();
-      const { getAIOrchestrator } = require("@/lib/ai-orchestrator");
-      getAIOrchestrator.mockReturnValue({ generateDispute: mockGenerateDispute });
-    });
-
-    it("should generate letter using AI orchestrator", async () => {
-      mockGenerateDispute.mockResolvedValue(
-        "Dear Bureau, this item is inaccurate...",
-      );
-
-      const result = await disputeService.generateDisputeLetter(
-        dummyItem,
-        "basic_dispute",
-        "incorrect_balance",
-        dummyUser,
-      );
-
-      expect(result.letter).toBe("Dear Bureau, this item is inaccurate...");
-      expect(result.subject).toContain("John Doe");
-      expect(result.tips).toBeDefined();
-      expect(result.tips.length).toBeGreaterThan(0);
-      expect(result.followUpDate).toBeInstanceOf(Date);
-    });
-
-    it("should set follow-up date approximately 30 days from now", async () => {
-      mockGenerateDispute.mockResolvedValue("Letter content");
-
-      const result = await disputeService.generateDisputeLetter(
-        dummyItem,
-        "basic_dispute",
-        "incorrect_balance",
-        dummyUser,
-      );
-
-      const now = new Date();
-      const diffDays = Math.round(
-        (result.followUpDate!.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-      );
-      expect(diffDays).toBeGreaterThanOrEqual(28);
-      expect(diffDays).toBeLessThanOrEqual(32);
-    });
-
-    it("should throw when AI orchestrator fails", async () => {
-      mockGenerateDispute.mockRejectedValue(
-        new Error("AI service unavailable"),
-      );
-
-      await expect(
-        disputeService.generateDisputeLetter(
-          dummyItem,
-          "basic_dispute",
-          "incorrect_balance",
-          dummyUser,
-        ),
-      ).rejects.toThrow("AI service unavailable");
-    });
-
-    it("should pass correct params to orchestrator", async () => {
-      mockGenerateDispute.mockResolvedValue("Letter");
-
-      await disputeService.generateDisputeLetter(
-        dummyItem,
-        "identity_theft",
-        "not_mine",
-        { name: "Jane", address: "456 Oak" },
-      );
-
-      expect(mockGenerateDispute).toHaveBeenCalledWith(
-        expect.objectContaining({
-          disputeReason: "not_mine",
-          userInfo: expect.objectContaining({ name: "Jane" }),
-          additionalContext: "Strategy: identity_theft",
-        }),
-      );
     });
   });
 

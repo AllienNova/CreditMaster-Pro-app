@@ -18,6 +18,7 @@
  */
 
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
+import type { Bureau } from "./types";
 
 const supabase = getServiceRoleClient();
 
@@ -50,6 +51,13 @@ export interface CreditAccount {
    * that status by hand.
    */
   closedDate: string | null;
+  /**
+   * The bureau whose report shows this tradeline, from the parent
+   * `credit_reports` row; `undefined` when that row cannot be read, never
+   * guessed. A dispute goes to the bureau reporting the item: one sent to
+   * another bureau is answered "not on our file".
+   */
+  bureau?: Bureau;
 }
 
 /** Raw `credit_accounts` row (snake_case, as returned by PostgREST). */
@@ -62,10 +70,15 @@ interface CreditAccountRow {
   payment_status: string | null;
   opened_date: string | null;
   closed_date: string | null;
+  /** The parent report, embedded as one object or a one-element array. */
+  credit_reports?:
+    | { bureau: Bureau | null }
+    | Array<{ bureau: Bureau | null }>
+    | null;
 }
 
 const ACCOUNT_SELECT =
-  "id, creditor_name, account_type, balance, credit_limit, payment_status, opened_date, closed_date";
+  "id, creditor_name, account_type, balance, credit_limit, payment_status, opened_date, closed_date, credit_reports(bureau)";
 
 const DEFAULT_LIMIT = 50;
 const MONTHS_PER_YEAR = 12;
@@ -148,6 +161,15 @@ export function computeAgeMonths(
   return months < 0 ? 0 : months;
 }
 
+/** The same embed handling as inquiries-db-service's `extractBureau`. */
+function extractBureau(
+  embedded: CreditAccountRow["credit_reports"],
+): Bureau | undefined {
+  if (!embedded) return undefined;
+  const report = Array.isArray(embedded) ? embedded[0] : embedded;
+  return report?.bureau ?? undefined;
+}
+
 function mapAccountFromDb(row: CreditAccountRow): CreditAccount {
   return {
     id: row.id,
@@ -158,6 +180,7 @@ function mapAccountFromDb(row: CreditAccountRow): CreditAccount {
     paymentStatus: row.payment_status ?? null,
     openedDate: row.opened_date ?? null,
     closedDate: row.closed_date ?? null,
+    bureau: extractBureau(row.credit_reports),
   };
 }
 

@@ -235,6 +235,9 @@ describe("/api/credit-repair/disputable-items", () => {
       status: "late_30",
       balance: 1200.55,
       type: "account",
+      // No report on file for this fixture: the bureau is unknown, not guessed.
+      bureau: null,
+      accountType: "credit_card",
     });
     const derog = data.items.find(
       (i: { id: string }) => i.id === "acc-derogatory",
@@ -253,12 +256,35 @@ describe("/api/credit-repair/disputable-items", () => {
       status: "hard",
       balance: null,
       type: "inquiry",
+      bureau: null,
+      accountType: null,
     });
 
     // Both reads are scoped to the session user.
     expect(db.accounts.getAccountsByUser).toHaveBeenCalledWith(mockUser.id);
     expect(db.inquiries.getInquiriesByUser).toHaveBeenCalledWith(mockUser.id);
     expect(auditLogger.logAIInteraction).toHaveBeenCalled();
+  });
+
+  it("names the bureau whose report shows each item", async () => {
+    // A dispute sent to another bureau is answered "not on our file", so the
+    // dispute form offers an item only to its own bureau.
+    authenticate();
+    (db.accounts.getAccountsByUser as jest.Mock).mockResolvedValue([
+      { ...negativeAccounts[0], bureau: "equifax" },
+    ]);
+    (db.inquiries.getInquiriesByUser as jest.Mock).mockResolvedValue([
+      { ...undisputedInquiry, bureau: "transunion" },
+    ]);
+
+    const data = await (await GET(createMockRequest(BASE_URL))).json();
+
+    expect(
+      data.items.map((i: { id: string; bureau: string }) => [i.id, i.bureau]),
+    ).toEqual([
+      [negativeAccounts[0].id, "equifax"],
+      [undisputedInquiry.id, "transunion"],
+    ]);
   });
 
   it("returns an honest empty array when nothing is disputable (no mock fallback)", async () => {

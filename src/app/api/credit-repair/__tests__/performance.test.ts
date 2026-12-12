@@ -17,7 +17,6 @@ jest.mock("@/lib/credit-repair/db", () => ({
   db: {
     disputes: {
       getDisputesByUser: jest.fn(),
-      createDispute: jest.fn(),
       getDisputeStats: jest.fn(),
       getDisputesByStatus: jest.fn(),
       getDisputesByBureau: jest.fn(),
@@ -41,7 +40,7 @@ jest.mock("@/lib/credit-repair", () => ({
 jest.mock("@/lib/security/audit-logging");
 
 // Import after mocks are set up
-import { GET as getDisputes, POST as createDispute } from "../disputes/route";
+import { GET as getDisputes } from "../disputes/route";
 import { POST as createCard } from "../cards/route";
 import { GET as getQuickWins } from "../quick-wins/route";
 
@@ -152,41 +151,6 @@ describe("Credit Repair API - Performance Tests", () => {
       const { duration } = await measureTime(() => Promise.resolve(getDisputes(request)));
 
       expect(duration).toBeLessThan(100); // Should respond within 100ms
-    });
-
-    it("should respond to POST requests within 200ms", async () => {
-      const newDispute = {
-        bureau: "experian",
-        itemType: "late_payment",
-        itemDescription: "Test",
-        reason: "not_mine",
-        generateLetter: false,
-      };
-
-      const createdDispute = {
-        id: "dispute-123",
-        userId: mockUser.id,
-        ...newDispute,
-        status: "draft",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        version: 1,
-      };
-
-      (db.disputes.createDispute as jest.Mock).mockResolvedValue(
-        createdDispute,
-      );
-
-      const request = createMockRequest(
-        "http://localhost:3000/api/credit-repair/disputes",
-        {
-          method: "POST",
-          body: newDispute,
-        },
-      );
-      const { duration } = await measureTime(() => Promise.resolve(createDispute(request)));
-
-      expect(duration).toBeLessThan(200); // Should respond within 200ms
     });
 
     it("should handle quick wins analysis within 150ms", async () => {

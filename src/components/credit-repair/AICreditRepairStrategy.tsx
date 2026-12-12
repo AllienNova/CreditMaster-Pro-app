@@ -145,8 +145,8 @@ export default function AICreditRepairStrategy() {
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-blue-600 to-blue-700 rounded-xl shadow-lg p-6 mb-6 animate-pulse">
-        <div className="h-8 bg-white dark:bg-slate-800/20 rounded w-1/3 mb-4"></div>
-        <div className="h-24 bg-white dark:bg-slate-800/20 rounded"></div>
+        <div className="h-8 bg-white/20 rounded w-1/3 mb-4"></div>
+        <div className="h-24 bg-white/20 rounded"></div>
       </div>
     );
   }
@@ -175,7 +175,7 @@ export default function AICreditRepairStrategy() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-white dark:bg-slate-800/20 rounded-lg flex items-center justify-center text-2xl"></div>
+          <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center text-2xl"></div>
           <div>
             <h2 className="text-xl font-bold">AI Credit Repair Strategy</h2>
             <p className="text-blue-100 text-sm">
@@ -185,7 +185,7 @@ export default function AICreditRepairStrategy() {
         </div>
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className="p-2 hover:bg-white dark:bg-slate-800/10 rounded-lg transition-colors"
+          className="p-2 hover:bg-white/10 rounded-lg transition-colors"
           aria-label={isExpanded ? "Collapse strategy" : "Expand strategy"}
         >
           {isExpanded ? (
@@ -223,7 +223,7 @@ export default function AICreditRepairStrategy() {
       {isExpanded && (
         <div className="space-y-6">
           {/* Repair Score & Success Metrics */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-semibold flex items-center space-x-2">
                 <span className="text-xl"></span>
@@ -231,7 +231,7 @@ export default function AICreditRepairStrategy() {
               </h3>
               <span className="text-2xl font-bold">{data.repairScore}/100</span>
             </div>
-            <div className="w-full bg-white dark:bg-slate-800/20 rounded-full h-3 mb-4">
+            <div className="w-full bg-white/20 rounded-full h-3 mb-4">
               <div
                 className="bg-white dark:bg-slate-800 rounded-full h-3 transition-all duration-500"
                 style={{ width: `${data.repairScore}%` }}
@@ -273,7 +273,7 @@ export default function AICreditRepairStrategy() {
           </div>
 
           {/* Quick Wins */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl text-yellow-300"></span>
               <span>Quick Wins (Start Today)</span>
@@ -282,7 +282,7 @@ export default function AICreditRepairStrategy() {
               {data.quickWins.map((win, idx) => (
                 <li
                   key={idx}
-                  className="text-sm text-blue-100 flex items-start space-x-2 bg-white dark:bg-slate-800/10 rounded-lg p-2"
+                  className="text-sm text-blue-100 flex items-start space-x-2 bg-white/10 rounded-lg p-2"
                 >
                   <span className="text-green-300 flex-shrink-0"></span>
                   <span>{win}</span>
@@ -292,7 +292,7 @@ export default function AICreditRepairStrategy() {
           </div>
 
           {/* Prioritized Repair Actions */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl"></span>
               <span>Priority Repair Actions</span>
@@ -301,7 +301,7 @@ export default function AICreditRepairStrategy() {
               {data.prioritizedActions.slice(0, 4).map((action) => (
                 <div
                   key={action.id}
-                  className="bg-white dark:bg-slate-800/10 rounded-lg p-3"
+                  className="bg-white/10 rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-start space-x-2 flex-1">
@@ -362,7 +362,7 @@ export default function AICreditRepairStrategy() {
           </div>
 
           {/* Impact Predictions */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl"></span>
               <span>Score Impact Predictions</span>
@@ -371,7 +371,7 @@ export default function AICreditRepairStrategy() {
               {data.impactPredictions.slice(0, 4).map((pred, idx) => (
                 <div
                   key={idx}
-                  className="bg-white dark:bg-slate-800/10 rounded-lg p-3"
+                  className="bg-white/10 rounded-lg p-3"
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-medium text-sm">{pred.action}</span>
@@ -392,7 +392,7 @@ export default function AICreditRepairStrategy() {
           </div>
 
           {/* Timeline Estimates */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl">⏰</span>
               <span>Repair Timeline</span>
@@ -401,7 +401,7 @@ export default function AICreditRepairStrategy() {
               {data.timelineEstimates.map((timeline, idx) => (
                 <div
                   key={idx}
-                  className="bg-white dark:bg-slate-800/10 rounded-lg p-3"
+                  className="bg-white/10 rounded-lg p-3"
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-semibold">{timeline.phase}</span>
@@ -432,13 +432,13 @@ export default function AICreditRepairStrategy() {
           </div>
 
           {/* Strategy Optimizations */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3">Recommended Strategies</h3>
             <div className="space-y-3">
               {data.strategyOptimizations.slice(0, 2).map((strategy) => (
                 <div
                   key={strategy.id}
-                  className="bg-white dark:bg-slate-800/10 rounded-lg p-3"
+                  className="bg-white/10 rounded-lg p-3"
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium">{strategy.strategy}</span>
@@ -477,7 +477,7 @@ export default function AICreditRepairStrategy() {
 
           {/* Risk Factors */}
           {data.successMetrics.riskFactors.length > 0 && (
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <h3 className="font-semibold mb-3 flex items-center space-x-2">
                 <span className="text-xl text-yellow-300"></span>
                 <span>Risk Factors to Consider</span>

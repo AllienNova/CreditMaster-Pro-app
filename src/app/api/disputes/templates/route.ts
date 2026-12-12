@@ -1,65 +1,40 @@
+/**
+ * The dispute letter templates (ADR-0020).
+ *
+ * GET /api/disputes/templates[?category=<id>]
+ *
+ * One catalogue, src/lib/prompts/dispute-templates.ts, the one template mode
+ * fills. Until 2026-10-24 this route served a second catalogue with other ids,
+ * so a template picked here could never be written, and its POST filled
+ * `{{variables}}` in that copy with no frame at all; nothing called it.
+ */
+
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth/api-guard";
-import {
-  DISPUTE_TEMPLATES as templates,
-  findDisputeTemplate,
-} from "@/lib/disputes/letter-templates";
-
+import { ALL_DISPUTE_TEMPLATES, TEMPLATE_CATEGORIES } from "@/lib/prompts/dispute-templates";
+import { toDisputeTemplateDTO } from "@/lib/disputes/template-dto";
 
 export const GET = withAuth(async (request: NextRequest) => {
-  const { searchParams } = new URL(request.url);
-  const category = searchParams.get("category");
-
-  let filteredTemplates = templates;
-
-  if (category) {
-    filteredTemplates = templates.filter((t) => t.category === category);
-  }
-
-  // Get unique categories
-  const categorySet = new Set(templates.map((t) => t.category));
-  const categories = Array.from(categorySet);
-
-  return NextResponse.json({
-    templates: filteredTemplates,
-    categories,
-    total: filteredTemplates.length,
-  });
-});
-
-export const POST = withAuth(async (request: NextRequest) => {
-  try {
-    const body = await request.json();
-    const { templateId, variables } = body;
-
-    const template = findDisputeTemplate(templateId);
-    if (!template) {
-      return NextResponse.json(
-        { error: "Template not found" },
-        { status: 404 },
-      );
-    }
-
-    // Replace variables in template
-    let generatedLetter = template.template;
-    for (const [key, value] of Object.entries(variables || {})) {
-      generatedLetter = generatedLetter.replace(
-        new RegExp(`{{${key}}}`, "g"),
-        String(value),
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      letter: generatedLetter,
-      template: template.name,
-      missingVariables: template.variables.filter((v) => !variables?.[v]),
-    });
-  } catch (error) {
-    console.error("Template generation error:", error);
+  // A category given empty is refused like any other that is not one.
+  const category = new URL(request.url).searchParams.get("category");
+  if (category !== null && !TEMPLATE_CATEGORIES.some((c) => c.id === category)) {
     return NextResponse.json(
-      { error: "Failed to generate letter" },
-      { status: 500 },
+      {
+        success: false,
+        error: `category must be one of ${TEMPLATE_CATEGORIES.map((c) => c.id).join(", ")}`,
+      },
+      { status: 400 },
     );
   }
+
+  const templates = ALL_DISPUTE_TEMPLATES.map(toDisputeTemplateDTO).filter(
+    (t) => category === null || t.category.id === category,
+  );
+  return NextResponse.json({
+    success: true,
+    data: {
+      templates,
+      categories: TEMPLATE_CATEGORIES.map(({ id, name, description }) => ({ id, name, description })),
+    },
+  });
 });

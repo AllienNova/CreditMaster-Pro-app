@@ -12,8 +12,19 @@
  * - Performance tracking
  */
 
+import { z } from "zod";
 import { AIMLService, ChatMessage, ChatOptions } from "./aiml-service";
 import { ModelRouter, TaskType } from "./model-router";
+import { redactPII } from "./security/input-validation";
+import type { AdvancedStrategy } from "./disputes/advanced-strategies";
+
+/** What a compliance review must hold; the model's JSON is checked against it. */
+const ComplianceReviewSchema = z.object({
+  compliant: z.boolean(),
+  issues: z.array(z.string()),
+  recommendations: z.array(z.string()),
+  risk_level: z.string().toLowerCase().pipe(z.enum(["low", "medium", "high"])),
+});
 
 export interface CreditReportItem {
   accountNumber?: string;
@@ -40,29 +51,54 @@ export interface CreditReport {
   }>;
 }
 
-export interface DisputeGenerationInput {
-  creditReport: CreditReport;
-  disputeReason: string;
-  userInfo: {
-    name: string;
-    address: string;
-    ssn?: string;
-    accountNumber?: string;
-  };
-  additionalContext?: string;
-}
-
-export interface GoodwillLetterInput {
+/**
+ * What the model is told to write a goodwill letter's body from. Nothing here
+ * identifies the customer or the account: the caller sets the name, address
+ * and account reference around the body itself.
+ */
+export interface GoodwillLetterBodyInput {
   creditorName: string;
   /** Formatted for the letter, not parsed — the caller owns the locale. */
   latePaymentDate: string;
   reason: string;
-  userInfo: {
-    name: string;
-    address?: string;
-    accountNumber?: string;
-  };
+  /** What happened, in the customer's own words. */
+  circumstances?: string;
+  /** How long they have been a customer of this creditor, as they stated it. */
+  customerFor?: string;
+  /** Their other late payments with this creditor, as they stated them. */
+  otherLatePayments?: string;
 }
+
+/**
+ * What the model is told to write a dispute letter's body from (ADR-0019).
+ * Nothing here identifies the consumer or the account: Fynvita sets the name,
+ * address, date, bureau address and account reference around the body.
+ */
+export interface DisputeLetterBodyInput {
+  /** The bureau's name, e.g. "Equifax". */
+  bureauName: string;
+  /** What the item is, as the report or the consumer describes it. */
+  itemDescription: string;
+  itemType?: string;
+  /** Why the consumer disputes it, in their words. */
+  reason: string;
+  additionalContext?: string;
+}
+
+/**
+ * What a strategy letter's body is written from (ADR-0020). The route has read
+ * `values` against the strategy's declared inputs and refused anything that
+ * identifies the consumer; an optional input left blank is absent.
+ */
+export interface StrategyLetterBodyInput {
+  strategy: AdvancedStrategy;
+  values: Record<string, string>;
+  /** The bureau's name, in a letter to a bureau. */
+  bureauName?: string;
+}
+
+/** What the guidance reads for an optional input the consumer left blank. */
+const NOT_GIVEN = "not given";
 
 export interface CreditAnalysisInput {
   creditReport: CreditReport;
@@ -159,69 +195,6 @@ export class AIOrchestrator {
   }
 
   /**
-   * Generate credit dispute letter
-   *
-   * Uses Claude 4.5 Sonnet for best legal writing quality
-   *
-   * @param input - Dispute generation input
-   * @returns Professionally formatted dispute letter
-   */
-  async generateDispute(input: DisputeGenerationInput): Promise<string> {
-    const model = this.router.getModel(TaskType.DISPUTE_GENERATION);
-
-    const systemPrompt = `You are an expert credit repair specialist with deep knowledge of:
-- Fair Credit Reporting Act (FCRA)
-- Fair Debt Collection Practices Act (FDCPA)
-- Consumer Financial Protection Bureau (CFPB) regulations
-- Credit bureau dispute procedures
-
-Generate professional, legally compliant dispute letters that:
-1. Cite relevant laws and sections
-2. Include specific account details
-3. Request investigation and correction
-4. Set appropriate deadlines
-5. Maintain professional tone
-6. Protect consumer rights`;
-
-    const userPrompt = `Generate a credit dispute letter for the following situation:
-
-**Dispute Reason:** ${input.disputeReason}
-
-**User Information:**
-- Name: ${input.userInfo.name}
-- Address: ${input.userInfo.address}
-${input.userInfo.accountNumber ? `- Account Number: ${input.userInfo.accountNumber}` : ""}
-
-**Credit Report Data:**
-${JSON.stringify(input.creditReport, null, 2)}
-
-${input.additionalContext ? `**Additional Context:**\n${input.additionalContext}` : ""}
-
-**Requirements:**
-- Professional business letter format
-- Cite FCRA Section 609, 611, or 623 as appropriate
-- Include specific account details and dates
-- Request investigation within 30 days per FCRA
-- Request verification of disputed items
-- Include statement of consumer rights
-- Maintain firm but professional tone
-
-Generate the complete dispute letter now.`;
-
-    const messages: ChatMessage[] = [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
-    ];
-
-    const response = await this.aiml.chat(model, messages, {
-      temperature: 0.7,
-      max_tokens: 2500,
-    });
-
-    return response.choices[0].message.content || "";
-  }
-
-  /**
    * Generate a goodwill adjustment letter.
    *
    * A goodwill letter asks a creditor to remove an accurately-reported late
@@ -235,40 +208,56 @@ Generate the complete dispute letter now.`;
    * which the goodwill route then SAVED as the user's letter and returned 201
    * for. Prompts for domain workflows live here, next to the model choice and
    * the token budget that make them work.
+   *
+   * Only the body is asked for. The customer's name and address and the
+   * account number used to be in this prompt, so they went to the external
+   * model with every letter; the caller now sets them around the body.
    */
-  async generateGoodwillLetter(input: GoodwillLetterInput): Promise<string> {
+  async generateGoodwillLetterBody(
+    input: GoodwillLetterBodyInput,
+  ): Promise<string> {
     const model = this.router.getModel(TaskType.DOCUMENT_GENERATION);
 
     const systemPrompt = `You are an expert consumer credit advocate who writes goodwill adjustment letters.
 
 A goodwill letter asks a creditor to remove an accurately-reported late payment as a courtesy. It is not a dispute: the debt and the lateness are not contested.
 
-Write letters that:
-1. Open by acknowledging the late payment honestly
+Write only the body of the letter: the paragraphs between the greeting and the sign-off. The sender's name and address, the date, the creditor's address, the account reference, the greeting and the signature are added around your text. Never write any of them, and never leave a placeholder such as [Your Name] for anything you were not given.
+
+The body should:
+1. Acknowledge the late payment honestly
 2. Explain the circumstance without excuse-making or self-pity
-3. Point to the customer's otherwise positive history with the creditor
+3. Mention the customer's history with the creditor only as the customer stated it, and not at all if they stated nothing
 4. Ask plainly for the adjustment as a courtesy, not as an entitlement
 5. Commit to on-time payment going forward
 6. Stay warm and respectful — a person reads this and chooses whether to help
 
 Never claim the reporting is inaccurate, never cite FCRA dispute rights, and never threaten. Those belong in a dispute letter and they make a goodwill request fail.`;
 
-    const userPrompt = `Write a goodwill adjustment letter.
+    // What the customer typed is redacted before it leaves for the model
+    // (ADR-0019); the answers we word ourselves need nothing.
+    const statedFacts = [
+      input.circumstances &&
+        `**In the customer's words:** ${redactPII(input.circumstances)}`,
+      input.customerFor &&
+        `**Customer of this creditor for:** ${input.customerFor} (as the customer stated it)`,
+      input.otherLatePayments &&
+        `**Other late payments with this creditor:** ${input.otherLatePayments} (as the customer stated it)`,
+    ].filter(Boolean);
 
-**Creditor:** ${input.creditorName}
+    const userPrompt = `Write the body of a goodwill adjustment letter.
+
+**Creditor:** ${redactPII(input.creditorName)}
 **Late payment date:** ${input.latePaymentDate}
-**Reason for the late payment:** ${input.reason}
-**Customer name:** ${input.userInfo.name}
-${input.userInfo.address ? `**Customer address:** ${input.userInfo.address}` : ""}
-${input.userInfo.accountNumber ? `**Account number:** ${input.userInfo.accountNumber}` : ""}
+**Reason for the late payment:** ${redactPII(input.reason)}
+${statedFacts.join("\n")}
 
 **Requirements:**
-- Professional business letter format
-- One page maximum
+- Three or four short paragraphs; the whole letter must fit on one page
 - Address only the facts given above; invent no account history, no dates, and no dollar amounts
 - End with a clear, single request
 
-Write the complete letter now.`;
+Write the body now.`;
 
     const messages: ChatMessage[] = [
       { role: "system", content: systemPrompt },
@@ -283,11 +272,123 @@ Write the complete letter now.`;
     // An empty completion saved as a draft is the same defect as the
     // placeholder this replaces: the user ends up holding a letter that is not
     // one. Fail instead.
-    const letter = response.choices[0]?.message?.content?.trim() ?? "";
-    if (!letter) {
+    const body = response.choices[0]?.message?.content?.trim() ?? "";
+    if (!body) {
       throw new Error("Goodwill letter generation returned an empty letter");
     }
-    return letter;
+    return body;
+  }
+
+  /**
+   * Write the body of a dispute letter to a credit bureau (ADR-0019).
+   *
+   * Only the body is asked for: Fynvita composes the letter around it from the
+   * profile and the bureau's dispute address.
+   *
+   * Returns the model it asked, so a caller that names the model names the
+   * one that wrote this body.
+   */
+  async generateDisputeLetterBody(
+    input: DisputeLetterBodyInput,
+  ): Promise<{ body: string; model: string }> {
+    const model = this.router.getModel(TaskType.DISPUTE_GENERATION);
+
+    const systemPrompt = `You are an expert consumer advocate who writes credit report dispute letters under the Fair Credit Reporting Act (FCRA).
+
+A dispute letter asks a credit bureau to reinvestigate information the consumer says is inaccurate or incomplete, and to correct or delete it.
+
+Write only the body of the letter: the paragraphs between the greeting and the sign-off. The consumer's name and address, the date, the bureau's address, the reference line, the greeting and the signature are added around your text. Never write any of them, and never leave a placeholder such as [Your Name] or [Account Number] for anything you were not given.
+
+The body should:
+1. Identify the disputed item as it is described, adding no details
+2. State plainly why the consumer says it is inaccurate, in their terms
+3. Request a reinvestigation under Section 611 of the FCRA (15 U.S.C. § 1681i), and the correction or deletion of anything that cannot be verified
+4. Ask for the results in writing
+5. Stay firm, factual and professional
+
+Never invent facts, dates, dollar amounts, account details or legal claims the consumer did not state, and never threaten.`;
+
+    // What the consumer typed is redacted before it leaves for the model.
+    const facts = [
+      `**Disputed item:** ${redactPII(input.itemDescription)}`,
+      input.itemType && `**Item type:** ${redactPII(input.itemType)}`,
+      `**Why the consumer disputes it, in their words:** ${redactPII(input.reason)}`,
+      input.additionalContext &&
+        `**More from the consumer:** ${redactPII(input.additionalContext)}`,
+    ].filter(Boolean);
+
+    const userPrompt = `Write the body of a dispute letter to ${input.bureauName}.
+
+${facts.join("\n")}
+
+**Requirements:**
+- Two to four short paragraphs; the whole letter must fit on one page
+- Address only the facts given above
+- End with a clear request for reinvestigation and for correction or deletion
+
+Write the body now.`;
+
+    const messages: ChatMessage[] = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ];
+
+    const response = await this.aiml.chat(model, messages, {
+      temperature: 0.7,
+      max_tokens: 2500,
+    });
+
+    const body = response.choices[0]?.message?.content?.trim() ?? "";
+    if (!body) {
+      throw new Error("Dispute letter generation returned an empty letter");
+    }
+    return { body, model };
+  }
+
+  /**
+   * The body of a strategy letter (ADR-0020): the strategy's guidance with
+   * every `{KEY}` filled, each value redacted, sent for the body alone. The
+   * frame, including the recipient, is Fynvita's.
+   */
+  async generateStrategyLetterBody(
+    input: StrategyLetterBodyInput,
+  ): Promise<{ body: string; model: string }> {
+    const model = this.router.getModel(TaskType.DISPUTE_GENERATION);
+
+    const systemPrompt = `You are an expert consumer advocate who writes letters about credit reporting and debt collection under the Fair Credit Reporting Act (FCRA) and the Fair Debt Collection Practices Act (FDCPA).
+
+Write only the body of the letter: the paragraphs between the greeting and the sign-off. The consumer's name and address, the date, the recipient's name and address, the reference line, the greeting and the signature are added around your text. Never write any of them, and never leave a placeholder such as [Your Name] or [Account Number] for anything you were not given.
+
+Follow the strategy's guidance for what the letter asks and how firm it is. Never invent facts, dates, dollar amounts or account details the consumer did not give. Cite laws only by statute section, such as FCRA § 611 or FDCPA § 809(b); never cite a court case.`;
+
+    const guidance = input.strategy.aiPrompt.replace(/\{([A-Z_]+)\}/g, (_match, key: string) => {
+      const value = key === "BUREAU_NAME" ? input.bureauName : input.values[key];
+      return value ? redactPII(value) : NOT_GIVEN;
+    });
+
+    const userPrompt = `${guidance}
+
+**Requirements:**
+- Two to four short paragraphs; the whole letter must fit on one page
+- Address only the facts given above; where one is marked "${NOT_GIVEN}", write the letter without it
+
+Write the body now.`;
+
+    const messages: ChatMessage[] = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ];
+
+    const response = await this.aiml.chat(model, messages, {
+      temperature: 0.7,
+      max_tokens: 2500,
+    });
+
+    const body = response.choices[0]?.message?.content?.trim() ?? "";
+    if (!body) {
+      throw new Error("Strategy letter generation returned an empty letter");
+    }
+    return { body, model };
   }
 
   /**
@@ -531,12 +632,18 @@ Provide only the JSON output.`;
       content_response.match(/\{[\s\S]*\}/);
     const jsonStr = jsonMatch ? jsonMatch[1] || jsonMatch[0] : content_response;
 
+    let parsed: unknown;
     try {
-      return JSON.parse(jsonStr);
+      parsed = JSON.parse(jsonStr);
     } catch (error) {
       // AIOrchestrator error: Failed to parse compliance review response
       throw new Error("Failed to parse compliance review response");
     }
+    const review = ComplianceReviewSchema.safeParse(parsed);
+    if (!review.success) {
+      throw new Error("Compliance review response was not a review");
+    }
+    return review.data;
   }
 
   /**

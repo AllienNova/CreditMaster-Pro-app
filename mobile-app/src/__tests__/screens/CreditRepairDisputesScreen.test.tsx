@@ -49,7 +49,6 @@ function dispute(over: Partial<Dispute> = {}): Dispute {
     creditorName: "Capital One",
     disputeReason: "Reported late in error",
     createdAt: "2026-01-10T00:00:00.000Z",
-    updatedAt: "2026-01-10T00:00:00.000Z",
     ...over,
   };
 }

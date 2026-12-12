@@ -167,6 +167,13 @@ const nextConfig = {
         destination: "https://fynvita.com/:path*",
         permanent: true,
       },
+      // The Dispute Accelerator wrote no letter (every submit was a 400) and its
+      // page is gone (slice 9d); old links and bookmarks reach the dispute form.
+      {
+        source: "/credit-repair/disputes",
+        destination: "/disputes/new",
+        permanent: false,
+      },
     ];
   },
 

@@ -11,6 +11,11 @@
  * values (unknown -> "account"), and prove getDisputableItems fetches the right
  * path and never fabricates on failure or on a non-array payload. `selected` is
  * NOT part of the adapter output — it is per-screen UI state the screen adds.
+ *
+ * Since 2026-10-23 each item also names the bureau whose report shows it
+ * (`bureau`, null when not recorded): a dispute goes to that bureau, because
+ * another one answers "not on our file". The field-map expectations below
+ * carry it for that reason.
  */
 
 // Stub the module's side-effecting client import so creditRepair.ts loads in
@@ -47,6 +52,7 @@ describe("mapWebDisputableItem — field map", () => {
       status: "Late 30 days",
       balance: 2450,
       type: "account",
+      bureau: null,
     });
   });
 
@@ -81,6 +87,21 @@ describe("mapWebDisputableItem — type normalization", () => {
     expect(mapWebDisputableItem({ ...base, type: undefined }).type).toBe(
       "account",
     );
+  });
+});
+
+describe("mapWebDisputableItem — the reporting bureau", () => {
+  it.each(["experian", "equifax", "transunion"])("passes %s through", (bureau) => {
+    expect(mapWebDisputableItem({ ...base, bureau }).bureau).toBe(bureau);
+  });
+
+  it.each([
+    ["absent", undefined],
+    ["null", null],
+    ["capitalised", "Experian"],
+    ["not one of the three", "innovis"],
+  ])("records a bureau that is %s as not recorded, never a guess", (_label, bureau) => {
+    expect(mapWebDisputableItem({ ...base, bureau }).bureau).toBeNull();
   });
 });
 
@@ -120,6 +141,8 @@ describe("creditRepairApi.getDisputableItems", () => {
             status: "Late 30 days",
             balance: 2450,
             type: "account",
+            bureau: "equifax",
+            accountType: "credit_card",
           },
           {
             id: "i2",
@@ -127,6 +150,8 @@ describe("creditRepairApi.getDisputableItems", () => {
             status: "Unauthorized inquiry",
             balance: null,
             type: "inquiry",
+            bureau: null,
+            accountType: null,
           },
         ],
       },
@@ -143,6 +168,7 @@ describe("creditRepairApi.getDisputableItems", () => {
         status: "Late 30 days",
         balance: 2450,
         type: "account",
+        bureau: "equifax",
       },
       {
         id: "i2",
@@ -150,6 +176,7 @@ describe("creditRepairApi.getDisputableItems", () => {
         status: "Unauthorized inquiry",
         balance: null,
         type: "inquiry",
+        bureau: null,
       },
     ]);
   });

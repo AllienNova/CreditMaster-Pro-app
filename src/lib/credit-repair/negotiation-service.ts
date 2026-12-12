@@ -7,6 +7,15 @@
 
 import type { LetterGenerationResponse } from "./types";
 import { getAIOrchestrator } from "@/lib/ai-orchestrator";
+import type { MailingIdentity } from "./mailing-identity";
+import {
+  composeGoodwillLetter,
+  CUSTOMER_FOR_WORDS,
+  OTHER_LATE_PAYMENTS_WORDS,
+  type CustomerFor,
+  type OtherLatePayments,
+} from "./goodwill-letter";
+import { findBodyProblem, formatCalendarDate } from "@/lib/letters/letter-parts";
 
 interface NegotiationUserInfo {
   name: string;
@@ -17,94 +26,66 @@ interface NegotiationUserInfo {
   email?: string;
 }
 
+export interface GoodwillLetterRequest {
+  /** The user's name and address from their profile; never the email. */
+  sender: MailingIdentity;
+  creditorName: string;
+  /** YYYY-MM-DD */
+  latePaymentDate: string;
+  /** YYYY-MM-DD, the day the letter is dated */
+  letterDate: string;
+  reason: string;
+  /** The last four digits of the creditor's account number. */
+  accountLast4: string;
+  /** What happened, in the user's own words. */
+  circumstances?: string;
+  customerFor?: CustomerFor;
+  otherLatePayments?: OtherLatePayments;
+}
+
 /**
  * Negotiation Service Class
  */
 class NegotiationService {
   /**
-   * Generate goodwill letter for late payment removal
+   * Write a goodwill letter for a late payment: the model writes the body
+   * from what the user told us, and the letter around it is set from their
+   * profile (see goodwill-letter.ts). The name, the address and the account
+   * number are not sent to the model.
+   *
+   * The prompt lives in the orchestrator with the model choice and token
+   * budget. What stood here until 2026-09 returned the literal string
+   * "[AI-generated letter would appear here based on the prompt]", which the
+   * goodwill route saved as the user's letter and answered 201 for.
    */
-  async generateGoodwillLetter(
-    accountId: string,
-    creditorName: string,
-    latePaymentDate: Date,
-    reason: string,
-    userInfo: NegotiationUserInfo,
-    /**
-     * The creditor's account number, NOT `accountId`. `accountId` is our own
-     * row id and means nothing to the creditor reading the letter.
-     */
-    accountNumber?: string,
-  ): Promise<LetterGenerationResponse> {
-    try {
-      // The prompt lives in the orchestrator with the model choice and token
-      // budget, matching generateDispute. What stood here composed a good
-      // prompt and then threw it away: `generateLetterWithAI` ignored its
-      // argument and returned the literal string "[AI-generated letter would
-      // appear here based on the prompt]", which the goodwill route saved to
-      // the database as the user's letter and answered 201 for.
-      //
-      // One instruction did not survive the move. The old prompt told the
-      // model "Account History: Generally positive (assume customer has been a
-      // good customer)" — an instruction to assert something about the
-      // creditor relationship that nobody had read. In a letter the user signs
-      // and sends to that same creditor, a false claim about their history is
-      // the fastest way to have the request refused.
-      // A goodwill letter with no return address cannot be replied to, and one
-      // with no account number cannot be matched to an account — the two
-      // things that make it actionable for the creditor. Built only from the
-      // parts we actually have: a placeholder like "[Your Address]" would be
-      // copied into the letter verbatim by the model.
-      const addressLine = [
-        userInfo.address,
-        [userInfo.city, userInfo.state].filter(Boolean).join(", "),
-        userInfo.zip,
-      ]
-        .filter(Boolean)
-        .join("\n");
+  async generateGoodwillLetter(request: GoodwillLetterRequest): Promise<string> {
+    const body = await getAIOrchestrator().generateGoodwillLetterBody({
+      creditorName: request.creditorName,
+      latePaymentDate: formatCalendarDate(request.latePaymentDate),
+      reason: request.reason,
+      ...(request.circumstances
+        ? { circumstances: request.circumstances }
+        : {}),
+      ...(request.customerFor
+        ? { customerFor: CUSTOMER_FOR_WORDS[request.customerFor] }
+        : {}),
+      ...(request.otherLatePayments
+        ? { otherLatePayments: OTHER_LATE_PAYMENTS_WORDS[request.otherLatePayments] }
+        : {}),
+    });
 
-      const letter = await getAIOrchestrator().generateGoodwillLetter({
-        creditorName,
-        // Formatted in UTC on purpose. The route builds this with
-        // `new Date(body.latePaymentDate)`, and a date-only string like
-        // "2024-06-15" parses as UTC midnight — so a plain
-        // toLocaleDateString() on a server west of UTC renders 6/14/2024 and
-        // the letter cites a late payment on the wrong day. Observed in test.
-        latePaymentDate: latePaymentDate.toLocaleDateString("en-US", {
-          timeZone: "UTC",
-        }),
-        reason,
-        userInfo: {
-          name: userInfo.name,
-          ...(addressLine ? { address: addressLine } : {}),
-          ...(accountNumber ? { accountNumber } : {}),
-        },
-      });
-
-      // Generate tips
-      const tips = [
-        "Send to the creditor, not the credit bureaus",
-        "Be honest and sincere in your explanation",
-        "Emphasize your positive payment history",
-        "Follow up after 2-3 weeks if no response",
-        "Be prepared for rejection - success rate is ~60%",
-        "Consider calling after sending the letter",
-      ];
-
-      // Calculate follow-up date (21 days from now)
-      const followUpDate = new Date();
-      followUpDate.setDate(followUpDate.getDate() + 21);
-
-      return {
-        letter,
-        subject: `Request for Goodwill Adjustment - Account ${accountId}`,
-        tips,
-        followUpDate,
-      };
-    } catch (error) {
-      // NegotiationService error: Error generating goodwill letter
-      throw error;
+    const problem = findBodyProblem(body);
+    if (problem) {
+      throw new Error(`The generated goodwill letter was not usable: ${problem}`);
     }
+
+    return composeGoodwillLetter({
+      sender: request.sender,
+      letterDate: request.letterDate,
+      creditorName: request.creditorName,
+      accountLast4: request.accountLast4,
+      body,
+    });
   }
 
   /**

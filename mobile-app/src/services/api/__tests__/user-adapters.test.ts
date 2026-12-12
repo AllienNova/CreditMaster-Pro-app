@@ -18,6 +18,7 @@ jest.mock("../client", () => ({
 
 const mockGet = api.get as jest.Mock;
 const mockPatch = api.patch as jest.Mock;
+const NOT_QUEUED = { offlineSupport: false };
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -98,10 +99,40 @@ describe("profile adapter", () => {
       avatarUrl: "https://cdn/b.png",
     });
 
-    expect(mockPatch).toHaveBeenCalledWith("/profile", {
-      full_name: "Ada Lovelace",
-      avatar_url: "https://cdn/b.png",
+    expect(mockPatch).toHaveBeenCalledWith(
+      "/profile",
+      { full_name: "Ada Lovelace", avatar_url: "https://cdn/b.png" },
+      NOT_QUEUED,
+    );
+  });
+
+  // profiles.address is one TEXT field: the whole mailing address, one line per
+  // line, as the web profile saves it and every letter's return address is.
+  it("reads the mailing address as the text the server keeps", async () => {
+    mockGet.mockResolvedValueOnce({
+      success: true,
+      data: { profile: { full_name: "Ada", address: "12 Analytical Row\nLondon, KY 40741" } },
     });
+    const res = await userProfileApi.getProfile();
+
+    expect(res.data?.address).toBe("12 Analytical Row\nLondon, KY 40741");
+  });
+
+  it.each([
+    ["no address", null],
+    ["an address that is not text", { street: "12 Analytical Row" }],
+  ])("reads %s as none", async (_label, address) => {
+    mockGet.mockResolvedValueOnce({ success: true, data: { profile: { full_name: "Ada", address } } });
+    const res = await userProfileApi.getProfile();
+
+    expect(res.data?.address).toBeUndefined();
+  });
+
+  it("sends the mailing address as text", async () => {
+    mockPatch.mockResolvedValueOnce({ success: true, data: {} });
+    await userProfileApi.updateProfile({ address: "1 New Street\nNewtown" });
+
+    expect(mockPatch).toHaveBeenCalledWith("/profile", { address: "1 New Street\nNewtown" }, NOT_QUEUED);
   });
 
   it("omits fields the caller did not set, rather than sending undefined", async () => {
@@ -110,7 +141,16 @@ describe("profile adapter", () => {
 
     // PATCH /api/profile allowlists four fields; anything absent must stay
     // absent so an untouched field is not overwritten with undefined.
-    expect(mockPatch).toHaveBeenCalledWith("/profile", { phone: "+15550111" });
+    expect(mockPatch).toHaveBeenCalledWith("/profile", { phone: "+15550111" }, NOT_QUEUED);
+  });
+
+  // The offline queue sends with whatever session is signed in when it runs:
+  // a profile edit queued by one account would be saved into the next one's.
+  it("sends a profile change now or not at all, never from the offline queue", async () => {
+    mockPatch.mockResolvedValueOnce({ success: true, data: {} });
+    await userProfileApi.updateProfile({ address: "1 New Street" });
+
+    expect(mockPatch.mock.calls[0][2]).toEqual({ offlineSupport: false });
   });
 });
 

@@ -1,4 +1,5 @@
-import type { AdvancedStrategy } from "@/lib/disputes/advanced-strategies";
+import { RECIPIENT_ADDRESS_MAX_LENGTH, type AdvancedStrategy } from "@/lib/disputes/advanced-strategies";
+import type { LetterInput } from "@/lib/letters/letter-inputs";
 
 /**
  * The strategy shape the clients actually read.
@@ -43,6 +44,18 @@ export interface DisputeStrategyDTO {
   /** Human-readable range, e.g. "30–60 days". The client type wants a string. */
   timeline: string;
   steps: { step: number; title: string; description: string }[];
+  /** What the letter is written from (ADR-0020); the clients build their forms from it. */
+  letter: {
+    recipient: "bureau" | "furnisher" | "collection agency" | "creditor";
+    /** The input holding the company's name, in a letter to a company. */
+    recipientNameInput: string | null;
+    /**
+     * The field a letter to a company asks for, sent as `recipientAddress`; null
+     * for a letter to a bureau, which is sent the bureau's id as `bureau`.
+     */
+    recipientAddress: { label: string; maxLength: number } | null;
+    inputs: LetterInput[];
+  };
 }
 
 export function toDisputeStrategyDTO(s: AdvancedStrategy): DisputeStrategyDTO {
@@ -65,5 +78,14 @@ export function toDisputeStrategyDTO(s: AdvancedStrategy): DisputeStrategyDTO {
       title: step.title,
       description: step.description,
     })),
+    letter: {
+      recipient: s.recipient.kind === "bureau" ? "bureau" : s.recipient.role,
+      recipientNameInput: s.recipient.kind === "company" ? s.recipient.nameInput : null,
+      recipientAddress:
+        s.recipient.kind === "company"
+          ? { label: `The ${s.recipient.role}'s mailing address`, maxLength: RECIPIENT_ADDRESS_MAX_LENGTH }
+          : null,
+      inputs: s.inputs,
+    },
   };
 }

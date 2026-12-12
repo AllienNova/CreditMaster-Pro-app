@@ -127,6 +127,32 @@ describe("AccountsDbService", () => {
       expect(acc.openedDate).toBe("2018-03-15");
     });
 
+    it("reads the bureau whose report shows the account", async () => {
+      const mock = mockFrom({
+        data: [
+          { ...accountRow, id: "acc-object", credit_reports: { bureau: "equifax" } },
+          { ...accountRow, id: "acc-array", credit_reports: [{ bureau: "transunion" }] },
+          { ...accountRow, id: "acc-none", credit_reports: null },
+          { ...accountRow, id: "acc-empty", credit_reports: [] },
+          { ...accountRow, id: "acc-unset", credit_reports: { bureau: null } },
+        ],
+        error: null,
+      });
+
+      const accounts = await accountsDbService.getAccountsByUser("u-1");
+
+      expect(mock.select).toHaveBeenCalledWith(
+        expect.stringContaining("credit_reports(bureau)"),
+      );
+      expect(accounts.map((a) => a.bureau)).toEqual([
+        "equifax",
+        "transunion",
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
+
     it("reports missing money / status / date fields as null (never fabricated)", async () => {
       mockFrom({
         data: [

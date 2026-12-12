@@ -21,13 +21,11 @@ jest.mock("../../services/api", () => ({
     send: jest.fn(),
   },
   disputeLetterApi: {
-    generateAILetter: jest.fn(),
-    generateFromTemplate: jest.fn(),
-    getStrategyRecommendations: jest.fn(),
+    writeAiLetter: jest.fn(),
+    writeStrategyLetter: jest.fn(),
+    writeTemplateLetter: jest.fn(),
   },
   disputeResourcesApi: {
-    getTemplates: jest.fn(),
-    getStrategies: jest.fn(),
     getReasons: jest.fn(),
   },
 }));
@@ -35,7 +33,6 @@ jest.mock("../../services/api", () => ({
 const {
   disputeApi,
   disputeLetterApi,
-  disputeResourcesApi,
 } = require("../../services/api");
 
 import type { Dispute } from "../../services/api/types";
@@ -50,7 +47,6 @@ const createMockDispute = (overrides: Partial<Dispute> = {}): Dispute => ({
   creditorName: overrides.creditorName || "Test Creditor",
   disputeReason: overrides.disputeReason || "Incorrect information",
   createdAt: overrides.createdAt || new Date().toISOString(),
-  updatedAt: overrides.updatedAt || new Date().toISOString(),
 });
 
 describe("Dispute Store", () => {
@@ -64,8 +60,6 @@ describe("Dispute Store", () => {
       const state = useDisputeStore.getState();
       expect(state.disputes).toEqual([]);
       expect(state.currentDispute).toBeNull();
-      expect(state.templates).toEqual([]);
-      expect(state.strategies).toEqual([]);
       expect(state.isLoading).toBe(false);
       expect(state.error).toBeNull();
     });
@@ -104,6 +98,35 @@ describe("Dispute Store", () => {
       });
 
       expect(useDisputeStore.getState().error).toBe("Failed to fetch");
+    });
+  });
+
+  describe("fetchDisputeById", () => {
+    it("reads one dispute", async () => {
+      const dispute = createMockDispute({ id: "d1" });
+      disputeApi.getById.mockResolvedValueOnce({ success: true, data: dispute });
+
+      await act(async () => {
+        await useDisputeStore.getState().fetchDisputeById("d1");
+      });
+
+      expect(useDisputeStore.getState().currentDispute).toEqual(dispute);
+      expect(useDisputeStore.getState().isLoading).toBe(false);
+    });
+
+    // The detail screen showed the copy it held, as current, after the read failed.
+    it("holds no copy of the dispute after a read of it fails", async () => {
+      disputeApi.getById
+        .mockResolvedValueOnce({ success: true, data: createMockDispute({ id: "d1" }) })
+        .mockResolvedValueOnce({ success: false, error: { code: "HTTP_500", message: "Failed to fetch dispute" } });
+
+      await act(async () => {
+        await useDisputeStore.getState().fetchDisputeById("d1");
+        await useDisputeStore.getState().fetchDisputeById("d1");
+      });
+
+      expect(useDisputeStore.getState().currentDispute).toBeNull();
+      expect(useDisputeStore.getState().error).toBe("Failed to fetch dispute");
     });
   });
 
@@ -230,63 +253,243 @@ describe("Dispute Store", () => {
     });
   });
 
+  // Until 2026-10-24 this asked the template route for a template named after
+  // the dispute type, or a /disputes/{id}/generate route that never existed,
+  // and read a `letter` field neither answers: it never wrote a letter. It now
+  // asks POST /api/disputes/generate in AI mode (ADR-0019).
   describe("AI Letter Generation", () => {
-    it("should generate AI letter successfully", async () => {
-      // When no currentDispute is set, the store calls generateFromTemplate
-      disputeLetterApi.generateFromTemplate.mockResolvedValueOnce({
-        success: true,
-        data: { letter: "Generated dispute letter content..." },
-      });
+    const REQUEST = {
+      bureau: "experian" as const,
+      itemType: "Late Payment",
+      itemDescription: "Chase Sapphire",
+      reason: "I paid on time",
+    };
+    const PROFILE_TEXT =
+      "A dispute letter is signed with your full name and carries your address as its return address. Add your address in Settings → Profile.";
 
+    async function write() {
       let result;
       await act(async () => {
-        result = await useDisputeStore.getState().generateAILetter({
-          disputeType: "late_payment",
-          bureau: "experian",
-          accountInfo: { accountNumber: "1234" },
-        });
+        result = await useDisputeStore.getState().generateAILetter(REQUEST);
+      });
+      return result;
+    }
+
+    // The screen keeps the letter, tied to the dispute it was written for; the
+    // store kept a second copy that nothing read, removed 2026-10-24.
+    it("writes the letter from the dispute", async () => {
+      disputeLetterApi.writeAiLetter.mockResolvedValueOnce({
+        success: true,
+        data: { disputeLetter: "THE SIGNED LETTER", mode: "ai" },
       });
 
-      expect(result).toBe("Generated dispute letter content...");
-      expect(useDisputeStore.getState().generatedLetter).toBe(
-        "Generated dispute letter content...",
-      );
+      expect(await write()).toEqual({ written: true, letter: "THE SIGNED LETTER" });
+      expect(disputeLetterApi.writeAiLetter).toHaveBeenCalledWith(REQUEST);
+      expect(useDisputeStore.getState().isGeneratingLetter).toBe(false);
     });
 
-    it("should clear generated letter", () => {
-      useDisputeStore.setState({ generatedLetter: "Test letter" });
-      useDisputeStore.getState().clearGeneratedLetter();
-      expect(useDisputeStore.getState().generatedLetter).toBeNull();
+    // A letter costs credits: a second tap can land before the button disables.
+    it("sends one request while a letter is being written, however quickly it is asked again", async () => {
+      let answer!: (value: unknown) => void;
+      disputeLetterApi.writeAiLetter.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const { generateAILetter } = useDisputeStore.getState();
+      let first!: Promise<unknown>;
+      let second: unknown;
+
+      await act(async () => {
+        first = generateAILetter(REQUEST);
+        second = await generateAILetter(REQUEST);
+      });
+      await act(async () => {
+        answer({ success: true, data: { disputeLetter: "THE SIGNED LETTER" } });
+        await first;
+      });
+
+      expect(second).toEqual({ written: false, reason: "in_progress" });
+      expect(await first).toEqual({ written: true, letter: "THE SIGNED LETTER" });
+      expect(disputeLetterApi.writeAiLetter).toHaveBeenCalledTimes(1);
     });
+
+    it("says when the profile cannot sign the letter", async () => {
+      disputeLetterApi.writeAiLetter.mockResolvedValueOnce({
+        success: false,
+        error: {
+          code: "HTTP_422",
+          message: PROFILE_TEXT,
+          details: { success: false, error: PROFILE_TEXT, reason: "profile_incomplete", missing: ["address"] },
+        },
+      });
+
+      expect(await write()).toEqual({
+        written: false,
+        reason: "profile_incomplete",
+        message: PROFILE_TEXT,
+      });
+      expect(useDisputeStore.getState().error).toBe(PROFILE_TEXT);
+    });
+
+    it("passes on the route's own refusal", async () => {
+      disputeLetterApi.writeAiLetter.mockResolvedValueOnce({
+        success: false,
+        error: {
+          code: "HTTP_402",
+          message: "Insufficient credits",
+          details: { success: false, error: "Insufficient credits", code: "INSUFFICIENT_CREDITS" },
+        },
+      });
+
+      expect(await write()).toEqual({ written: false, reason: "failed", message: "Insufficient credits" });
+      expect(useDisputeStore.getState().error).toBe("Insufficient credits");
+    });
+
+    it.each([
+      ["an answer that is not the route's", { success: false, error: { code: "HTTP_502", message: "HTTP 502", details: {} } }],
+      ["no answer", { success: false, error: { code: "NETWORK_ERROR", message: "Network request failed" } }],
+      ["an answer without a letter", { success: true, data: {} }],
+      ["a blank letter", { success: true, data: { disputeLetter: " \n " } }],
+    ])("names the failure for %s", async (_label, response) => {
+      disputeLetterApi.writeAiLetter.mockResolvedValueOnce(response);
+
+      expect(await write()).toEqual({
+        written: false,
+        reason: "failed",
+        message: "We couldn't write your letter. Check your connection and try again.",
+      });
+    });
+
+    it("does not call a lost answer a failure", async () => {
+      disputeLetterApi.writeAiLetter.mockResolvedValueOnce({
+        success: false,
+        error: { code: "TIMEOUT", message: "Request timed out" },
+      });
+
+      expect(await write()).toEqual({
+        written: false,
+        reason: "timed_out",
+        message:
+          "We didn't hear back in time, so your letter may have been written and charged without reaching you. Check your credits before you try again.",
+      });
+    });
+
+    it("names the failure when the request throws", async () => {
+      disputeLetterApi.writeAiLetter.mockRejectedValueOnce(new Error("boom"));
+
+      expect(await write()).toEqual({
+        written: false,
+        reason: "failed",
+        message: "We couldn't write your letter. Check your connection and try again.",
+      });
+      expect(useDisputeStore.getState().isGeneratingLetter).toBe(false);
+    });
+
   });
 
-  describe("Resources", () => {
-    it("should fetch templates", async () => {
-      const mockTemplates = [{ id: "1", name: "Late Payment Template" }];
-      disputeResourcesApi.getTemplates.mockResolvedValueOnce({
+  // Strategy letters cost credits like AI letters; template letters call no
+  // model and cost nothing (ADR-0020). All share one request at a time.
+  describe("Strategy and template letters", () => {
+    const STRATEGY_REQUEST = {
+      strategyId: "debt_validation",
+      variables: { COLLECTOR_NAME: "Acme Recovery", ORIGINAL_CREDITOR: "Chase", AMOUNT: "$450" },
+      recipientAddress: "PO Box 1\nAustin, TX",
+    };
+    const TEMPLATE_REQUEST = {
+      templateId: "unauthorized_hard_inquiry",
+      variables: { CREDITOR_NAME: "Capital One", INQUIRY_DATE: "March 2026" },
+      bureau: "equifax" as const,
+    };
+    const LOST = { success: false, error: { code: "TIMEOUT", message: "Request timed out" } };
+
+    it("writes a strategy letter from its request", async () => {
+      disputeLetterApi.writeStrategyLetter.mockResolvedValueOnce({
         success: true,
-        data: { templates: mockTemplates },
+        data: { disputeLetter: "THE STRATEGY LETTER", mode: "strategy" },
       });
-
+      let result;
       await act(async () => {
-        await useDisputeStore.getState().fetchTemplates();
+        result = await useDisputeStore.getState().generateStrategyLetter(STRATEGY_REQUEST);
       });
 
-      expect(useDisputeStore.getState().templates).toEqual(mockTemplates);
+      expect(result).toEqual({ written: true, letter: "THE STRATEGY LETTER" });
+      expect(disputeLetterApi.writeStrategyLetter).toHaveBeenCalledWith(STRATEGY_REQUEST);
     });
 
-    it("should fetch strategies", async () => {
-      const mockStrategies = [{ id: "1", name: "Aggressive Strategy" }];
-      disputeResourcesApi.getStrategies.mockResolvedValueOnce({
+    it("writes a template letter from its request", async () => {
+      disputeLetterApi.writeTemplateLetter.mockResolvedValueOnce({
         success: true,
-        data: { strategies: mockStrategies },
+        data: { disputeLetter: "THE TEMPLATE LETTER", mode: "template" },
       });
+      let result;
+      await act(async () => {
+        result = await useDisputeStore.getState().generateTemplateLetter(TEMPLATE_REQUEST);
+      });
+
+      expect(result).toEqual({ written: true, letter: "THE TEMPLATE LETTER" });
+      expect(disputeLetterApi.writeTemplateLetter).toHaveBeenCalledWith(TEMPLATE_REQUEST);
+    });
+
+    it("sends no second letter request of any kind while one is on its way", async () => {
+      let answer!: (value: unknown) => void;
+      disputeLetterApi.writeStrategyLetter.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const { generateStrategyLetter, generateTemplateLetter } = useDisputeStore.getState();
+      let first!: Promise<unknown>;
+      let second: unknown;
 
       await act(async () => {
-        await useDisputeStore.getState().fetchStrategies();
+        first = generateStrategyLetter(STRATEGY_REQUEST);
+        second = await generateTemplateLetter(TEMPLATE_REQUEST);
+      });
+      await act(async () => {
+        answer({ success: true, data: { disputeLetter: "THE STRATEGY LETTER" } });
+        await first;
       });
 
-      expect(useDisputeStore.getState().strategies).toEqual(mockStrategies);
+      expect(second).toEqual({ written: false, reason: "in_progress" });
+      expect(disputeLetterApi.writeTemplateLetter).not.toHaveBeenCalled();
+      expect(useDisputeStore.getState().isGeneratingLetter).toBe(false);
+    });
+
+    it("warns that a lost strategy letter may have been charged", async () => {
+      disputeLetterApi.writeStrategyLetter.mockResolvedValueOnce(LOST);
+      let result;
+      await act(async () => {
+        result = await useDisputeStore.getState().generateStrategyLetter(STRATEGY_REQUEST);
+      });
+
+      expect(result).toEqual({
+        written: false,
+        reason: "timed_out",
+        message:
+          "We didn't hear back in time, so your letter may have been written and charged without reaching you. Check your credits before you try again.",
+      });
+    });
+
+    it("does not warn of a charge for a lost template letter, which costs nothing", async () => {
+      disputeLetterApi.writeTemplateLetter.mockResolvedValueOnce(LOST);
+      let result;
+      await act(async () => {
+        result = await useDisputeStore.getState().generateTemplateLetter(TEMPLATE_REQUEST);
+      });
+
+      expect(result).toEqual({
+        written: false,
+        reason: "timed_out",
+        message: "We didn't hear back in time. Check your connection and try again.",
+      });
+    });
+
+    it("says when the profile cannot sign a template letter", async () => {
+      const text = "Add your full name in Settings → Profile.";
+      disputeLetterApi.writeTemplateLetter.mockResolvedValueOnce({
+        success: false,
+        error: { code: "HTTP_422", message: text, details: { error: text, reason: "profile_incomplete" } },
+      });
+      let result;
+      await act(async () => {
+        result = await useDisputeStore.getState().generateTemplateLetter(TEMPLATE_REQUEST);
+      });
+
+      expect(result).toEqual({ written: false, reason: "profile_incomplete", message: text });
+      expect(useDisputeStore.getState().error).toBe(text);
     });
   });
 

@@ -1,36 +1,38 @@
 /**
  * Tests for NegotiationService
  *
- * The scripts and agreements are pure string composition. The goodwill letter
- * is not: it goes to the model, so the AI layer is mocked here — an external
- * HTTP service, the one thing these tests are allowed to stand in for.
+ * The scripts and agreements are pure string composition. The goodwill letter's
+ * body is not: it comes from the model, so the AI layer is mocked here — an
+ * external HTTP service, the one thing these tests are allowed to stand in for.
+ * What leaves the machine is read at the HTTP adapter itself in
+ * goodwill-model-boundary.test.ts.
  *
  * The goodwill assertions used to be `letter.length > 0`, which passed because
  * the service returned the literal placeholder "[AI-generated letter would
  * appear here based on the prompt]". A test that a placeholder satisfies is
- * not testing anything, so they now assert the letter is what the orchestrator
- * returned and that the orchestrator was given the caller's own data.
+ * not testing anything, so they assert the letter around the body and exactly
+ * what the model was given.
  *
  * Note: NegotiationUserInfo is NOT exported from negotiation-service.ts,
  * so we inline the type shape here.
  */
 
-const mockGenerateGoodwillLetter = jest.fn();
+const mockGenerateGoodwillLetterBody = jest.fn();
 jest.mock("@/lib/ai-orchestrator", () => ({
   getAIOrchestrator: () => ({
-    generateGoodwillLetter: (...args: unknown[]) =>
-      mockGenerateGoodwillLetter(...args),
+    generateGoodwillLetterBody: (...args: unknown[]) =>
+      mockGenerateGoodwillLetterBody(...args),
   }),
 }));
 
 import { negotiationService } from "../negotiation-service";
 
-const GENERATED_LETTER =
-  "Dear Chase Bank,\n\nI am writing to request a goodwill adjustment...";
+const GENERATED_BODY =
+  "I am writing about the payment that was due on June 15, 2024.";
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGenerateGoodwillLetter.mockResolvedValue(GENERATED_LETTER);
+  mockGenerateGoodwillLetterBody.mockResolvedValue(GENERATED_BODY);
 });
 
 // ============================================================================
@@ -60,164 +62,102 @@ describe("NegotiationService", () => {
   // --------------------------------------------------------------------------
 
   describe("generateGoodwillLetter", () => {
-    it("returns the letter the model generated", async () => {
-      const result = await negotiationService.generateGoodwillLetter(
-        "acc-123",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "I experienced a temporary financial hardship due to a medical emergency.",
-        defaultUser,
-      );
+    const request = {
+      sender: {
+        fullName: "John Doe",
+        address: "123 Main St\nSpringfield, IL 62701",
+      },
+      creditorName: "Chase Bank",
+      latePaymentDate: "2024-06-15",
+      letterDate: "2026-10-23",
+      reason: "Medical emergency",
+      accountLast4: "4821",
+    };
 
-      expect(result.letter).toBe(GENERATED_LETTER);
-      expect(result.letter).not.toContain("would appear here");
+    it("sets the model's body inside a letter addressed and signed by the user", async () => {
+      const letter = await negotiationService.generateGoodwillLetter(request);
+
+      expect(
+        letter.startsWith(
+          "John Doe\n123 Main St\nSpringfield, IL 62701\n\nOctober 23, 2026",
+        ),
+      ).toBe(true);
+      expect(letter).toContain("account ending in 4821");
+      expect(letter).toContain(GENERATED_BODY);
+      expect(letter.endsWith("Sincerely,\n\nJohn Doe")).toBe(true);
     });
 
-    it("passes the caller's own creditor, date and reason to the model", async () => {
-      await negotiationService.generateGoodwillLetter(
-        "acc-123",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Medical emergency",
-        defaultUser,
-      );
+    it("gives the model the creditor, the date and the reason, and nothing that identifies the user", async () => {
+      await negotiationService.generateGoodwillLetter(request);
 
-      expect(mockGenerateGoodwillLetter).toHaveBeenCalledWith(
+      const [input] = mockGenerateGoodwillLetterBody.mock.calls[0];
+      expect(input).toEqual({
+        creditorName: "Chase Bank",
+        // Not the day before. A calendar date is UTC midnight, and formatting
+        // it in local time west of UTC cites a late payment on another day.
+        latePaymentDate: "June 15, 2024",
+        reason: "Medical emergency",
+      });
+    });
+
+    it("passes on what the customer said about their history, in words", async () => {
+      await negotiationService.generateGoodwillLetter({
+        ...request,
+        circumstances: "I was in hospital for three weeks.",
+        customerFor: "5+",
+        otherLatePayments: "none",
+      });
+
+      const [input] = mockGenerateGoodwillLetterBody.mock.calls[0];
+      expect(input).toEqual(
         expect.objectContaining({
-          creditorName: "Chase Bank",
-          reason: "Medical emergency",
-          // Not the day before. `new Date("2024-06-15")` is UTC midnight, and
-          // formatting it in local time on a server west of UTC cites a late
-          // payment that happened on a different day than the one recorded.
-          latePaymentDate: "6/15/2024",
-          userInfo: expect.objectContaining({ name: defaultUser.name }),
+          circumstances: "I was in hospital for three weeks.",
+          customerFor: "more than 5 years",
+          otherLatePayments: "none",
         }),
       );
     });
 
-    it("gives the creditor a return address and an account number", async () => {
-      // Without these the creditor cannot reply by mail and cannot match the
-      // account, which is most of what makes a goodwill letter actionable.
-      await negotiationService.generateGoodwillLetter(
-        "internal-row-id",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Medical emergency",
-        defaultUser,
-        "****4821",
-      );
+    it.each([
+      ["<1", "less than a year"],
+      ["1-2", "1 to 2 years"],
+      ["3-5", "3 to 5 years"],
+    ] as const)("words a customer of %s as %s", async (customerFor, words) => {
+      await negotiationService.generateGoodwillLetter({ ...request, customerFor });
 
-      const [input] = mockGenerateGoodwillLetter.mock.calls[0];
-      expect(input.userInfo.address).toContain("123 Main St");
-      expect(input.userInfo.address).toContain("Springfield, IL");
-      expect(input.userInfo.address).toContain("62701");
-      expect(input.userInfo.accountNumber).toBe("****4821");
-      // `accountId` is our own row id and means nothing to the creditor.
-      expect(JSON.stringify(input)).not.toContain("internal-row-id");
+      const [input] = mockGenerateGoodwillLetterBody.mock.calls[0];
+      expect(input.customerFor).toBe(words);
     });
 
-    it("omits the address entirely rather than sending a placeholder", async () => {
-      // The sibling script builders substitute "[Your Address]" when they have
-      // nothing. Handing that to a model puts the literal text in the letter.
-      await negotiationService.generateGoodwillLetter(
-        "acc-123",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Medical emergency",
-        minimalUser,
+    it.each([
+      ["1-2", "one or two"],
+      ["3-5", "three to five"],
+      ["6+", "six or more"],
+    ] as const)("words %s other late payments as %s", async (otherLatePayments, words) => {
+      await negotiationService.generateGoodwillLetter({ ...request, otherLatePayments });
+
+      const [input] = mockGenerateGoodwillLetterBody.mock.calls[0];
+      expect(input.otherLatePayments).toBe(words);
+    });
+
+    it("refuses a body the model filled with a placeholder", async () => {
+      // The route saves what comes back and answers 201: a "[Your Name]" here
+      // would be mailed to the creditor exactly as written.
+      mockGenerateGoodwillLetterBody.mockResolvedValue(
+        `${GENERATED_BODY}\n\n[Your Name]`,
       );
 
-      const [input] = mockGenerateGoodwillLetter.mock.calls[0];
-      expect(input.userInfo.address).toBeUndefined();
-      expect(input.userInfo.accountNumber).toBeUndefined();
-      expect(JSON.stringify(input)).not.toContain("[Your Address]");
+      await expect(
+        negotiationService.generateGoodwillLetter(request),
+      ).rejects.toThrow(/placeholder/);
     });
 
     it("fails rather than returning a letter when generation fails", async () => {
-      // The route SAVES this letter and answers 201. Anything returned here
-      // becomes the document the user believes they are sending a creditor.
-      mockGenerateGoodwillLetter.mockRejectedValue(new Error("model down"));
+      mockGenerateGoodwillLetterBody.mockRejectedValue(new Error("model down"));
 
       await expect(
-        negotiationService.generateGoodwillLetter(
-          "acc-123",
-          "Chase Bank",
-          new Date("2024-06-15"),
-          "Medical emergency",
-          defaultUser,
-        ),
+        negotiationService.generateGoodwillLetter(request),
       ).rejects.toThrow("model down");
-    });
-
-    it("should include subject line", async () => {
-      const result = await negotiationService.generateGoodwillLetter(
-        "acc-123",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Hardship reason",
-        defaultUser,
-      );
-
-      expect(result.subject).toBeDefined();
-      expect(typeof result.subject).toBe("string");
-      expect(result.subject!.length).toBeGreaterThan(0);
-    });
-
-    it("should include tips", async () => {
-      const result = await negotiationService.generateGoodwillLetter(
-        "acc-123",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Hardship reason",
-        defaultUser,
-      );
-
-      expect(result.tips).toBeDefined();
-      expect(Array.isArray(result.tips)).toBe(true);
-      expect(result.tips.length).toBeGreaterThan(0);
-    });
-
-    it("should set followUpDate approximately 21 days from now", async () => {
-      const result = await negotiationService.generateGoodwillLetter(
-        "acc-123",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Hardship reason",
-        defaultUser,
-      );
-
-      expect(result.followUpDate).toBeDefined();
-      const now = new Date();
-      const followUp = new Date(result.followUpDate!);
-      const diffDays = Math.round(
-        (followUp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-      );
-      expect(diffDays).toBeGreaterThanOrEqual(19);
-      expect(diffDays).toBeLessThanOrEqual(23);
-    });
-
-    it("should work with minimal user info", async () => {
-      const result = await negotiationService.generateGoodwillLetter(
-        "acc-123",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Hardship reason",
-        minimalUser,
-      );
-
-      expect(result.letter).toBeDefined();
-    });
-
-    it("should include account ID in subject", async () => {
-      const result = await negotiationService.generateGoodwillLetter(
-        "acc-XYZ-999",
-        "Chase Bank",
-        new Date("2024-06-15"),
-        "Hardship reason",
-        defaultUser,
-      );
-
-      expect(result.subject).toContain("acc-XYZ-999");
     });
   });
 

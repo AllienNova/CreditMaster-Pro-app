@@ -142,7 +142,6 @@ export interface Dispute {
   letterContent?: string;
   documents?: string[];
   createdAt: string;
-  updatedAt: string;
   sentAt?: string;
   resolvedAt?: string;
   outcome?: "removed" | "updated" | "verified" | "pending";
@@ -150,25 +149,49 @@ export interface Dispute {
   followUpDate?: string;
 }
 
+/**
+ * What a letter asks the user for (ADR-0020). The server declares each
+ * strategy's and template's inputs; the screens build their forms from them.
+ */
+export interface LetterInput {
+  key: string;
+  label: string;
+  maxLength: number;
+  required: boolean;
+}
+
+/** DisputeTemplateDTO (src/lib/disputes/template-dto.ts). */
 export interface DisputeTemplate {
   id: string;
   name: string;
-  category: string;
+  category: { id: string; name: string };
   scenario: string;
+  description: string;
+  /** Carried from the catalogue, not measured (SF-09). */
   successRate: number;
-  /**
-   * OPTIONAL because the server does not send it. DISPUTE_TEMPLATES carries
-   * { description, template, variables } and nothing about the letter's voice
-   * (src/lib/disputes/dispute-service.ts:23-31). Defaulting it to "formal"
-   * would be a claim nobody made.
-   */
-  tone?: "formal" | "humble" | "assertive" | "legal";
-  letterText: string;
+  tone: "formal" | "humble" | "assertive" | "legal";
+  fcraSection: string[];
+  additionalLaws: string[];
   requiredDocuments: string[];
-  placeholders: string[];
-  bestPractices?: string[];
+  bestPractices: string[];
+  whenToUse: string[];
+  whenNotToUse: string[];
+  letter: {
+    inputs: LetterInput[];
+    /** The letter names the account by its last four digits, sent as `accountNumber`. */
+    referencesAccount: boolean;
+    /** The input that names the disputed item; a saved dispute is titled with it. */
+    itemInput: string;
+  };
 }
 
+export interface DisputeTemplateCategory {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** DisputeStrategyDTO (src/lib/disputes/strategy-dto.ts). */
 export interface DisputeStrategy {
   id: string;
   name: string;
@@ -178,6 +201,14 @@ export interface DisputeStrategy {
   riskLevel: "low" | "medium" | "high";
   timeline: string;
   steps: { step: number; title: string; description: string }[];
+  letter: {
+    recipient: "bureau" | "furnisher" | "collection agency" | "creditor";
+    /** The input holding the company's name, in a letter to a company. */
+    recipientNameInput: string | null;
+    /** Asked for in a letter to a company and sent as `recipientAddress`; null for a bureau letter. */
+    recipientAddress: { label: string; maxLength: number } | null;
+    inputs: LetterInput[];
+  };
 }
 
 export interface DisputeReason {
@@ -278,7 +309,11 @@ export interface UserProfile {
   avatarUrl?: string;
   phone?: string;
   dateOfBirth?: string;
-  address?: Address;
+  /**
+   * The whole mailing address, one line per line: profiles.address is a single
+   * TEXT field, and every dispute and goodwill letter carries it as the return address.
+   */
+  address?: string;
   subscriptionTier: "free" | "basic" | "premium" | "enterprise";
   subscriptionStatus: "active" | "canceled" | "past_due" | "trialing";
   createdAt: string;
@@ -294,14 +329,6 @@ export interface UserProfile {
   role?: "user" | "premium" | "admin" | "super_admin";
   onboardingCompleted: boolean;
   goals?: string[];
-}
-
-export interface Address {
-  street: string;
-  city: string;
-  state: string;
-  zipCode: string;
-  country: string;
 }
 
 // Notification Types

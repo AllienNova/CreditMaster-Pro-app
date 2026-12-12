@@ -249,7 +249,7 @@ export default function GoodwillLettersPage() {
         {/* Tips Card */}
         <div className="bg-gradient-to-r from-emerald-500 to-teal-600 rounded-xl p-6 mb-8 text-white">
           <div className="flex items-start gap-4">
-            <div className="p-2 bg-white dark:bg-slate-800/20 rounded-lg">
+            <div className="p-2 bg-white/20 rounded-lg">
               <HelpCircle className="w-6 h-6" />
             </div>
             <div>

@@ -1,12 +1,17 @@
 /**
  * Fynvita Dispute Store
- * Manages disputes, templates, strategies, and AI letter generation
+ * Manages disputes, dispute reasons, and dispute letter generation
  */
 
 import { create } from "zustand";
 import { toArray } from "./toArray";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type {
+  AiLetterRequest,
+  StrategyLetterRequest,
+  TemplateLetterRequest,
+} from "../services/api/disputes";
 
 /**
  * dev-seed is loaded LAZILY, inside the `__DEV__` branch — never as a top-level
@@ -35,10 +40,48 @@ import {
 } from "../services/api";
 import type {
   Dispute,
-  DisputeTemplate,
-  DisputeStrategy,
   DisputeReason,
+  ApiError,
+  ApiResponse,
 } from "../services/api/types";
+
+/**
+ * What came of asking for a letter. `timed_out` is not a failure: the server
+ * may have written a letter that never arrived, and charged for it when the
+ * letter costs credits. `in_progress` is a request made while another was on
+ * its way: nothing was sent, and there is nothing to tell the user.
+ */
+export type LetterResult = LetterOutcome | { written: false; reason: "in_progress" };
+
+type LetterOutcome =
+  | { written: true; letter: string }
+  | {
+      written: false;
+      reason: "profile_incomplete" | "timed_out" | "failed";
+      message: string;
+    };
+
+const COULD_NOT_WRITE =
+  "We couldn't write your letter. Check your connection and try again.";
+const NO_ANSWER_IN_TIME =
+  "We didn't hear back in time, so your letter may have been written and charged without reaching you. Check your credits before you try again.";
+const NO_ANSWER_FREE = "We didn't hear back in time. Check your connection and try again.";
+
+/** AI and strategy letters cost credits; template letters do not. */
+type LetterCost = "credits" | "free";
+
+function letterNotWritten(error: ApiError | undefined, cost: LetterCost): LetterOutcome {
+  if (error?.code === "TIMEOUT") {
+    const message = cost === "credits" ? NO_ANSWER_IN_TIME : NO_ANSWER_FREE;
+    return { written: false, reason: "timed_out", message };
+  }
+  // A failed answer from the route itself carries its JSON body as `details`.
+  const routeError = error?.details?.error;
+  const message = typeof routeError === "string" ? routeError : COULD_NOT_WRITE;
+  const reason =
+    error?.details?.reason === "profile_incomplete" ? "profile_incomplete" : "failed";
+  return { written: false, reason, message };
+}
 
 interface DisputeState {
   // Disputes
@@ -46,13 +89,9 @@ interface DisputeState {
   currentDispute: Dispute | null;
   totalDisputes: number;
 
-  // Templates & Strategies
-  templates: DisputeTemplate[];
-  strategies: DisputeStrategy[];
   reasons: DisputeReason[];
 
   // AI Letter Generation
-  generatedLetter: string | null;
   isGeneratingLetter: boolean;
 
   // Loading states
@@ -71,29 +110,19 @@ interface DisputeState {
   fetchDisputes: (params?: { page?: number; status?: string }) => Promise<void>;
   fetchDisputeById: (id: string) => Promise<void>;
   createDispute: (
-    dispute: Omit<Dispute, "id" | "userId" | "createdAt" | "updatedAt">,
+    dispute: Omit<Dispute, "id" | "userId" | "createdAt">,
   ) => Promise<Dispute | null>;
   updateDispute: (id: string, updates: Partial<Dispute>) => Promise<boolean>;
   deleteDispute: (id: string) => Promise<boolean>;
   sendDispute: (id: string) => Promise<boolean>;
 
-  // Actions - AI Letters
-  generateAILetter: (params: {
-    disputeType: string;
-    bureau: string;
-    accountInfo: Record<string, unknown>;
-    tone?: "professional" | "assertive" | "legal";
-    includeStatutes?: boolean;
-  }) => Promise<string | null>;
-  clearGeneratedLetter: () => void;
+  // Actions - Letters (one at a time: each request is guarded by isGeneratingLetter)
+  generateAILetter: (request: AiLetterRequest) => Promise<LetterResult>;
+  generateStrategyLetter: (request: StrategyLetterRequest) => Promise<LetterResult>;
+  generateTemplateLetter: (request: TemplateLetterRequest) => Promise<LetterResult>;
 
   // Actions - Resources
-  fetchTemplates: () => Promise<void>;
-  fetchStrategies: () => Promise<void>;
   fetchReasons: () => Promise<void>;
-  getStrategyRecommendations: (
-    disputeType: string,
-  ) => Promise<DisputeStrategy[]>;
 
   // Actions - Filters
   setStatusFilter: (status: Dispute["status"] | "all") => void;
@@ -111,10 +140,7 @@ const initialState = {
   disputes: [],
   currentDispute: null,
   totalDisputes: 0,
-  templates: [],
-  strategies: [],
   reasons: [],
-  generatedLetter: null,
   isGeneratingLetter: false,
   isLoading: false,
   isCreating: false,
@@ -126,7 +152,37 @@ const initialState = {
 
 export const useDisputeStore = create<DisputeState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      /**
+       * One letter request at the time: a second tap can land before the
+       * button disables, and a duplicate of a paid letter is charged twice.
+       */
+      async function writeLetter(
+        request: () => Promise<ApiResponse<{ disputeLetter: string }>>,
+        cost: LetterCost,
+      ): Promise<LetterResult> {
+        if (get().isGeneratingLetter) return { written: false, reason: "in_progress" };
+        set({ isGeneratingLetter: true, error: null });
+        let result: LetterOutcome;
+        try {
+          const response = await request();
+          const letter = response.data?.disputeLetter;
+          result =
+            response.success && typeof letter === "string" && letter.trim()
+              ? { written: true, letter }
+              : letterNotWritten(response.error, cost);
+        } catch {
+          result = { written: false, reason: "failed", message: COULD_NOT_WRITE };
+        }
+        set(
+          result.written
+            ? { isGeneratingLetter: false }
+            : { error: result.message, isGeneratingLetter: false },
+        );
+        return result;
+      }
+
+      return {
       ...initialState,
 
       fetchDisputes: async (params) => {
@@ -162,8 +218,10 @@ export const useDisputeStore = create<DisputeState>()(
         }
       },
 
+      // A read starts clean: after a failed read the screen shows the failure,
+      // never the copy it held before as if it were current.
       fetchDisputeById: async (id) => {
-        set({ isLoading: true, error: null });
+        set({ isLoading: true, error: null, currentDispute: null });
         try {
           const response = await disputeApi.getById(id);
           if (response.success && response.data) {
@@ -276,81 +334,16 @@ export const useDisputeStore = create<DisputeState>()(
         }
       },
 
-      generateAILetter: async (params) => {
-        set({ isGeneratingLetter: true, error: null, generatedLetter: null });
-        try {
-          // Get current dispute ID or use the disputeType to find/create one
-          const currentDispute = get().currentDispute;
-          const disputeId = currentDispute?.id;
+      // Every letter is signed from the profile (ADR-0019, ADR-0020); nothing
+      // here sends a name or address, and only an account's last four digits.
+      generateAILetter: (request) =>
+        writeLetter(() => disputeLetterApi.writeAiLetter(request), "credits"),
 
-          if (!disputeId) {
-            // If no current dispute, create a temporary one or use template generation
-            const response = await disputeLetterApi.generateFromTemplate(
-              params.disputeType,
-              {
-                bureau: params.bureau,
-                ...(params.accountInfo as Record<string, string>),
-              },
-            );
-            if (response.success && response.data) {
-              set({
-                generatedLetter: response.data.letter,
-                isGeneratingLetter: false,
-              });
-              return response.data.letter;
-            }
-          } else {
-            const response = await disputeLetterApi.generateAILetter(disputeId);
-            if (response.success && response.data) {
-              set({
-                generatedLetter: response.data.letter,
-                isGeneratingLetter: false,
-              });
-              return response.data.letter;
-            }
-          }
-          set({
-            error: "Failed to generate letter",
-            isGeneratingLetter: false,
-          });
-          return null;
-        } catch (error) {
-          set({
-            error:
-              error instanceof Error
-                ? error.message
-                : "Failed to generate letter",
-            isGeneratingLetter: false,
-          });
-          return null;
-        }
-      },
+      generateStrategyLetter: (request) =>
+        writeLetter(() => disputeLetterApi.writeStrategyLetter(request), "credits"),
 
-      clearGeneratedLetter: () => set({ generatedLetter: null }),
-
-      fetchTemplates: async () => {
-        if (__DEV__) { set({ templates: devSeed().seedDisputeTemplates }); return; }
-        try {
-          const response = await disputeResourcesApi.getTemplates();
-          if (response.success && response.data) {
-            set({ templates: toArray(response.data.templates) });
-          }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to fetch templates:", error);
-        }
-      },
-
-      fetchStrategies: async () => {
-        if (__DEV__) { set({ strategies: devSeed().seedDisputeStrategies }); return; }
-        try {
-          const response = await disputeResourcesApi.getStrategies();
-          if (response.success && response.data) {
-            set({ strategies: toArray(response.data.strategies) });
-          }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to fetch strategies:", error);
-        }
-      },
+      generateTemplateLetter: (request) =>
+        writeLetter(() => disputeLetterApi.writeTemplateLetter(request), "free"),
 
       fetchReasons: async () => {
         if (__DEV__) { set({ reasons: devSeed().seedDisputeReasons }); return; }
@@ -361,24 +354,6 @@ export const useDisputeStore = create<DisputeState>()(
           }
         } catch (error) {
           if (__DEV__) console.error("Failed to fetch reasons:", error);
-        }
-      },
-
-      getStrategyRecommendations: async (disputeType) => {
-        try {
-          const response = await disputeLetterApi.getStrategyRecommendations({
-            disputeType,
-          });
-          if (response.success && response.data) {
-            // Map recommendations to strategies
-            const strategies = get().strategies;
-            return response.data.recommendations
-              .map((rec) => strategies.find((s) => s.id === rec.strategyId))
-              .filter((s): s is DisputeStrategy => s !== undefined);
-          }
-          return [];
-        } catch {
-          return [];
         }
       },
 
@@ -398,13 +373,12 @@ export const useDisputeStore = create<DisputeState>()(
 
       setDisputes: (disputes) =>
         set({ disputes, totalDisputes: disputes.length }),
-    }),
+      };
+    },
     {
       name: "cpfi-dispute-store",
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
-        templates: state.templates,
-        strategies: state.strategies,
         reasons: state.reasons,
       }),
     },

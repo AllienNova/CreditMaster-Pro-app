@@ -6,6 +6,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
+  Pressable,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -24,8 +26,14 @@ const statusColors: Record<string, { bg: string; text: string }> = {
 
 export default function DisputeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { currentDispute, isLoading, error, fetchDisputeById } =
-    useDisputeStore();
+  const {
+    currentDispute,
+    isLoading,
+    isSending,
+    error,
+    fetchDisputeById,
+    sendDispute,
+  } = useDisputeStore();
   const [showLetter, setShowLetter] = useState(false);
 
   useEffect(() => {
@@ -42,7 +50,10 @@ export default function DisputeDetailScreen() {
     );
   }
 
-  if (!currentDispute || error) {
+  // Only the dispute this screen asked for: after a failed read the store
+  // still holds the one opened before. A failed action keeps the screen.
+  const dispute = currentDispute?.id === id ? currentDispute : null;
+  if (!dispute) {
     return (
       <View style={styles.errorContainer}>
         <Text style={styles.errorText}>
@@ -52,7 +63,31 @@ export default function DisputeDetailScreen() {
     );
   }
 
-  const dispute = currentDispute;
+  const bureauName = dispute.bureau
+    ? dispute.bureau.charAt(0).toUpperCase() + dispute.bureau.slice(1)
+    : "the bureau";
+
+  // Fynvita mails nothing: marking a dispute as mailed records that the user did.
+  const markMailed = () => {
+    Alert.alert(
+      "Mark as mailed?",
+      `Do this once you have mailed the letter to ${bureauName}. Fynvita does not mail letters.`,
+      [
+        { text: "Not yet", style: "cancel" },
+        {
+          text: "Mark as Mailed",
+          onPress: async () => {
+            if (!(await sendDispute(dispute.id))) {
+              Alert.alert(
+                "Not marked as mailed",
+                "We couldn't update the dispute. Check your connection and try again.",
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const timeline = [
     {
@@ -64,8 +99,8 @@ export default function DisputeDetailScreen() {
       ? [
           {
             date: dispute.sentAt,
-            title: "Letter Sent",
-            description: "Dispute letter sent to bureau",
+            title: "Marked as Mailed",
+            description: `You marked the letter to ${bureauName} as mailed`,
           },
         ]
       : []),
@@ -80,11 +115,6 @@ export default function DisputeDetailScreen() {
           },
         ]
       : []),
-    {
-      date: dispute.updatedAt,
-      title: "Last Updated",
-      description: "Most recent activity",
-    },
   ];
 
   return (
@@ -169,10 +199,20 @@ export default function DisputeDetailScreen() {
       {/* Actions */}
       <View style={styles.actionsContainer}>
         {dispute.status === "draft" && (
-          <TouchableOpacity style={styles.primaryButton} onPress={() => {}}>
-            <Ionicons name="send" size={20} color="#FFFFFF" />
-            <Text style={styles.primaryButtonText}>Send Dispute</Text>
-          </TouchableOpacity>
+          <Pressable
+            style={[styles.primaryButton, isSending && styles.buttonDisabled]}
+            onPress={markMailed}
+            disabled={isSending}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isSending, busy: isSending }}
+          >
+            {isSending ? (
+              <ActivityIndicator size="small" color={theme.colors.textInverse} />
+            ) : (
+              <Ionicons name="mail-outline" size={20} color={theme.colors.textInverse} />
+            )}
+            <Text style={styles.primaryButtonText}>Mark as Mailed</Text>
+          </Pressable>
         )}
         {dispute.letterContent && (
           <>
@@ -285,6 +325,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.md,
     marginBottom: theme.spacing.sm,
   },
+  buttonDisabled: { opacity: 0.6 },
   primaryButtonText: {
     color: "#FFFFFF",
     fontSize: 16,

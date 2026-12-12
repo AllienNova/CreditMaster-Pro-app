@@ -104,7 +104,6 @@ describe("Data Sync Integration", () => {
             creditorName: "Test Creditor",
             disputeReason: "Not mine",
             createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
           },
         ],
       });

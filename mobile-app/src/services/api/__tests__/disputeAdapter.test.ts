@@ -56,12 +56,10 @@ describe("mapWebDispute", () => {
     expect(m.disputeReason).toBe("Not mine");
   });
 
-  it("falls back updatedAt to createdAt when the web payload omits it", () => {
-    expect(mapWebDispute({ ...base }).updatedAt).toBe(base.createdAt);
-    expect(
-      mapWebDispute({ ...base, updatedAt: "2026-02-01T00:00:00.000Z" })
-        .updatedAt,
-    ).toBe("2026-02-01T00:00:00.000Z");
+  // The server sends no update time; its creation time is not one, and the
+  // detail screen once showed it as "Last Updated".
+  it("adds no update time", () => {
+    expect(mapWebDispute({ ...base })).not.toHaveProperty("updatedAt");
   });
 
   it("defaults userId to an empty string when the web payload omits it", () => {
@@ -141,7 +139,6 @@ describe("disputeApi.getAll", () => {
       creditorName: "Midland",
       disputeReason: "Settled in full",
       status: "sent",
-      updatedAt: "2026-01-10T00:00:00.000Z",
     });
   });
 

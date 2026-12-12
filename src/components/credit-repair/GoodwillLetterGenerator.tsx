@@ -1,108 +1,114 @@
 /**
  * Goodwill Letter Generator Component
  *
- * AI-powered goodwill letter generator for late payment removal:
- * - Personalized letters based on user's situation
- * - 60% success rate
- * - 10-30 point impact per late payment removed
- * - Works best for customers with good payment history
+ * Writes a letter asking a creditor to remove a late payment as a courtesy.
+ * The route writes the body from the user's answers and signs it with the
+ * name and address in their profile; a profile without them gets a link to
+ * Settings → Profile instead of a letter.
  */
 
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { localCalendarDate } from "@/lib/letters/letter-parts";
 
 interface GoodwillFormData {
-  accountId: string;
   creditorName: string;
+  accountNumber: string;
   latePaymentDate: string;
   reason: string;
-  accountAge: string;
-  paymentHistory: string;
-  additionalContext?: string;
+  /** "" until the user chooses: an unchosen answer is never claimed. */
+  customerFor: string;
+  otherLatePayments: string;
+  circumstances: string;
+}
+
+/** 201: the saved letter. */
+interface GoodwillCreated {
+  data: { letterContent: string };
+}
+
+/** 4xx/5xx: why not, and for 422 `profile_incomplete`, what is missing. */
+interface GoodwillRefused {
+  error?: string;
+  reason?: string;
+}
+
+interface Failure {
+  message: string;
+  needsProfile: boolean;
+}
+
+const COULD_NOT_WRITE = "We couldn't write your letter. Try again.";
+
+const reasons = [
+  { label: "Financial Hardship", description: "Job loss, medical bills, etc." },
+  { label: "Oversight/Mistake", description: "Forgot to pay, autopay failed" },
+  { label: "Medical Emergency", description: "Hospitalization, illness" },
+  { label: "Family Emergency", description: "Death, divorce, etc." },
+  { label: "Natural Disaster", description: "Hurricane, fire, etc." },
+  { label: "Identity Theft", description: "Fraudulent charges" },
+  { label: "Other", description: "Other valid reason" },
+];
+
+function goodwillRequest(form: GoodwillFormData) {
+  const circumstances = form.circumstances.trim();
+  return {
+    creditorName: form.creditorName,
+    accountNumber: form.accountNumber,
+    latePaymentDate: form.latePaymentDate,
+    letterDate: localCalendarDate(new Date()),
+    reason: form.reason,
+    ...(form.customerFor ? { customerFor: form.customerFor } : {}),
+    ...(form.otherLatePayments
+      ? { otherLatePayments: form.otherLatePayments }
+      : {}),
+    ...(circumstances ? { circumstances } : {}),
+  };
 }
 
 export default function GoodwillLetterGenerator() {
   const [formData, setFormData] = useState<GoodwillFormData>({
-    accountId: "",
     creditorName: "",
+    accountNumber: "",
     latePaymentDate: "",
-    reason: "financial_hardship",
-    accountAge: "1-2",
-    paymentHistory: "excellent",
+    reason: reasons[0].label,
+    customerFor: "",
+    otherLatePayments: "",
+    circumstances: "",
   });
   const [generatedLetter, setGeneratedLetter] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-
-  const reasons = [
-    {
-      value: "financial_hardship",
-      label: "Financial Hardship",
-      description: "Job loss, medical bills, etc.",
-    },
-    {
-      value: "oversight",
-      label: "Oversight/Mistake",
-      description: "Forgot to pay, autopay failed",
-    },
-    {
-      value: "medical_emergency",
-      label: "Medical Emergency",
-      description: "Hospitalization, illness",
-    },
-    {
-      value: "family_emergency",
-      label: "Family Emergency",
-      description: "Death, divorce, etc.",
-    },
-    {
-      value: "natural_disaster",
-      label: "Natural Disaster",
-      description: "Hurricane, fire, etc.",
-    },
-    {
-      value: "identity_theft",
-      label: "Identity Theft",
-      description: "Fraudulent charges",
-    },
-    { value: "other", label: "Other", description: "Other valid reason" },
-  ];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setError(null);
+    setFailure(null);
 
     try {
       const response = await fetch("/api/credit-repair/goodwill", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accountId: formData.accountId,
-          creditorName: formData.creditorName,
-          latePaymentDate: new Date(formData.latePaymentDate),
-          reason: formData.reason,
-          userInfo: {
-            name: "User Name", // Would come from auth
-            address: "123 Main St, City, ST 12345",
-            accountAge: formData.accountAge,
-            paymentHistory: formData.paymentHistory,
-            additionalContext: formData.additionalContext,
-          },
-        }),
+        body: JSON.stringify(goodwillRequest(formData)),
       });
+      const body = (await response.json()) as GoodwillCreated & GoodwillRefused;
 
       if (!response.ok) {
-        throw new Error("Failed to generate goodwill letter");
+        setFailure({
+          message: body.error ?? COULD_NOT_WRITE,
+          needsProfile: body.reason === "profile_incomplete",
+        });
+        return;
       }
 
-      const data = await response.json();
-      setGeneratedLetter(data.data.letter);
+      setGeneratedLetter(body.data.letterContent);
       setShowPreview(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
+    } catch {
+      // Not JSON, or no answer at all: nothing the route said to show.
+      setFailure({ message: COULD_NOT_WRITE, needsProfile: false });
     } finally {
       setLoading(false);
     }
@@ -120,20 +126,6 @@ export default function GoodwillLetterGenerator() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  };
-
-  const getSuccessRate = () => {
-    let baseRate = 60;
-
-    // Adjust based on payment history
-    if (formData.paymentHistory === "excellent") baseRate += 10;
-    if (formData.paymentHistory === "poor") baseRate -= 20;
-
-    // Adjust based on account age
-    if (formData.accountAge === "5+") baseRate += 10;
-    if (formData.accountAge === "<1") baseRate -= 10;
-
-    return Math.max(30, Math.min(80, baseRate));
   };
 
   return (
@@ -171,10 +163,14 @@ export default function GoodwillLetterGenerator() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Creditor Name */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+              <label
+                htmlFor="goodwill-creditor"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
                 Creditor Name *
               </label>
               <input
+                id="goodwill-creditor"
                 type="text"
                 value={formData.creditorName}
                 onChange={(e) =>
@@ -186,16 +182,23 @@ export default function GoodwillLetterGenerator() {
               />
             </div>
 
-            {/* Account ID */}
+            {/* Account Number */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+              <label
+                htmlFor="goodwill-account"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
                 Account Number (last 4 digits) *
               </label>
               <input
+                id="goodwill-account"
                 type="text"
-                value={formData.accountId}
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                title="The last four digits of the account number"
+                value={formData.accountNumber}
                 onChange={(e) =>
-                  setFormData({ ...formData, accountId: e.target.value })
+                  setFormData({ ...formData, accountNumber: e.target.value })
                 }
                 placeholder="XXXX"
                 maxLength={4}
@@ -206,10 +209,14 @@ export default function GoodwillLetterGenerator() {
 
             {/* Late Payment Date */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+              <label
+                htmlFor="goodwill-late-date"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
                 Late Payment Date *
               </label>
               <input
+                id="goodwill-late-date"
                 type="date"
                 value={formData.latePaymentDate}
                 onChange={(e) =>
@@ -222,10 +229,14 @@ export default function GoodwillLetterGenerator() {
 
             {/* Reason */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+              <label
+                htmlFor="goodwill-reason"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
                 Reason for Late Payment *
               </label>
               <select
+                id="goodwill-reason"
                 value={formData.reason}
                 onChange={(e) =>
                   setFormData({ ...formData, reason: e.target.value })
@@ -234,26 +245,30 @@ export default function GoodwillLetterGenerator() {
                 required
               >
                 {reasons.map((reason) => (
-                  <option key={reason.value} value={reason.value}>
+                  <option key={reason.label} value={reason.label}>
                     {reason.label} - {reason.description}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Account Age */}
+            {/* Customer For */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-                How long have you been a customer? *
+              <label
+                htmlFor="goodwill-customer-for"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
+                How long have you been a customer?
               </label>
               <select
-                value={formData.accountAge}
+                id="goodwill-customer-for"
+                value={formData.customerFor}
                 onChange={(e) =>
-                  setFormData({ ...formData, accountAge: e.target.value })
+                  setFormData({ ...formData, customerFor: e.target.value })
                 }
                 className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                required
               >
+                <option value="">Prefer not to say</option>
                 <option value="<1">Less than 1 year</option>
                 <option value="1-2">1-2 years</option>
                 <option value="3-5">3-5 years</option>
@@ -261,57 +276,57 @@ export default function GoodwillLetterGenerator() {
               </select>
             </div>
 
-            {/* Payment History */}
+            {/* Other Late Payments */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-                Overall Payment History *
+              <label
+                htmlFor="goodwill-other-late"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
+                Other late payments with this creditor
               </label>
               <select
-                value={formData.paymentHistory}
+                id="goodwill-other-late"
+                value={formData.otherLatePayments}
                 onChange={(e) =>
-                  setFormData({ ...formData, paymentHistory: e.target.value })
+                  setFormData({ ...formData, otherLatePayments: e.target.value })
                 }
                 className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                required
               >
-                <option value="excellent">
-                  Excellent (no other late payments)
-                </option>
-                <option value="good">Good (1-2 other late payments)</option>
-                <option value="fair">Fair (3-5 other late payments)</option>
-                <option value="poor">Poor (6+ other late payments)</option>
+                <option value="">Prefer not to say</option>
+                <option value="none">None, this was the only one</option>
+                <option value="1-2">1-2 others</option>
+                <option value="3-5">3-5 others</option>
+                <option value="6+">6 or more others</option>
               </select>
             </div>
 
-            {/* Additional Context */}
+            {/* Circumstances */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-                Additional Context (Optional)
+              <label
+                htmlFor="goodwill-circumstances"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
+                What happened, in your words (optional)
               </label>
               <textarea
-                value={formData.additionalContext || ""}
+                id="goodwill-circumstances"
+                aria-describedby="goodwill-circumstances-help"
+                value={formData.circumstances}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    additionalContext: e.target.value,
-                  })
+                  setFormData({ ...formData, circumstances: e.target.value })
                 }
                 placeholder="Any additional details about your situation..."
                 rows={3}
+                maxLength={1000}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
-            </div>
-
-            {/* Success Rate Indicator */}
-            <div className="p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-green-800">
-                  Estimated Success Rate:
-                </span>
-                <span className="text-lg font-bold text-green-600">
-                  {getSuccessRate()}%
-                </span>
-              </div>
+              <p
+                id="goodwill-circumstances-help"
+                className="text-xs text-gray-500 dark:text-slate-400 mt-1"
+              >
+                The letter is written from this. Leave out account numbers:
+                the letter adds the account reference itself.
+              </p>
             </div>
 
             {/* Submit Button */}
@@ -323,9 +338,20 @@ export default function GoodwillLetterGenerator() {
               {loading ? "Generating Letter..." : "Generate Goodwill Letter"}
             </button>
 
-            {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-red-600 text-sm">{error}</p>
+            {failure && (
+              <div
+                role="alert"
+                className="p-3 bg-red-50 border border-red-200 rounded-lg"
+              >
+                <p className="text-red-600 text-sm">{failure.message}</p>
+                {failure.needsProfile && (
+                  <Link
+                    href="/settings/profile"
+                    className="mt-2 inline-block text-sm font-semibold text-red-700 underline"
+                  >
+                    Open Settings → Profile
+                  </Link>
+                )}
               </div>
             )}
           </form>

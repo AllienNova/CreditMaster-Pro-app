@@ -4,10 +4,26 @@
  * 10 FCRA-compliant templates for specific dispute scenarios
  * Each template includes legal citations, success rates, and best practices
  *
+ * Each template declares what it asks the user (ADR-0020). Its frame (the
+ * user's name and address, the date, the bureau's dispute address and the
+ * account's last four digits) is filled by the route from the profile, the
+ * user's day, the address module and the request: never by the client.
+ *
  * @version 2.0.0
  */
 
+import type { LetterInput } from "@/lib/letters/letter-inputs";
+
 export const TEMPLATE_VERSION = "2.0.0";
+
+/** The keys the route fills; every other key in a template is one of its inputs. */
+export const TEMPLATE_FRAME_KEYS = [
+  "YOUR_NAME",
+  "YOUR_ADDRESS",
+  "DATE",
+  "BUREAU_ADDRESS",
+  "ACCOUNT_LAST4",
+] as const;
 
 // ============================================================================
 // TYPES
@@ -27,7 +43,10 @@ export interface DisputeTemplate {
   whenToUse: string[];
   whenNotToUse: string[];
   template: string;
-  placeholders: string[];
+  /** What the user fills in. An optional input left blank drops its line. */
+  inputs: LetterInput[];
+  /** The input that names the disputed item; a dispute saved with the letter is titled with it. */
+  itemInput: TemplateInputKey;
 }
 
 export interface TemplateCategory {
@@ -35,6 +54,54 @@ export interface TemplateCategory {
   name: string;
   description: string;
   templates: string[]; // Template IDs
+}
+
+// ============================================================================
+// TEMPLATE INPUTS
+// ============================================================================
+
+/** Every input a template can ask for, with the words the user sees and its limit. */
+const TEMPLATE_INPUTS = {
+  CREDITOR_NAME: { label: "The creditor's name, as your report shows it", maxLength: 120 },
+  ORIGINAL_CREDITOR: { label: "The original creditor", maxLength: 120 },
+  COLLECTION_AGENCY: { label: "The collection agency", maxLength: 120 },
+  MEDICAL_PROVIDER: { label: "The medical provider", maxLength: 120 },
+  OLD_SERVICER: { label: "The original servicer", maxLength: 120 },
+  NEW_SERVICER: { label: "The new servicer", maxLength: 120 },
+  BANKRUPTCY_COURT: { label: "The bankruptcy court", maxLength: 120 },
+  BANKRUPTCY_CASE_NUMBER: { label: "The bankruptcy case number", maxLength: 60 },
+  CHAPTER_7_OR_13: { label: "The chapter you filed under: 7 or 13", maxLength: 2 },
+  INQUIRY_DATE: { label: "The date of the inquiry, as your report shows it", maxLength: 40 },
+  DOFD_DATE: { label: "The date of first delinquency", maxLength: 40 },
+  CURRENT_AGE_YEARS: { label: "How many years old the debt is", maxLength: 10 },
+  STATUS_CHANGE_DATE: { label: "When the status changed", maxLength: 40 },
+  PAYMENT_DATE: { label: "When you paid it", maxLength: 40 },
+  PAYMENT_AMOUNT: { label: "How much you paid", maxLength: 40 },
+  SETTLEMENT_DATE: { label: "When you settled it", maxLength: 40 },
+  SETTLEMENT_AMOUNT: { label: "How much you settled for", maxLength: 40 },
+  DEBT_AMOUNT: { label: "The amount of the debt", maxLength: 40 },
+  REHABILITATION_COMPLETION_DATE: { label: "When the rehabilitation was completed", maxLength: 40 },
+  DISCHARGE_DATE: { label: "The date of discharge", maxLength: 40 },
+  INCORRECT_STATUS: { label: "The status your report shows", maxLength: 200 },
+  CORRECT_STATUS: { label: "The status it should show", maxLength: 200 },
+  AGREED_REPORTING_STATUS: { label: "The status the creditor agreed to report", maxLength: 200 },
+  INCORRECT_LATE_PAYMENTS: { label: "The late payments reported wrongly", maxLength: 1000 },
+  CORRECT_PAYMENT_HISTORY: { label: "The payment history it should show", maxLength: 1000 },
+  MIXED_ACCOUNTS_LIST: { label: "The accounts on your report that are not yours", maxLength: 2000 },
+  LIST_OF_ACCOUNTS_WITH_ISSUES: { label: "The accounts not reported as discharged", maxLength: 2000 },
+  DESCRIBE_HARM_IF_ANY: { label: "How the mixed file has harmed you, if it has", maxLength: 1000 },
+  SSN_LAST_4: { label: "The last four digits of your Social Security number", maxLength: 4 },
+  DATE_OF_BIRTH: { label: "Your date of birth", maxLength: 40 },
+} as const satisfies Record<string, Omit<LetterInput, "key" | "required">>;
+
+export type TemplateInputKey = keyof typeof TEMPLATE_INPUTS;
+
+function required(key: TemplateInputKey): LetterInput {
+  return { key, ...TEMPLATE_INPUTS[key], required: true };
+}
+
+function optional(key: TemplateInputKey): LetterInput {
+  return { key, ...TEMPLATE_INPUTS[key], required: false };
 }
 
 // ============================================================================
@@ -94,10 +161,10 @@ export const UNAUTHORIZED_HARD_INQUIRY: DisputeTemplate = {
   scenario:
     "A hard inquiry appears on your credit report without your permission or knowledge",
   description:
-    "Disputes hard inquiries made without proper authorization. Under FCRA ?604, creditors must have permissible purpose and consumer consent for hard pulls.",
+    "Disputes hard inquiries made without proper authorization. Under FCRA §604, creditors must have permissible purpose and consumer consent for hard pulls.",
   successRate: 62,
   tone: "assertive",
-  fcraSection: ["?604(a)", "?604(f)", "?611(a)", "?616", "?617"],
+  fcraSection: ["§604(a)", "§604(f)", "§611(a)", "§616", "§617"],
   additionalLaws: [
     "FCRA Permissible Purpose Requirements",
     "State Consumer Protection Laws",
@@ -125,53 +192,43 @@ export const UNAUTHORIZED_HARD_INQUIRY: DisputeTemplate = {
     "Inquiry is from a company you applied with (even if denied)",
     "It is a soft inquiry (does not affect score)",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[YOUR_ADDRESS]",
-    "[CITY_STATE_ZIP]",
-    "[DATE]",
-    "[BUREAU_NAME]",
-    "[BUREAU_ADDRESS]",
-    "[INQUIRY_DATE]",
-    "[CREDITOR_NAME]",
-  ],
+  inputs: [required("CREDITOR_NAME"), required("INQUIRY_DATE"), optional("SSN_LAST_4")],
+  itemInput: "CREDITOR_NAME",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Dispute of Unauthorized Hard Inquiry
-Social Security Number: XXX-XX-[LAST_4_SSN]
+Social Security Number: XXX-XX-[SSN_LAST_4]
 
 Dear Credit Bureau Representative:
 
-I am writing pursuant to my rights under the Fair Credit Reporting Act (FCRA), specifically ?611(a), to dispute an unauthorized hard inquiry appearing on my credit report.
+I am writing pursuant to my rights under the Fair Credit Reporting Act (FCRA), specifically §611(a), to dispute an unauthorized hard inquiry appearing on my credit report.
 
 DISPUTED ITEM:
-? Inquiry Date: [INQUIRY_DATE]
-? Creditor Name: [CREDITOR_NAME]
-? Inquiry Type: Hard Inquiry
+• Inquiry Date: [INQUIRY_DATE]
+• Creditor Name: [CREDITOR_NAME]
+• Inquiry Type: Hard Inquiry
 
 REASON FOR DISPUTE:
-This inquiry was made WITHOUT my knowledge, consent, or authorization. I have never applied for credit, services, or any product with [CREDITOR_NAME]. Under FCRA ?604(a), a consumer reporting agency may only furnish a consumer report for a permissible purpose, and ?604(f) requires written authorization from the consumer for credit or insurance transactions.
+This inquiry was made WITHOUT my knowledge, consent, or authorization. I have never applied for credit, services, or any product with [CREDITOR_NAME]. Under FCRA §604(a), a consumer reporting agency may only furnish a consumer report for a permissible purpose, and §604(f) requires written authorization from the consumer for credit or insurance transactions.
 
-This unauthorized inquiry constitutes a violation of FCRA ?604 and potentially ?616 (civil liability for willful noncompliance) and ?617 (civil liability for negligent noncompliance).
+This unauthorized inquiry constitutes a violation of FCRA §604 and potentially §616 (civil liability for willful noncompliance) and §617 (civil liability for negligent noncompliance).
 
 REQUESTED ACTION:
-Pursuant to FCRA ?611(a)(1)(A), I demand that you:
+Pursuant to FCRA §611(a)(1)(A), I demand that you:
 1. Conduct a thorough investigation of this unauthorized inquiry
 2. Contact [CREDITOR_NAME] to verify they had permissible purpose AND my authorization
 3. Remove this inquiry immediately if authorization cannot be verified
 4. Provide me with written results of your investigation within 30 days
 
-Additionally, I request that you provide me with the method of verification used by [CREDITOR_NAME], as is my right under FCRA ?611(a)(7).
+Additionally, I request that you provide me with the method of verification used by [CREDITOR_NAME], as is my right under FCRA §611(a)(7).
 
 I am also sending a copy of this letter to [CREDITOR_NAME] demanding they provide evidence of my authorization or request deletion of this inquiry.
 
-Please complete your investigation within 30 days as required by FCRA ?611(a)(1)(A). Failure to conduct a proper investigation may result in legal action.
+Please complete your investigation within 30 days as required by FCRA §611(a)(1)(A). Failure to conduct a proper investigation may result in legal action.
 
 Sincerely,
 
@@ -192,10 +249,10 @@ export const OBSOLETE_DEBT: DisputeTemplate = {
   scenario:
     "A negative account older than 7 years (or 7.5 years from DOFD) is still reporting",
   description:
-    "Under FCRA ?605(a)(4), most negative information must be removed after 7 years from the date of first delinquency (DOFD). This template demands removal of time-barred items.",
+    "Under FCRA §605(a)(4), most negative information must be removed after 7 years from the date of first delinquency (DOFD). This template demands removal of time-barred items.",
   successRate: 78,
   tone: "legal",
-  fcraSection: ["?605(a)(4)", "?605(c)", "?611(a)", "?623(a)(5)"],
+  fcraSection: ["§605(a)(4)", "§605(c)", "§611(a)", "§623(a)(5)"],
   additionalLaws: ["State statute of limitations on debt collection"],
   requiredDocuments: [
     "Copy of credit report showing the obsolete account",
@@ -221,53 +278,41 @@ export const OBSOLETE_DEBT: DisputeTemplate = {
     "Debt is federal student loan (different rules apply)",
     "Bankruptcy (7-10 years depending on chapter)",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[YOUR_ADDRESS]",
-    "[CITY_STATE_ZIP]",
-    "[DATE]",
-    "[BUREAU_NAME]",
-    "[BUREAU_ADDRESS]",
-    "[CREDITOR_NAME]",
-    "[ACCOUNT_NUMBER]",
-    "[DOFD_DATE]",
-    "[CURRENT_AGE_YEARS]",
-    "[ORIGINAL_CREDITOR]",
-  ],
+  inputs: [required("CREDITOR_NAME"), required("ORIGINAL_CREDITOR"), required("DOFD_DATE"), required("CURRENT_AGE_YEARS"), optional("SSN_LAST_4")],
+  itemInput: "CREDITOR_NAME",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
-Re: Demand for Removal of Obsolete Information - FCRA ?605 Violation
-Account: [CREDITOR_NAME] - [ACCOUNT_NUMBER]
-SSN: XXX-XX-[LAST_4_SSN]
+Re: Demand for Removal of Obsolete Information - FCRA §605 Violation
+Account: [CREDITOR_NAME]
+Account number ending in: [ACCOUNT_LAST4]
+SSN: XXX-XX-[SSN_LAST_4]
 
 Dear Sir or Madam:
 
-I am writing to demand the immediate removal of obsolete information from my credit report pursuant to the Fair Credit Reporting Act (FCRA) ?605(a)(4).
+I am writing to demand the immediate removal of obsolete information from my credit report pursuant to the Fair Credit Reporting Act (FCRA) §605(a)(4).
 
 OBSOLETE ACCOUNT DETAILS:
-? Creditor/Collector: [CREDITOR_NAME]
-? Account Number: [ACCOUNT_NUMBER]
-? Original Creditor: [ORIGINAL_CREDITOR]
-? Date of First Delinquency (DOFD): [DOFD_DATE]
-? Current Age: [CURRENT_AGE_YEARS] years
+• Creditor/Collector: [CREDITOR_NAME]
+• Account number ending in: [ACCOUNT_LAST4]
+• Original Creditor: [ORIGINAL_CREDITOR]
+• Date of First Delinquency (DOFD): [DOFD_DATE]
+• Current Age: [CURRENT_AGE_YEARS] years
 
 LEGAL BASIS FOR REMOVAL:
-Under FCRA ?605(a)(4), "no consumer reporting agency may make any consumer report containing...accounts placed for collection or charged to profit and loss which antedate the report by more than seven years."
+Under FCRA §605(a)(4), "no consumer reporting agency may make any consumer report containing...accounts placed for collection or charged to profit and loss which antedate the report by more than seven years."
 
-The date of first delinquency for this account was [DOFD_DATE], which is now more than seven years ago. Under FCRA ?605(c), the 7-year reporting period runs from the date of the commencement of the delinquency that immediately preceded the collection activity or charge-off.
+The date of first delinquency for this account was [DOFD_DATE], which is now more than seven years ago. Under FCRA §605(c), the 7-year reporting period runs from the date of the commencement of the delinquency that immediately preceded the collection activity or charge-off.
 
 This account has exceeded the maximum permissible reporting period and MUST be removed immediately.
 
 VIOLATIONS IDENTIFIED:
-1. FCRA ?605(a)(4) - Reporting information beyond the permissible period
-2. FCRA ?623(a)(5) - Furnisher continuing to report obsolete information
-3. Potential re-aging of debt in violation of FCRA ?605(c)
+1. FCRA §605(a)(4) - Reporting information beyond the permissible period
+2. FCRA §623(a)(5) - Furnisher continuing to report obsolete information
+3. Potential re-aging of debt in violation of FCRA §605(c)
 
 DEMANDED ACTION:
 1. IMMEDIATELY delete this account from my credit report
@@ -275,12 +320,12 @@ DEMANDED ACTION:
 3. Provide written confirmation of deletion within 15 days
 4. Send corrected credit report to all parties who received my report in the last 6 months
 
-Pursuant to FCRA ?605(c), you cannot reset the 7-year period by selling the debt to a new collector or updating the account. The reporting period is tied to the ORIGINAL date of first delinquency.
+Pursuant to FCRA §605(c), you cannot reset the 7-year period by selling the debt to a new collector or updating the account. The reporting period is tied to the ORIGINAL date of first delinquency.
 
 Failure to remove this obsolete item within 30 days will result in:
-? Filing of complaint with the Consumer Financial Protection Bureau (CFPB)
-? Filing of complaint with the Federal Trade Commission (FTC)
-? Potential civil action under FCRA ?616 and ?617 for willful and/or negligent noncompliance
+• Filing of complaint with the Consumer Financial Protection Bureau (CFPB)
+• Filing of complaint with the Federal Trade Commission (FTC)
+• Potential civil action under FCRA §616 and §617 for willful and/or negligent noncompliance
 
 This is not a dispute requiring investigation - this is a demand for removal of legally obsolete information. The math is clear: [DOFD_DATE] + 7 years = obsolete.
 
@@ -307,7 +352,7 @@ export const MIXED_CREDIT_FILE: DisputeTemplate = {
     "Addresses mixed file situations where credit bureau algorithms incorrectly merge information from two or more consumers. Common with similar names, family members, or Jr/Sr designations.",
   successRate: 71,
   tone: "assertive",
-  fcraSection: ["?607(b)", "?611(a)", "?616", "?617"],
+  fcraSection: ["§607(b)", "§611(a)", "§616", "§617"],
   additionalLaws: [
     "Reasonable Procedures Requirement",
     "Maximum Possible Accuracy Standard",
@@ -338,46 +383,35 @@ export const MIXED_CREDIT_FILE: DisputeTemplate = {
     "This is a case of identity theft (use identity theft template instead)",
     "The information is accurate but unfavorable",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[YOUR_ADDRESS]",
-    "[CITY_STATE_ZIP]",
-    "[DATE]",
-    "[BUREAU_NAME]",
-    "[BUREAU_ADDRESS]",
-    "[MIXED_ACCOUNTS_LIST]",
-    "[YOUR_DOB]",
-    "[YOUR_SSN_LAST_4]",
-  ],
+  inputs: [required("MIXED_ACCOUNTS_LIST"), optional("DESCRIBE_HARM_IF_ANY"), optional("DATE_OF_BIRTH"), optional("SSN_LAST_4")],
+  itemInput: "MIXED_ACCOUNTS_LIST",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Mixed Credit File - Request for Immediate Separation and Correction
-SSN: XXX-XX-[YOUR_SSN_LAST_4]
-Date of Birth: [YOUR_DOB]
+SSN: XXX-XX-[SSN_LAST_4]
+Date of Birth: [DATE_OF_BIRTH]
 
 Dear Credit Bureau Representative:
 
-I am writing pursuant to the Fair Credit Reporting Act (FCRA) ?607(b) and ?611(a) to report a serious MIXED FILE issue with my credit report. Information belonging to another consumer has been incorrectly merged with my credit file.
+I am writing pursuant to the Fair Credit Reporting Act (FCRA) §607(b) and §611(a) to report a serious MIXED FILE issue with my credit report. Information belonging to another consumer has been incorrectly merged with my credit file.
 
 MY CORRECT IDENTIFYING INFORMATION:
-? Full Legal Name: [YOUR_NAME]
-? Date of Birth: [YOUR_DOB]
-? Social Security Number: XXX-XX-[YOUR_SSN_LAST_4]
-? Current Address: [YOUR_ADDRESS]
+• Full Legal Name: [YOUR_NAME]
+• Date of Birth: [DATE_OF_BIRTH]
+• Social Security Number: XXX-XX-[SSN_LAST_4]
+• Current Address: [YOUR_ADDRESS]
 
 ACCOUNTS THAT DO NOT BELONG TO ME:
 [MIXED_ACCOUNTS_LIST]
 
 LEGAL BASIS:
-Under FCRA ?607(b), you are required to "follow reasonable procedures to assure maximum possible accuracy of the information concerning the individual about whom the report relates."
+Under FCRA §607(b), you are required to "follow reasonable procedures to assure maximum possible accuracy of the information concerning the individual about whom the report relates."
 
-The U.S. Supreme Court and multiple Circuit Courts have held that credit bureaus must use reasonable procedures to prevent mixed files. Your current matching algorithm has failed to prevent this merger, resulting in severe damage to my creditworthiness.
+Your current matching algorithm has failed to prevent this merger, resulting in severe damage to my creditworthiness.
 
 DEMANDED ACTIONS:
 1. Immediately SEPARATE my credit file from the other consumer's file
@@ -389,9 +423,10 @@ DEMANDED ACTIONS:
 
 I have enclosed extensive identity documentation to prove the correct information that should appear in my file. Please use this documentation to properly re-build my credit file.
 
-This mixed file situation has caused me significant harm, including [DESCRIBE_HARM_IF_ANY]. Under FCRA ?616 and ?617, I reserve my right to pursue legal action for willful or negligent noncompliance with reasonable procedures requirements.
+This mixed file situation has caused me significant harm, including [DESCRIBE_HARM_IF_ANY].
+Under FCRA §616 and §617, I reserve my right to pursue legal action for willful or negligent noncompliance with reasonable procedures requirements.
 
-Please complete your investigation and corrections within 30 days as required by FCRA ?611(a)(1)(A).
+Please complete your investigation and corrections within 30 days as required by FCRA §611(a)(1)(A).
 
 Sincerely,
 
@@ -418,7 +453,7 @@ export const INCORRECT_ACCOUNT_STATUS: DisputeTemplate = {
     "Disputes incorrect account status reporting such as open/closed status, account type misclassification, or incorrect current status.",
   successRate: 68,
   tone: "formal",
-  fcraSection: ["?611(a)", "?623(a)(1)", "?623(b)"],
+  fcraSection: ["§611(a)", "§623(a)(1)", "§623(b)"],
   additionalLaws: [
     "Metro 2 Reporting Standards",
     "Furnisher Accuracy Requirements",
@@ -447,41 +482,29 @@ export const INCORRECT_ACCOUNT_STATUS: DisputeTemplate = {
     "You want account closed but it is legitimately open",
     "Dispute is about balance rather than status",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[YOUR_ADDRESS]",
-    "[CITY_STATE_ZIP]",
-    "[DATE]",
-    "[BUREAU_NAME]",
-    "[BUREAU_ADDRESS]",
-    "[CREDITOR_NAME]",
-    "[ACCOUNT_NUMBER]",
-    "[INCORRECT_STATUS]",
-    "[CORRECT_STATUS]",
-    "[STATUS_CHANGE_DATE]",
-  ],
+  inputs: [required("CREDITOR_NAME"), required("INCORRECT_STATUS"), required("CORRECT_STATUS"), required("STATUS_CHANGE_DATE"), optional("SSN_LAST_4")],
+  itemInput: "CREDITOR_NAME",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Dispute of Incorrect Account Status
-Account: [CREDITOR_NAME] - [ACCOUNT_NUMBER]
-SSN: XXX-XX-[LAST_4_SSN]
+Account: [CREDITOR_NAME]
+Account number ending in: [ACCOUNT_LAST4]
+SSN: XXX-XX-[SSN_LAST_4]
 
 Dear Sir or Madam:
 
-I am writing pursuant to my rights under the Fair Credit Reporting Act (FCRA) ?611(a) to dispute inaccurate account status information on my credit report.
+I am writing pursuant to my rights under the Fair Credit Reporting Act (FCRA) §611(a) to dispute inaccurate account status information on my credit report.
 
 DISPUTED ACCOUNT:
-? Creditor: [CREDITOR_NAME]
-? Account Number: [ACCOUNT_NUMBER]
-? Currently Reported Status: [INCORRECT_STATUS]
-? Correct Status: [CORRECT_STATUS]
-? Date of Status Change: [STATUS_CHANGE_DATE]
+• Creditor: [CREDITOR_NAME]
+• Account number ending in: [ACCOUNT_LAST4]
+• Currently Reported Status: [INCORRECT_STATUS]
+• Correct Status: [CORRECT_STATUS]
+• Date of Status Change: [STATUS_CHANGE_DATE]
 
 REASON FOR DISPUTE:
 My credit report incorrectly shows this account as "[INCORRECT_STATUS]" when it should be reported as "[CORRECT_STATUS]." This inaccuracy is significantly impacting my credit score and creditworthiness.
@@ -493,7 +516,7 @@ This account was closed on [STATUS_CHANGE_DATE]. I have enclosed documentation f
 This account is active and in good standing. Showing it as closed removes positive payment history from my credit profile and affects my available credit and account mix.
 
 LEGAL BASIS:
-Under FCRA ?623(a)(1), furnishers have a duty to report accurate information. Under ?611(a), you must conduct a reasonable investigation of disputed information.
+Under FCRA §623(a)(1), furnishers have a duty to report accurate information. Under §611(a), you must conduct a reasonable investigation of disputed information.
 
 REQUESTED ACTION:
 1. Contact [CREDITOR_NAME] to verify the correct account status
@@ -501,7 +524,7 @@ REQUESTED ACTION:
 3. Ensure the date of status change is correctly reported as [STATUS_CHANGE_DATE]
 4. Provide written confirmation of the correction
 
-Please complete your investigation within 30 days as required by FCRA ?611(a)(1)(A).
+Please complete your investigation within 30 days as required by FCRA §611(a)(1)(A).
 
 Sincerely,
 
@@ -526,8 +549,8 @@ export const PAID_COLLECTION_REPORTING: DisputeTemplate = {
     "Disputes collection accounts that have been paid but are not updated to reflect paid status.",
   successRate: 74,
   tone: "assertive",
-  fcraSection: ["?611(a)", "?623(a)(1)", "?623(a)(2)", "?623(b)"],
-  additionalLaws: ["FDCPA ?807 (False representations)"],
+  fcraSection: ["§611(a)", "§623(a)(1)", "§623(a)(2)", "§623(b)"],
+  additionalLaws: ["FDCPA §807 (False representations)"],
   requiredDocuments: [
     "Copy of credit report showing collection as unpaid",
     "Proof of payment (canceled check, bank statement, payment confirmation)",
@@ -550,51 +573,38 @@ export const PAID_COLLECTION_REPORTING: DisputeTemplate = {
     "Payment was very recent (allow 30-45 days for reporting)",
     "You dispute owing the debt at all",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[YOUR_ADDRESS]",
-    "[CITY_STATE_ZIP]",
-    "[DATE]",
-    "[BUREAU_NAME]",
-    "[BUREAU_ADDRESS]",
-    "[COLLECTION_AGENCY]",
-    "[ACCOUNT_NUMBER]",
-    "[ORIGINAL_CREDITOR]",
-    "[PAYMENT_DATE]",
-    "[PAYMENT_AMOUNT]",
-  ],
+  inputs: [required("COLLECTION_AGENCY"), required("ORIGINAL_CREDITOR"), required("PAYMENT_DATE"), required("PAYMENT_AMOUNT"), optional("SSN_LAST_4")],
+  itemInput: "COLLECTION_AGENCY",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Dispute - Paid Collection Incorrectly Reporting as Unpaid
 Collection Agency: [COLLECTION_AGENCY]
-Account Number: [ACCOUNT_NUMBER]
-SSN: XXX-XX-[LAST_4_SSN]
+Account number ending in: [ACCOUNT_LAST4]
+SSN: XXX-XX-[SSN_LAST_4]
 
 Dear Sir or Madam:
 
-I am writing pursuant to FCRA ?611(a) to dispute a collection account inaccurately reporting as unpaid.
+I am writing pursuant to FCRA §611(a) to dispute a collection account inaccurately reporting as unpaid.
 
 DISPUTED ACCOUNT DETAILS:
-? Collection Agency: [COLLECTION_AGENCY]
-? Account Number: [ACCOUNT_NUMBER]
-? Original Creditor: [ORIGINAL_CREDITOR]
-? Current Reported Status: UNPAID/OPEN COLLECTION
-? Correct Status: PAID IN FULL / $0 BALANCE
-? Payment Date: [PAYMENT_DATE]
-? Payment Amount: [PAYMENT_AMOUNT]
+• Collection Agency: [COLLECTION_AGENCY]
+• Account number ending in: [ACCOUNT_LAST4]
+• Original Creditor: [ORIGINAL_CREDITOR]
+• Current Reported Status: UNPAID/OPEN COLLECTION
+• Correct Status: PAID IN FULL / $0 BALANCE
+• Payment Date: [PAYMENT_DATE]
+• Payment Amount: [PAYMENT_AMOUNT]
 
 REASON FOR DISPUTE:
 I paid this account in full on [PAYMENT_DATE]. Despite this payment, my credit report continues to show this collection as unpaid with an outstanding balance. This is INACCURATE.
 
 LEGAL VIOLATIONS:
-1. FCRA ?623(a)(1) - Duty to provide accurate information
-2. FCRA ?623(a)(2) - Duty to update information after notice of dispute
+1. FCRA §623(a)(1) - Duty to provide accurate information
+2. FCRA §623(a)(2) - Duty to update information after notice of dispute
 
 DEMANDED ACTION:
 1. Investigate this dispute immediately
@@ -640,24 +650,17 @@ export const CHARGEOFF_AFTER_SETTLEMENT: DisputeTemplate = {
     "Settlement completed",
   ],
   whenNotToUse: ["Settlement did not include reporting terms"],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[CREDITOR_NAME]",
-    "[ACCOUNT_NUMBER]",
-    "[SETTLEMENT_DATE]",
-    "[SETTLEMENT_AMOUNT]",
-    "[AGREED_REPORTING_STATUS]",
-  ],
+  inputs: [required("CREDITOR_NAME"), required("SETTLEMENT_DATE"), required("SETTLEMENT_AMOUNT"), required("AGREED_REPORTING_STATUS")],
+  itemInput: "CREDITOR_NAME",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Dispute - Account Not Updated Per Settlement Agreement
-Creditor: [CREDITOR_NAME] | Account: [ACCOUNT_NUMBER]
+Creditor: [CREDITOR_NAME]
+Account number ending in: [ACCOUNT_LAST4]
 
 Dear Sir or Madam:
 
@@ -707,24 +710,18 @@ export const INACCURATE_PAYMENT_HISTORY: DisputeTemplate = {
     "Payments were actually late",
     "Disputing one-time late payment",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[CREDITOR_NAME]",
-    "[ACCOUNT_NUMBER]",
-    "[INCORRECT_LATE_PAYMENTS]",
-    "[CORRECT_PAYMENT_HISTORY]",
-  ],
+  inputs: [required("CREDITOR_NAME"), required("INCORRECT_LATE_PAYMENTS"), required("CORRECT_PAYMENT_HISTORY"), optional("SSN_LAST_4")],
+  itemInput: "CREDITOR_NAME",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Dispute - Inaccurate Payment History
-Creditor: [CREDITOR_NAME] | Account: [ACCOUNT_NUMBER]
-SSN: XXX-XX-[LAST_4_SSN]
+Creditor: [CREDITOR_NAME]
+Account number ending in: [ACCOUNT_LAST4]
+SSN: XXX-XX-[SSN_LAST_4]
 
 Dear Sir or Madam:
 
@@ -732,7 +729,7 @@ I am disputing inaccurate payment history under FCRA §611(a).
 
 DISPUTED INFORMATION:
 • Creditor: [CREDITOR_NAME]
-• Account Number: [ACCOUNT_NUMBER]
+• Account number ending in: [ACCOUNT_LAST4]
 • Reported Late Payments: [INCORRECT_LATE_PAYMENTS]
 • Actual Payment History: [CORRECT_PAYMENT_HISTORY]
 
@@ -792,24 +789,17 @@ export const MEDICAL_DEBT_UNDER_500: DisputeTemplate = {
     "Non-medical debt",
     "Medical debt reported before rule effective date",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[COLLECTION_AGENCY]",
-    "[ACCOUNT_NUMBER]",
-    "[MEDICAL_PROVIDER]",
-    "[DEBT_AMOUNT]",
-  ],
+  inputs: [required("COLLECTION_AGENCY"), required("MEDICAL_PROVIDER"), required("DEBT_AMOUNT")],
+  itemInput: "COLLECTION_AGENCY",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: DEMAND FOR REMOVAL - Medical Debt Under $500 - FCRA §605(a)(6)
 Collection Agency: [COLLECTION_AGENCY]
-Account Number: [ACCOUNT_NUMBER]
+Account number ending in: [ACCOUNT_LAST4]
 Original Provider: [MEDICAL_PROVIDER]
 Amount: [DEBT_AMOUNT]
 
@@ -819,7 +809,7 @@ I am writing to DEMAND the immediate removal of a medical collection debt that v
 
 PROTECTED DEBT DETAILS:
 • Collection Agency: [COLLECTION_AGENCY]
-• Account Number: [ACCOUNT_NUMBER]
+• Account number ending in: [ACCOUNT_LAST4]
 • Original Medical Provider: [MEDICAL_PROVIDER]
 • Debt Amount: [DEBT_AMOUNT]
 
@@ -886,26 +876,19 @@ export const STUDENT_LOAN_REHABILITATION: DisputeTemplate = {
     "Consolidated instead of rehabilitated",
     "Private student loans (different rules)",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[OLD_SERVICER]",
-    "[NEW_SERVICER]",
-    "[ACCOUNT_NUMBER]",
-    "[REHABILITATION_COMPLETION_DATE]",
-  ],
+  inputs: [required("OLD_SERVICER"), required("NEW_SERVICER"), required("REHABILITATION_COMPLETION_DATE"), optional("SSN_LAST_4")],
+  itemInput: "OLD_SERVICER",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Student Loan Rehabilitation Complete - Demand for Default Removal
 Original Servicer: [OLD_SERVICER]
 New Servicer: [NEW_SERVICER]
-Account Number: [ACCOUNT_NUMBER]
-SSN: XXX-XX-[LAST_4_SSN]
+Account number ending in: [ACCOUNT_LAST4]
+SSN: XXX-XX-[SSN_LAST_4]
 
 Dear Sir or Madam:
 
@@ -914,7 +897,7 @@ I am writing to demand removal of the default status from my student loan accoun
 REHABILITATION DETAILS:
 • Original Servicer: [OLD_SERVICER]
 • New Servicer: [NEW_SERVICER]
-• Account Number: [ACCOUNT_NUMBER]
+• Account number ending in: [ACCOUNT_LAST4]
 • Rehabilitation Completion Date: [REHABILITATION_COMPLETION_DATE]
 
 LEGAL BASIS FOR DEFAULT REMOVAL:
@@ -977,27 +960,19 @@ export const BANKRUPTCY_DISCHARGE: DisputeTemplate = {
     "Debt was not included in bankruptcy",
     "Debt type not dischargeable (student loans, some taxes)",
   ],
-  placeholders: [
-    "[YOUR_NAME]",
-    "[CREDITOR_NAME]",
-    "[ACCOUNT_NUMBER]",
-    "[BANKRUPTCY_CASE_NUMBER]",
-    "[DISCHARGE_DATE]",
-    "[BANKRUPTCY_COURT]",
-  ],
+  inputs: [required("BANKRUPTCY_CASE_NUMBER"), required("BANKRUPTCY_COURT"), required("CHAPTER_7_OR_13"), required("DISCHARGE_DATE"), required("LIST_OF_ACCOUNTS_WITH_ISSUES"), optional("SSN_LAST_4")],
+  itemInput: "LIST_OF_ACCOUNTS_WITH_ISSUES",
   template: `[YOUR_NAME]
 [YOUR_ADDRESS]
-[CITY_STATE_ZIP]
 [DATE]
 
-[BUREAU_NAME]
 [BUREAU_ADDRESS]
 
 Re: Bankruptcy Discharge - Accounts Not Properly Updated
 Case Number: [BANKRUPTCY_CASE_NUMBER]
 Discharge Date: [DISCHARGE_DATE]
 Court: [BANKRUPTCY_COURT]
-SSN: XXX-XX-[LAST_4_SSN]
+SSN: XXX-XX-[SSN_LAST_4]
 
 Dear Sir or Madam:
 
@@ -1060,22 +1035,4 @@ export const ALL_DISPUTE_TEMPLATES: DisputeTemplate[] = [
 // Helper function to get template by ID
 export function getTemplateById(id: string): DisputeTemplate | undefined {
   return ALL_DISPUTE_TEMPLATES.find((t) => t.id === id);
-}
-
-// Helper function to get templates by category
-export function getTemplatesByCategory(categoryId: string): DisputeTemplate[] {
-  const category = TEMPLATE_CATEGORIES.find((c) => c.id === categoryId);
-  if (!category) return [];
-  return category.templates
-    .map((id) => getTemplateById(id))
-    .filter((t): t is DisputeTemplate => t !== undefined);
-}
-
-// Helper function to get templates by success rate
-export function getTemplatesBySuccessRate(
-  minRate: number = 60,
-): DisputeTemplate[] {
-  return ALL_DISPUTE_TEMPLATES.filter((t) => t.successRate >= minRate).sort(
-    (a, b) => b.successRate - a.successRate,
-  );
 }

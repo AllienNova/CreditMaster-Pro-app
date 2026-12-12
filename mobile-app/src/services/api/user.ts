@@ -19,6 +19,29 @@ import type {
   PaginatedResponse,
 } from "./types";
 
+export type ErasureOutcome = "deleted" | "refused" | "partial" | "unconfirmed";
+
+/** Answers the route gives before it erases anything. */
+const REFUSED_BEFORE_ERASING = ["HTTP_400", "HTTP_403", "HTTP_429"];
+
+/**
+ * What a POST /privacy/delete answer says happened, read as the web page reads
+ * it. Nothing was erased only when the route refused before erasing or the
+ * cascade rolled back ("failed"). "partial": the data is gone, the sign-in is
+ * not, and deleting again finishes it. Anything else proves nothing: a lost
+ * answer, a 5xx, or a 401, which a deleted account also answers.
+ */
+export function erasureOutcome(res: ApiResponse<unknown>): ErasureOutcome {
+  if (res.success) return "deleted";
+  const code = res.error?.code ?? "";
+  if (REFUSED_BEFORE_ERASING.includes(code)) return "refused";
+  if (code !== "HTTP_500") return "unconfirmed";
+  const status = res.error?.details?.status;
+  if (status === "failed") return "refused";
+  if (status === "partial") return "partial";
+  return "unconfirmed";
+}
+
 // User Profile Endpoints
 export const userProfileApi = {
   /**
@@ -42,7 +65,7 @@ export const userProfileApi = {
         avatar_url?: string;
         role?: string;
         phone?: string;
-        address?: UserProfile["address"];
+        address?: unknown;
         created_at?: string;
         onboarding_completed?: boolean;
         subscription?: { tier?: string; status?: string } | null;
@@ -62,7 +85,8 @@ export const userProfileApi = {
             lastName: rest.join(" "),
             avatarUrl: p.avatar_url,
             phone: p.phone,
-            address: p.address,
+            // A TEXT column; anything else is not an address a letter can use.
+            address: typeof p.address === "string" ? p.address : undefined,
             createdAt: p.created_at ?? "",
             role: (p.role ?? "user") as UserProfile["role"],
             // Server-authoritative. UserProfile has declared this field all
@@ -102,7 +126,9 @@ export const userProfileApi = {
     if (updates.address !== undefined) body.address = updates.address;
     if (updates.avatarUrl !== undefined) body.avatar_url = updates.avatarUrl;
 
-    return api.patch<UserProfile>("/profile", body);
+    // Sent now or not at all: queued, it would go later with whichever session
+    // is signed in then, and the save would have been reported as failed.
+    return api.patch<UserProfile>("/profile", body, { offlineSupport: false });
   },
 
   /**
@@ -176,13 +202,13 @@ export const userProfileApi = {
   // was a 404 — and had the path been right it would still have been rejected
   // for the wrong key. A user asking to be forgotten was silently not forgotten.
   deleteAccount: (confirmation: string) =>
-    // offlineSupport: false — an erasure must happen now or visibly not at
-    // all; a queued delete replayed later would erase an account the user
-    // was told was kept.
+    // An erasure happens now or visibly not at all. Queued, a delete replayed
+    // later would erase an account the user was told was kept; retried after
+    // a lost answer, it meets the 401 of the account it already erased.
     api.post<{ success: boolean }>(
       "/privacy/delete",
       { confirm: confirmation },
-      { offlineSupport: false },
+      { offlineSupport: false, retryCount: 0 },
     ),
 
   /*

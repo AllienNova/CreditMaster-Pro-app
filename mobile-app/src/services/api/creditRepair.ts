@@ -579,7 +579,9 @@ export function mapWebAccount(raw: WebCreditAccount): CreditAccount {
 // mobile shape and preserves a null balance as null rather than a fabricated $0,
 // which would invent a paid-off account. `selected` is NOT part of this shape —
 // it is per-screen UI state the screen adds locally, never something the API
-// asserts.
+// asserts. `bureau` is the bureau whose report shows the item, null when it was
+// not recorded: a dispute goes to that bureau, since another answers "not on
+// our file".
 
 export type DisputableItemType = "account" | "inquiry";
 
@@ -589,6 +591,7 @@ export interface DisputableItem {
   status: string;
   balance: number | null; // null stays null — never a fabricated $0 (inquiries have no balance)
   type: DisputableItemType;
+  bureau: InquiryBureau | null;
 }
 
 /**
@@ -603,6 +606,7 @@ export interface WebDisputableItem {
   status?: string;
   balance?: number | null;
   type?: string;
+  bureau?: string | null;
 }
 
 // The item's origin: an "account" (a tradeline) or an "inquiry". Passed through
@@ -620,7 +624,8 @@ function normalizeDisputableType(type: string | undefined): DisputableItemType {
  * and `status` pass through, defaulting to an empty string rather than a made-up
  * value when absent. `balance` reuses normalizeNullableAmount: a real finite
  * number passes, while null / NaN / ±Infinity become null (never a fabricated
- * $0). `type` is normalized to the known two-value set. Nothing is fabricated.
+ * $0). `type` is normalized to the known two-value set, and `bureau` to one of
+ * the three bureau ids or null. Nothing is fabricated.
  */
 export function mapWebDisputableItem(raw: WebDisputableItem): DisputableItem {
   return {
@@ -629,6 +634,9 @@ export function mapWebDisputableItem(raw: WebDisputableItem): DisputableItem {
     status: raw.status ?? "",
     balance: normalizeNullableAmount(raw.balance),
     type: normalizeDisputableType(raw.type),
+    // The route sends null for a bureau it could not read; null here means
+    // "not recorded", and the screen offers such an item to every bureau.
+    bureau: normalizeBureau(raw.bureau ?? undefined) ?? null,
   };
 }
 

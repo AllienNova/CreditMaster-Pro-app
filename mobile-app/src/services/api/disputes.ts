@@ -4,10 +4,12 @@
  */
 
 import { api } from "./client";
+import type { InquiryBureau } from "./creditRepair";
 import type {
   Dispute,
   DisputeStatus,
   DisputeTemplate,
+  DisputeTemplateCategory,
   DisputeStrategy,
   DisputeReason,
   StrategyRecommendation,
@@ -37,10 +39,10 @@ export interface DisputeUpdateInput {
 // --- Web -> mobile adapter ---------------------------------------------------
 // The web GET /api/disputes route (src/app/api/disputes/route.ts, backed by
 // disputeServiceDB.mapToDispute) returns items shaped with `itemDescription`
-// and `reason` and NO `updatedAt`, whereas the mobile Dispute type expects
-// `creditorName`, `disputeReason`, and a required `updatedAt`. Left unmapped
-// those fields are `undefined` at runtime — which is why the disputes list
-// renders an empty description. This adapter bridges the two shapes.
+// and `reason`, whereas the mobile Dispute type expects `creditorName` and
+// `disputeReason`. Left unmapped those fields are `undefined` at runtime —
+// which is why the disputes list renders an empty description. This adapter
+// bridges the two shapes. The server sends no update time, so there is none.
 
 const MOBILE_DISPUTE_STATUSES: readonly DisputeStatus[] = [
   "draft",
@@ -69,7 +71,6 @@ export interface WebDispute {
   letterContent?: string;
   documents?: string[];
   createdAt: string;
-  updatedAt?: string;
   sentAt?: string;
   resolvedAt?: string;
   outcome?: Dispute["outcome"];
@@ -86,10 +87,8 @@ function normalizeDisputeStatus(status: string | undefined): DisputeStatus {
 
 /**
  * Map a web dispute payload onto the mobile Dispute shape. Web uses
- * `itemDescription`/`reason` and omits `updatedAt`; mobile uses
- * `creditorName`/`disputeReason` and requires `updatedAt` (fall back to
- * `createdAt`, the best available timestamp). No values are fabricated —
- * absent optional fields stay undefined.
+ * `itemDescription`/`reason`; mobile uses `creditorName`/`disputeReason`. No
+ * values are fabricated — absent optional fields stay undefined.
  */
 export function mapWebDispute(raw: WebDispute): Dispute {
   return {
@@ -104,13 +103,23 @@ export function mapWebDispute(raw: WebDispute): Dispute {
     letterContent: raw.letterContent,
     documents: raw.documents,
     createdAt: raw.createdAt,
-    updatedAt: raw.updatedAt ?? raw.createdAt,
     sentAt: raw.sentAt,
     resolvedAt: raw.resolvedAt,
     outcome: raw.outcome,
     responseDetails: raw.responseDetails,
     followUpDate: raw.followUpDate,
   };
+}
+
+/**
+ * One dispute from the server, adapted like getAll's items. Every route that
+ * answers with one dispute (create, the detail read, update, send) sends the web
+ * shape, and these were passed through raw, so the detail screen showed no
+ * creditor and no reason, and a new dispute joined the list without either.
+ */
+async function oneDispute(request: Promise<ApiResponse<WebDispute>>): Promise<ApiResponse<Dispute>> {
+  const { data, ...rest } = await request;
+  return rest.success && data ? { ...rest, data: mapWebDispute(data) } : rest;
 }
 
 // Dispute CRUD Endpoints
@@ -147,41 +156,45 @@ export const disputeApi = {
   /**
    * Get single dispute by ID
    */
-  getById: (disputeId: string) => api.get<Dispute>(`/disputes/${disputeId}`),
+  getById: (disputeId: string) => oneDispute(api.get<WebDispute>(`/disputes/${encodeURIComponent(disputeId)}`)),
 
   /**
    * Create a new dispute
    */
   create: (dispute: DisputeCreateInput) =>
-    api.post<Dispute>("/disputes", dispute),
+    oneDispute(api.post<WebDispute>("/disputes", dispute)),
 
   /**
    * Update an existing dispute
    */
   update: (disputeId: string, updates: DisputeUpdateInput) =>
-    api.patch<Dispute>(`/disputes/${disputeId}`, updates),
+    oneDispute(api.patch<WebDispute>(`/disputes/${encodeURIComponent(disputeId)}`, updates)),
 
   /**
    * Delete a dispute
    */
   delete: (disputeId: string) =>
-    api.delete<{ success: boolean }>(`/disputes/${disputeId}`),
+    api.delete<{ success: boolean }>(`/disputes/${encodeURIComponent(disputeId)}`),
 
   /**
    * Mark dispute as sent
    */
   markAsSent: (disputeId: string, sentDate?: string) =>
-    api.patch<Dispute>(`/disputes/${disputeId}/send`, {
-      sentDate: sentDate || new Date().toISOString(),
-    }),
+    oneDispute(
+      api.patch<WebDispute>(`/disputes/${encodeURIComponent(disputeId)}/send`, {
+        sentDate: sentDate || new Date().toISOString(),
+      }),
+    ),
 
   /**
    * Send dispute (alias for markAsSent)
    */
   send: (disputeId: string) =>
-    api.patch<Dispute>(`/disputes/${disputeId}/send`, {
-      sentDate: new Date().toISOString(),
-    }),
+    oneDispute(
+      api.patch<WebDispute>(`/disputes/${encodeURIComponent(disputeId)}/send`, {
+        sentDate: new Date().toISOString(),
+      }),
+    ),
 
   /**
    * Get dispute statistics
@@ -196,62 +209,102 @@ export const disputeApi = {
     }>("/disputes/stats"),
 };
 
+/** A strategy letter: the strategy's declared inputs and its recipient (ADR-0020). */
+export interface StrategyLetterRequest {
+  strategyId: string;
+  variables: Record<string, string>;
+  /** For a letter to a bureau. */
+  bureau?: InquiryBureau;
+  /** For a letter to a company: its mailing address. */
+  recipientAddress?: string;
+  /** The account's last four digits, for the reference line. */
+  accountNumber?: string;
+}
+
+/** A template letter: the template's declared inputs and the bureau it goes to (ADR-0020). */
+export interface TemplateLetterRequest {
+  templateId: string;
+  variables: Record<string, string>;
+  bureau: InquiryBureau;
+  /** The account's last four digits, for a template that names the account. */
+  accountNumber?: string;
+}
+
+/** What an AI-written dispute letter is written from (ADR-0019). */
+export interface AiLetterRequest {
+  bureau: InquiryBureau;
+  itemType?: string;
+  itemDescription: string;
+  /** Why the consumer disputes the item, in their words. */
+  reason: string;
+}
+
+// A letter can take the model well past the client's usual 30 seconds.
+const LETTER_TIMEOUT_MS = 120_000;
+
+/** The device's own day as YYYY-MM-DD, which the route accepts within UTC-12..+14. */
+function localCalendarDate(now: Date): string {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 // AI Letter Generation Endpoints
 export const disputeLetterApi = {
   /**
-   * Generate AI-powered dispute letter
-   */
-  generateAILetter: (disputeId: string) =>
-    api.post<{ letter: string; confidence: number }>(
-      `/disputes/${disputeId}/generate`,
-      { mode: "ai" },
-    ),
-
-  /**
-   * Generate letter from template
-   */
-  generateFromTemplate: (
-    templateId: string,
-    placeholders: Record<string, string>,
-  ) =>
-    api.post<{ letter: string; template: DisputeTemplate }>(
-      "/disputes/generate",
-      {
-        mode: "template",
-        templateId,
-        placeholders,
-      },
-    ),
-
-  /**
-   * Generate letter using strategy
-   */
-  /**
-   * POST /api/disputes/generate with mode "strategy".
+   * POST /api/disputes/generate in AI mode. The server signs the letter with
+   * the profile's name and mailing address and asks the model for the body
+   * only, so none of them is sent from here; it answers 422
+   * `profile_incomplete` when the profile cannot sign it.
    *
-   * The declared shape used to be `{ letter, strategy, nextSteps }`. The route
-   * returns none of those three: its payload is
-   * `{ disputeLetter, mode, model, complianceReview, disputeId, timestamp }`
-   * (src/app/api/disputes/generate/route.ts:188-198). Every consumer read
-   * `data.letter` and got undefined, so the generated letter never appeared.
+   * A letter costs credits, so the request is never queued offline or retried:
+   * a replay could write and charge for a letter nobody sees.
    */
-  generateFromStrategy: (
-    strategyId: string,
-    variables: Record<string, string>,
-  ) =>
+  writeAiLetter: (request: AiLetterRequest) =>
+    api.post<{ disputeLetter: string; mode: "ai"; timestamp: string }>(
+      "/disputes/generate",
+      { mode: "ai", ...request, letterDate: localCalendarDate(new Date()) },
+      { offlineSupport: false, retryCount: 0, timeout: LETTER_TIMEOUT_MS },
+    ),
+
+  /**
+   * POST /api/disputes/generate in template mode: the server fills the
+   * template's declared inputs and its frame (the profile's name and address,
+   * the date, the bureau's dispute address) and calls no model, so it costs
+   * nothing; it answers 422 `profile_incomplete` when the profile cannot sign.
+   * Never queued offline: a replay writes a letter for a screen that is gone.
+   */
+  writeTemplateLetter: ({ templateId, ...request }: TemplateLetterRequest) =>
     api.post<{
       disputeLetter: string;
-      mode: string;
-      model?: string;
-      complianceReview?: unknown;
-      disputeId?: string;
-      persistenceWarning?: boolean;
-      timestamp?: string;
-    }>("/disputes/generate", {
-      mode: "strategy",
-      strategyId,
-      variables,
-    }),
+      mode: "template";
+      template: { id: string; name: string };
+      timestamp: string;
+    }>(
+      "/disputes/generate",
+      { mode: "template", templateId, ...request, letterDate: localCalendarDate(new Date()) },
+      { offlineSupport: false },
+    ),
+
+  /**
+   * POST /api/disputes/generate in strategy mode: the model writes the body
+   * from the strategy's declared inputs, and the server signs and addresses
+   * it. It writes a letter and files nothing.
+   *
+   * A letter costs credits, so the request is never queued offline or retried:
+   * a replay could write and charge for a letter nobody sees.
+   */
+  writeStrategyLetter: ({ strategyId, ...request }: StrategyLetterRequest) =>
+    api.post<{
+      disputeLetter: string;
+      mode: "strategy";
+      strategy: { id: string; name: string };
+      timestamp: string;
+    }>(
+      "/disputes/generate",
+      { mode: "strategy", strategyId, ...request, letterDate: localCalendarDate(new Date()) },
+      { offlineSupport: false, retryCount: 0, timeout: LETTER_TIMEOUT_MS },
+    ),
 
   /**
    * Get strategy recommendations based on scenario
@@ -273,7 +326,7 @@ export const disputeLetterApi = {
    * Save generated letter to dispute
    */
   saveLetter: (disputeId: string, letterContent: string) =>
-    api.patch<Dispute>(`/disputes/${disputeId}`, { letterContent }),
+    api.patch<Dispute>(`/disputes/${encodeURIComponent(disputeId)}`, { letterContent }),
 };
 
 // Templates and Strategies Endpoints
@@ -282,10 +335,8 @@ export const disputeResourcesApi = {
    * Get all available templates
    */
   getTemplates: (category?: string) =>
-    // WebDisputeTemplate, not DisputeTemplate — the server shape. Map it with
-    // mapWebDisputeTemplate; only four field names overlap.
-    api.get<{ templates: WebDisputeTemplate[] }>(
-      `/disputes/templates${category ? `?category=${category}` : ""}`,
+    api.get<{ templates: DisputeTemplate[]; categories: DisputeTemplateCategory[] }>(
+      `/disputes/templates${category ? `?category=${encodeURIComponent(category)}` : ""}`,
       { enableCache: true, cacheTime: 30 * 60 * 1000 }, // Cache for 30 minutes
     ),
 
@@ -293,14 +344,14 @@ export const disputeResourcesApi = {
    * Get single template by ID
    */
   getTemplate: (templateId: string) =>
-    api.get<DisputeTemplate>(`/disputes/templates/${templateId}`),
+    api.get<{ template: DisputeTemplate }>(`/disputes/templates/${encodeURIComponent(templateId)}`),
 
   /**
    * Get all available strategies
    */
   getStrategies: (difficulty?: string) =>
     api.get<{ strategies: DisputeStrategy[] }>(
-      `/disputes/strategies${difficulty ? `?difficulty=${difficulty}` : ""}`,
+      `/disputes/strategies${difficulty ? `?difficulty=${encodeURIComponent(difficulty)}` : ""}`,
       { enableCache: true, cacheTime: 30 * 60 * 1000 },
     ),
 
@@ -315,7 +366,7 @@ export const disputeResourcesApi = {
    */
   getStrategy: (strategyId: string) =>
     api.get<{ strategy: DisputeStrategy }>(
-      `/disputes/strategies/${strategyId}`,
+      `/disputes/strategies/${encodeURIComponent(strategyId)}`,
     ),
 
   /**
@@ -477,50 +528,4 @@ export function summarizeDisputes(disputes: Dispute[]): DisputeAnalytics {
     .map(([month, e]) => ({ month, filed: e.filed, resolved: e.resolved }));
 
   return { stats, byType, monthly };
-}
-
-/**
- * The dispute-templates contract, reconciled.
- *
- * The server and the mobile app disagreed about what a template IS. The route
- * serves DISPUTE_TEMPLATES from src/lib/disputes/dispute-service.ts:23-31 —
- * `{ id, name, category, description, successRate, template, variables }`.
- * The mobile DisputeTemplate declares
- * `{ id, name, category, scenario, successRate, tone, letterText,
- *    requiredDocuments, placeholders, bestPractices }`.
- *
- * Only four names overlap. The screen rendered `tone`, `scenario` and
- * `requiredDocuments`, none of which the server sends — it worked solely
- * because a LOCAL_TEMPLATES fixture supplied them, and a successful fetch
- * would have replaced them with undefined.
- *
- * So map what corresponds and leave the rest ABSENT rather than defaulted:
- * `tone` is a real editorial property of a letter and inventing "formal" for
- * every template would be a claim about the letter's voice that nothing made.
- */
-export interface WebDisputeTemplate {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  successRate: number;
-  template: string;
-  variables: string[];
-}
-
-export function mapWebDisputeTemplate(t: WebDisputeTemplate): DisputeTemplate {
-  return {
-    id: t.id,
-    name: t.name,
-    category: t.category,
-    // `description` and `scenario` are the same idea under two names: what
-    // this letter is for.
-    scenario: t.description,
-    successRate: t.successRate,
-    letterText: t.template,
-    placeholders: t.variables ?? [],
-    // tone, requiredDocuments and bestPractices have no server source. Left
-    // undefined so the screen can omit the row instead of asserting a value.
-    requiredDocuments: [],
-  };
 }

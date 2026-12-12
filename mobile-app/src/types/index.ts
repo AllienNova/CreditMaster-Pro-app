@@ -6,6 +6,8 @@ export interface User {
   firstName?: string;
   lastName?: string;
   phone?: string;
+  /** The mailing address letters carry as their return address, one line per line (profiles.address). */
+  address?: string;
   dateOfBirth?: string;
   avatar_url?: string;
   subscription_tier: "free" | "basic" | "premium" | "enterprise";

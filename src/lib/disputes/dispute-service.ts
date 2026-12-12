@@ -11,18 +11,11 @@
  * - Advanced strategy integration
  */
 
-import {
-  ALL_DISPUTE_TEMPLATES,
-  getTemplateById,
-  getTemplatesBySuccessRate,
-  type DisputeTemplate,
-} from "../prompts/dispute-templates";
 
 import {
   ALL_ADVANCED_STRATEGIES,
   getStrategyById,
   recommendStrategy,
-  generateStrategyPrompt,
   type AdvancedStrategy,
   type StrategyTracking,
 } from "./advanced-strategies";
@@ -406,69 +399,6 @@ class DisputeService {
   }
 
   // ============================================================================
-  // TEMPLATE INTEGRATION
-  // ============================================================================
-
-  /**
-   * Get all available dispute templates
-   */
-  getAvailableTemplates(): DisputeTemplate[] {
-    return ALL_DISPUTE_TEMPLATES;
-  }
-
-  /**
-   * Get template by ID
-   */
-  getTemplate(templateId: string): DisputeTemplate | undefined {
-    return getTemplateById(templateId);
-  }
-
-  /**
-   * Get recommended templates based on success rate
-   */
-  getRecommendedTemplates(minSuccessRate: number = 60): DisputeTemplate[] {
-    return getTemplatesBySuccessRate(minSuccessRate);
-  }
-
-  /**
-   * Create dispute from template
-   */
-  createDisputeFromTemplate(
-    userId: string,
-    bureau: Bureau,
-    templateId: string,
-    placeholderValues: Record<string, string>,
-    evidence?: string[],
-  ): Dispute | null {
-    const template = getTemplateById(templateId);
-    if (!template) return null;
-
-    // Replace placeholders in template
-    let letterContent = template.template;
-    for (const [key, value] of Object.entries(placeholderValues)) {
-      letterContent = letterContent.replace(
-        new RegExp(`\\[${key}\\]`, "g"),
-        value,
-      );
-    }
-
-    const dispute = this.createDispute(
-      userId,
-      bureau,
-      template.scenario,
-      template.description,
-      template.name,
-      letterContent,
-      evidence,
-    );
-
-    // Add template reference
-    dispute.templateId = templateId;
-
-    return dispute;
-  }
-
-  // ============================================================================
   // STRATEGY INTEGRATION
   // ============================================================================
 
@@ -563,23 +493,6 @@ class DisputeService {
   }
 
   /**
-   * Generate AI prompt for strategy-based letter
-   */
-  generateStrategyLetter(
-    disputeId: string,
-    variables: Record<string, string>,
-  ): string | null {
-    const dispute = this.disputes.get(disputeId);
-    if (!dispute || !dispute.strategyId) return null;
-
-    try {
-      return generateStrategyPrompt(dispute.strategyId, variables);
-    } catch {
-      return null;
-    }
-  }
-
-  /**
    * Get strategy tracking data for analytics
    */
   getStrategyAnalytics(userId: string): {
@@ -641,19 +554,11 @@ class DisputeService {
 export const disputeService = new DisputeService();
 export default disputeService;
 
-// Re-export types and functions from templates and strategies
-export {
-  ALL_DISPUTE_TEMPLATES,
-  getTemplateById,
-  getTemplatesBySuccessRate,
-  type DisputeTemplate,
-} from "../prompts/dispute-templates";
-
+// Re-export types and functions from strategies
 export {
   ALL_ADVANCED_STRATEGIES,
   getStrategyById,
   recommendStrategy,
-  generateStrategyPrompt,
   type AdvancedStrategy,
   type StrategyTracking,
 } from "./advanced-strategies";

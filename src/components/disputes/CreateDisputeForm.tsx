@@ -1,9 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bureau } from "@/lib/disputes/dispute-service";
 import { useAuth } from "@/hooks/useAuth";
+import { AI_LETTER_LIMITS } from "@/lib/disputes/ai-letter-limits";
+import { requestAiLetter } from "@/lib/disputes/ai-letter-client";
+import ReportItemPicker, {
+  isOnReportOf,
+  prefillFor,
+  useReportItems,
+  type ReportItem,
+  type ReportItems,
+} from "./ReportItemPicker";
 
 interface FormData {
   bureau: Bureau | "";
@@ -11,15 +21,57 @@ interface FormData {
   itemDescription: string;
   reason: string;
   letterContent: string;
-  userInfo: {
-    name: string;
-    address: string;
-  };
+  /** Printed on the letter as "account ending in"; never sent to the model. */
+  accountLast4: string;
+}
+
+interface Failure {
+  message: string;
+  /** The letter cannot be signed until the profile has a name and address. */
+  needsProfile: boolean;
+}
+
+/** POST /api/disputes answers `{ success, data: dispute }` or `{ success: false, error }`. */
+interface DisputeAnswer {
+  data?: { id?: unknown } | null;
+  error?: unknown;
+}
+
+type Filing = { filed: true; id: string } | { filed: false; error: string | null };
+
+async function postDispute(form: FormData): Promise<Filing> {
+  try {
+    const response = await fetch("/api/disputes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        bureau: form.bureau,
+        itemType: form.itemType,
+        itemDescription: form.itemDescription,
+        reason: form.reason,
+        letterContent: form.letterContent,
+      }),
+    });
+    const body = (await response.json()) as DisputeAnswer;
+    const id = body.data?.id;
+    if (response.ok && typeof id === "string") return { filed: true, id };
+    return { filed: false, error: typeof body.error === "string" ? body.error : null };
+  } catch {
+    // No answer, or one that is not the route's JSON.
+    return { filed: false, error: null };
+  }
+}
+
+/** What a letter is written from: it is this dispute's letter only while these hold. */
+function letterSource(form: FormData): string {
+  return JSON.stringify([form.bureau, form.itemType, form.itemDescription, form.reason, form.accountLast4]);
 }
 
 export default function CreateDisputeForm() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
+  const { reportItems, retry: retryReportItems } = useReportItems(user?.id);
+  const [pickedItem, setPickedItem] = useState<ReportItem | null>(null);
   const [currentStep, setCurrentStep] = useState(1);
   const [formData, setFormData] = useState<FormData>({
     bureau: "",
@@ -27,13 +79,21 @@ export default function CreateDisputeForm() {
     itemDescription: "",
     reason: "",
     letterContent: "",
-    userInfo: {
-      name: "",
-      address: "",
-    },
+    accountLast4: "",
   });
+  const [letterWrittenFor, setLetterWrittenFor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
+  // Counts failures, so the same message twice is a new alert, announced again.
+  const [failures, setFailures] = useState(0);
+  const fail = (message: string, needsProfile = false) => {
+    setError({ message, needsProfile });
+    setFailures((count) => count + 1);
+  };
+  // The letter written for what the form says now. Changing what it was
+  // written from leaves no letter, rather than one about another dispute.
+  const currentLetter =
+    letterWrittenFor === letterSource(formData) ? formData.letterContent : "";
 
   const totalSteps = 5;
 
@@ -44,10 +104,24 @@ export default function CreateDisputeForm() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const updateUserInfo = (field: string, value: string) => {
+  // A bureau corrects only its own report, so moving the dispute to a bureau
+  // that does not report the picked item drops the item and what it filled in.
+  const chooseBureau = (bureau: Bureau) => {
+    if (pickedItem && !isOnReportOf(pickedItem, bureau)) {
+      setPickedItem(null);
+      setFormData((prev) => ({ ...prev, bureau, itemType: "", itemDescription: "" }));
+      return;
+    }
+    updateFormData("bureau", bureau);
+  };
+
+  const pickReportItem = (item: ReportItem) => {
+    const prefill = prefillFor(item);
+    setPickedItem(item);
     setFormData((prev) => ({
       ...prev,
-      userInfo: { ...prev.userInfo, [field]: value },
+      itemType: prefill.itemType ?? prev.itemType,
+      itemDescription: prefill.itemDescription,
     }));
   };
 
@@ -67,33 +141,29 @@ export default function CreateDisputeForm() {
     switch (step) {
       case 1:
         if (!formData.bureau) {
-          setError("Please select a bureau");
+          fail("Please select a bureau");
           return false;
         }
         return true;
       case 2:
         if (!formData.itemType.trim()) {
-          setError("Please enter the item type");
+          fail("Please enter the item type");
           return false;
         }
         if (!formData.itemDescription.trim()) {
-          setError("Please enter the item description");
+          fail("Please enter the item description");
           return false;
         }
         return true;
       case 3:
         if (!formData.reason.trim()) {
-          setError("Please enter the dispute reason");
+          fail("Please enter the dispute reason");
           return false;
         }
         return true;
       case 4:
-        if (!formData.userInfo.name.trim()) {
-          setError("Please enter your name");
-          return false;
-        }
-        if (!formData.userInfo.address.trim()) {
-          setError("Please enter your address");
+        if (formData.accountLast4 && !/^\d{4}$/.test(formData.accountLast4)) {
+          fail("Enter the last four digits of the account number");
           return false;
         }
         return true;
@@ -102,110 +172,49 @@ export default function CreateDisputeForm() {
     }
   };
 
-  const generateLetter = async () => {
+  // The letter is signed from the profile; the model writes its body (ADR-0019).
+  const generateLetter = async (bureau: Bureau) => {
+    if (!validateStep(4)) return;
     setLoading(true);
     setError(null);
-
-    try {
-      const response = await fetch("/api/disputes/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          creditReport: {
-            accounts: [],
-          },
-          disputeReason: `${formData.itemType}: ${formData.itemDescription}. Reason: ${formData.reason}`,
-          userInfo: formData.userInfo,
-          reviewCompliance: true,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!data.success) {
-        throw new Error(data.error || "Failed to generate letter");
-      }
-
-      updateFormData("letterContent", data.data.disputeLetter);
-      nextStep();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to generate letter",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const saveDraft = async () => {
-    if (!user) {
-      setError("You must be logged in to save a draft");
+    const writtenFor = letterSource(formData);
+    const answer = await requestAiLetter({
+      bureau,
+      itemType: formData.itemType,
+      itemDescription: formData.itemDescription,
+      reason: formData.reason,
+      accountLast4: formData.accountLast4,
+    });
+    setLoading(false);
+    if (!answer.written) {
+      fail(answer.message, answer.needsProfile);
       return;
     }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch("/api/disputes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bureau: formData.bureau,
-          itemType: formData.itemType,
-          itemDescription: formData.itemDescription,
-          reason: formData.reason,
-          letterContent:
-            formData.letterContent || "Draft - Letter not generated yet",
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to save draft");
-      }
-
-      const data = await response.json();
-      router.push(`/disputes/${data.dispute.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save draft");
-    } finally {
-      setLoading(false);
-    }
+    updateFormData("letterContent", answer.letter);
+    setLetterWrittenFor(writtenFor);
+    setCurrentStep(5);
   };
 
-  const submitDispute = async () => {
-    if (!user) {
-      setError("You must be logged in to submit a dispute");
-      return;
-    }
-
+  const fileDispute = async (failure: string) => {
     setLoading(true);
     setError(null);
-
-    try {
-      const response = await fetch("/api/disputes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bureau: formData.bureau,
-          itemType: formData.itemType,
-          itemDescription: formData.itemDescription,
-          reason: formData.reason,
-          letterContent: formData.letterContent,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to create dispute");
-      }
-
-      const data = await response.json();
-      router.push(`/disputes/${data.dispute.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create dispute");
-    } finally {
-      setLoading(false);
+    const filing = await postDispute({ ...formData, letterContent: currentLetter });
+    if (filing.filed) {
+      // Stays busy while the page leaves: a second click would file a second dispute.
+      router.push(`/disputes/${filing.id}`);
+      return;
     }
+    fail(filing.error ?? failure);
+    setLoading(false);
+  };
+
+  // The route refuses a dispute without a reason, as does `disputes.reason NOT NULL`.
+  const saveDraft = () => {
+    if (validateStep(3)) void fileDispute("We couldn't save the draft. Try again.");
+  };
+
+  const submitDispute = () => {
+    void fileDispute("We couldn't create the dispute. Try again.");
   };
 
   if (authLoading) {
@@ -219,6 +228,8 @@ export default function CreateDisputeForm() {
       </div>
     );
   }
+
+  const { bureau } = formData;
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
@@ -259,21 +270,42 @@ export default function CreateDisputeForm() {
 
       {/* Error Message */}
       {error && (
-        <div className="mx-8 mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-          {error}
+        <div
+          key={failures}
+          role="alert"
+          className="mx-8 mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700"
+        >
+          {error.message}
+          {error.needsProfile && (
+            <>
+              {" "}
+              <Link href="/settings/profile" className="font-medium underline">
+                Open Settings → Profile
+              </Link>
+            </>
+          )}
         </div>
       )}
+
+      {/* Rendered at every step, so the letter's arrival is announced. */}
+      <p role="status" className="mx-8 text-sm text-gray-600 dark:text-slate-300">
+        {currentStep === 5 && currentLetter.trim()
+          ? "Your letter is written. Read it before you create the dispute."
+          : ""}
+      </p>
 
       {/* Form Steps */}
       <div className="px-8 pb-8">
         {currentStep === 1 && (
-          <Step1Bureau
-            bureau={formData.bureau}
-            onChange={(value) => updateFormData("bureau", value)}
-          />
+          <Step1Bureau bureau={formData.bureau} onChange={chooseBureau} />
         )}
-        {currentStep === 2 && (
+        {currentStep === 2 && formData.bureau && (
           <Step2ItemInfo
+            bureau={formData.bureau}
+            reportItems={reportItems}
+            pickedItemId={pickedItem?.id ?? null}
+            onPick={pickReportItem}
+            onRetry={retryReportItems}
             itemType={formData.itemType}
             itemDescription={formData.itemDescription}
             onChangeType={(value) => updateFormData("itemType", value)}
@@ -288,20 +320,18 @@ export default function CreateDisputeForm() {
             onChange={(value) => updateFormData("reason", value)}
           />
         )}
-        {currentStep === 4 && (
-          <Step4UserInfo
-            name={formData.userInfo.name}
-            address={formData.userInfo.address}
-            onChangeName={(value) => updateUserInfo("name", value)}
-            onChangeAddress={(value) => updateUserInfo("address", value)}
+        {currentStep === 4 && bureau && (
+          <Step4Letter
+            accountLast4={formData.accountLast4}
+            onChangeAccountLast4={(value) => updateFormData("accountLast4", value)}
             loading={loading}
-            onGenerate={generateLetter}
+            onGenerate={() => void generateLetter(bureau)}
           />
         )}
         {currentStep === 5 && (
           <Step5Review
             formData={formData}
-            letterContent={formData.letterContent}
+            letterContent={currentLetter}
             onEdit={(value) => updateFormData("letterContent", value)}
           />
         )}
@@ -321,7 +351,7 @@ export default function CreateDisputeForm() {
           )}
         </div>
         <div className="flex gap-3">
-          {currentStep < 5 && currentStep > 1 && (
+          {currentStep < 5 && currentStep > 2 && (
             <button
               onClick={saveDraft}
               disabled={loading}
@@ -421,11 +451,21 @@ function Step1Bureau({
 
 // Step 2: Item Information
 function Step2ItemInfo({
+  bureau,
+  reportItems,
+  pickedItemId,
+  onPick,
+  onRetry,
   itemType,
   itemDescription,
   onChangeType,
   onChangeDescription,
 }: {
+  bureau: Bureau;
+  reportItems: ReportItems;
+  pickedItemId: string | null;
+  onPick: (item: ReportItem) => void;
+  onRetry: () => void;
   itemType: string;
   itemDescription: string;
   onChangeType: (value: string) => void;
@@ -450,15 +490,28 @@ function Step2ItemInfo({
         Item Information
       </h2>
       <p className="text-gray-600 dark:text-slate-300 mb-6">
-        Provide details about the item you're disputing
+        Pick the item on your report that you are disputing, or describe it
+        yourself.
       </p>
+
+      <ReportItemPicker
+        bureau={bureau}
+        reportItems={reportItems}
+        pickedItemId={pickedItemId}
+        onPick={onPick}
+        onRetry={onRetry}
+      />
 
       <div className="space-y-6">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+          <label
+            htmlFor="dispute-item-type"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+          >
             Item Type
           </label>
           <select
+            id="dispute-item-type"
             value={itemType}
             onChange={(e) => onChangeType(e.target.value)}
             className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -473,16 +526,29 @@ function Step2ItemInfo({
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+          <label
+            htmlFor="dispute-item-description"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+          >
             Item Description
           </label>
           <textarea
+            id="dispute-item-description"
+            aria-describedby="dispute-item-description-help"
             value={itemDescription}
             onChange={(e) => onChangeDescription(e.target.value)}
             rows={4}
-            placeholder="Describe the item in detail (e.g., 'Chase Credit Card ending in 1234, opened 01/2020, current balance $5,000')"
+            maxLength={AI_LETTER_LIMITS.itemDescription}
+            placeholder="e.g. Chase credit card, reported 30 days late in March 2024"
             className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
+          <p
+            id="dispute-item-description-help"
+            className="mt-2 text-sm text-gray-500 dark:text-slate-400"
+          >
+            Leave out account numbers: you can add the last four digits when
+            you write the letter.
+          </p>
         </div>
       </div>
     </div>
@@ -516,15 +582,19 @@ function Step3Reason({
         Dispute Reason
       </h2>
       <p className="text-gray-600 dark:text-slate-300 mb-6">
-        Explain why you're disputing this item
+        Explain why you are disputing this item
       </p>
 
       <div className="space-y-6">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+          <label
+            htmlFor="dispute-common-reason"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+          >
             Common Reasons (Optional)
           </label>
           <select
+            id="dispute-common-reason"
             onChange={(e) => {
               if (e.target.value) {
                 onChange(e.target.value);
@@ -542,13 +612,18 @@ function Step3Reason({
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+          <label
+            htmlFor="dispute-reason"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+          >
             Detailed Reason
           </label>
           <textarea
+            id="dispute-reason"
             value={reason}
             onChange={(e) => onChange(e.target.value)}
             rows={6}
+            maxLength={AI_LETTER_LIMITS.reason}
             placeholder="Provide a detailed explanation of why this item is inaccurate or incomplete..."
             className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
@@ -562,62 +637,68 @@ function Step3Reason({
   );
 }
 
-// Step 4: User Info & Generate
-function Step4UserInfo({
-  name,
-  address,
-  onChangeName,
-  onChangeAddress,
+// Step 4: Write the letter. Who signs it comes from the profile (ADR-0019).
+function Step4Letter({
+  accountLast4,
+  onChangeAccountLast4,
   loading,
   onGenerate,
 }: {
-  name: string;
-  address: string;
-  onChangeName: (value: string) => void;
-  onChangeAddress: (value: string) => void;
+  accountLast4: string;
+  onChangeAccountLast4: (value: string) => void;
   loading: boolean;
   onGenerate: () => void;
 }) {
   return (
     <div className="py-6">
       <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-2">
-        Your Information
+        Your Letter
       </h2>
       <p className="text-gray-600 dark:text-slate-300 mb-6">
-        Provide your information for the dispute letter
+        Your letter is signed with the name in your profile, and the address
+        there is its return address.{" "}
+        <Link
+          href="/settings/profile"
+          className="font-medium text-blue-700 dark:text-blue-300 underline"
+        >
+          Check them in Settings → Profile
+        </Link>
       </p>
 
       <div className="space-y-6">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-            Full Name
+          <label
+            htmlFor="dispute-account-last4"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+          >
+            Last four digits of the account (optional)
           </label>
           <input
+            id="dispute-account-last4"
+            aria-describedby="dispute-account-last4-help"
             type="text"
-            value={name}
-            onChange={(e) => onChangeName(e.target.value)}
-            placeholder="John Doe"
-            className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={4}
+            pattern="[0-9]{4}"
+            value={accountLast4}
+            onChange={(e) => onChangeAccountLast4(e.target.value)}
+            disabled={loading}
+            className="w-32 px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-            Address
-          </label>
-          <textarea
-            value={address}
-            onChange={(e) => onChangeAddress(e.target.value)}
-            rows={3}
-            placeholder="123 Main St&#10;Anytown, ST 12345"
-            className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          />
+          <p
+            id="dispute-account-last4-help"
+            className="mt-2 text-sm text-gray-500 dark:text-slate-400"
+          >
+            The letter names the account by these digits only. They are not
+            sent to the AI that writes it.
+          </p>
         </div>
 
         <div className="pt-4">
           <button
             onClick={onGenerate}
-            disabled={loading || !name.trim() || !address.trim()}
+            disabled={loading}
             className="w-full px-6 py-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-lg"
           >
             {loading ? (
@@ -717,10 +798,14 @@ function Step5Review({
 
         {/* Letter */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+          <label
+            htmlFor="dispute-letter"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+          >
             Dispute Letter (Editable)
           </label>
           <textarea
+            id="dispute-letter"
             value={letterContent}
             onChange={(e) => onEdit(e.target.value)}
             rows={15}

@@ -519,67 +519,6 @@ describe("DisputeService", () => {
   });
 
   // --------------------------------------------------------------------------
-  // Template integration
-  // --------------------------------------------------------------------------
-
-  describe("getAvailableTemplates", () => {
-    it("returns non-empty array", () => {
-      expect(disputeService.getAvailableTemplates().length).toBeGreaterThan(0);
-    });
-  });
-
-  describe("getTemplate", () => {
-    it("returns template for known id", () => {
-      const tpl = disputeService.getTemplate("unauthorized_hard_inquiry");
-      expect(tpl).toBeDefined();
-      expect(tpl!.id).toBe("unauthorized_hard_inquiry");
-    });
-
-    it("returns undefined for unknown id", () => {
-      expect(disputeService.getTemplate("not_a_real_template")).toBeUndefined();
-    });
-  });
-
-  describe("getRecommendedTemplates", () => {
-    it("returns templates with successRate >= threshold", () => {
-      const templates = disputeService.getRecommendedTemplates(70);
-      expect(templates.every((t) => t.successRate >= 70)).toBe(true);
-    });
-  });
-
-  describe("createDisputeFromTemplate", () => {
-    it("returns null for unknown template id", () => {
-      const result = disputeService.createDisputeFromTemplate(
-        uid(), "experian", "nonexistent_template", {},
-      );
-      expect(result).toBeNull();
-    });
-
-    it("creates a dispute with templateId set", () => {
-      const d = disputeService.createDisputeFromTemplate(
-        uid(), "experian", "unauthorized_hard_inquiry", {
-          CREDITOR_NAME: "Acme Bank",
-          INQUIRY_DATE: "2025-01-15",
-          YOUR_NAME: "Jane Doe",
-        },
-      );
-      expect(d).not.toBeNull();
-      expect(d!.templateId).toBe("unauthorized_hard_inquiry");
-    });
-
-    it("replaces placeholder values in letter content", () => {
-      const d = disputeService.createDisputeFromTemplate(
-        uid(), "experian", "unauthorized_hard_inquiry", {
-          CREDITOR_NAME: "TestBank",
-          INQUIRY_DATE: "2025-01-01",
-          YOUR_NAME: "John Smith",
-        },
-      );
-      expect(d!.letterContent).not.toContain("[CREDITOR_NAME]");
-    });
-  });
-
-  // --------------------------------------------------------------------------
   // Strategy integration
   // --------------------------------------------------------------------------
 

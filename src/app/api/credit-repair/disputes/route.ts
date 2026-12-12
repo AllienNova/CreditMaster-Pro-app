@@ -1,24 +1,16 @@
 /**
- * Disputes API Route
+ * GET /api/credit-repair/disputes - the signed-in user's disputes, filtered by
+ * status, bureau or strategy, with their statistics.
  *
- * GET /api/credit-repair/disputes - Get all disputes for user
- * POST /api/credit-repair/disputes - Create new dispute
- *
- * Features:
- * - Full CRUD operations
- * - Database integration
- * - Authentication required
- * - Input validation
- * - Filtering and pagination
- * - Error handling
- * - Audit logging
+ * Disputes and their letters are created through POST /api/disputes, the one
+ * writer (ADR-0019). This route's POST wrote letters through a retired
+ * whole-letter model call: free, signed with the email address, and sent the
+ * full account number to the model. Its only client never reached it (slice 9d).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
-import { disputeService } from "@/lib/credit-repair";
-import type { DisputeItem } from "@/lib/credit-repair";
 import { db } from "@/lib/credit-repair/db";
 import { auditLogger } from "@/lib/security/audit-logging";
 import type {
@@ -109,155 +101,6 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
     return NextResponse.json(
       { error: "Failed to get disputes" },
-      { status: 500 },
-    );
-  }
-});
-
-/**
- * POST /api/credit-repair/disputes
- * Create new dispute with AI-generated letter
- */
-export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
-  try {
-    // 2. Parse and validate input
-    const body = await request.json();
-    const {
-      itemType,
-      itemDescription,
-      creditorName,
-      accountNumber,
-      balance,
-      inaccuracyType,
-      strategy,
-      bureau,
-      generateLetter = true,
-    } = body;
-
-    // Validate required fields
-    if (
-      !itemType ||
-      !itemDescription ||
-      !inaccuracyType ||
-      !strategy ||
-      !bureau
-    ) {
-      return NextResponse.json(
-        {
-          error: "Missing required fields",
-          required: [
-            "itemType",
-            "itemDescription",
-            "inaccuracyType",
-            "strategy",
-            "bureau",
-          ],
-        },
-        { status: 400 },
-      );
-    }
-
-    // Validate enum values
-    const validStrategies: DisputeStrategy[] = [
-      "basic_dispute",
-      "debt_validation",
-      "method_of_verification",
-      "procedural_violation",
-      "statute_of_limitations",
-      "identity_theft",
-      "mixed_file",
-      "creditor_direct",
-      "goodwill",
-      "pay_for_delete",
-    ];
-
-    if (!validStrategies.includes(strategy)) {
-      return NextResponse.json(
-        { error: "Invalid strategy", validStrategies },
-        { status: 400 },
-      );
-    }
-
-    const validBureaus: Bureau[] = ["experian", "equifax", "transunion"];
-    if (!validBureaus.includes(bureau)) {
-      return NextResponse.json(
-        { error: "Invalid bureau", validBureaus },
-        { status: 400 },
-      );
-    }
-
-    const letterInput: DisputeItem = {
-      id: "temp_dispute",
-      userId: user.id,
-      itemType: (itemType as DisputeItem["itemType"]) || "account",
-      bureau,
-      itemDescription,
-      inaccuracyType,
-      strategy,
-      letter: "",
-      status: "draft",
-    };
-
-    // 3. Generate letter if requested
-    let letterContent: string | undefined;
-    if (generateLetter) {
-      const letterResult = await disputeService.generateDisputeLetter(
-        letterInput,
-        strategy,
-        inaccuracyType,
-        { name: user.email, accountNumber },
-      );
-      letterContent = letterResult.letter;
-    }
-
-    // 4. Save dispute to database
-    const dispute = await db.disputes.createDispute({
-      userId: user.id,
-      itemType,
-      itemDescription,
-      creditorName,
-      accountNumber,
-      balance,
-      inaccuracyType,
-      strategy,
-      letterContent,
-      status: "draft",
-      bureau,
-    });
-
-    // 5. Audit log
-    await auditLogger.logAIInteraction({
-      userId: user.id,
-      action: "create_dispute",
-      input: { itemType, strategy, bureau },
-      output: { disputeId: dispute.id },
-      success: true,
-    });
-
-    // 6. Return response
-    return NextResponse.json(
-      {
-        success: true,
-        data: dispute,
-      },
-      { status: 201 },
-    );
-  } catch (error) {
-    // DisputesAPI error: Error creating dispute
-
-    // Audit log error
-    try {
-      await auditLogger.logSecurityEvent({
-        type: "api_error",
-        message: `Failed to create dispute: ${(error as Error).message}`,
-        severity: "high",
-      });
-    } catch {
-      // DisputesAPI error: Failed to log audit event
-    }
-
-    return NextResponse.json(
-      { error: "Failed to create dispute" },
       { status: 500 },
     );
   }

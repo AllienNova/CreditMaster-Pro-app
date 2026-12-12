@@ -46,12 +46,12 @@ import {
   AIOrchestrator,
   getAIOrchestrator,
   resetAIOrchestrator,
-  DisputeGenerationInput,
   CreditAnalysisInput,
   CreditAnalysisOutput,
   LoanStrategyInput,
   LoanStrategyOutput,
 } from "../ai-orchestrator";
+import { getStrategyById } from "../disputes/advanced-strategies";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -66,32 +66,6 @@ function chatResponse(content: string) {
     model: "test-model",
     choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
     usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
-  };
-}
-
-/** Minimal valid dispute input */
-function makeDisputeInput(overrides?: Partial<DisputeGenerationInput>): DisputeGenerationInput {
-  return {
-    creditReport: {
-      accounts: [
-        {
-          accountNumber: "1234",
-          creditorName: "Test Bank",
-          accountType: "credit_card",
-          balance: 5000,
-          status: "30 days late",
-          dateOpened: "2022-01-15",
-          lastUpdated: "2025-12-01",
-        },
-      ],
-    },
-    disputeReason: "Inaccurate late payment reporting",
-    userInfo: {
-      name: "Jane Doe",
-      address: "123 Main St, Anytown, US 12345",
-      accountNumber: "XXXX-1234",
-    },
-    ...overrides,
   };
 }
 
@@ -256,32 +230,33 @@ describe("AIOrchestrator", () => {
   });
 
   // -----------------------------------------------------------------------
-  // generateDispute
+  // letter bodies (the model writes the body only; ADR-0019)
   // -----------------------------------------------------------------------
 
-  describe("generateGoodwillLetter", () => {
+  describe("generateGoodwillLetterBody", () => {
     const input = {
       creditorName: "Everyday Bank",
-      latePaymentDate: "6/15/2024",
+      latePaymentDate: "June 15, 2024",
       reason: "A medical emergency",
-      userInfo: { name: "Jane Smith" },
     };
+    const body =
+      "I am writing about the payment that was due on June 15, 2024.";
 
     it("routes to DOCUMENT_GENERATION, not the dispute tier", async () => {
       // A goodwill letter contests nothing. Both task types map to the same
       // models today, so this is about keeping dispute routing — and anything
       // keyed on it — describing actual disputes.
-      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+      mockChat.mockResolvedValueOnce(chatResponse(body));
 
-      await orchestrator.generateGoodwillLetter(input);
+      await orchestrator.generateGoodwillLetterBody(input);
 
       expect(mockGetModel).toHaveBeenCalledWith(TaskType.DOCUMENT_GENERATION);
     });
 
     it("allows a full page, not the 500-token quick-response budget", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+      mockChat.mockResolvedValueOnce(chatResponse(body));
 
-      await orchestrator.generateGoodwillLetter(input);
+      await orchestrator.generateGoodwillLetterBody(input);
 
       const [, messages, options] = mockChat.mock.calls[0];
       expect(messages).toHaveLength(2);
@@ -289,36 +264,82 @@ describe("AIOrchestrator", () => {
     });
 
     it("gives the model only the facts the caller supplied", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+      mockChat.mockResolvedValueOnce(chatResponse(body));
 
-      await orchestrator.generateGoodwillLetter(input);
+      await orchestrator.generateGoodwillLetterBody(input);
 
       const [, messages] = mockChat.mock.calls[0];
       const userPrompt = messages[1].content as string;
       expect(userPrompt).toContain("Everyday Bank");
+      expect(userPrompt).toContain("June 15, 2024");
       expect(userPrompt).toContain("A medical emergency");
       expect(userPrompt).toContain("invent no account history");
-      // The prompt this replaced instructed the model to assume the customer
-      // "has been a good customer" — a claim about a relationship nobody read,
-      // in a letter the user signs and sends to that creditor.
       expect(userPrompt).not.toMatch(/good customer|generally positive/i);
+      // Nothing about the customer's history was stated, so none is offered.
+      expect(userPrompt).not.toMatch(
+        /customer of this creditor|other late payments|in the customer's words/i,
+      );
+    });
+
+    it("passes on the customer's own account and history, marked as theirs", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateGoodwillLetterBody({
+        ...input,
+        circumstances: "I was in hospital for three weeks.",
+        customerFor: "more than 5 years",
+        otherLatePayments: "none",
+      });
+
+      const userPrompt = mockChat.mock.calls[0][1][1].content as string;
+      expect(userPrompt).toContain(
+        "**In the customer's words:** I was in hospital for three weeks.",
+      );
+      expect(userPrompt).toContain(
+        "**Customer of this creditor for:** more than 5 years (as the customer stated it)",
+      );
+      expect(userPrompt).toContain(
+        "**Other late payments with this creditor:** none (as the customer stated it)",
+      );
+    });
+
+    it("asks for the body alone, with no placeholder for anything it was not given", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateGoodwillLetterBody(input);
+
+      const systemPrompt = mockChat.mock.calls[0][1][0].content as string;
+      expect(systemPrompt).toMatch(/write only the body/i);
+      expect(systemPrompt).toMatch(/never leave a placeholder/i);
+    });
+
+    it("lets the model speak to the customer's history only as they stated it", async () => {
+      // The prompt this replaced told the model to "point to the customer's
+      // otherwise positive history" whether or not anyone had stated one, in
+      // a letter the user signs and sends to that same creditor.
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateGoodwillLetterBody(input);
+
+      const systemPrompt = mockChat.mock.calls[0][1][0].content as string;
+      expect(systemPrompt).not.toMatch(/otherwise positive history/i);
+      expect(systemPrompt).toMatch(/only as the customer stated it/i);
     });
 
     it("tells the model not to allege inaccuracy or cite dispute rights", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("Dear Everyday Bank, ..."));
+      mockChat.mockResolvedValueOnce(chatResponse(body));
 
-      await orchestrator.generateGoodwillLetter(input);
+      await orchestrator.generateGoodwillLetterBody(input);
 
       const systemPrompt = mockChat.mock.calls[0][1][0].content as string;
       expect(systemPrompt).toMatch(/never claim the reporting is inaccurate/i);
       expect(systemPrompt).toMatch(/never threaten/i);
     });
 
-    it("returns the generated letter", async () => {
-      const letter = "Dear Everyday Bank,\n\nI am writing to ask...";
-      mockChat.mockResolvedValueOnce(chatResponse(letter));
+    it("returns the generated body, trimmed", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(`\n${body}\n  `));
 
-      expect(await orchestrator.generateGoodwillLetter(input)).toBe(letter);
+      expect(await orchestrator.generateGoodwillLetterBody(input)).toBe(body);
     });
 
     it("throws rather than returning an empty letter", async () => {
@@ -326,104 +347,272 @@ describe("AIOrchestrator", () => {
       // answers 201, so "" would be the placeholder defect in a new costume.
       mockChat.mockResolvedValueOnce(chatResponse(null as unknown as string));
 
-      await expect(orchestrator.generateGoodwillLetter(input)).rejects.toThrow(
-        /empty letter/i,
-      );
+      await expect(
+        orchestrator.generateGoodwillLetterBody(input),
+      ).rejects.toThrow(/empty letter/i);
     });
 
     it("throws when the model returns only whitespace", async () => {
       mockChat.mockResolvedValueOnce(chatResponse("   \n  "));
 
-      await expect(orchestrator.generateGoodwillLetter(input)).rejects.toThrow(
+      await expect(
+        orchestrator.generateGoodwillLetterBody(input),
+      ).rejects.toThrow(/empty letter/i);
+    });
+
+    // What redactPII catches (SSNs, card numbers and the rest) is tested in
+    // src/lib/security; these prove each typed field passes through it.
+    it("redacts what the customer typed before it leaves for the model (ADR-0019)", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateGoodwillLetterBody({
+        ...input,
+        creditorName: "Everyday Bank (ada@example.com)",
+        reason: "Call 555-123-4567",
+        circumstances: "Or write to quinn@example.com.",
+      });
+
+      const userPrompt = mockChat.mock.calls[0][1][1].content as string;
+      expect(userPrompt).not.toMatch(/ada@example\.com|555-123-4567|quinn@example\.com/);
+      expect(userPrompt).toContain("Everyday Bank ([EMAIL REDACTED])");
+      expect(userPrompt).toContain("Call [PHONE REDACTED]");
+      expect(userPrompt).toContain("Or write to [EMAIL REDACTED].");
+    });
+  });
+
+  describe("generateDisputeLetterBody", () => {
+    const input = {
+      bureauName: "Equifax",
+      itemDescription: "Capital One, 30 days late, balance $1,200.55",
+      reason: "I paid on time; my bank statement shows it.",
+    };
+    const body =
+      "I dispute the late payment Capital One reports; it was paid on time.";
+
+    function prompts() {
+      const [, messages] = mockChat.mock.calls[0];
+      return {
+        system: messages[0].content as string,
+        user: messages[1].content as string,
+      };
+    }
+
+    it("routes to DISPUTE_GENERATION with a full page of budget", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateDisputeLetterBody(input);
+
+      expect(mockGetModel).toHaveBeenCalledWith(TaskType.DISPUTE_GENERATION);
+      const [, messages, options] = mockChat.mock.calls[0];
+      expect(messages).toHaveLength(2);
+      expect(options).toEqual({ temperature: 0.7, max_tokens: 2500 });
+    });
+
+    it("gives the model the dispute's substance, the reason marked as the consumer's", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateDisputeLetterBody({
+        ...input,
+        itemType: "Credit Card",
+        additionalContext: "The payment cleared on March 3.",
+      });
+
+      const { user } = prompts();
+      expect(user).toContain("Write the body of a dispute letter to Equifax.");
+      expect(user).toContain("**Disputed item:** Capital One, 30 days late, balance $1,200.55");
+      expect(user).toContain("**Item type:** Credit Card");
+      expect(user).toContain(
+        "**Why the consumer disputes it, in their words:** I paid on time; my bank statement shows it.",
+      );
+      expect(user).toContain("**More from the consumer:** The payment cleared on March 3.");
+    });
+
+    it("leaves out what the consumer did not give", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateDisputeLetterBody(input);
+
+      const { user } = prompts();
+      expect(user).not.toMatch(/Item type|More from the consumer/);
+    });
+
+    // What redactPII catches is tested in src/lib/security; this proves each
+    // typed field passes through it.
+    it("redacts what the consumer typed before it leaves for the model", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateDisputeLetterBody({
+        ...input,
+        itemDescription: "Capital One, call 555-123-4567",
+        itemType: "Card (ada@example.com)",
+        reason: "Write to quinn@example.com",
+        additionalContext: "Or call 555-987-6543.",
+      });
+
+      const { user } = prompts();
+      expect(user).not.toMatch(/555-123-4567|ada@example\.com|quinn@example\.com|555-987-6543/);
+      expect(user).toContain("**Disputed item:** Capital One, call [PHONE REDACTED]");
+      expect(user).toContain("**Item type:** Card ([EMAIL REDACTED])");
+      expect(user).toContain(
+        "**Why the consumer disputes it, in their words:** Write to [EMAIL REDACTED]",
+      );
+      expect(user).toContain("**More from the consumer:** Or call [PHONE REDACTED].");
+    });
+
+    it("asks for the body alone, never a name, address, signature or placeholder", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateDisputeLetterBody(input);
+
+      const { system } = prompts();
+      expect(system).toMatch(/write only the body/i);
+      expect(system).toMatch(/never leave a placeholder/i);
+      expect(system).toMatch(/the consumer's name and address/i);
+    });
+
+    it("asks for a reinvestigation under the FCRA and nothing invented", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateDisputeLetterBody(input);
+
+      const { system, user } = prompts();
+      expect(system).toMatch(/Section 611/);
+      expect(system).toMatch(/never invent/i);
+      expect(system).toMatch(/never threaten/i);
+      expect(user).toMatch(/address only the facts given above/i);
+    });
+
+    it("returns the generated body, trimmed, and the model it asked", async () => {
+      mockGetModel.mockReturnValue("vendor/letter-model");
+      mockChat.mockResolvedValueOnce(chatResponse(`\n${body}\n  `));
+
+      expect(await orchestrator.generateDisputeLetterBody(input)).toEqual({
+        body,
+        model: "vendor/letter-model",
+      });
+      expect(mockChat.mock.calls[0][0]).toBe("vendor/letter-model");
+    });
+    it.each([
+      ["no content", null as unknown as string],
+      ["only whitespace", "   \n  "],
+    ])("throws rather than returning an empty letter (%s)", async (_label, content) => {
+      mockChat.mockResolvedValueOnce(chatResponse(content));
+
+      await expect(orchestrator.generateDisputeLetterBody(input)).rejects.toThrow(
         /empty letter/i,
       );
     });
   });
 
-  describe("generateDispute", () => {
-    it("should call router.getModel with DISPUTE_GENERATION", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("Dear Sir/Madam, ..."));
+  // A strategy letter's body (ADR-0020): the strategy's guidance, filled from
+  // its declared inputs, which the route has already read and checked.
+  describe("generateStrategyLetterBody", () => {
+    const body = "I asked for the method you used to verify the item I disputed.";
+    const mov = getStrategyById("mov_challenge");
+    const debt = getStrategyById("debt_validation");
+    if (!mov || !debt) throw new Error("catalogue changed");
 
-      await orchestrator.generateDispute(makeDisputeInput());
+    function userPrompt(): string {
+      return mockChat.mock.calls[0][1][1].content as string;
+    }
 
+    it("fills every place the guidance reads an input, and the bureau's name", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+      const twice = {
+        ...mov,
+        aiPrompt: "To {BUREAU_NAME}: I disputed {ORIGINAL_DISPUTE}. Again, {ORIGINAL_DISPUTE}. They said {BUREAU_RESPONSE} after {RESPONSE_TIME}.",
+      };
+
+      await orchestrator.generateStrategyLetterBody({
+        strategy: twice,
+        values: { ORIGINAL_DISPUTE: "the Capital One late payment", BUREAU_RESPONSE: "verified", RESPONSE_TIME: "45 days" },
+        bureauName: "Equifax",
+      });
+
+      expect(userPrompt()).toContain(
+        "To Equifax: I disputed the Capital One late payment. Again, the Capital One late payment. They said verified after 45 days.",
+      );
+      expect(userPrompt()).not.toMatch(/\{[A-Z_]+\}/);
+    });
+
+    it("says an optional input was not given rather than leave it blank", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+      const furnisher = getStrategyById("furnisher_direct");
+      if (!furnisher) throw new Error("catalogue changed");
+
+      await orchestrator.generateStrategyLetterBody({
+        strategy: furnisher,
+        values: { FURNISHER_NAME: "Capital One", DISPUTE_REASON: "It was paid on time" },
+      });
+
+      expect(userPrompt()).toMatch(/not given/);
+      expect(userPrompt()).not.toMatch(/\{[A-Z_]+\}/);
+    });
+
+    it.each([
+      ["no answer", { choices: [] }],
+      ["no content", chatResponse(null as unknown as string)],
+      ["only whitespace", chatResponse("   \n  ")],
+    ])("throws rather than returning an empty letter (%s)", async (_label, response) => {
+      mockChat.mockResolvedValueOnce(response);
+
+      await expect(
+        orchestrator.generateStrategyLetterBody({ strategy: mov, values: {}, bureauName: "Equifax" }),
+      ).rejects.toThrow(/empty letter/i);
+    });
+
+    it("redacts every value before it leaves for the model", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateStrategyLetterBody({
+        strategy: debt,
+        values: { COLLECTOR_NAME: "Midland (call 555-123-4567)", ORIGINAL_CREDITOR: "Capital One", AMOUNT: "$1,200" },
+      });
+
+      expect(userPrompt()).not.toContain("555-123-4567");
+      expect(userPrompt()).toContain("Midland (call [PHONE REDACTED])");
+    });
+
+    it("asks for the body alone, cites statutes only, and invents nothing", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse(body));
+
+      await orchestrator.generateStrategyLetterBody({
+        strategy: debt,
+        values: { COLLECTOR_NAME: "Midland Credit", ORIGINAL_CREDITOR: "Capital One", AMOUNT: "$1,200" },
+      });
+
+      const system = mockChat.mock.calls[0][1][0].content as string;
+      expect(system).toMatch(/write only the body/i);
+      expect(system).toMatch(/never leave a placeholder/i);
+      expect(system).toMatch(/recipient's name and address/i);
+      expect(system).toMatch(/never cite a court case/i);
+      expect(system).toMatch(/never invent/i);
       expect(mockGetModel).toHaveBeenCalledWith(TaskType.DISPUTE_GENERATION);
     });
 
-    it("should call aiml.chat with correct model, messages, and options", async () => {
-      mockGetModel.mockReturnValue("anthropic/claude-4.5-sonnet");
-      mockChat.mockResolvedValueOnce(chatResponse("Dear Sir/Madam, ..."));
+    it("returns the generated body, trimmed, and the model it asked", async () => {
+      mockGetModel.mockReturnValue("vendor/letter-model");
+      mockChat.mockResolvedValueOnce(chatResponse(`\n${body}\n `));
 
-      await orchestrator.generateDispute(makeDisputeInput());
-
-      expect(mockChat).toHaveBeenCalledTimes(1);
-      const [model, messages, options] = mockChat.mock.calls[0];
-      expect(model).toBe("anthropic/claude-4.5-sonnet");
-      expect(messages).toHaveLength(2);
-      expect(messages[0].role).toBe("system");
-      expect(messages[1].role).toBe("user");
-      expect(options).toEqual({ temperature: 0.7, max_tokens: 2500 });
+      expect(
+        await orchestrator.generateStrategyLetterBody({
+          strategy: debt,
+          values: { COLLECTOR_NAME: "Midland Credit", ORIGINAL_CREDITOR: "Capital One", AMOUNT: "$1,200" },
+        }),
+      ).toEqual({ body, model: "vendor/letter-model" });
     });
 
-    it("should return the content from the chat response", async () => {
-      const letter = "Dear Experian, I am writing to dispute...";
-      mockChat.mockResolvedValueOnce(chatResponse(letter));
+    it("refuses an empty answer", async () => {
+      mockChat.mockResolvedValueOnce(chatResponse("  "));
 
-      const result = await orchestrator.generateDispute(makeDisputeInput());
-      expect(result).toBe(letter);
+      await expect(
+        orchestrator.generateStrategyLetterBody({
+          strategy: debt,
+          values: { COLLECTOR_NAME: "Midland Credit", ORIGINAL_CREDITOR: "Capital One", AMOUNT: "$1,200" },
+        }),
+      ).rejects.toThrow("Strategy letter generation returned an empty letter");
     });
 
-    it("should return empty string when content is null", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse(null as unknown as string));
-
-      const result = await orchestrator.generateDispute(makeDisputeInput());
-      expect(result).toBe("");
-    });
-
-    it("should include account number in prompt when provided", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("letter"));
-      const input = makeDisputeInput({ userInfo: { name: "A", address: "B", accountNumber: "ACC-99" } });
-
-      await orchestrator.generateDispute(input);
-
-      const userMessage = mockChat.mock.calls[0][1][1].content;
-      expect(userMessage).toContain("Account Number: ACC-99");
-    });
-
-    it("should omit account number line when not provided", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("letter"));
-      const input = makeDisputeInput();
-      delete input.userInfo.accountNumber;
-
-      await orchestrator.generateDispute(input);
-
-      const userMessage = mockChat.mock.calls[0][1][1].content;
-      expect(userMessage).not.toContain("Account Number:");
-    });
-
-    it("should include additional context when provided", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("letter"));
-      const input = makeDisputeInput({ additionalContext: "I was hospitalized during this period." });
-
-      await orchestrator.generateDispute(input);
-
-      const userMessage = mockChat.mock.calls[0][1][1].content;
-      expect(userMessage).toContain("I was hospitalized during this period.");
-    });
-
-    it("should omit additional context section when not provided", async () => {
-      mockChat.mockResolvedValueOnce(chatResponse("letter"));
-
-      await orchestrator.generateDispute(makeDisputeInput());
-
-      const userMessage = mockChat.mock.calls[0][1][1].content;
-      expect(userMessage).not.toContain("Additional Context:");
-    });
-
-    it("should propagate errors from aiml.chat", async () => {
-      mockChat.mockRejectedValueOnce(new Error("Network failure"));
-
-      await expect(orchestrator.generateDispute(makeDisputeInput())).rejects.toThrow("Network failure");
-    });
   });
 
   // -----------------------------------------------------------------------
@@ -669,6 +858,32 @@ describe("AIOrchestrator", () => {
       expect(result.compliant).toBe(false);
       expect(result.issues).toHaveLength(2);
       expect(result.risk_level).toBe("high");
+    });
+
+    // The model's JSON is outside input: until 2026-10-24 any parseable object
+    // was returned as a review, and the page reading `risk_level` crashed on one
+    // without it.
+    it.each([
+      ["a review without its fields", { compliant: true }],
+      ["issues that are not a list of text", { ...sampleComplianceOutput(), issues: "none" }],
+      ["a risk level outside low, medium and high", { ...sampleComplianceOutput(), risk_level: "severe" }],
+    ])("refuses %s", async (_label, output) => {
+      mockChat.mockResolvedValueOnce(chatResponse(JSON.stringify(output)));
+
+      await expect(orchestrator.reviewCompliance(sampleContent, contentType)).rejects.toThrow(
+        "Compliance review response was not a review",
+      );
+    });
+
+    it("reads a risk level written in capitals, and keeps only the review's fields", async () => {
+      mockChat.mockResolvedValueOnce(
+        chatResponse(JSON.stringify({ ...sampleComplianceOutput(), risk_level: "High", notes: "x" })),
+      );
+
+      expect(await orchestrator.reviewCompliance(sampleContent, contentType)).toEqual({
+        ...sampleComplianceOutput(),
+        risk_level: "high",
+      });
     });
   });
 

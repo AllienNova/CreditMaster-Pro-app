@@ -11,40 +11,17 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme } from "../../src/constants/theme";
-// The main client. Unlike strategies, this screen's route happens to have
-// NO { success, data } envelope, so the parallel client worked here by
-// coincidence rather than design. Moved anyway — see SF-22.
-import {
-  disputeResourcesApi,
-  mapWebDisputeTemplate,
-} from "../../src/services/api/disputes";
-import type { DisputeTemplate } from "../../src/services/api/types";
+import { disputeResourcesApi } from "../../src/services/api/disputes";
+import type { DisputeTemplate, DisputeTemplateCategory } from "../../src/services/api/types";
 import { toArray } from "../../src/store/toArray";
 
-// Local template data (fallback when API unavailable)
 /*
- * LOCAL_TEMPLATES lived here: a second copy of the dispute-letter catalogue,
- * ~190 lines, seeded into state and used as a silent fallback.
- *
- * It is gone for the same reason as the parallel API client (SF-22): the
- * server already serves these letters from
- * src/lib/disputes/dispute-service.ts, and a divergent second copy is how the
- * two drift. This one had ALREADY drifted — it carried whenToUse,
- * whenNotToUse, tone and requiredDocuments, none of which the server sends,
- * so a successful fetch replaced rich local entries with sparser real ones
- * and the screen rendered undefined where it used to render content.
+ * The templates and their categories both come from /api/disputes/templates
+ * (ADR-0020: one catalogue). This screen used to carry its own category list,
+ * and five of its eight ids named no category the server has, so those chips
+ * always filtered to nothing.
  */
-
-const CATEGORIES = [
-  { id: "all", label: "All Templates", icon: "apps-outline" },
-  { id: "inquiries", label: "Inquiries", icon: "search-outline" },
-  { id: "collections", label: "Collections", icon: "alert-circle-outline" },
-  { id: "accounts", label: "Accounts", icon: "card-outline" },
-  { id: "identity", label: "Identity", icon: "person-outline" },
-  { id: "medical", label: "Medical", icon: "medical-outline" },
-  { id: "student_loans", label: "Student Loans", icon: "school-outline" },
-  { id: "bankruptcy", label: "Bankruptcy", icon: "document-text-outline" },
-];
+const ALL = "all";
 
 const getSuccessColor = (rate: number) => {
   if (rate >= 75) return "#16A34A";
@@ -69,11 +46,11 @@ const getToneColor = (tone: string) => {
 
 export default function TemplatesScreen() {
   const router = useRouter();
-  const [templates, setTemplates] =
-    useState<DisputeTemplate[]>([]);
+  const [templates, setTemplates] = useState<DisputeTemplate[]>([]);
+  const [categories, setCategories] = useState<DisputeTemplateCategory[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedCategory, setSelectedCategory] = useState(ALL);
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
@@ -82,18 +59,16 @@ export default function TemplatesScreen() {
 
   const fetchTemplates = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await disputeResourcesApi.getTemplates();
-      if (!res.success || !res.data?.templates) {
-        // No silent fallback. LOCAL_TEMPLATES is real product content, but
-        // showing it after a failed read tells the user the server answered.
+      if (res.success && res.data?.templates) {
+        setTemplates(toArray(res.data.templates));
+        setCategories(toArray(res.data.categories));
+      } else {
+        // No fallback: a list shown after a failed read says the server answered.
         setError("We could not load dispute templates.");
-        setLoading(false);
-        return;
       }
-      // Mapped, not cast. The server's template shape shares only four
-      // field names with the mobile one.
-      setTemplates(res.data.templates.map(mapWebDisputeTemplate));
     } catch {
       setError("We could not load dispute templates.");
     }
@@ -102,7 +77,7 @@ export default function TemplatesScreen() {
 
   const filteredTemplates = templates.filter((t) => {
     const matchesCategory =
-      selectedCategory === "all" || t.category === selectedCategory;
+      selectedCategory === ALL || t.category.id === selectedCategory;
     const matchesSearch =
       !searchQuery ||
       t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -163,7 +138,7 @@ export default function TemplatesScreen() {
         showsHorizontalScrollIndicator={false}
         style={styles.categoriesContainer}
       >
-        {CATEGORIES.map((cat) => (
+        {[{ id: ALL, name: "All Templates" }, ...categories].map((cat) => (
           <TouchableOpacity
             key={cat.id}
             style={[
@@ -171,23 +146,16 @@ export default function TemplatesScreen() {
               selectedCategory === cat.id && styles.categoryChipActive,
             ]}
             onPress={() => setSelectedCategory(cat.id)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: selectedCategory === cat.id }}
           >
-            <Ionicons
-              name={cat.icon as any}
-              size={16}
-              color={
-                selectedCategory === cat.id
-                  ? "#FFFFFF"
-                  : lightTheme.colors.textSecondary
-              }
-            />
             <Text
               style={[
                 styles.categoryText,
                 selectedCategory === cat.id && styles.categoryTextActive,
               ]}
             >
-              {cat.label}
+              {cat.name}
             </Text>
           </TouchableOpacity>
         ))}
@@ -249,16 +217,7 @@ export default function TemplatesScreen() {
               </Text>
 
               <View style={styles.templateMeta}>
-                {/*
-                  The tone badge rendered `template.tone` — a field the server
-                  does not send. DISPUTE_TEMPLATES carries
-                  { description, template, variables } and nothing about the
-                  letter's voice, so this showed an empty coloured pill on
-                  every real template. Rendered only when a tone actually
-                  arrives.
-                */}
-                {template.tone ? (
-                  <View
+                <View
                   style={[
                     styles.toneBadge,
                     { backgroundColor: getToneColor(template.tone) + "20" },
@@ -273,32 +232,24 @@ export default function TemplatesScreen() {
                     {template.tone}
                   </Text>
                 </View>
-                ) : null}
                 <Text style={styles.docsRequired}>
                   <Ionicons
                     name="document-attach-outline"
                     size={14}
                     color={lightTheme.colors.textSecondary}
                   />{" "}
-                  {/* Per-item field, not the list itself — a template without
-                      `requiredDocuments` threw "Cannot read property 'length'
-                      of undefined" and took the whole screen down. Coercing the
-                      list (toArray) does not help here; each ITEM's array field
-                      needs the same treatment. */}
-                  {template.requiredDocuments?.length ?? 0} docs required
+                  {template.requiredDocuments.length} docs required
                 </Text>
               </View>
 
-              <View style={styles.whenToUse}>
-                <Text style={styles.whenToUseLabel}>Best for:</Text>
-                <Text style={styles.whenToUseText} numberOfLines={1}>
-                  {/* `whenToUse` came from the deleted LOCAL_TEMPLATES fixture;
-                      the server never sends it. `scenario` — mapped from the
-                      route's `description` — is the field that actually says
-                      what a letter is for. */}
-                  {template.scenario || "any dispute"}
-                </Text>
-              </View>
+              {template.whenToUse.length > 0 ? (
+                <View style={styles.whenToUse}>
+                  <Text style={styles.whenToUseLabel}>Best for:</Text>
+                  <Text style={styles.whenToUseText} numberOfLines={1}>
+                    {template.whenToUse[0]}
+                  </Text>
+                </View>
+              ) : null}
 
               <View style={styles.templateFooter}>
                 <Ionicons

@@ -299,7 +299,6 @@ export async function fetchInitialData(): Promise<void> {
 
     // Dispute data
     useDisputeStore.getState().fetchDisputes(),
-    useDisputeStore.getState().fetchTemplates(),
 
     // Financial data (modular)
     useDashboardStore.getState().fetchDashboard(),

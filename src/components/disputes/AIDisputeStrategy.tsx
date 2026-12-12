@@ -132,10 +132,10 @@ export default function AIDisputeStrategy() {
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-red-500 to-orange-600 rounded-lg shadow-lg p-6 animate-pulse">
-        <div className="h-6 bg-white dark:bg-slate-800/20 rounded w-1/3 mb-4"></div>
+        <div className="h-6 bg-white/20 rounded w-1/3 mb-4"></div>
         <div className="space-y-3">
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-full"></div>
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-5/6"></div>
+          <div className="h-4 bg-white/20 rounded w-full"></div>
+          <div className="h-4 bg-white/20 rounded w-5/6"></div>
         </div>
       </div>
     );
@@ -171,7 +171,7 @@ export default function AIDisputeStrategy() {
           {/* Success Score & Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             {/* Overall Success Score */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium opacity-90">
                   Success Probability
@@ -180,7 +180,7 @@ export default function AIDisputeStrategy() {
                   {data.overallSuccessScore}%
                 </span>
               </div>
-              <div className="w-full bg-white dark:bg-slate-800/20 rounded-full h-2">
+              <div className="w-full bg-white/20 rounded-full h-2">
                 <div
                   className="bg-white dark:bg-slate-800 rounded-full h-2 transition-all duration-500"
                   style={{ width: `${data.overallSuccessScore}%` }}
@@ -196,7 +196,7 @@ export default function AIDisputeStrategy() {
             </div>
 
             {/* Opportunities Count */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium opacity-90">
                   Dispute Opportunities
@@ -235,7 +235,7 @@ export default function AIDisputeStrategy() {
               {data.opportunities.slice(0, 3).map((opp) => (
                 <div
                   key={opp.id}
-                  className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                  className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex-1">
@@ -257,7 +257,7 @@ export default function AIDisputeStrategy() {
                       <p className="text-xs opacity-75 mb-2">
                         {opp.itemDescription}
                       </p>
-                      <p className="text-xs bg-white dark:bg-slate-800/10 rounded px-2 py-1">
+                      <p className="text-xs bg-white/10 rounded px-2 py-1">
                         Strategy: {opp.recommendedStrategy}
                       </p>
                     </div>
@@ -291,7 +291,7 @@ export default function AIDisputeStrategy() {
               {data.templates.slice(0, 3).map((template) => (
                 <div
                   key={template.id}
-                  className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                  className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex-1">
@@ -301,7 +301,7 @@ export default function AIDisputeStrategy() {
                       <p className="text-xs opacity-75 mb-2">
                         {template.description}
                       </p>
-                      <div className="text-xs bg-white dark:bg-slate-800/10 rounded px-2 py-1 mb-2">
+                      <div className="text-xs bg-white/10 rounded px-2 py-1 mb-2">
                         Legal Basis: {template.legalBasis}
                       </div>
                       <div className="text-xs opacity-75">
@@ -331,7 +331,7 @@ export default function AIDisputeStrategy() {
                 {data.evidenceAssessments.slice(0, 3).map((assessment, idx) => (
                   <div
                     key={idx}
-                    className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                    className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                   >
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex-1">
@@ -350,7 +350,7 @@ export default function AIDisputeStrategy() {
                             Missing: {assessment.missingEvidence.join(", ")}
                           </div>
                         )}
-                        <p className="text-xs bg-white dark:bg-slate-800/10 rounded px-2 py-1">
+                        <p className="text-xs bg-white/10 rounded px-2 py-1">
                           {assessment.recommendations[0]}
                         </p>
                       </div>
@@ -377,7 +377,7 @@ export default function AIDisputeStrategy() {
               {data.timelinePredictions.slice(0, 2).map((prediction, idx) => (
                 <div
                   key={idx}
-                  className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                  className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium">
@@ -405,7 +405,7 @@ export default function AIDisputeStrategy() {
           </div>
 
           {/* Recommended Next Steps */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h4 className="text-sm font-semibold mb-3">
               Recommended Next Steps
             </h4>

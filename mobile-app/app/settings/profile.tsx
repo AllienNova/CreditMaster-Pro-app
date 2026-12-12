@@ -1,12 +1,13 @@
 /**
  * Profile — the signed-in user's real details, saved via PATCH /api/profile
- * (authStore.updateProfile).
+ * (authStore.updateProfile), including the mailing address letters are sent
+ * from.
  *
  * Replaces a screen that pre-filled "John Doe / john.doe@example.com / 123
  * Main Street" for every user, whose Save did nothing, and whose "Delete
  * Account" button had no handler. Deletion lives in Privacy & Security.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -27,19 +28,38 @@ import { Button } from "../../src/components/Button";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { useAuthStore } from "../../src/store/authStore";
 
+// Every dispute and goodwill letter is signed with this name and carries this
+// address as its return address (ADR-0019).
+const ADDRESS_HELP =
+  "Used as the return address on your goodwill and dispute letters, which are signed with the name above.";
+
 export default function ProfileSettingsScreen() {
   const user = useAuthStore((s) => s.user);
   const updateProfile = useAuthStore((s) => s.updateProfile);
-  const [name, setName] = useState(user?.name ?? "");
-  const [phone, setPhone] = useState(user?.phone ?? "");
+  const heldName = user?.name ?? "";
+  const heldPhone = user?.phone ?? "";
+  const heldAddress = user?.address ?? "";
+  const [name, setName] = useState(heldName);
+  const [phone, setPhone] = useState(heldPhone);
+  const [address, setAddress] = useState(heldAddress);
   const [saving, setSaving] = useState(false);
 
+  // A value the store learns replaces a field only while the user has not
+  // edited it: what they are typing is theirs until they save or leave.
+  const shown = useRef({ name: heldName, phone: heldPhone, address: heldAddress });
   useEffect(() => {
-    setName(user?.name ?? "");
-    setPhone(user?.phone ?? "");
-  }, [user?.name, user?.phone]);
+    const before = shown.current;
+    shown.current = { name: heldName, phone: heldPhone, address: heldAddress };
+    setName((typed) => (typed === before.name ? heldName : typed));
+    setPhone((typed) => (typed === before.phone ? heldPhone : typed));
+    setAddress((typed) => (typed === before.address ? heldAddress : typed));
+  }, [heldName, heldPhone, heldAddress]);
 
-  const dirty = name.trim() !== (user?.name ?? "") || phone.trim() !== (user?.phone ?? "");
+  // Both sides trimmed: spaces the server kept around a value are not an edit.
+  const dirty =
+    name.trim() !== (user?.name ?? "").trim() ||
+    phone.trim() !== (user?.phone ?? "").trim() ||
+    address.trim() !== (user?.address ?? "").trim();
 
   const save = async () => {
     if (!name.trim()) {
@@ -48,7 +68,12 @@ export default function ProfileSettingsScreen() {
     }
     setSaving(true);
     try {
-      await updateProfile({ name: name.trim(), phone: phone.trim() });
+      const saved = { name: name.trim(), phone: phone.trim(), address: address.trim() };
+      await updateProfile(saved);
+      // The form shows what was saved.
+      setName(saved.name);
+      setPhone(saved.phone);
+      setAddress(saved.address);
       Alert.alert("Saved", "Your profile has been updated.");
     } catch {
       Alert.alert("Not saved", "We couldn't save your profile. Please try again.");
@@ -92,6 +117,19 @@ export default function ProfileSettingsScreen() {
               textContentType="telephoneNumber"
               accessibilityLabel="Phone"
             />
+            <Input
+              label="Mailing address"
+              value={address}
+              onChangeText={setAddress}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+              autoComplete="street-address"
+              textContentType="fullStreetAddress"
+              accessibilityLabel="Mailing address"
+              accessibilityHint={ADDRESS_HELP}
+            />
+            <Text style={styles.help}>{ADDRESS_HELP}</Text>
           </Card>
 
           <Button

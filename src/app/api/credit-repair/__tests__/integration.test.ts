@@ -18,7 +18,6 @@ jest.mock("@/lib/credit-repair/db", () => ({
     disputes: {
       getDisputesByUser: jest.fn(),
       getDispute: jest.fn(),
-      createDispute: jest.fn(),
       updateDispute: jest.fn(),
       deleteDispute: jest.fn(),
       getDisputeStats: jest.fn(),
@@ -58,19 +57,19 @@ jest.mock("@/lib/credit-repair", () => ({
     getQuickWins: jest.fn(),
     getOpportunities: jest.fn(),
   },
-  disputeService: {
-    generateDisputeLetter: jest.fn(),
-  },
   negotiationService: {
     generateGoodwillLetter: jest.fn(),
     generateNegotiationScript: jest.fn(),
     calculateSettlement: jest.fn(),
   },
 }));
+jest.mock("@/lib/credit-repair/mailing-identity", () => ({
+  loadMailingIdentity: jest.fn(),
+}));
 jest.mock("@/lib/security/audit-logging");
 
 // Import after mocks are set up
-import { GET as getDisputes, POST as createDispute } from "../disputes/route";
+import { GET as getDisputes } from "../disputes/route";
 import {
   GET as getDispute,
   PUT as updateDispute,
@@ -89,9 +88,9 @@ import { jwtValidation } from "@/lib/auth/jwt-validation";
 import { db } from "@/lib/credit-repair/db";
 import {
   creditRepairService,
-  disputeService,
   negotiationService,
 } from "@/lib/credit-repair";
+import { loadMailingIdentity } from "@/lib/credit-repair/mailing-identity";
 import { auditLogger } from "@/lib/security/audit-logging";
 
 interface MockRequestOptions {
@@ -130,12 +129,13 @@ describe("Credit Repair API - Integration Tests", () => {
     });
 
     // Mock AI services
-    (disputeService.generateDisputeLetter as jest.Mock).mockResolvedValue({
-      letter: "AI-generated dispute letter",
-      strategy: "basic_dispute",
-    });
-    (negotiationService.generateGoodwillLetter as jest.Mock).mockResolvedValue({
-      letter: "AI-generated goodwill letter",
+    // The service returns the composed letter itself, sender block included.
+    (negotiationService.generateGoodwillLetter as jest.Mock).mockResolvedValue(
+      "AI-generated goodwill letter",
+    );
+    (loadMailingIdentity as jest.Mock).mockResolvedValue({
+      complete: true,
+      identity: { fullName: "Test User", address: "1 Test Lane\nTestville, TX 75001" },
     });
     (
       negotiationService.generateNegotiationScript as jest.Mock
@@ -158,7 +158,7 @@ describe("Credit Repair API - Integration Tests", () => {
   });
 
   describe("Complete Dispute Lifecycle", () => {
-    it("should handle complete dispute flow: create → fetch → update → delete", async () => {
+    it("should handle the dispute flow after creation: fetch → update → delete", async () => {
       const disputeId = "dispute-123";
       const newDispute = {
         bureau: "experian",
@@ -183,27 +183,10 @@ describe("Credit Repair API - Integration Tests", () => {
         version: 1,
       };
 
-      // Step 1: Create dispute
-      (db.disputes.createDispute as jest.Mock).mockResolvedValue(
-        createdDispute,
-      );
+      // The dispute already exists: /api/disputes/generate is the one writer of
+      // dispute letters (ADR-0019, review-1792706547 slice 9d), tested there.
 
-      const createRequest = createMockRequest(
-        "http://localhost:3000/api/credit-repair/disputes",
-        {
-          method: "POST",
-          body: newDispute,
-        },
-      );
-      const createResponse = await createDispute(createRequest);
-      const createData = await createResponse.json();
-
-      expect(createResponse.status).toBe(201);
-      expect(createData.success).toBe(true);
-      expect(createData.data.id).toBe(disputeId);
-      expect(createData.data.status).toBe("draft");
-
-      // Step 2: Fetch all disputes
+      // Step 1: Fetch all disputes
       (db.disputes.getDisputesByUser as jest.Mock).mockResolvedValue({
         disputes: [createdDispute],
         total: 1,
@@ -225,7 +208,7 @@ describe("Credit Repair API - Integration Tests", () => {
       expect(fetchData.data.disputes).toHaveLength(1);
       expect(fetchData.data.disputes[0].id).toBe(disputeId);
 
-      // Step 3: Fetch single dispute
+      // Step 2: Fetch single dispute
       (db.disputes.getDispute as jest.Mock).mockResolvedValue(createdDispute);
 
       const getRequest = createMockRequest(
@@ -238,7 +221,7 @@ describe("Credit Repair API - Integration Tests", () => {
       expect(getData.success).toBe(true);
       expect(getData.data.id).toBe(disputeId);
 
-      // Step 4: Update dispute status
+      // Step 3: Update dispute status
       const updatedDispute = { ...createdDispute, status: "sent", version: 2 };
       (db.disputes.getDispute as jest.Mock).mockResolvedValue(createdDispute);
       (db.disputes.updateDispute as jest.Mock).mockResolvedValue(
@@ -260,7 +243,7 @@ describe("Credit Repair API - Integration Tests", () => {
       expect(updateData.data.status).toBe("sent");
       expect(updateData.data.version).toBe(2);
 
-      // Step 5: Delete dispute
+      // Step 4: Delete dispute
       (db.disputes.getDispute as jest.Mock).mockResolvedValue(updatedDispute);
       (db.disputes.deleteDispute as jest.Mock).mockResolvedValue(true);
 
@@ -277,7 +260,6 @@ describe("Credit Repair API - Integration Tests", () => {
       expect(deleteData.success).toBe(true);
 
       // Verify all operations were called
-      expect(db.disputes.createDispute).toHaveBeenCalledTimes(1);
       expect(db.disputes.getDisputesByUser).toHaveBeenCalledTimes(1);
       expect(db.disputes.getDispute).toHaveBeenCalledTimes(1); // Only called in GET endpoint
       expect(db.disputes.updateDispute).toHaveBeenCalledTimes(1);

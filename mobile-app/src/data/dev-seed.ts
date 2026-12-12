@@ -16,8 +16,6 @@ import type {
   Notification,
   NotificationPreferences,
   Dispute,
-  DisputeTemplate,
-  DisputeStrategy,
   DisputeReason,
 } from "../services/api/types";
 import type {
@@ -479,7 +477,6 @@ export const seedDisputes: Dispute[] = [
     disputeReason: "Payment was received on time but reported late due to processing error",
     letterContent: "To Whom It May Concern...",
     createdAt: monthsAgo(3),
-    updatedAt: monthsAgo(1),
     sentAt: monthsAgo(3),
     resolvedAt: monthsAgo(1),
     outcome: "removed",
@@ -494,7 +491,6 @@ export const seedDisputes: Dispute[] = [
     accountNumber: "****8832",
     disputeReason: "This debt was settled in full. Documentation proving payment attached.",
     createdAt: monthsAgo(1),
-    updatedAt: daysAgo(5),
     sentAt: monthsAgo(1),
     followUpDate: new Date(Date.now() + 14 * 86400000).toISOString(),
   },
@@ -507,7 +503,6 @@ export const seedDisputes: Dispute[] = [
     creditorName: "Best Buy / Citibank",
     disputeReason: "I did not authorize this credit inquiry. I have never applied for a Best Buy credit card.",
     createdAt: daysAgo(10),
-    updatedAt: daysAgo(10),
     sentAt: daysAgo(10),
   },
   {
@@ -520,63 +515,6 @@ export const seedDisputes: Dispute[] = [
     accountNumber: "****7190",
     disputeReason: "Account balance reported as $2,400 but actual balance is $0. Account was paid in full.",
     createdAt: daysAgo(2),
-    updatedAt: daysAgo(2),
-  },
-];
-
-export const seedDisputeTemplates: DisputeTemplate[] = [
-  {
-    id: "tmpl-001",
-    name: "Late Payment Removal",
-    category: "Payment History",
-    scenario: "Payment was made on time but incorrectly reported as late",
-    successRate: 72,
-    tone: "formal",
-    letterText: "Dear Sir/Madam,\n\nI am writing to dispute a late payment...",
-    requiredDocuments: ["Bank statement", "Payment confirmation"],
-    placeholders: ["CREDITOR_NAME", "ACCOUNT_NUMBER", "DATE"],
-  },
-  {
-    id: "tmpl-002",
-    name: "Collection Account Dispute",
-    category: "Collections",
-    scenario: "Debt was paid or settled but still showing as collections",
-    successRate: 65,
-    tone: "assertive",
-    letterText: "To Whom It May Concern,\n\nI am writing to dispute the following collection account...",
-    requiredDocuments: ["Settlement letter", "Payment receipt"],
-    placeholders: ["COLLECTION_AGENCY", "ORIGINAL_CREDITOR", "AMOUNT"],
-  },
-];
-
-export const seedDisputeStrategies: DisputeStrategy[] = [
-  {
-    id: "strat-001",
-    name: "Goodwill Letter",
-    description: "Request removal of accurate negative items based on good payment history",
-    successRate: 45,
-    difficulty: "beginner",
-    riskLevel: "low",
-    timeline: "2-4 weeks",
-    steps: [
-      { step: 1, title: "Gather History", description: "Document your payment history" },
-      { step: 2, title: "Write Letter", description: "Compose a polite goodwill letter" },
-      { step: 3, title: "Send Certified", description: "Mail via certified mail with return receipt" },
-    ],
-  },
-  {
-    id: "strat-002",
-    name: "Debt Validation",
-    description: "Request the collector to validate the debt within 30 days of first contact",
-    successRate: 55,
-    difficulty: "intermediate",
-    riskLevel: "low",
-    timeline: "30-45 days",
-    steps: [
-      { step: 1, title: "Send Request", description: "Send validation letter within 30 days" },
-      { step: 2, title: "Review Response", description: "Analyze the validation documents" },
-      { step: 3, title: "Dispute Errors", description: "File disputes for any inaccuracies" },
-    ],
   },
 ];
 

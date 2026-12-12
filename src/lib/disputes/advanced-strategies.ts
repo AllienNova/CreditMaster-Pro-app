@@ -7,6 +7,8 @@
  * @version 1.0.0
  */
 
+import type { LetterInput } from "@/lib/letters/letter-inputs";
+
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -32,9 +34,30 @@ export interface AdvancedStrategy {
   whenToUse: string[];
   whenNotToUse: string[];
   integrationPoints: string[];
+  /** Guidance for the body; it reads exactly `inputs`, and BUREAU_NAME in every letter to a bureau. */
   aiPrompt: string;
   successRate: number;
+  /** Who the letter is mailed to. A company's mailing address comes from the user. */
+  recipient: StrategyRecipient;
+  /** The letter's reference line. */
+  subject: string;
+  /** What the user tells the letter. Never the consumer's identity or account number. */
+  inputs: LetterInput[];
 }
+
+/** One thing the user tells a strategy letter (ADR-0020). */
+
+/** A company letter's mailing address: the user gives it, and only the letter's frame reads it. */
+export const RECIPIENT_ADDRESS_MAX_LENGTH = 300;
+
+export type StrategyRecipient =
+  | { kind: "bureau" }
+  | {
+      kind: "company";
+      role: "furnisher" | "collection agency" | "creditor";
+      /** The input that holds the company's name. */
+      nameInput: string;
+    };
 
 export interface LegalBasis {
   law: string;
@@ -233,7 +256,8 @@ export const ESCALATION_TACTICS: AdvancedStrategy = {
     "dispute-prompts.ts",
     "/api/disputes/generate",
   ],
-  aiPrompt: `Generate an escalation strategy letter for the following dispute scenario.
+  aiPrompt: `Write the body of an escalation strategy letter for the following dispute scenario.
+Bureau: {BUREAU_NAME}
 Current escalation level: {ESCALATION_LEVEL}
 Previous responses: {PREVIOUS_RESPONSES}
 Dispute details: {DISPUTE_DETAILS}
@@ -245,6 +269,13 @@ The letter should:
 4. Warn of next escalation step
 5. Be professional but firm`,
   successRate: 72,
+  recipient: { kind: "bureau" },
+  subject: "Re: Escalation of my unresolved dispute",
+  inputs: [
+    { key: "DISPUTE_DETAILS", label: "The item you are disputing", maxLength: 1000, required: true },
+    { key: "ESCALATION_LEVEL", label: "Where the dispute stands, for example a second dispute after the bureau verified the item", maxLength: 200, required: true },
+    { key: "PREVIOUS_RESPONSES", label: "What the bureau answered before", maxLength: 2000, required: true },
+  ],
 };
 
 // ============================================================================
@@ -375,7 +406,8 @@ export const MOV_CHALLENGE: AdvancedStrategy = {
     "Information is clearly accurate",
   ],
   integrationPoints: ["dispute-service.ts", "/api/disputes/generate"],
-  aiPrompt: `Generate a Method of Verification challenge letter.
+  aiPrompt: `Write the body of a Method of Verification challenge letter.
+Bureau: {BUREAU_NAME}
 Bureau response: {BUREAU_RESPONSE}
 Original dispute: {ORIGINAL_DISPUTE}
 Days to respond: {RESPONSE_TIME}
@@ -383,9 +415,16 @@ Days to respond: {RESPONSE_TIME}
 The letter should:
 1. Cite FCRA §611(a)(7) right to MOV
 2. Point out deficiencies in their investigation
-3. Reference Cushman v. Trans Union if applicable
+3. State that FCRA §611(a)(1)(A) requires a reasonable reinvestigation, not a repetition of what the furnisher reported
 4. Demand specific verification documents
 5. Warn of CFPB complaint if inadequate`,
+  recipient: { kind: "bureau" },
+  subject: "Re: Request for the method of verification",
+  inputs: [
+    { key: "ORIGINAL_DISPUTE", label: "What you disputed, and when", maxLength: 2000, required: true },
+    { key: "BUREAU_RESPONSE", label: "What the bureau answered", maxLength: 2000, required: true },
+    { key: "RESPONSE_TIME", label: "How many days the bureau took to answer", maxLength: 200, required: true },
+  ],
   successRate: 58,
 };
 
@@ -520,9 +559,8 @@ export const FURNISHER_DIRECT: AdvancedStrategy = {
     "You have no evidence of inaccuracy",
   ],
   integrationPoints: ["dispute-service.ts", "/api/disputes/generate"],
-  aiPrompt: `Generate a direct furnisher dispute letter.
+  aiPrompt: `Write the body of a direct furnisher dispute letter.
 Furnisher: {FURNISHER_NAME}
-Account: {ACCOUNT_NUMBER}
 Dispute reason: {DISPUTE_REASON}
 Evidence: {EVIDENCE_SUMMARY}
 
@@ -532,6 +570,13 @@ The letter should:
 3. Demand investigation within 30 days
 4. Request written response
 5. Warn of regulatory complaint if ignored`,
+  recipient: { kind: "company", role: "furnisher", nameInput: "FURNISHER_NAME" },
+  subject: "Re: Direct dispute of information you furnish",
+  inputs: [
+    { key: "FURNISHER_NAME", label: "The company that reports the account (the furnisher)", maxLength: 120, required: true },
+    { key: "DISPUTE_REASON", label: "Why the information is wrong", maxLength: 2000, required: true },
+    { key: "EVIDENCE_SUMMARY", label: "What you have to show it", maxLength: 2000, required: false },
+  ],
   successRate: 62,
 };
 
@@ -659,7 +704,8 @@ export const PROCEDURAL_VIOLATIONS: AdvancedStrategy = {
     "You cannot prove the violation",
   ],
   integrationPoints: ["dispute-service.ts", "/api/disputes/generate"],
-  aiPrompt: `Generate a procedural violation demand letter.
+  aiPrompt: `Write the body of a procedural violation demand letter.
+Bureau: {BUREAU_NAME}
 Violation type: {VIOLATION_TYPE}
 Timeline: {TIMELINE_DETAILS}
 Evidence: {EVIDENCE}
@@ -669,7 +715,14 @@ The letter should:
 2. Cite the exact FCRA section violated
 3. Provide timeline proving the violation
 4. Demand deletion due to failure to comply
-5. Reference relevant case law`,
+5. Cite the FCRA sections the bureau did not follow`,
+  recipient: { kind: "bureau" },
+  subject: "Re: Failures in your reinvestigation of my dispute",
+  inputs: [
+    { key: "VIOLATION_TYPE", label: "What the bureau failed to do", maxLength: 1000, required: true },
+    { key: "TIMELINE_DETAILS", label: "When each step happened", maxLength: 2000, required: true },
+    { key: "EVIDENCE", label: "What you have to show it", maxLength: 2000, required: true },
+  ],
   successRate: 52,
 };
 
@@ -805,9 +858,8 @@ export const DEBT_VALIDATION: AdvancedStrategy = {
     "Debt is with original creditor (not collector)",
   ],
   integrationPoints: ["dispute-service.ts", "/api/disputes/generate"],
-  aiPrompt: `Generate a debt validation demand letter.
+  aiPrompt: `Write the body of a debt validation demand letter.
 Collector: {COLLECTOR_NAME}
-Account: {ACCOUNT_NUMBER}
 Amount claimed: {AMOUNT}
 Original creditor: {ORIGINAL_CREDITOR}
 
@@ -817,6 +869,13 @@ The letter should:
 3. Request chain of ownership documentation
 4. Demand they cease collection until validated
 5. Warn of FCRA violation if reporting unvalidated debt`,
+  recipient: { kind: "company", role: "collection agency", nameInput: "COLLECTOR_NAME" },
+  subject: "Re: Request for validation of debt",
+  inputs: [
+    { key: "COLLECTOR_NAME", label: "The collection agency", maxLength: 120, required: true },
+    { key: "ORIGINAL_CREDITOR", label: "The original creditor", maxLength: 120, required: true },
+    { key: "AMOUNT", label: "The amount the collector claims", maxLength: 200, required: true },
+  ],
   successRate: 48,
 };
 
@@ -946,7 +1005,7 @@ export const BUREAU_NEGLIGENCE: AdvancedStrategy = {
     "You cannot afford potential legal costs",
   ],
   integrationPoints: ["dispute-service.ts", "/api/disputes/generate"],
-  aiPrompt: `Generate a negligence notice letter to credit bureau.
+  aiPrompt: `Write the body of a negligence notice letter to the credit bureau.
 Bureau: {BUREAU_NAME}
 Dispute history: {DISPUTE_HISTORY}
 Failures documented: {FAILURES}
@@ -958,6 +1017,13 @@ The letter should:
 3. List specific damages suffered
 4. Reference §617 negligent noncompliance liability
 5. Demand immediate correction and compensation`,
+  recipient: { kind: "bureau" },
+  subject: "Re: Notice of failure to follow reasonable procedures",
+  inputs: [
+    { key: "DISPUTE_HISTORY", label: "Your disputes with this bureau so far", maxLength: 2000, required: true },
+    { key: "FAILURES", label: "What the bureau failed to do", maxLength: 2000, required: true },
+    { key: "DAMAGES", label: "How it has harmed you, for example a loan you were refused", maxLength: 2000, required: true },
+  ],
   successRate: 45,
 };
 
@@ -1077,7 +1143,7 @@ export const HYBRID_GOODWILL: AdvancedStrategy = {
     "Debt is with collection agency",
   ],
   integrationPoints: ["dispute-service.ts", "/api/disputes/generate"],
-  aiPrompt: `Generate a hybrid goodwill/dispute letter.
+  aiPrompt: `Write the body of a hybrid goodwill/dispute letter.
 Creditor: {CREDITOR_NAME}
 Account history: {ACCOUNT_HISTORY}
 Issue: {ISSUE_DESCRIPTION}
@@ -1089,6 +1155,14 @@ The letter should:
 3. Highlight positive payment history
 4. Request goodwill adjustment
 5. Subtly mention dispute rights if needed`,
+  recipient: { kind: "company", role: "creditor", nameInput: "CREDITOR_NAME" },
+  subject: "Re: Request for a goodwill adjustment",
+  inputs: [
+    { key: "CREDITOR_NAME", label: "The creditor", maxLength: 120, required: true },
+    { key: "ACCOUNT_HISTORY", label: "Your history with this creditor", maxLength: 2000, required: true },
+    { key: "ISSUE_DESCRIPTION", label: "What is reported", maxLength: 1000, required: true },
+    { key: "CIRCUMSTANCES", label: "What happened", maxLength: 2000, required: true },
+  ],
   successRate: 55,
 };
 
@@ -1262,22 +1336,3 @@ export function calculateStrategyEffectiveness(
   return results;
 }
 
-/**
- * Generate AI prompt for a specific strategy
- */
-export function generateStrategyPrompt(
-  strategyId: string,
-  variables: Record<string, string>,
-): string {
-  const strategy = getStrategyById(strategyId);
-  if (!strategy) {
-    throw new Error(`Strategy not found: ${strategyId}`);
-  }
-
-  let prompt = strategy.aiPrompt;
-  for (const [key, value] of Object.entries(variables)) {
-    prompt = prompt.replace(`{${key}}`, value);
-  }
-
-  return prompt;
-}

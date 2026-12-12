@@ -1,25 +1,20 @@
 /**
- * GET /api/disputes/templates/[id]
+ * GET /api/disputes/templates/[id] (ADR-0020).
  *
- * The collection existed; this did not, so disputeTemplateApi.getTemplate(id)
- * 404'd and the template detail screen had nothing to render.
- *
- * The catalogue now lives in @/lib/disputes/letter-templates and is imported by
- * both routes. These tests deliberately exercise the REAL catalogue rather than
- * a mock: the thing worth pinning is that this route and the collection serve
- * the same array, and a mock would let them drift apart while both stayed
- * green — which is the whole reason the const was extracted.
+ * The real catalogue, not a mock: what is worth pinning is that this route,
+ * the collection and template mode all read the same templates. Until
+ * 2026-10-24 the two template routes read a second catalogue with other ids.
  */
 
 import { NextRequest } from "next/server";
+import { ALL_DISPUTE_TEMPLATES } from "@/lib/prompts/dispute-templates";
 
 const mockValidateFromHeaders = jest.fn();
 const mockResolveRoleFromDb = jest.fn();
 
 jest.mock("@/lib/auth/jwt-validation", () => ({
   jwtValidation: {
-    validateFromHeaders: (...args: unknown[]) =>
-      mockValidateFromHeaders(...args),
+    validateFromHeaders: (...args: unknown[]) => mockValidateFromHeaders(...args),
   },
 }));
 jest.mock("@/lib/auth/resolve-role", () => ({
@@ -28,94 +23,65 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 
 import { GET } from "../route";
 import { GET as LIST } from "../../route";
-import { DISPUTE_TEMPLATES } from "@/lib/disputes/letter-templates";
 
-function req(id: string): NextRequest {
-  const url = `http://localhost:3000/api/disputes/templates/${id}`;
-  return {
-    url,
-    method: "GET",
-    headers: new Headers(),
-    nextUrl: new URL(url),
-  } as unknown as NextRequest;
+function request(path: string): NextRequest {
+  const url = `http://localhost:3000/api/disputes/templates${path}`;
+  return { url, method: "GET", headers: new Headers(), nextUrl: new URL(url) } as unknown as NextRequest;
 }
 
-function listReq(): NextRequest {
-  const url = "http://localhost:3000/api/disputes/templates";
-  return {
-    url,
-    method: "GET",
-    headers: new Headers(),
-    nextUrl: new URL(url),
-  } as unknown as NextRequest;
-}
+beforeEach(() => {
+  mockValidateFromHeaders.mockResolvedValue({ valid: true, user: { id: "user-1", email: "user@example.com" } });
+  mockResolveRoleFromDb.mockResolvedValue("user");
+});
 
-describe("GET /api/disputes/templates/[id]", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockValidateFromHeaders.mockResolvedValue({
-      valid: true,
-      user: { id: "user-1", email: "user@example.com" },
-    });
-    mockResolveRoleFromDb.mockResolvedValue("user");
-  });
+it("answers 400 for a request whose path names no template", async () => {
+  const url = "http://localhost:3000/";
+  const bare = { url, method: "GET", headers: new Headers(), nextUrl: new URL(url) } as unknown as NextRequest;
 
-  it("returns 401 when not authenticated", async () => {
-    mockValidateFromHeaders.mockResolvedValue({ valid: false, user: null });
-    expect((await GET(req("late-payment-goodwill"))).status).toBe(401);
-  });
+  const res = await GET(bare);
 
-  it("returns every template the collection advertises", async () => {
-    // If a future edit gives one route its own copy of the catalogue, this is
-    // the test that fails.
-    for (const known of DISPUTE_TEMPLATES) {
-      const res = await GET(req(known.id));
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual(known);
-    }
-  });
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ success: false, error: "Invalid template id" });
+});
 
-  it("serves the SAME object the collection serves", async () => {
-    const list = await (await LIST(listReq())).json();
-    const first = list.templates[0];
-    const detail = await (await GET(req(first.id))).json();
-    expect(detail).toEqual(first);
-  });
+it("returns 401 when not authenticated", async () => {
+  mockValidateFromHeaders.mockResolvedValue({ valid: false, user: null });
 
-  it("includes the letter body and its variables", async () => {
-    const body = await (await GET(req("late-payment-goodwill"))).json();
-    expect(body.template).toContain("{{creditor_name}}");
-    expect(body.variables).toContain("creditor_name");
-  });
+  expect((await GET(request("/obsolete_debt"))).status).toBe(401);
+});
 
-  describe("id validation", () => {
-    it("returns 404 for a well-formed id that names no template", async () => {
-      expect((await GET(req("no-such-template"))).status).toBe(404);
-    });
+it("serves each template the collection lists, as the collection lists it", async () => {
+  const list = await (await LIST(request(""))).json();
 
-    it.each([
-      ["Late-Payment", "upper case"],
-      ["late_payment", "an underscore"],
-      ["late payment", "a space"],
-      ["-leading", "a leading dash"],
-    ])("rejects %j — %s", async (id, _why) => {
-      expect((await GET(req(id))).status).toBe(400);
-    });
+  for (const listed of list.data.templates) {
+    const res = await GET(request(`/${listed.id}`));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: { template: listed } });
+  }
+  expect(list.data.templates).toHaveLength(ALL_DISPUTE_TEMPLATES.length);
+});
 
-    it("cannot be reached by path traversal, because URL parsing eats it first", async () => {
-      // Measured, not assumed. new URL(".../templates/../../etc/passwd")
-      // normalises pathname to "/api/etc/passwd", so the last segment this
-      // route reads is "passwd" — an ordinary slug that simply names no
-      // template. The traversal never reaches the lookup, and the answer is a
-      // plain 404 rather than a 400.
-      const res = await GET(req("../../etc/passwd"));
-      expect(res.status).toBe(404);
-    });
+it("answers 404, naming the id, for a well-formed id that names no template", async () => {
+  const res = await GET(request("/late_payment_goodwill"));
 
-    it("distinguishes a malformed id from an unknown one", async () => {
-      // 400 vs 404 tells a caller whether to fix the request or the id.
-      expect((await GET(req("!!"))).status).toBe(400);
-      expect((await GET(req("also-not-real"))).status).toBe(404);
-    });
-  });
+  expect(res.status).toBe(404);
+  expect(await res.json()).toEqual({ success: false, error: 'No template with id "late_payment_goodwill"' });
+});
+
+it.each([
+  ["Obsolete_Debt", "upper case"],
+  ["late-payment-goodwill", "the other catalogue's dashes"],
+  ["obsolete debt", "a space"],
+  ["_leading", "a leading underscore"],
+])("refuses %j as no id at all (%s)", async (id) => {
+  const res = await GET(request(`/${encodeURIComponent(id)}`));
+
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ success: false, error: "Invalid template id" });
+});
+
+it("cannot be reached by path traversal, because URL parsing removes it first", async () => {
+  // new URL(".../templates/../../etc/passwd") normalises the path to
+  // "/api/etc/passwd": the segment read is "passwd", which names no template.
+  expect((await GET(request("/../../etc/passwd"))).status).toBe(404);
 });

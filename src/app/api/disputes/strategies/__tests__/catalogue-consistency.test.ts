@@ -124,6 +124,26 @@ describe("toDisputeStrategyDTO", () => {
     expect(dto.timeline).toBe("30 days");
   });
 
+  // The clients build their forms from this, never from lists of their own
+  // (ADR-0020): the mobile lists sent 7 of the 25 keys the prompts read.
+  it("carries what the letter is written from, and not its prompt", () => {
+    const debt = ALL_ADVANCED_STRATEGIES.find((x) => x.id === "debt_validation");
+    const mov = ALL_ADVANCED_STRATEGIES.find((x) => x.id === "mov_challenge");
+    if (!debt || !mov) throw new Error("catalogue changed");
+
+    expect(toDisputeStrategyDTO(debt).letter).toEqual({
+      recipient: "collection agency",
+      recipientNameInput: "COLLECTOR_NAME",
+      // The address the route requires for a company letter, at the length it accepts.
+      recipientAddress: { label: "The collection agency's mailing address", maxLength: 300 },
+      inputs: debt.inputs,
+    });
+    expect(toDisputeStrategyDTO(mov).letter).toEqual(
+      expect.objectContaining({ recipient: "bureau", recipientNameInput: null, recipientAddress: null }),
+    );
+    expect(JSON.stringify(toDisputeStrategyDTO(debt))).not.toContain("validation demand letter");
+  });
+
   it("maps step order onto the step number the client renders", () => {
     const s = ALL_ADVANCED_STRATEGIES.find((x) => x.steps.length > 0)!;
     const dto = toDisputeStrategyDTO(s);
