@@ -1,0 +1,391 @@
+openapi: 3.1.0
+info:
+  title: Plaid-fronting API (sandbox)
+  version: 1.0.0
+  x-owner: "integrations (engineering lead: repository owner)"
+  x-versioning: "Semantic version in info.version. Breaking changes ship under a new path prefix (/api/v2/...) with the old path kept 90 days and Deprecation and Sunset headers; additive changes bump minor."
+  x-inbound-rate-limit: "10 req/min per user on link/exchange; 60 req/min per user on reads"
+  description: |
+    Target contract for our routes that front Plaid. Source of findings: ../integration-review.md section 3 and INT-001..006, INT-021..024.
+    Auth: withPermission(...) bearer JWT; user.id from the guard, never from body or query.
+    Secrets: PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV (sandbox|production; any other value fails boot). Doppler.
+    Upstream policy (every Plaid call): timeout 10 s; retry at most 2 times with jittered backoff on 429, 5xx and
+    network errors, honouring Retry-After; no retry on 4xx other than 429; circuit opens after 5 consecutive failures
+    for 30 s and the route answers 503.
+    Logging: structured line {route, user_id, plaid_request_id, error_code, error_type, status, latency_ms}.
+    Never log the SDK error object, access tokens, public tokens, account numbers or PII (INT-004).
+    Access tokens never leave the server (INT-003). PII class: high (account balances, transactions, identity).
+    Rate limit: shared platform limiter (src/lib/api/rate-limit-headers.ts).
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+paths:
+  /financial/plaid/link-token:
+    post:
+      operationId: createLinkToken
+      description: |
+        Creates a Link token for web Link. Products: transactions; additional_consented_products lists the products
+        the dogfood needs (liabilities, investments) once decided (INT-022). Webhook URL comes from one server constant
+        that equals the webhooks route path (INT-001).
+      x-permission: financial:link_accounts
+      x-idempotency: none needed (token is ephemeral)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [linkToken, expiration]
+                    properties:
+                      linkToken: { type: string }
+                      expiration: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/plaid/hosted-link:
+    post:
+      operationId: createHostedLink
+      description: Hosted Link session for mobile. The user is the authenticated caller; no userId in the body (INT-024).
+      x-permission: financial:link_accounts
+      x-current-deviation: body carries userId and an unvalidated redirectUri (hosted-link/route.ts:27-46); webhook path wrong (:56).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                redirectUri:
+                  type: string
+                  enum: ['fynvita://plaid-callback']
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [hostedLinkUrl, linkSessionId, expiration]
+                    properties:
+                      hostedLinkUrl: { type: string, format: uri }
+                      linkSessionId:
+                        type: string
+                        description: Opaque server id for the stored link token; the client never sees a public token.
+                      expiration: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/plaid/hosted-link/{linkSessionId}/complete:
+    post:
+      operationId: completeHostedLink
+      description: |
+        NEW (INT-002). Called by mobile after the completion redirect. Server calls /link/token/get for the stored link
+        token, reads the public token from results, exchanges it, and stores the item. Also reachable from the
+        LINK:SESSION_FINISHED webhook; whichever arrives first wins, the other is a no-op.
+      x-permission: financial:link_accounts
+      x-idempotency: keyed on linkSessionId; repeat calls return the first result
+      parameters:
+        - name: linkSessionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { $ref: '#/components/responses/ItemLinked' }
+        '202':
+          description: Session not finished yet; poll again.
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: User exited Link or the session failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/plaid/exchange-token:
+    post:
+      operationId: exchangePublicToken
+      description: Web Link success. Stores the item, returns accounts; transaction sync runs after the response (INT-023).
+      x-permission: financial:link_accounts
+      x-idempotency: Idempotency-Key header required; bank_connections UNIQUE (provider, item_id)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [publicToken]
+              additionalProperties: false
+              properties:
+                publicToken: { type: string, pattern: '^public-(sandbox|production)-' }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { $ref: '#/components/responses/ItemLinked' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/connections:
+    get:
+      operationId: listConnections
+      x-permission: financial:read
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Connection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /financial/connections/{connectionId}:
+    delete:
+      operationId: removeConnection
+      description: Calls /item/remove then deletes accounts and the connection; safe to retry after a partial failure.
+      x-permission: financial:link_accounts
+      x-idempotency: naturally idempotent (ITEM_NOT_FOUND upstream is treated as already removed)
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '204': { description: Removed }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/plaid/liabilities:
+    get:
+      operationId: getLiabilities
+      x-permission: financial:read
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+        - name: type
+          in: query
+          schema: { type: string, enum: [all, credit, student, mortgage], default: all }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK. Shape mirrors plaid-liabilities-service.ts PlaidLiabilitiesResult.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Product not consented on this item (ADDITIONAL_CONSENT_REQUIRED or PRODUCTS_NOT_SUPPORTED); client should open update-mode Link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/plaid/investments:
+    get:
+      operationId: getHoldings
+      x-permission: financial:read
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { type: object }
+        '409': { description: Product not consented, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { $ref: '#/components/responses/Upstream' }
+    post:
+      operationId: getInvestmentTransactions
+      description: Read-only, POST kept for body dates. Access token resolved server-side from itemId (INT-003).
+      x-permission: financial:read
+      x-current-deviation: body takes access_token (investments/route.ts:99)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itemId, startDate, endDate]
+              additionalProperties: false
+              properties:
+                itemId: { type: string }
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: OK }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/plaid/income:
+    get:
+      operationId: getIncome
+      x-permission: financial:read
+      x-current-deviation: uses legacy /income/verification/* endpoints (INT-022); POST accepts access_tokens, user_token and webhook from the body (INT-003). POST is out of contract until a user_token table exists.
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+        - name: type
+          in: query
+          schema: { type: string, enum: [paystubs, tax_forms, bank_income], default: paystubs }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: OK }
+        '501': { description: bank_income not available until user_token persistence exists, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { $ref: '#/components/responses/Upstream' }
+  /financial/plaid/webhooks:
+    post:
+      operationId: plaidWebhook
+      description: |
+        Public route; auth is the Plaid-Verification ES256 JWT (max age 5 min) plus request_body_sha256 match.
+        Handled: TRANSACTIONS:SYNC_UPDATES_AVAILABLE (target; legacy codes until /transactions/sync lands, INT-005),
+        TRANSACTIONS:TRANSACTIONS_REMOVED, ITEM:ERROR, ITEM:PENDING_EXPIRATION, ITEM:LOGIN_REPAIRED,
+        ITEM:USER_PERMISSION_REVOKED, LINK:SESSION_FINISHED (INT-002). Unknown codes: 200 and a structured log.
+        Handlers are idempotent; 500 on transient failure so Plaid redelivers.
+      security: []
+      parameters:
+        - name: Plaid-Verification
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [webhook_type, webhook_code]
+              properties:
+                webhook_type: { type: string }
+                webhook_code: { type: string }
+                item_id: { type: string }
+                link_session_id: { type: string }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: Accepted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Signature invalid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Transient failure; Plaid retries }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    ItemId:
+      name: itemId
+      in: query
+      required: false
+      description: Defaults to the user's only item; 400 when the user has several and none is given.
+      schema: { type: string }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string }
+        message: { type: string }
+        plaidErrorCode: { type: string, description: Plaid error_code when the failure came from Plaid }
+        requestId: { type: string }
+    Connection:
+      type: object
+      required: [id, provider, institutionName, status]
+      properties:
+        id: { type: string, format: uuid }
+        provider: { const: plaid }
+        institutionName: { type: [string, 'null'] }
+        status: { type: string, enum: [healthy, error, pending_expiration] }
+        errorCode: { type: [string, 'null'] }
+        accounts:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              mask: { type: string, maxLength: 4 }
+              type: { type: string }
+              subtype: { type: [string, 'null'] }
+  responses:
+    TooManyRequests:
+      description: Inbound rate limit exceeded (platform limiter, src/lib/api/rate-limit-headers.ts). Retry-After header set.
+      headers:
+        Retry-After:
+          schema: {type: integer}
+    ItemLinked:
+      description: Item linked
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data]
+            properties:
+              success: { const: true }
+              data:
+                type: object
+                required: [connectionId]
+                properties:
+                  connectionId: { type: string, format: uuid }
+                  accounts: { type: array, items: { type: object } }
+    BadRequest:
+      description: Validation failed
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: No valid session
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Missing permission or not the owner
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Not found for this user
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    RateLimited:
+      description: Platform limiter tripped
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Upstream:
+      description: Plaid unavailable, timed out, rate limited us, or circuit open. Never a mock fallback.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

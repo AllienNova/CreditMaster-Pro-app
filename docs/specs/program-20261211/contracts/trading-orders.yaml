@@ -1,0 +1,168 @@
+openapi: 3.1.0
+info:
+  title: Trading orders API fronting Alpaca and DriveWealth
+  version: 1.0.0
+  x-owner: "trading (engineering lead: repository owner)"
+  x-versioning: "Semantic version in info.version. Breaking changes ship under a new path prefix (/api/v2/...) with the old path kept 90 days and Deprecation and Sunset headers; additive changes bump minor."
+  x-inbound-rate-limit: "30 order writes/min per user; 120 reads/min per user"
+  description: |
+    Target contract for src/app/api/trading/orders/route.ts (GET :34, POST :161 with action create|submit|validate, DELETE :492).
+    Findings: ../integration-review.md sections 4-5, INT-007..012.
+    Auth: withAuth; user.id from the guard. PII class: high (holdings, orders, money).
+    Live execution is refused (403 LIVE_TRADING_DISABLED) unless BOTH a per-user broker credential exists and the
+    server flag trading_live_orders (src/lib/flags, read fail-closed) is on. Platform-level broker keys are never used for a user's live order (INT-007); that branch is deleted (ADR-0026).
+    Idempotency: Idempotency-Key header on create and submit; the stored order id is sent upstream as Alpaca
+    client_order_id (max 128 chars) or DriveWealth refID, so a retried submit cannot double-place.
+    Upstream policy: timeout 8 s per REST call; on timeout of an order POST, reconcile by GET order by
+    client_order_id before any retry; retry reads only, max 2, on 429/5xx with Retry-After; Alpaca budget 200 req/min
+    per account (alpaca.markets/support/usage-limit-api-calls). Circuit opens after 5 failures for 30 s -> 503.
+    OCO on DriveWealth returns 422 until linked orders are confirmed supported (INT-011).
+    Logging: {route, user_id, order_id, broker, mode, upstream_status, latency_ms}; never keys or account numbers.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+paths:
+  /trading/orders:
+    get:
+      operationId: listOrders
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, closed, all], default: all }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { type: array, items: { $ref: '#/components/schemas/Order' } }
+                  nextCursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: orderAction
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Required for create and submit; ignored for validate.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/CreateOrder'
+                - type: object
+                  required: [action, orderId]
+                  properties:
+                    action: { enum: [submit, validate] }
+                    orderId: { type: string, format: uuid }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK (a replay with the same Idempotency-Key returns the first response)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      order: { $ref: '#/components/schemas/Order' }
+                      mode: { type: string, enum: [paper, live] }
+        '400': { $ref: '#/components/responses/Error' }
+        '403':
+          description: Compliance gate refused, or LIVE_TRADING_DISABLED
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '409': { description: Idempotency-Key reused with a different body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: Order type unsupported by the selected broker, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: Broker unavailable, timed out after reconciliation, or circuit open, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      operationId: cancelOrder
+      parameters:
+        - name: orderId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '204': { description: Cancel accepted (idempotent; already-cancelled is 204) }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string }
+        message: { type: string }
+    CreateOrder:
+      type: object
+      required: [action, symbol, side, quantity, type]
+      additionalProperties: false
+      properties:
+        action: { const: create }
+        symbol: { type: string, pattern: '^[A-Z.]{1,10}$' }
+        side: { type: string, enum: [buy, sell] }
+        quantity: { type: number, exclusiveMinimum: 0 }
+        type: { type: string, enum: [market, limit, stop, stop_limit, trailing_stop] }
+        limitPrice: { type: number, exclusiveMinimum: 0 }
+        stopPrice: { type: number, exclusiveMinimum: 0 }
+        trailPercent: { type: number, exclusiveMinimum: 0 }
+        trailAmount: { type: number, exclusiveMinimum: 0 }
+        timeInForce: { type: string, enum: [day, gtc, ioc, fok, opg, cls], default: day }
+        extendedHours: { type: boolean, default: false }
+        orderClass: { type: string, enum: [simple, bracket, oco, oto] }
+        takeProfitPrice: { type: number }
+        stopLossPrice: { type: number }
+        stopLossLimitPrice: { type: number }
+        signalId: { type: string }
+        strategyId: { type: string }
+        notes: { type: string, maxLength: 500 }
+    Order:
+      type: object
+      required: [id, symbol, side, quantity, type, status, mode]
+      properties:
+        id: { type: string, format: uuid }
+        clientOrderId: { type: string, description: Equals id; sent upstream }
+        brokerOrderId: { type: [string, 'null'] }
+        broker: { type: string, enum: [paper, alpaca, drivewealth] }
+        mode: { type: string, enum: [paper, live] }
+        symbol: { type: string }
+        side: { type: string, enum: [buy, sell] }
+        quantity: { type: number }
+        filledQuantity: { type: number }
+        type: { type: string }
+        status: { type: string, enum: [pending, submitted, partially_filled, filled, cancelled, rejected, error] }
+        errorMessage: { type: [string, 'null'] }
+  responses:
+    TooManyRequests:
+      description: Inbound rate limit exceeded (platform limiter, src/lib/api/rate-limit-headers.ts). Retry-After header set.
+      headers:
+        Retry-After:
+          schema: {type: integer}
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

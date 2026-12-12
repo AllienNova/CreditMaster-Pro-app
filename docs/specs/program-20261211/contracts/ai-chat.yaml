@@ -1,0 +1,100 @@
+openapi: 3.1.0
+info:
+  title: AI chat API fronting the model layer (direct vendors, AIML fallback)
+  version: 1.0.0
+  x-owner: "ai-runtime (engineering lead: repository owner)"
+  x-versioning: "Semantic version in info.version. Breaking changes ship under a new path prefix (/api/v2/...) with the old path kept 90 days and Deprecation and Sunset headers; additive changes bump minor."
+  x-inbound-rate-limit: "20 req/min per user plus the per-user model budget (NFR-001)"
+  description: |
+    Target contract for src/app/api/ai/chat/route.ts (POST :15, GET :98). Representative of every route that fronts
+    model calls. Findings: ../integration-review.md section 9, INT-016..018.
+    Auth: withAuth; tier quota checked before any vendor call (402 when exhausted, existing behaviour at :48).
+    Secrets: OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY (owner decision 2; code currently reads GOOGLE_API_KEY),
+    AIML_API_KEY fallback. Doppler.
+    Model IDs: a logical task id maps to a per-vendor model id table validated at boot against each vendor's models
+    endpoint; AIML-style ids are never sent to a direct vendor.
+    Upstream policy: per-call timeout 60 s (streaming: 15 s to first token); SDK maxRetries 2 on 429/5xx; on a
+    retryable or model-not-found error the router moves to the next provider, ending at AIML. Circuit per provider
+    5 failures / 60 s.
+    PII: input passes the sanitizer (src/lib/aiml/sanitizer.ts) before any provider call; SSN, account numbers and
+    full DOB are redacted. Logging: {route, user_id, task, provider, model, input_tokens, output_tokens, latency_ms,
+    fallback_depth}; never prompt or completion text.
+    Idempotency: chat is not idempotent; clients send X-Request-Id for dedupe of accidental double submits (60 s window).
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+paths:
+  /ai/chat:
+    post:
+      operationId: chat
+      parameters:
+        - name: X-Request-Id
+          in: header
+          required: false
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                messages:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      role: { type: string, enum: [user, assistant] }
+                      content: { type: string, maxLength: 8000 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [message]
+                    properties:
+                      message: { type: string }
+                      provider: { type: string, enum: [openai, anthropic, google, aiml] }
+                      model: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '402': { description: Tier quota exhausted, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: Platform limiter tripped, headers: { Retry-After: { schema: { type: integer } } } }
+        '503': { description: All providers failed or circuits open; never a canned answer, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    get:
+      operationId: chatStatus
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: Quota and availability for the caller }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string }
+        message: { type: string }
+  responses:
+    TooManyRequests:
+      description: Inbound rate limit exceeded (platform limiter, src/lib/api/rate-limit-headers.ts). Retry-After header set.
+      headers:
+        Retry-After:
+          schema: {type: integer}
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

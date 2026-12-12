@@ -119,3 +119,7 @@ Max ONE web + ONE mobile editing subagent at a time (separate `tsc`/jest). Route
 ## Revision history
 
 - 2026-07-26 — initial plan (M0–M6) from 4-persona recon.
+
+## Revision History
+
+- 2026-12-11: superseded for the dogfood / agent-runtime / Plaid / trading / credit-repair program by `docs/specs/program-20261211/` (same file name there). This file is kept as the earlier baseline.

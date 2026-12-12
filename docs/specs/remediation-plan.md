@@ -351,3 +351,4 @@ decided from schema alone are M0; the other 64 wait for their callers.
 | Date | Change |
 |---|---|
 | 2026-08-09 | Created at `6f3b93c`. Scope widened from the 55 restored modules to all 319 unreachable, after reachability measurement showed the restore was 17% of a pre-existing condition. |
+- 2026-12-11: superseded for the dogfood / agent-runtime / Plaid / trading / credit-repair program by `docs/specs/program-20261211/` (same file name there). This file is kept as the earlier baseline.

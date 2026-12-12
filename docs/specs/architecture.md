@@ -90,3 +90,7 @@ Root cause: **17 `CREATE TABLE IF NOT EXISTS` collisions** (first-applied wins, 
 | Cards product direction | low (owner) | ADR-0007 (Proposed) |
 | Marketplace route-guarding policy | medium (owner) | ADR-0008 (Proposed) |
 | Credit simulators de-fab vs remove | medium (owner) | ADR-0009 (Proposed) |
+
+## Revision History
+
+- 2026-12-11: superseded for the dogfood / agent-runtime / Plaid / trading / credit-repair program by `docs/specs/program-20261211/` (same file name there). This file is kept as the earlier baseline.

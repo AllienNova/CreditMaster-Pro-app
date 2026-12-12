@@ -1,0 +1,203 @@
+openapi: 3.1.0
+info:
+  title: Credit bureau API
+  version: 1.0.0
+  x-owner: "credit-repair (engineering lead: repository owner)"
+  x-versioning: "Semantic version in info.version. Breaking changes ship under a new path prefix (/api/v2/...) with the old path kept 90 days and Deprecation and Sunset headers; additive changes bump minor."
+  x-inbound-rate-limit: "5 pulls/day and 10 dispute submissions/day per user (also gated by ADR-0027 flags)"
+  description: |
+    Target contract for src/app/api/credit-bureau/{connect,report,dispute,score-history,analyze}/route.ts.
+    Findings: ../integration-review.md section 7, INT-014, INT-015. Provider choice (direct bureaus vs a reseller) is an
+    open owner decision; this contract is provider-neutral.
+    Auth: withPermission credit:read / credit:write. PII class: high (FCRA data, SSN, DOB, address).
+    FCRA: every pull references a stored consent record (consentId) whose purpose maps to the permissible purpose
+    sent upstream; no consent -> 403 CONSENT_REQUIRED. No hard-coded consent (current deviation at
+    credit-bureau-service.ts:612-613).
+    Upstream: timeout 15 s; report pulls are not retried automatically (a pull can be billable and appears as an
+    inquiry); dispute submit carries Idempotency-Key and is retried max 2 on 5xx/429. Circuit 5 failures / 60 s -> 503.
+    Never a generated report on failure. Logging: {route, user_id, bureau, consent_id, upstream_status, latency_ms};
+    never SSN, DOB, address, or upstream error bodies.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+paths:
+  /credit-bureau/connect:
+    get:
+      operationId: bureauStatuses
+      x-permission: credit:read
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Connection status per bureau
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [bureau, status]
+                      properties:
+                        bureau: { $ref: '#/components/schemas/Bureau' }
+                        status: { type: string, enum: [connected, not_connected, error, unavailable] }
+    post:
+      operationId: connectBureau
+      x-permission: credit:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bureau, action]
+              properties:
+                bureau: { $ref: '#/components/schemas/Bureau' }
+                action: { type: string, enum: [connect, disconnect] }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: OK }
+        '400': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /credit-bureau/report:
+    post:
+      operationId: pullReport
+      x-permission: credit:write
+      x-idempotency: Idempotency-Key required; replay within 24 h returns the stored report instead of a second pull
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bureau, consentId]
+              properties:
+                bureau: { $ref: '#/components/schemas/Bureau' }
+                reportType: { type: string, enum: [full, monitoring, score_only], default: full }
+                consentId: { type: string, format: uuid }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: Report stored and returned }
+        '403': { description: CONSENT_REQUIRED or consent expired, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: Identity data incomplete (for example SSN not on file), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: getStoredReport
+      x-permission: credit:read
+      parameters:
+        - name: bureau
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Bureau' }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: Latest stored report }
+        '404': { $ref: '#/components/responses/Error' }
+  /credit-bureau/dispute:
+    post:
+      operationId: submitDispute
+      x-permission: credit:write
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bureau, items]
+              properties:
+                bureau: { $ref: '#/components/schemas/Bureau' }
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [tradelineId, reason]
+                    properties:
+                      tradelineId: { type: string }
+                      reason: { type: string, maxLength: 2000 }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '202': { description: Accepted by the bureau; confirmation id returned }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { description: Same Idempotency-Key with a different body }
+        '503': { $ref: '#/components/responses/Error' }
+  /credit-bureau/score-history:
+    get:
+      operationId: scoreHistory
+      x-permission: credit:read
+      parameters:
+        - name: bureau
+          in: query
+          schema: { $ref: '#/components/schemas/Bureau' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 120, default: 24 }
+        - name: from_date
+          in: query
+          schema: { type: string, format: date }
+        - name: to_date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: OK }
+  /credit-bureau/analyze:
+    post:
+      operationId: analyzeReport
+      x-permission: credit:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reportId]
+              properties:
+                reportId: { type: string }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Bureau:
+      type: string
+      enum: [experian, equifax, transunion]
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string }
+        message: { type: string }
+  responses:
+    TooManyRequests:
+      description: Inbound rate limit exceeded (platform limiter, src/lib/api/rate-limit-headers.ts). Retry-After header set.
+      headers:
+        Retry-After:
+          schema: {type: integer}
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

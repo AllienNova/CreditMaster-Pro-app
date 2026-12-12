@@ -1,0 +1,152 @@
+openapi: 3.1.0
+info:
+  title: Market data API (ADR-0005, Alpaca Market Data canonical)
+  version: 1.0.0
+  x-owner: "trading (engineering lead: repository owner)"
+  x-versioning: "Semantic version in info.version. Breaking changes ship under a new path prefix (/api/v2/...) with the old path kept 90 days and Deprecation and Sunset headers; additive changes bump minor."
+  x-inbound-rate-limit: "120 req/min per user"
+  description: |
+    Target contract for src/app/api/investments/quote/[symbol]/route.ts:30, quotes/route.ts:26, historical/[symbol]/route.ts:22.
+    Current deviation: these routes use UnifiedMarketDataService (Alpha Vantage -> Polygon -> CoinGecko) (INT-013).
+    Upstream: Alpaca data API https://data.alpaca.markets/v2, feed=iex unless MARKET_DATA_FEED=sip (paid).
+    Secrets: ALPACA_API_KEY, ALPACA_API_SECRET (Doppler). Market-data budget 200 calls/min per owner id on the free plan
+    (alpaca.markets/support/usage-limit-api-calls); responses cached 5 s (quotes) and 60 s (bars) to stay under it.
+    Timeout 5 s; retry max 2 on 429/5xx honouring Retry-After; circuit 5 failures / 30 s -> 503. No synthetic data on
+    any path; empty bars stay empty. Every payload carries feed and delayed so the UI can show the IEX disclaimer.
+    Auth: withAuth. PII class: none. Logging: {route, user_id, symbols_count, upstream_status, cache_hit, latency_ms}.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+paths:
+  /investments/quote/{symbol}:
+    get:
+      operationId: getQuote
+      parameters:
+        - $ref: '#/components/parameters/Symbol'
+        - name: assetType
+          in: query
+          schema: { type: string, enum: [stock, etf, crypto], default: stock }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/Quote' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /investments/quotes:
+    get:
+      operationId: getQuotes
+      parameters:
+        - name: symbols
+          in: query
+          required: true
+          description: Comma-separated, at most 50.
+          schema: { type: string }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK; symbols with no quote are listed in missing, never fabricated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, missing]
+                properties:
+                  success: { const: true }
+                  data: { type: array, items: { $ref: '#/components/schemas/Quote' } }
+                  missing: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /investments/historical/{symbol}:
+    get:
+      operationId: getBars
+      parameters:
+        - $ref: '#/components/parameters/Symbol'
+        - name: timeframe
+          in: query
+          schema: { type: string, enum: [1Min, 5Min, 15Min, 1Hour, 1Day, 1Week], default: 1Day }
+        - name: start
+          in: query
+          schema: { type: string, format: date }
+        - name: end
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [symbol, feed, bars]
+                    properties:
+                      symbol: { type: string }
+                      feed: { type: string, enum: [iex, sip] }
+                      bars:
+                        type: array
+                        items:
+                          type: object
+                          required: [t, o, h, l, c, v]
+                          properties:
+                            t: { type: string, format: date-time }
+                            o: { type: number }
+                            h: { type: number }
+                            l: { type: number }
+                            c: { type: number }
+                            v: { type: number }
+        '400': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Symbol:
+      name: symbol
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Z.\-/]{1,12}$' }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string }
+        message: { type: string }
+    Quote:
+      type: object
+      required: [symbol, bid, ask, last, timestamp, feed, delayed]
+      properties:
+        symbol: { type: string }
+        bid: { type: number }
+        ask: { type: number }
+        last: { type: number, description: Last trade price, never the bid (INT-009) }
+        timestamp: { type: string, format: date-time }
+        feed: { type: string, enum: [iex, sip] }
+        delayed: { type: boolean }
+  responses:
+    TooManyRequests:
+      description: Inbound rate limit exceeded (platform limiter, src/lib/api/rate-limit-headers.ts). Retry-After header set.
+      headers:
+        Retry-After:
+          schema: {type: integer}
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

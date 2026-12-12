@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: Stripe checkout and webhook API (dogfood scope)
+  version: 1.0.0
+  x-owner: "payments (engineering lead: repository owner)"
+  x-versioning: "Semantic version in info.version. Breaking changes ship under a new path prefix (/api/v2/...) with the old path kept 90 days and Deprecation and Sunset headers; additive changes bump minor."
+  x-inbound-rate-limit: "10 checkout sessions/hour per user; webhook route exempt (signature-verified)"
+  description: |
+    Contract for src/app/api/payment/checkout/route.ts:7 and src/app/api/payment/webhook/route.ts.
+    Findings: ../integration-review.md section 10, INT-019. Stripe apiVersion pinned 2025-09-30.clover
+    (src/lib/payment/stripe-service.ts:83); stripe-node 19.1.0 installed, 23.3.0 latest.
+    Secrets: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NEXT_PUBLIC_APP_URL (non-secret). Doppler; test-mode keys for dogfood.
+    Checkout: priceId must be in SUBSCRIPTION_PLANS; success/cancel URLs server-built; customer created once per
+    user; sessions.create sends idempotencyKey = sha256(user_id + priceId + 10-minute bucket).
+    Webhook: signature via stripe.webhooks.constructEvent on the raw body; claim the event id first with
+    INSERT ... ON CONFLICT DO NOTHING in processed_webhook_events; release the claim and return 500 on transient
+    failure; 400 only for signature or parse errors.
+    Logging: {route, user_id or customer_id, event_id, event_type, outcome, latency_ms}; no card or PII data.
+    PII class: med (email, customer id).
+servers:
+  - url: /api
+paths:
+  /payment/checkout:
+    post:
+      operationId: createCheckoutSession
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [priceId]
+              additionalProperties: false
+              properties:
+                priceId: { type: string, pattern: '^price_' }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Session created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessionId, url]
+                properties:
+                  sessionId: { type: string }
+                  url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '500': { description: Misconfiguration (for example NEXT_PUBLIC_APP_URL missing) }
+        '503': { description: Stripe unavailable }
+  /payment/webhook:
+    post:
+      operationId: stripeWebhook
+      security: []
+      description: |
+        Handled types: customer.subscription.created|updated|deleted|paused|resumed, invoice.paid,
+        invoice.payment_failed, payment_intent.succeeded|payment_failed, checkout.session.completed
+        (stripe-service.ts:579-609). Unhandled types are claimed and acknowledged.
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200': { description: Processed or already processed }
+        '400': { description: Missing or invalid signature, or unparseable body }
+        '500': { description: Transient failure; claim released so Stripe retries }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        message: { type: string }
+  responses:
+    TooManyRequests:
+      description: Inbound rate limit exceeded (platform limiter, src/lib/api/rate-limit-headers.ts). Retry-After header set.
+      headers:
+        Retry-After:
+          schema: {type: integer}
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

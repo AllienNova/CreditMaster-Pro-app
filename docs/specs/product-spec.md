@@ -82,3 +82,7 @@ Reconcile via **NEW forward `ALTER … ADD COLUMN IF NOT EXISTS` migrations, nev
 - External-vendor features (Track 4) until their ADRs are signed.
 - Running migrations against production (operator-owned; the build produces migration files only).
 - The trading market-data provider beyond the ADR decision.
+
+## Revision History
+
+- 2026-12-11: superseded for the dogfood / agent-runtime / Plaid / trading / credit-repair program by `docs/specs/program-20261211/` (same file name there). This file is kept as the earlier baseline.

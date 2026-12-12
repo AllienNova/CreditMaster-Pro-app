@@ -106,3 +106,4 @@ Stated plainly rather than implied by omission.
 | 2026-08-09 | **Retracted the `/api/health` row.** It was cited as evidence the app was working; the endpoint hardcodes every component to `healthy`. Also marked the IDOR row STALE. Two of this report's original evidence rows did not survive scrutiny — the underlying runtime findings (§3) stand, since those came from observed failures rather than from an endpoint's self-report. |
 |---|---|
 | 2026-08-09 | Created. Post-merge verification of `main` @ `61a4460`, including the four defects found by running the app and the six now-live integration proofs. |
+- 2026-12-11: superseded for the dogfood / agent-runtime / Plaid / trading / credit-repair program by `docs/specs/program-20261211/` (same file name there). This file is kept as the earlier baseline.
