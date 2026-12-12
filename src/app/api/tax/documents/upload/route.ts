@@ -14,7 +14,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { createClient } from "@/lib/supabase/server";
-import { taxDocumentProcessor } from "@/lib/tax/documents";
+import { isFlagEnabledFailClosed } from "@/lib/flags";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = [
@@ -25,6 +25,13 @@ const ALLOWED_TYPES = [
 ];
 
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  // R-AG-00 (G-036): tax documents carry SSNs and the extractors send the image
+  // to a vision vendor. Off, or unreadable, means the feature does not exist:
+  // the file is not read and the processor module (which builds vendor clients
+  // on import) is never loaded.
+  if (!(await isFlagEnabledFailClosed("tax_doc_extraction"))) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   try {
     const supabase = await createClient();
 
@@ -70,6 +77,7 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     const base64Image = Buffer.from(arrayBuffer).toString("base64");
 
     // 6. Process document with multi-provider OCR
+    const { taxDocumentProcessor } = await import("@/lib/tax/documents");
     const result = await taxDocumentProcessor.processDocument(user.id, {
       base64Image,
       mimeType: file.type,
