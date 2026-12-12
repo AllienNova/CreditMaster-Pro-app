@@ -1,6 +1,6 @@
 # ADR-0026 — Live trading is off and fails closed until users trade in their own broker accounts
 
-- **Status:** Proposed (needs owner decision D3 and counsel review; containment part can ship before counsel)
+- **Status:** Accepted for containment (M1); target structure **superseded by ADR-0034** (2026-12-12)
 - **Date:** 2026-12-11
 - **Deciders:** owner; outside counsel (broker-dealer and adviser status); engineering (containment)
 - **Confidence:** high for containment; low for the legal conclusion until counsel reviews

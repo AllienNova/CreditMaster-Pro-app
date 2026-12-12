@@ -60,7 +60,7 @@ ST = smoke-test-report.md.
 | G-040 | FCRA | Written-instruction capture per report pull missing (FCRA 604(a)(2)) | CR-12 | R-CR-01 |
 | G-041 | Regulatory | Consumer-sends human-in-the-loop holds except CR-07; per-letter send action not recorded | AG-02 | R-CR-06 |
 | G-042 | Onboarding | No email-verification step in web or mobile; local `enable_confirmations=false` (`supabase/config.toml:226`), hosted setting unverified. P1 because unverified emails reach financial data | RI §1.5 | R-DOG-02b |
-| G-043 | Regulatory | Checkout still sells dispute quotas and AI-letter credit packs (`src/lib/payment/stripe-service.ts:156,172`) before D4 | CR-02, critic F-011 | R-CR-05, D9 |
+| G-043 | Regulatory | Checkout still sells dispute quotas and AI-letter credit packs (`src/lib/payment/stripe-service.ts:156,172`) before D4. **Owner accepted the risk 2026-12-12 (D9 b), delivery-plan.md §8** | CR-02, critic F-011 | accepted (D9) |
 | G-044 | Ops | No error tracker, alerting or SLOs for a money/trading system; kill-switch fire and halt-write failure unalerted | INT-020, critic F-009 | R-OBS-01 |
 
 ## P2 added after critic cycle 1
@@ -107,3 +107,4 @@ Written this run: ADR-0024..ADR-0030 (all Proposed).
 
 - 2026-12-11: created from seven subagent reports plus lead verification.
 - 2026-12-11: critic cycle 1: added G-039..G-044 (P1) and G-045..G-046 (P2); restored email verification to P1 with reason; R-SEC-03 scope expanded.
+- 2026-12-12: G-043 accepted by owner (D9 b).
