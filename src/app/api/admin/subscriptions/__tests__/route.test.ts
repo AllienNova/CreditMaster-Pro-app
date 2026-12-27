@@ -21,8 +21,6 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 }));
 
 const mockSelect = jest.fn();
-const mockUpdate = jest.fn();
-const mockEq = jest.fn();
 const mockFrom = jest.fn();
 const mockListUsers = jest.fn();
 const mockCreateClient = jest.fn();
@@ -33,7 +31,8 @@ jest.mock("@supabase/supabase-js", () => ({
 
 // ── Import AFTER mocks ──────────────────────────────────────────────────────
 
-import { GET, DELETE } from "../route";
+import * as routeModule from "../route";
+import { GET } from "../route";
 import { NextRequest } from "next/server";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -176,112 +175,13 @@ describe("Admin Subscriptions API – GET", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  DELETE /api/admin/subscriptions
+//  No DELETE: the cancel this route had never reached Stripe
 // ═══════════════════════════════════════════════════════════════════════════════
-describe("Admin Subscriptions API – DELETE", () => {
-  describe("negative-auth", () => {
-    it("should return 401 when the request is not authenticated", async () => {
-      mockValidate.mockResolvedValue({ valid: false, user: null });
-
-      const req = makeRequest(undefined, {
-        method: "DELETE",
-        body: { subscriptionId: "sub-1" },
-      });
-      req.json = jest.fn().mockResolvedValue({ subscriptionId: "sub-1" });
-
-      const res = await DELETE(req);
-      expect(res.status).toBe(401);
-    });
-
-    it("should return 403 when the authenticated user is not an admin", async () => {
-      mockValidate.mockResolvedValue({
-        valid: true,
-        user: { id: "user-1", email: "user@example.com" },
-      });
-      mockResolveRole.mockResolvedValue("user");
-
-      const req = makeRequest(undefined, {
-        method: "DELETE",
-        body: { subscriptionId: "sub-1" },
-      });
-      req.json = jest.fn().mockResolvedValue({ subscriptionId: "sub-1" });
-
-      const res = await DELETE(req);
-      expect(res.status).toBe(403);
-    });
-  });
-
-  it("should return 400 when subscriptionId is missing", async () => {
-    const req = makeRequest(undefined, {
-      method: "DELETE",
-      body: {},
-    });
-    req.json = jest.fn().mockResolvedValue({});
-
-    const res = await DELETE(req);
-    const body = await res.json();
-
-    expect(res.status).toBe(400);
-    expect(body.error).toBeDefined();
-  });
-
-  it("should return 503 when env vars are missing (never a fabricated success)", async () => {
-    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    const req = makeRequest(undefined, {
-      method: "DELETE",
-      body: { subscriptionId: "sub-1" },
-    });
-    req.json = jest.fn().mockResolvedValue({ subscriptionId: "sub-1" });
-
-    const res = await DELETE(req);
-    const body = await res.json();
-
-    expect(res.status).toBe(503);
-    expect(body.error).toMatch(/database not configured/i);
-    expect(body.success).toBeUndefined();
-  });
-
-  it("should cancel subscription via Supabase when env is configured", async () => {
-    mockEq.mockResolvedValue({ data: {}, error: null });
-    mockUpdate.mockReturnValue({ eq: mockEq });
-    mockFrom.mockReturnValue({ update: mockUpdate });
-    mockCreateClient.mockReturnValue({ from: mockFrom });
-
-    const req = makeRequest(undefined, {
-      method: "DELETE",
-      body: { subscriptionId: "sub-1" },
-    });
-    req.json = jest.fn().mockResolvedValue({ subscriptionId: "sub-1" });
-
-    const res = await DELETE(req);
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body.success).toBe(true);
-  });
-
-  it("should return 500 when Supabase update fails", async () => {
-    mockEq.mockResolvedValue({
-      data: null,
-      error: { message: "Update failed" },
-    });
-    mockUpdate.mockReturnValue({ eq: mockEq });
-    mockFrom.mockReturnValue({ update: mockUpdate });
-    mockCreateClient.mockReturnValue({ from: mockFrom });
-
-    const req = makeRequest(undefined, {
-      method: "DELETE",
-      body: { subscriptionId: "sub-1" },
-    });
-    req.json = jest.fn().mockResolvedValue({ subscriptionId: "sub-1" });
-
-    const res = await DELETE(req);
-    const body = await res.json();
-
-    expect(res.status).toBe(500);
-    expect(body.error).toBeDefined();
+describe("Admin Subscriptions API – no cancel", () => {
+  it("offers no DELETE, so no admin cancel can bypass Stripe", () => {
+    // It wrote "canceled" to the row and returned success while Stripe kept
+    // charging the customer. Admins cancel in the Stripe Dashboard, and the
+    // subscription sync records it (ADR-0016). Next.js answers 405.
+    expect("DELETE" in routeModule).toBe(false);
   });
 });

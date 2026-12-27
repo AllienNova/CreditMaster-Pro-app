@@ -1,9 +1,9 @@
 /**
  * Auto-generated OpenAPI 3.0 Specification
  *
- * Generated: 2026-10-22
+ * Generated: 2026-10-29
  * Routes: 362
- * Operations: 581
+ * Operations: 579
  * Tags: 77
  *
  * DO NOT EDIT — regenerate with: npx tsx scripts/generate-openapi.ts
@@ -1150,40 +1150,6 @@ export const generatedOpenAPISpec: OpenAPISpec = {
         "summary": "List Subscriptions",
         "description": "List Subscriptions. Requires authentication.",
         "operationId": "getAdminSubscriptions",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden — admin role required"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Delete Subscriptions",
-        "description": "Delete Subscriptions. Requires authentication.",
-        "operationId": "deleteAdminSubscriptions",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -8409,60 +8375,6 @@ export const generatedOpenAPISpec: OpenAPISpec = {
             "bearerAuth": []
           }
         ]
-      },
-      "post": {
-        "tags": [
-          "Disputes"
-        ],
-        "summary": "Create Templates",
-        "description": "Create Templates. Requires authentication.",
-        "operationId": "postDisputesTemplates",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Resource created successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        }
       }
     },
     "/api/documents/{id}/download": {

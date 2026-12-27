@@ -1,8 +1,14 @@
 /**
  * Admin Subscriptions API
  *
- * Manages subscription data for admin dashboard.
+ * Lists subscriptions for the admin dashboard.
  * SECURITY: Requires admin authentication
+ *
+ * There is deliberately no cancel here. The DELETE this route had wrote
+ * "canceled" to the row without telling Stripe: the customer kept paying, the
+ * dashboard said otherwise, and the next subscription event put the row back.
+ * Admins cancel in the Stripe Dashboard; the subscription sync (ADR-0016)
+ * records the result.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -74,59 +80,6 @@ export const GET = withRole(
     });
     } catch (_error) {
       // AdminSubscriptionsRoute error: Admin subscriptions operation failed
-      void _error;
-      return NextResponse.json(
-        { error: "Internal server error" },
-        { status: 500 },
-      );
-    }
-  },
-);
-
-export const DELETE = withRole(
-  "admin",
-  async (request: NextRequest, _user: AuthedUser) => {
-    try {
-      const { subscriptionId } = await request.json();
-
-    if (!subscriptionId) {
-      return NextResponse.json(
-        { error: "Missing subscriptionId" },
-        { status: 400 },
-      );
-    }
-
-    // In production, this would call Stripe API to cancel subscription
-    // stripe.subscriptions.cancel(subscriptionId);
-
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      return NextResponse.json(
-        { error: "Database not configured" },
-        { status: 503 },
-      );
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    const { error } = await supabase
-      // idor-audit: cross-user — platform-wide admin report; spans users by definition and the route is gated by withRole("admin")
-      .from("subscriptions")
-      .update({ status: "canceled", cancel_at_period_end: true })
-      .eq("stripe_subscription_id", subscriptionId);
-
-    if (error) {
-      return NextResponse.json(
-        { error: "Failed to cancel subscription" },
-        { status: 500 },
-      );
-    }
-
-      return NextResponse.json({ success: true });
-    } catch (_error) {
-      // AdminSubscriptionsRoute error: Subscription cancel failed
       void _error;
       return NextResponse.json(
         { error: "Internal server error" },
