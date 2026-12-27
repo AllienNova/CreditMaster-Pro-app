@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { getPaperTradingEngine } from "@/lib/trading/paper/PaperTradingEngine";
+import { paperEngineErrorResponse } from "@/lib/trading/paper/route-errors";
 
 // ============================================================================
 // GET - List Positions
@@ -39,11 +40,12 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
     const positions = await engine.getPositions(account.id);
     return NextResponse.json({ success: true, data: positions });
-  } catch (_error) {
-    void _error;
-    return NextResponse.json(
-      { error: "Failed to fetch paper positions" },
-      { status: 500 },
-    );
+  } catch (error) {
+    // A position is valued at a live quote or not at all: no stand-in price.
+    return paperEngineErrorResponse(error, {
+      unpriced:
+        "Market prices are unavailable right now, so your positions can't be valued. Try again in a few minutes.",
+      failure: "Failed to fetch paper positions",
+    });
   }
 });

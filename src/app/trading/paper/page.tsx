@@ -90,8 +90,8 @@ interface ApiOrder {
   createdAt: string;
 }
 
-// `profitFactor` can be Infinity server-side (no losing trades); JSON serializes
-// that to `null`, so it is typed nullable and rendered as an em-dash when absent.
+// `profitFactor` is null until a trade closes at a loss (the ratio has no
+// value before then); it is rendered as an em-dash.
 interface ApiPerformance {
   netPL: number;
   netPLPercent: number;

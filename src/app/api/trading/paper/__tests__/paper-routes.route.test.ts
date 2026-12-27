@@ -24,6 +24,7 @@ jest.mock("@/lib/trading/paper/PaperTradingEngine", () => ({
 
 import { NextRequest } from "next/server";
 import { getPaperTradingEngine } from "@/lib/trading/paper/PaperTradingEngine";
+import { MarketDataAPIError } from "@/lib/investments/types/market-data.types";
 
 // Import route handlers
 import { GET as accountGET, POST as accountPOST } from "../route";
@@ -114,12 +115,10 @@ const mockPosition = {
 
 const mockPerformance = {
   totalTrades: 15,
-  winRate: 0.6,
-  totalPL: 3500,
-  sharpeRatio: 1.2,
-  maxDrawdown: -5,
+  winRate: 60,
+  netPL: 3500,
   avgWin: 500,
-  avgLoss: -200,
+  avgLoss: 200,
 };
 
 // ============================================================================
@@ -367,7 +366,7 @@ describe("Paper Trading - Orders", () => {
       expect(res.status).toBe(401);
     });
 
-    it("returns 400 when required fields are missing", async () => {
+    it("returns 400 naming the field when a required field is missing", async () => {
       const req = createRequest("/api/trading/paper/orders", "POST", {
         symbol: "AAPL",
       });
@@ -375,7 +374,45 @@ describe("Paper Trading - Orders", () => {
       const data = await res.json();
 
       expect(res.status).toBe(400);
-      expect(data.error).toContain("Missing required fields");
+      expect(data.error).toMatch(/^Invalid order: side: /);
+    });
+
+    it.each([
+      ["a symbol that is not a ticker", { symbol: "AAPL/../v3", side: "buy", quantity: 1 }, /symbol/],
+      ["a stop order, which the engine cannot simulate", { symbol: "AAPL", side: "buy", quantity: 1, type: "stop" }, /type/],
+      ["a limit order without a limit price", { symbol: "AAPL", side: "buy", quantity: 1, type: "limit" }, /limitPrice/],
+      ["a quantity that is not positive", { symbol: "AAPL", side: "sell", quantity: 0 }, /quantity/],
+      // Dropped in silence, a stop would leave the user believing it protects them.
+      ["a stop price it would not act on", { symbol: "AAPL", side: "buy", quantity: 1, stopPrice: 180 }, /Unrecognized key: "stopPrice"/],
+      ["a stop-loss leg", { symbol: "AAPL", side: "buy", quantity: 1, stopLossPrice: 180 }, /Unrecognized key: "stopLossPrice"/],
+    ])("refuses %s before reaching the engine", async (_what, body, field) => {
+      const mockEngine = { getAccount: jest.fn(), placeOrder: jest.fn() };
+      (getPaperTradingEngine as jest.Mock).mockReturnValue(mockEngine);
+
+      const res = await ordersPOST(createRequest("/api/trading/paper/orders", "POST", body));
+      const data = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(data.error).toMatch(field);
+      expect(mockEngine.placeOrder).not.toHaveBeenCalled();
+    });
+
+    it("accepts a lowercase symbol as its ticker", async () => {
+      const mockEngine = {
+        getAccount: jest.fn().mockResolvedValue(mockAccount),
+        placeOrder: jest.fn().mockResolvedValue(mockOrder),
+      };
+      (getPaperTradingEngine as jest.Mock).mockReturnValue(mockEngine);
+
+      const res = await ordersPOST(
+        createRequest("/api/trading/paper/orders", "POST", { symbol: " aapl ", side: "buy", quantity: 1 }),
+      );
+
+      expect(res.status).toBe(201);
+      expect(mockEngine.placeOrder).toHaveBeenCalledWith(
+        "paper_acc_1",
+        expect.objectContaining({ symbol: "AAPL" }),
+      );
     });
 
     it("returns 404 when no paper account exists", async () => {
@@ -458,7 +495,13 @@ describe("Paper Trading - Orders", () => {
     it("returns order validation errors", async () => {
       const mockEngine = {
         getAccount: jest.fn().mockResolvedValue(mockAccount),
-        placeOrder: jest.fn().mockRejectedValue(new Error("Insufficient buying power")),
+        placeOrder: jest
+          .fn()
+          .mockRejectedValue(
+            new Error(
+              "Order validation failed: Insufficient buying power. Required: $1500000.00, Available: $95000.00",
+            ),
+          ),
       };
       (getPaperTradingEngine as jest.Mock).mockReturnValue(mockEngine);
 
@@ -472,6 +515,49 @@ describe("Paper Trading - Orders", () => {
 
       expect(res.status).toBe(400);
       expect(data.error).toContain("Insufficient buying power");
+    });
+
+    it("answers 503 when the order cannot be priced, saying it wasn't placed", async () => {
+      const mockEngine = {
+        getAccount: jest.fn().mockResolvedValue(mockAccount),
+        placeOrder: jest
+          .fn()
+          .mockRejectedValue(
+            new MarketDataAPIError("All providers failed for AAPL", "ALL_PROVIDERS_FAILED", "UnifiedService", false),
+          ),
+      };
+      (getPaperTradingEngine as jest.Mock).mockReturnValue(mockEngine);
+
+      const res = await ordersPOST(
+        createRequest("/api/trading/paper/orders", "POST", { symbol: "AAPL", side: "buy", quantity: 10 }),
+      );
+      const data = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(data.code).toBe("MARKET_DATA_UNAVAILABLE");
+      expect(data.error).toContain("the order wasn't placed");
+    });
+
+    it("answers 500 without the internal message when the engine fails otherwise", async () => {
+      const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+      const mockEngine = {
+        getAccount: jest.fn().mockResolvedValue(mockAccount),
+        placeOrder: jest
+          .fn()
+          .mockRejectedValue(new Error("Failed to record fill: relation paper_fills does not exist")),
+      };
+      (getPaperTradingEngine as jest.Mock).mockReturnValue(mockEngine);
+
+      const res = await ordersPOST(
+        createRequest("/api/trading/paper/orders", "POST", { symbol: "AAPL", side: "buy", quantity: 10 }),
+      );
+      const data = await res.json();
+
+      expect(res.status).toBe(500);
+      expect(data.error).toBe("Failed to place paper order");
+      expect(JSON.stringify(data)).not.toContain("paper_fills");
+      expect(consoleError).toHaveBeenCalled();
+      consoleError.mockRestore();
     });
   });
 
@@ -631,6 +717,25 @@ describe("Paper Trading - Positions", () => {
     expect(res.status).toBe(404);
     expect(data.error).toContain("No position found");
   });
+
+  it("answers 503 rather than valuing positions without a price", async () => {
+    const mockEngine = {
+      getAccount: jest.fn().mockResolvedValue(mockAccount),
+      getPositions: jest
+        .fn()
+        .mockRejectedValue(
+          new MarketDataAPIError("All providers failed for AAPL", "ALL_PROVIDERS_FAILED", "UnifiedService", false),
+        ),
+    };
+    (getPaperTradingEngine as jest.Mock).mockReturnValue(mockEngine);
+
+    const res = await positionsGET(createRequest("/api/trading/paper/positions"));
+    const data = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(data.code).toBe("MARKET_DATA_UNAVAILABLE");
+    expect(data.error).toContain("can't be valued");
+  });
 });
 
 // ============================================================================
@@ -677,8 +782,7 @@ describe("Paper Trading - Performance", () => {
 
     expect(res.status).toBe(200);
     expect(data.success).toBe(true);
-    expect(data.data.winRate).toBe(0.6);
-    expect(data.data.sharpeRatio).toBe(1.2);
+    expect(data.data).toEqual(mockPerformance);
   });
 
   it("passes date range to performance", async () => {

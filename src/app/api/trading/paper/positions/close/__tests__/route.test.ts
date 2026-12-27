@@ -42,6 +42,7 @@ jest.mock("@/lib/trading/paper/PaperTradingEngine", () => ({
 }));
 
 import { POST } from "../route";
+import { MarketDataAPIError } from "@/lib/investments/types/market-data.types";
 
 const OWNER = "user-1";
 const ACCOUNT = "acct-1";
@@ -164,10 +165,23 @@ describe("POST /api/trading/paper/positions/close", () => {
     });
 
     it("returns 500 for an unexpected failure, with no realizedPL", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
       mockClosePosition.mockRejectedValue(new Error("connection reset"));
       const res = await POST(req());
       expect(res.status).toBe(500);
       expect((await res.json()).realizedPL).toBeUndefined();
+    });
+
+    it("returns 503 when the close cannot be priced, saying the position is still open", async () => {
+      mockClosePosition.mockRejectedValue(
+        new MarketDataAPIError("All providers failed for AAPL", "ALL_PROVIDERS_FAILED", "UnifiedService", false),
+      );
+      const res = await POST(req());
+      const body = await res.json();
+      expect(res.status).toBe(503);
+      expect(body.code).toBe("MARKET_DATA_UNAVAILABLE");
+      expect(body.error).toContain("the position wasn't closed");
+      expect(body.realizedPL).toBeUndefined();
     });
   });
 });

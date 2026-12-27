@@ -241,13 +241,11 @@ export default function OrdersScreen() {
   const {
     orders,
     openOrders,
-    isLoading,
+    ordersLoad,
     isRefreshing,
-    error,
     fetchOrders,
     cancelOrder,
     cancelAllOrders,
-    refreshAll,
   } = useTradingStore();
 
   useEffect(() => {
@@ -354,7 +352,40 @@ export default function OrdersScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {isLoading && orders.length === 0 ? (
+        {orders.length > 0 && ordersLoad === "failed" && (
+          <View style={styles.staleBanner} accessibilityLiveRegion="polite">
+            <Text style={styles.staleBannerText} accessibilityRole="alert">
+              Couldn't reload your orders. This list may be out of date.
+            </Text>
+            <TouchableOpacity onPress={onRefresh} accessibilityRole="button">
+              <Text style={styles.staleBannerAction}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {/* "No orders" only from an answer: after an unconfirmed order the user
+            checks this list, and a failed load must not tell them it isn't there. */}
+        {orders.length === 0 && ordersLoad === "failed" ? (
+          <View style={styles.emptyState}>
+            <Ionicons
+              name="cloud-offline-outline"
+              size={64}
+              color={theme.colors.textSecondary}
+            />
+            <Text style={styles.emptyStateTitle} accessibilityRole="alert">
+              Couldn't load your orders
+            </Text>
+            <Text style={styles.emptyStateText}>
+              This list can't show what's been placed until it loads.
+            </Text>
+            <TouchableOpacity
+              style={styles.emptyStateButton}
+              onPress={onRefresh}
+              accessibilityRole="button"
+            >
+              <Text style={styles.emptyStateButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : orders.length === 0 && ordersLoad !== "ready" ? (
           <View style={styles.centerContent}>
             <ActivityIndicator size="large" color={theme.colors.primary} />
             <Text style={styles.loadingText}>Loading orders...</Text>
@@ -527,6 +558,26 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     color: "#FFFFFF",
+  },
+  staleBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 8,
+    backgroundColor: `${theme.colors.error}15`,
+  },
+  staleBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: theme.colors.error,
+  },
+  staleBannerAction: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: theme.colors.primary,
   },
   ordersList: {
     padding: 16,

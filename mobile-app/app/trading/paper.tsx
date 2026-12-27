@@ -1,6 +1,12 @@
 /**
  * Paper Trading Screen
- * Practice trading with virtual money
+ *
+ * Practice trading with virtual money. Everything shown is what the paper
+ * engine returned: the account, its positions at current prices, and its
+ * orders. When a request fails the screen says so; it never fills the gap
+ * with a number. (It used to show $100,000 on every load: the account it read
+ * has no balance or equity fields, and positions and orders were never
+ * fetched.)
  */
 
 import React, { useEffect, useCallback, useState } from "react";
@@ -14,50 +20,58 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
-import { Stack, router } from "expo-router";
+import { Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { useTradingStore } from "../../src/store/tradingStore";
 import { OrderEntrySheet } from "../../src/components/trading/OrderEntrySheet";
-import type { PaperPosition, PaperOrder } from "../../src/services/api/trading";
+import {
+  OPEN_PAPER_ORDER_STATUSES,
+  type PaperAccount,
+  type PaperPosition,
+  type PaperOrder,
+} from "../../src/services/api/trading";
 
 // ============================================================================
 // HELPER FUNCTIONS
 // ============================================================================
 
 const formatCurrency = (amount: number, showSign = false): string => {
-  const sign = showSign && amount >= 0 ? "+" : "";
+  const sign = showSign ? (amount >= 0 ? "+" : "-") : amount < 0 ? "-" : "";
   return `${sign}$${Math.abs(amount).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 };
 
-const formatPercent = (value: number): string => {
-  const sign = value >= 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(2)}%`;
+/** `percent` is already a percentage, as the engine sends it: 5 means 5%. */
+const formatPercent = (percent: number): string => {
+  const sign = percent >= 0 ? "+" : "";
+  return `${sign}${percent.toFixed(2)}%`;
 };
+
+const isOpenOrder = (order: PaperOrder): boolean =>
+  OPEN_PAPER_ORDER_STATUSES.includes(order.status);
 
 // ============================================================================
 // COMPONENTS
 // ============================================================================
 
 function AccountCard({
-  balance,
-  equity,
-  buyingPower,
-  totalPL,
-  totalPLPercent,
+  account,
   onReset,
+  busy,
+  updating,
 }: {
-  balance: number;
-  equity: number;
-  buyingPower: number;
-  totalPL: number;
-  totalPLPercent: number;
+  account: PaperAccount;
   onReset: () => void;
+  busy: boolean;
+  updating: boolean;
 }) {
-  const isProfit = totalPL >= 0;
+  const totalPL = account.totalValue - account.initialBalance;
+  const totalPLPercent =
+    account.initialBalance > 0 ? (totalPL / account.initialBalance) * 100 : null;
+  const plColor = totalPL >= 0 ? theme.colors.success : theme.colors.error;
 
   return (
     <View style={styles.accountCard}>
@@ -70,37 +84,49 @@ function AccountCard({
           />
           <Text style={styles.accountBadgeText}>Paper Trading</Text>
         </View>
-        <TouchableOpacity style={styles.resetButton} onPress={onReset}>
-          <Ionicons name="refresh-outline" size={16} color="#F59E0B" />
+        <TouchableOpacity
+          style={styles.resetButton}
+          onPress={onReset}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Reset paper account"
+          accessibilityState={{ disabled: busy }}
+        >
+          <Ionicons name="refresh-outline" size={16} color={theme.colors.warning} />
           <Text style={styles.resetButtonText}>Reset</Text>
         </TouchableOpacity>
       </View>
 
       <View style={styles.accountEquity}>
-        <Text style={styles.accountEquityLabel}>Account Equity</Text>
-        <Text style={styles.accountEquityValue}>{formatCurrency(equity)}</Text>
+        <Text style={styles.accountEquityLabel}>Account Value</Text>
+        <Text style={styles.accountEquityValue}>
+          {formatCurrency(account.totalValue)}
+        </Text>
         <View style={styles.accountPL}>
-          <Text
-            style={[
-              styles.accountPLValue,
-              { color: isProfit ? "#10B981" : "#EF4444" },
-            ]}
-          >
-            {formatCurrency(totalPL, true)} ({formatPercent(totalPLPercent)})
+          <Text style={[styles.accountPLValue, { color: plColor }]}>
+            {formatCurrency(totalPL, true)}
+            {totalPLPercent === null ? "" : ` (${formatPercent(totalPLPercent)})`}
           </Text>
         </View>
+        <Text style={styles.accountNote}>
+          Since you started with {formatCurrency(account.initialBalance)}. As
+          of your last trade; positions below are at current prices.
+        </Text>
+        {updating && <Text style={styles.accountNote}>Updating…</Text>}
       </View>
 
       <View style={styles.accountStats}>
         <View style={styles.accountStatItem}>
           <Text style={styles.accountStatLabel}>Cash Balance</Text>
-          <Text style={styles.accountStatValue}>{formatCurrency(balance)}</Text>
+          <Text style={styles.accountStatValue}>
+            {formatCurrency(account.cashBalance)}
+          </Text>
         </View>
         <View style={styles.accountStatDivider} />
         <View style={styles.accountStatItem}>
           <Text style={styles.accountStatLabel}>Buying Power</Text>
           <Text style={styles.accountStatValue}>
-            {formatCurrency(buyingPower)}
+            {formatCurrency(account.buyingPower)}
           </Text>
         </View>
       </View>
@@ -111,11 +137,16 @@ function AccountCard({
 function PaperPositionCard({
   position,
   onClose,
+  busy,
 }: {
   position: PaperPosition;
   onClose: (positionId: string) => void;
+  busy: boolean;
 }) {
-  const isProfit = position.unrealizedPL >= 0;
+  const plColor =
+    position.unrealizedPL >= 0 ? theme.colors.success : theme.colors.error;
+  const sideColor =
+    position.side === "long" ? theme.colors.success : theme.colors.error;
 
   const handleClose = () => {
     Alert.alert(
@@ -137,40 +168,17 @@ function PaperPositionCard({
       <View style={styles.positionHeader}>
         <View style={styles.positionSymbolContainer}>
           <Text style={styles.positionSymbol}>{position.symbol}</Text>
-          <View
-            style={[
-              styles.sideBadge,
-              {
-                backgroundColor:
-                  position.side === "long" ? "#10B98120" : "#EF444420",
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.sideBadgeText,
-                { color: position.side === "long" ? "#10B981" : "#EF4444" },
-              ]}
-            >
+          <View style={[styles.sideBadge, { backgroundColor: `${sideColor}20` }]}>
+            <Text style={[styles.sideBadgeText, { color: sideColor }]}>
               {position.side.toUpperCase()}
             </Text>
           </View>
         </View>
         <View style={styles.positionPL}>
-          <Text
-            style={[
-              styles.positionPLValue,
-              { color: isProfit ? "#10B981" : "#EF4444" },
-            ]}
-          >
+          <Text style={[styles.positionPLValue, { color: plColor }]}>
             {formatCurrency(position.unrealizedPL, true)}
           </Text>
-          <Text
-            style={[
-              styles.positionPLPercent,
-              { color: isProfit ? "#10B981" : "#EF4444" },
-            ]}
-          >
+          <Text style={[styles.positionPLPercent, { color: plColor }]}>
             {formatPercent(position.unrealizedPLPercent)}
           </Text>
         </View>
@@ -184,13 +192,13 @@ function PaperPositionCard({
         <View style={styles.positionDetailItem}>
           <Text style={styles.positionDetailLabel}>Entry</Text>
           <Text style={styles.positionDetailValue}>
-            ${position.avgEntryPrice.toFixed(2)}
+            {formatCurrency(position.avgEntryPrice)}
           </Text>
         </View>
         <View style={styles.positionDetailItem}>
           <Text style={styles.positionDetailLabel}>Current</Text>
           <Text style={styles.positionDetailValue}>
-            ${position.currentPrice.toFixed(2)}
+            {formatCurrency(position.currentPrice)}
           </Text>
         </View>
         <View style={styles.positionDetailItem}>
@@ -204,22 +212,46 @@ function PaperPositionCard({
       <TouchableOpacity
         style={styles.closePositionButton}
         onPress={handleClose}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel={`Close ${position.symbol} position`}
+        accessibilityState={{ disabled: busy }}
       >
-        <Ionicons name="close-circle-outline" size={18} color="#EF4444" />
+        <Ionicons name="close-circle-outline" size={18} color={theme.colors.error} />
         <Text style={styles.closePositionButtonText}>Close Position</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
+// `!= null`: an absent price may arrive as null, which must not read as $0.00.
+function orderPriceText(order: PaperOrder): string {
+  if (order.filledAvgPrice != null && order.filledQty > 0) {
+    return ` · filled at ${formatCurrency(order.filledAvgPrice)}`;
+  }
+  return order.limitPrice != null
+    ? ` · limit ${formatCurrency(order.limitPrice)}`
+    : " · market";
+}
+
 function PaperOrderCard({
   order,
   onCancel,
+  busy,
 }: {
   order: PaperOrder;
   onCancel: (orderId: string) => void;
+  busy: boolean;
 }) {
-  const isPending = ["pending", "new"].includes(order.status);
+  const open = isOpenOrder(order);
+  const statusColor =
+    order.status === "filled"
+      ? theme.colors.success
+      : open
+        ? theme.colors.warning
+        : theme.colors.error;
+  const sideColor =
+    order.side === "buy" ? theme.colors.success : theme.colors.error;
 
   const handleCancel = () => {
     Alert.alert(
@@ -241,51 +273,14 @@ function PaperOrderCard({
       <View style={styles.orderHeader}>
         <View style={styles.orderSymbolContainer}>
           <Text style={styles.orderSymbol}>{order.symbol}</Text>
-          <View
-            style={[
-              styles.orderSideBadge,
-              {
-                backgroundColor:
-                  order.side === "buy" ? "#10B98120" : "#EF444420",
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.orderSideBadgeText,
-                { color: order.side === "buy" ? "#10B981" : "#EF4444" },
-              ]}
-            >
+          <View style={[styles.orderSideBadge, { backgroundColor: `${sideColor}20` }]}>
+            <Text style={[styles.orderSideBadgeText, { color: sideColor }]}>
               {order.side.toUpperCase()}
             </Text>
           </View>
         </View>
-        <View
-          style={[
-            styles.orderStatusBadge,
-            {
-              backgroundColor:
-                order.status === "filled"
-                  ? "#10B98120"
-                  : isPending
-                    ? "#F59E0B20"
-                    : "#EF444420",
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.orderStatusText,
-              {
-                color:
-                  order.status === "filled"
-                    ? "#10B981"
-                    : isPending
-                      ? "#F59E0B"
-                      : "#EF4444",
-              },
-            ]}
-          >
+        <View style={[styles.orderStatusBadge, { backgroundColor: `${statusColor}20` }]}>
+          <Text style={[styles.orderStatusText, { color: statusColor }]}>
             {order.status.toUpperCase()}
           </Text>
         </View>
@@ -294,21 +289,69 @@ function PaperOrderCard({
       <View style={styles.orderDetails}>
         <Text style={styles.orderDetailText}>
           {order.type.toUpperCase()} · {order.quantity} shares
-          {order.limitPrice
-            ? ` @ $${order.limitPrice.toFixed(2)}`
-            : " @ Market"}
+          {orderPriceText(order)}
         </Text>
       </View>
 
-      {isPending && (
+      {open && (
         <TouchableOpacity
           style={styles.cancelOrderButton}
           onPress={handleCancel}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel={`Cancel ${order.symbol} order`}
+          accessibilityState={{ disabled: busy }}
         >
-          <Ionicons name="close-circle-outline" size={16} color="#EF4444" />
+          <Ionicons name="close-circle-outline" size={16} color={theme.colors.error} />
           <Text style={styles.cancelOrderButtonText}>Cancel</Text>
         </TouchableOpacity>
       )}
+    </View>
+  );
+}
+
+/** A whole-screen state: an icon, a title, a sentence and one action. */
+function ScreenState({
+  icon,
+  title,
+  message,
+  action,
+  onAction,
+  busy = false,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  title: string;
+  message: string;
+  action: string;
+  onAction: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <View style={styles.emptyState}>
+      <Ionicons name={icon} size={64} color={theme.colors.textSecondary} />
+      <Text style={styles.emptyStateTitle}>{title}</Text>
+      <Text style={styles.emptyStateText}>{message}</Text>
+      <TouchableOpacity
+        style={styles.emptyStateButton}
+        onPress={onAction}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: busy }}
+      >
+        <Text style={styles.emptyStateButtonText}>{action}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/** Why one list could not load; the rest of the screen still stands. */
+function ListError({ message }: { message: string }) {
+  return (
+    <View style={styles.listError} accessibilityRole="alert">
+      <Ionicons name="alert-circle-outline" size={20} color={theme.colors.error} />
+      <Text style={styles.listErrorText}>
+        {message} Pull down to try again.
+      </Text>
     </View>
   );
 }
@@ -322,104 +365,211 @@ export default function PaperTradingScreen() {
   const [activeTab, setActiveTab] = useState<"positions" | "orders">(
     "positions",
   );
+  const [refreshing, setRefreshing] = useState(false);
 
   const {
     paperAccount,
-    isLoading,
-    isRefreshing,
-    fetchPaperAccount,
+    paperPositions,
+    paperOrders,
+    paperStatus,
+    paperError,
+    paperPositionsError,
+    paperOrdersError,
+    paperNotices,
+    paperActionPending,
+    loadPaperTrading,
+    refreshPaperTrading,
+    createPaperAccount,
     resetPaperAccount,
     closePaperPosition,
     cancelPaperOrder,
+    dismissPaperNotice,
   } = useTradingStore();
 
   useEffect(() => {
-    fetchPaperAccount();
-  }, []);
+    loadPaperTrading();
+  }, [loadPaperTrading]);
 
-  const onRefresh = useCallback(() => {
-    fetchPaperAccount();
-  }, [fetchPaperAccount]);
+  // A refresh the user asked for replaces a refusal or a failed reload with
+  // the account as it now stands, once that account has loaded. A warning
+  // that an action may have gone through stays until dismissed.
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshPaperTrading();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshPaperTrading]);
+
+  // The account on screen is the last one the server returned; during a
+  // refresh it stays up, and a failed load or a missing account replaces it.
+  const account =
+    paperStatus === "ready" || paperStatus === "loading" ? paperAccount : null;
 
   const handleReset = () => {
+    if (!account) return;
     Alert.alert(
       "Reset Paper Account",
-      "This will reset your paper trading account to $100,000 and close all positions. Continue?",
+      `This closes every position, deletes your orders and trades, and sets your cash back to ${formatCurrency(account.initialBalance)}. Continue?`,
       [
         { text: "Cancel", style: "cancel" },
         {
           text: "Reset Account",
           style: "destructive",
-          onPress: () => resetPaperAccount(),
+          onPress: () => {
+            void resetPaperAccount();
+          },
         },
       ],
     );
   };
 
-  // Default values
-  const balance = paperAccount?.balance ?? 100000;
-  const equity = paperAccount?.equity ?? 100000;
-  const buyingPower = paperAccount?.buyingPower ?? 100000;
-  const positions = paperAccount?.positions ?? [];
-  const orders = paperAccount?.orders ?? [];
-  const totalPL = equity - 100000;
-  const totalPLPercent = totalPL / 100000;
+  const renderPositions = () => {
+    if (paperPositionsError) return <ListError message={paperPositionsError} />;
+    if (paperPositions.length === 0) {
+      return (
+        <ScreenState
+          icon="analytics-outline"
+          title="No Positions"
+          message="Place an order to open your first paper position."
+          action="Place Order"
+          onAction={() => setShowOrderEntry(true)}
+        />
+      );
+    }
+    return (
+      <View style={styles.listContainer}>
+        {paperPositions.map((position) => (
+          <PaperPositionCard
+            key={position.id}
+            position={position}
+            onClose={closePaperPosition}
+            busy={paperActionPending}
+          />
+        ))}
+      </View>
+    );
+  };
 
-  return (
-    <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: "Paper Trading",
-          headerRight: () => (
-            <TouchableOpacity
-              style={styles.headerButton}
-              onPress={() => setShowOrderEntry(true)}
-            >
-              <Ionicons
-                name="add-circle-outline"
-                size={24}
-                color={theme.colors.primary}
-              />
-            </TouchableOpacity>
-          ),
-        }}
-      />
+  const renderOrders = () => {
+    if (paperOrdersError) return <ListError message={paperOrdersError} />;
+    if (paperOrders.length === 0) {
+      return (
+        <ScreenState
+          icon="document-text-outline"
+          title="No Orders"
+          message="You haven't placed any paper orders yet."
+          action="Place Order"
+          onAction={() => setShowOrderEntry(true)}
+        />
+      );
+    }
+    return (
+      <View style={styles.listContainer}>
+        {paperOrders.map((order) => (
+          <PaperOrderCard
+            key={order.id}
+            order={order}
+            onCancel={cancelPaperOrder}
+            busy={paperActionPending}
+          />
+        ))}
+      </View>
+    );
+  };
 
-      <ScrollView
-        style={styles.scrollView}
-        refreshControl={
-          <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
-        }
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+  // What the actions left to say: one did not go through, may have, or did
+  // but could not be shown. Shown in every state, a failed reload included:
+  // an unconfirmed close or order must not disappear behind "Couldn't load".
+  // The role sits on the message: on a container it is ignored, and making the
+  // container one element would hide the Dismiss button from screen readers.
+  const actionBanner = paperNotices.map((notice) => (
+    <View key={notice.id} style={styles.actionError} accessibilityLiveRegion="polite">
+      <Text style={styles.actionErrorText} accessibilityRole="alert">
+        {notice.message}
+      </Text>
+      <TouchableOpacity
+        onPress={() => dismissPaperNotice(notice.id)}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss"
       >
-        {/* Account Card */}
+        <Ionicons name="close" size={18} color={theme.colors.error} />
+      </TouchableOpacity>
+    </View>
+  ));
+
+  const renderBody = () => {
+    if (paperStatus === "error") {
+      return (
+        <View>
+          {actionBanner}
+          <ScreenState
+            icon="cloud-offline-outline"
+            title="Couldn't load paper trading"
+            message={paperError ?? "Couldn't load your paper trading account."}
+            action="Try Again"
+            onAction={() => {
+              void refreshPaperTrading();
+            }}
+          />
+        </View>
+      );
+    }
+    if (paperStatus === "missing") {
+      return (
+        <View>
+          {actionBanner}
+          <ScreenState
+            icon="school-outline"
+            title="No paper account yet"
+            message="Practice trading with virtual money. No real funds at risk."
+            action={paperActionPending ? "Opening…" : "Open a Paper Account"}
+            onAction={() => {
+              void createPaperAccount();
+            }}
+            busy={paperActionPending}
+          />
+        </View>
+      );
+    }
+    if (!account) {
+      return (
+        <View style={styles.centerContent}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Text style={styles.loadingText}>Loading paper account...</Text>
+        </View>
+      );
+    }
+
+    return (
+      <View>
+        {actionBanner}
+
         <AccountCard
-          balance={balance}
-          equity={equity}
-          buyingPower={buyingPower}
-          totalPL={totalPL}
-          totalPLPercent={totalPLPercent}
+          account={account}
           onReset={handleReset}
+          busy={paperActionPending}
+          updating={paperStatus === "loading" && !refreshing}
         />
 
-        {/* Info Banner */}
         <View style={styles.infoBanner}>
           <Ionicons
             name="information-circle-outline"
             size={20}
-            color="#3B82F6"
+            color={theme.colors.info}
           />
           <Text style={styles.infoBannerText}>
             Practice trading with virtual money. No real funds at risk.
           </Text>
         </View>
 
-        {/* Tab Navigation */}
         <View style={styles.tabContainer}>
           <TouchableOpacity
             style={[styles.tab, activeTab === "positions" && styles.tabActive]}
             onPress={() => setActiveTab("positions")}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === "positions" }}
           >
             <Text
               style={[
@@ -427,12 +577,14 @@ export default function PaperTradingScreen() {
                 activeTab === "positions" && styles.tabTextActive,
               ]}
             >
-              Positions ({positions.length})
+              Positions{paperPositionsError ? "" : ` (${paperPositions.length})`}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.tab, activeTab === "orders" && styles.tabActive]}
             onPress={() => setActiveTab("orders")}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === "orders" }}
           >
             <Text
               style={[
@@ -440,97 +592,71 @@ export default function PaperTradingScreen() {
                 activeTab === "orders" && styles.tabTextActive,
               ]}
             >
-              Orders ({orders.length})
+              Orders{paperOrdersError ? "" : ` (${paperOrders.length})`}
             </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Content */}
-        {isLoading && !paperAccount ? (
-          <View style={styles.centerContent}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
-            <Text style={styles.loadingText}>Loading paper account...</Text>
-          </View>
-        ) : activeTab === "positions" ? (
-          positions.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Ionicons
-                name="analytics-outline"
-                size={64}
-                color={theme.colors.textSecondary}
-              />
-              <Text style={styles.emptyStateTitle}>No Positions</Text>
-              <Text style={styles.emptyStateText}>
-                Place an order to open your first paper position
-              </Text>
-              <TouchableOpacity
-                style={styles.emptyStateButton}
-                onPress={() => setShowOrderEntry(true)}
-              >
-                <Text style={styles.emptyStateButtonText}>Place Order</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.listContainer}>
-              {positions.map((position) => (
-                <PaperPositionCard
-                  key={position.id}
-                  position={position}
-                  onClose={closePaperPosition}
-                />
-              ))}
-            </View>
-          )
-        ) : orders.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons
-              name="document-text-outline"
-              size={64}
-              color={theme.colors.textSecondary}
-            />
-            <Text style={styles.emptyStateTitle}>No Orders</Text>
-            <Text style={styles.emptyStateText}>
-              You haven't placed any paper orders yet
-            </Text>
-            <TouchableOpacity
-              style={styles.emptyStateButton}
-              onPress={() => setShowOrderEntry(true)}
-            >
-              <Text style={styles.emptyStateButtonText}>Place Order</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={styles.listContainer}>
-            {orders.map((order) => (
-              <PaperOrderCard
-                key={order.id}
-                order={order}
-                onCancel={cancelPaperOrder}
-              />
-            ))}
-          </View>
-        )}
+        {activeTab === "positions" ? renderPositions() : renderOrders()}
+      </View>
+    );
+  };
+
+  return (
+    <View style={styles.container}>
+      <Stack.Screen
+        options={{
+          title: "Paper Trading",
+          headerRight: account
+            ? () => (
+                <TouchableOpacity
+                  style={styles.headerButton}
+                  onPress={() => setShowOrderEntry(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Place paper order"
+                >
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={24}
+                    color={theme.colors.primary}
+                  />
+                </TouchableOpacity>
+              )
+            : undefined,
+        }}
+      />
+
+      <ScrollView
+        style={styles.scrollView}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {renderBody()}
       </ScrollView>
 
-      {/* FAB for New Order */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => setShowOrderEntry(true)}
-        activeOpacity={0.8}
-      >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
-      </TouchableOpacity>
+      {account && (
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => setShowOrderEntry(true)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Place paper order"
+        >
+          <Ionicons name="add" size={28} color="#FFFFFF" />
+        </TouchableOpacity>
+      )}
 
-      {/* Order Entry Sheet */}
-      <OrderEntrySheet
-        visible={showOrderEntry}
-        onClose={() => setShowOrderEntry(false)}
-        onOrderCreated={() => {
-          setShowOrderEntry(false);
-          fetchPaperAccount();
-        }}
-        isPaperTrading={true}
-      />
+      {/* The store reloads after an order, and shows any doubt about it here. */}
+      {account && (
+        <OrderEntrySheet
+          visible={showOrderEntry}
+          onClose={() => setShowOrderEntry(false)}
+          isPaperTrading
+        />
+      )}
     </View>
   );
 }
@@ -877,5 +1003,38 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
+  },
+  accountNote: {
+    marginTop: 6,
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    textAlign: "center",
+  },
+  actionError: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    marginBottom: 16,
+    borderRadius: 8,
+    backgroundColor: `${theme.colors.error}15`,
+  },
+  actionErrorText: {
+    flex: 1,
+    fontSize: 13,
+    color: theme.colors.error,
+  },
+  listError: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface,
+  },
+  listErrorText: {
+    flex: 1,
+    fontSize: 14,
+    color: theme.colors.text,
   },
 });

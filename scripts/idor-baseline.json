@@ -47,7 +47,6 @@
     "src/lib/trading/paper/PaperTradingEngine.ts|paper_orders|update|pk|caa5894a13ce": 1,
     "src/lib/trading/paper/PaperTradingEngine.ts|paper_orders|update|pk|833e99ba3e98": 1,
     "src/lib/trading/paper/PaperTradingEngine.ts|paper_accounts|update|pk|fb15fead5e54": 1,
-    "src/lib/trading/paper/PaperTradingEngine.ts|paper_accounts|select|pk|4f716be23b10": 1,
     "src/lib/trading/paper/PaperTradingEngine.ts|paper_accounts|select|pk|45875c783ee7": 1,
     "src/lib/trading/services/TradingJournalService.ts|trading_journal|update|pk|48b4c516a9f4": 1,
     "src/lib/trading/services/TradingJournalService.ts|trading_journal|select|pk|379347b4acad": 2,

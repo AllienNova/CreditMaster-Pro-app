@@ -34,6 +34,11 @@ import {
   OrderValidationResult,
 } from "../orders/order-types";
 import { createOperatingModeManager } from "@/lib/trading/modes/operating-mode-manager";
+import {
+  AssetType,
+  MarketDataAPIError,
+} from "@/lib/investments/types/market-data.types";
+import { PAPER_ORDER_TYPES, PAPER_SYMBOL_PATTERN } from "./paper-order-rules";
 import type { ModeStatus } from "@/lib/trading/modes/mode-types";
 
 // ============================================================================
@@ -101,10 +106,8 @@ export interface PaperPerformance {
   winRate: number;
   avgWin: number;
   avgLoss: number;
-  profitFactor: number;
-  maxDrawdown: number;
-  sharpeRatio: number;
-  dailyReturns: { date: string; value: number; return: number }[];
+  /** Gains over losses; null while no trade has closed at a loss. */
+  profitFactor: number | null;
 }
 
 export interface PaperTradingConfig {
@@ -247,9 +250,6 @@ function mapDbToTrade(data: Record<string, unknown>): PaperTrade {
 export class PaperTradingEngine {
   private supabase: SupabaseClient;
   private config: PaperTradingConfig;
-  private priceCache: Map<string, { price: number; timestamp: number }> =
-    new Map();
-  private readonly PRICE_CACHE_TTL = 5000; // 5 seconds
 
   constructor(
     supabaseUrl: string,
@@ -393,19 +393,18 @@ export class PaperTradingEngine {
   // ==========================================================================
 
   async placeOrder(accountId: string, request: OrderRequest): Promise<Order> {
-    // Validate order
-    const { result: validation, account } = await this.validateOrder(
-      accountId,
-      request,
-    );
-    if (!validation.isValid) {
+    // Validation prices the order (or throws MarketDataAPIError) before
+    // anything is written.
+    const {
+      result: validation,
+      account,
+      currentPrice,
+    } = await this.validateOrder(accountId, request);
+    if (!validation.isValid || currentPrice === null) {
       throw new Error(
         `Order validation failed: ${validation.errors.map((e) => e.message).join(", ")}`,
       );
     }
-
-    // Get current price for the symbol
-    const currentPrice = await this.getCurrentPrice(request.symbol);
 
     // Calculate execution price with slippage
     const executionPrice = this.calculateExecutionPrice(
@@ -622,6 +621,28 @@ export class PaperTradingEngine {
   }
 
   /**
+   * A position as stored, without a market price. The fill path reads
+   * positions through this: once an order has started writing, a quote that
+   * fails must not leave it half-booked.
+   */
+  private async getPositionRow(
+    accountId: string,
+    symbol: string,
+  ): Promise<PaperPosition | null> {
+    const { data, error } = await this.supabase
+      .from("paper_positions")
+      .select("*")
+      .eq("account_id", accountId)
+      .eq("symbol", symbol)
+      .single();
+
+    if (error && error.code !== "PGRST116") {
+      throw new Error(`Failed to get position: ${error.message}`);
+    }
+    return data ? mapDbToPosition(data) : null;
+  }
+
+  /**
    * Close a position outright by selling the whole holding.
    *
    * Short selling is disabled (validateOrder: "Insufficient shares to sell and
@@ -743,9 +764,14 @@ export class PaperTradingEngine {
     // Get trades in period
     const trades = await this.getTrades(accountId, start, end, 1000);
 
-    // Calculate metrics
+    // An opening fill realizes nothing, so only fills that closed at a gain or
+    // a loss enter the win rate. Dividing by every fill counted each opening
+    // as a loss-free non-win: one won round trip in two read as 25%, not 50%.
+    // A close at exactly break-even is recorded without a realized P&L and so
+    // is not counted either.
     const winningTrades = trades.filter((t) => (t.realizedPL || 0) > 0);
     const losingTrades = trades.filter((t) => (t.realizedPL || 0) < 0);
+    const closedTrades = winningTrades.length + losingTrades.length;
 
     const totalWins = winningTrades.reduce(
       (sum, t) => sum + (t.realizedPL || 0),
@@ -772,18 +798,12 @@ export class PaperTradingEngine {
       winningTrades: winningTrades.length,
       losingTrades: losingTrades.length,
       winRate:
-        trades.length > 0 ? (winningTrades.length / trades.length) * 100 : 0,
+        closedTrades > 0 ? (winningTrades.length / closedTrades) * 100 : 0,
       avgWin: winningTrades.length > 0 ? totalWins / winningTrades.length : 0,
       avgLoss: losingTrades.length > 0 ? totalLosses / losingTrades.length : 0,
-      profitFactor:
-        totalLosses > 0
-          ? totalWins / totalLosses
-          : totalWins > 0
-            ? Infinity
-            : 0,
-      maxDrawdown: await this.calculateMaxDrawdown(accountId, start, end),
-      sharpeRatio: await this.calculateSharpeRatio(accountId, start, end),
-      dailyReturns: await this.getDailyReturns(accountId, start, end),
+      // With no loss the ratio has no value. Infinity reached clients as
+      // null anyway (JSON has no Infinity), and 0 read as "every trade lost".
+      profitFactor: totalLosses > 0 ? totalWins / totalLosses : null,
     };
   }
 
@@ -815,12 +835,18 @@ export class PaperTradingEngine {
   // PRIVATE METHODS
   // ==========================================================================
 
+  /**
+   * Checks an order and prices it. `currentPrice` is null exactly when the
+   * order was refused before a price was needed; a price that cannot be had
+   * throws MarketDataAPIError instead, so nothing is filled at a guess.
+   */
   private async validateOrder(
     accountId: string,
     request: OrderRequest,
   ): Promise<{
     result: OrderValidationResult;
     account: Record<string, unknown> | null;
+    currentPrice: number | null;
   }> {
     const errors: { field: string; message: string; code: string }[] = [];
     const warnings: { field: string; message: string; suggestion?: string }[] =
@@ -845,7 +871,11 @@ export class PaperTradingEngine {
         message: "Account not found",
         code: "ACCOUNT_NOT_FOUND",
       });
-      return { result: { isValid: false, errors, warnings }, account: null };
+      return {
+        result: { isValid: false, errors, warnings },
+        account: null,
+        currentPrice: null,
+      };
     }
 
     // Validate symbol
@@ -854,6 +884,12 @@ export class PaperTradingEngine {
         field: "symbol",
         message: "Symbol is required",
         code: "SYMBOL_REQUIRED",
+      });
+    } else if (!PAPER_SYMBOL_PATTERN.test(request.symbol)) {
+      errors.push({
+        field: "symbol",
+        message: `${request.symbol} is not a ticker symbol`,
+        code: "INVALID_SYMBOL",
       });
     }
 
@@ -866,24 +902,28 @@ export class PaperTradingEngine {
       });
     }
 
-    // Validate buying power for buy orders
-    if (request.side === "buy") {
-      const currentPrice = await this.getCurrentPrice(request.symbol);
-      const estimatedCost = request.quantity * currentPrice;
-      const buyingPower = Number(account.buying_power);
-
-      if (estimatedCost > buyingPower) {
-        errors.push({
-          field: "quantity",
-          message: `Insufficient buying power. Required: $${estimatedCost.toFixed(2)}, Available: $${buyingPower.toFixed(2)}`,
-          code: "INSUFFICIENT_BUYING_POWER",
-        });
-      }
+    if (!(PAPER_ORDER_TYPES as readonly string[]).includes(request.type)) {
+      errors.push({
+        field: "type",
+        message:
+          "Paper trading simulates market and limit orders only: an order fills at once against the current price, and nothing holds an order until a stop triggers",
+        code: "ORDER_TYPE_NOT_SIMULATED",
+      });
     }
 
-    // Validate position for sell orders
-    if (request.side === "sell") {
-      const position = await this.getPosition(accountId, request.symbol);
+    // Validate limit price for limit orders
+    if (request.type === "limit" && !request.limitPrice) {
+      errors.push({
+        field: "limitPrice",
+        message: "Limit price is required for limit orders",
+        code: "LIMIT_PRICE_REQUIRED",
+      });
+    }
+
+    // A sell of shares the account does not hold needs no price to refuse;
+    // checked first, so market data being down cannot turn it into a 503.
+    if (errors.length === 0 && request.side === "sell") {
+      const position = await this.getPositionRow(accountId, request.symbol);
 
       if (!position || position.quantity < request.quantity) {
         if (!this.config.allowShortSelling) {
@@ -902,27 +942,60 @@ export class PaperTradingEngine {
       }
     }
 
-    // Validate limit price for limit orders
-    if (["limit", "stop_limit"].includes(request.type) && !request.limitPrice) {
-      errors.push({
-        field: "limitPrice",
-        message: "Limit price is required for limit orders",
-        code: "LIMIT_PRICE_REQUIRED",
-      });
+    // Price the order only once it is otherwise well formed: the symbol goes
+    // into a market data request.
+    if (errors.length > 0) {
+      return {
+        result: { isValid: false, errors, warnings },
+        account,
+        currentPrice: null,
+      };
+    }
+    const currentPrice = await this.getCurrentPrice(request.symbol);
+
+    // A limit the market has not reached would rest on a book; there is none
+    // here, so it is refused rather than filled at a price nobody offered.
+    if (request.type === "limit" && request.limitPrice !== undefined) {
+      const marketable =
+        request.side === "buy"
+          ? request.limitPrice >= currentPrice
+          : request.limitPrice <= currentPrice;
+      if (!marketable) {
+        errors.push({
+          field: "limitPrice",
+          message: `A ${request.side} limit of $${request.limitPrice.toFixed(2)} can't fill now: ${request.symbol} is at $${currentPrice.toFixed(2)}, and paper trading doesn't hold orders until the market reaches them`,
+          code: "LIMIT_NOT_MARKETABLE",
+        });
+      }
     }
 
-    // Validate stop price for stop orders
-    if (["stop", "stop_limit"].includes(request.type) && !request.stopPrice) {
-      errors.push({
-        field: "stopPrice",
-        message: "Stop price is required for stop orders",
-        code: "STOP_PRICE_REQUIRED",
-      });
+    // Validate buying power for buy orders, at the price the order would fill
+    // plus the commission the fill deducts with it.
+    if (request.side === "buy") {
+      const estimatedCost =
+        request.quantity *
+          this.calculateExecutionPrice(
+            currentPrice,
+            request.side,
+            request.type,
+            request.limitPrice,
+          ) +
+        this.config.commissionPerTrade;
+      const buyingPower = Number(account.buying_power);
+
+      if (estimatedCost > buyingPower) {
+        errors.push({
+          field: "quantity",
+          message: `Insufficient buying power. Required: $${estimatedCost.toFixed(2)}, Available: $${buyingPower.toFixed(2)}`,
+          code: "INSUFFICIENT_BUYING_POWER",
+        });
+      }
     }
 
     return {
       result: { isValid: errors.length === 0, errors, warnings },
       account,
+      currentPrice,
     };
   }
 
@@ -971,6 +1044,7 @@ export class PaperTradingEngine {
     // Update account balance
     await this.updateAccountBalance(
       order.accountId,
+      order.symbol,
       order.side,
       totalValue,
       commission,
@@ -1048,7 +1122,7 @@ export class PaperTradingEngine {
     quantity: number,
     price: number,
   ): Promise<void> {
-    const existing = await this.getPosition(accountId, symbol);
+    const existing = await this.getPositionRow(accountId, symbol);
 
     if (!existing) {
       // Create new position
@@ -1119,6 +1193,8 @@ export class PaperTradingEngine {
             quantity: newQuantity,
             avg_entry_price: newAvgPrice,
             cost_basis: Math.abs(newQuantity) * newAvgPrice,
+            current_price: price,
+            market_value: Math.abs(newQuantity) * price,
             realized_pl: realizedPL,
             side: newQuantity > 0 ? "long" : "short",
             updated_at: new Date().toISOString(),
@@ -1132,6 +1208,7 @@ export class PaperTradingEngine {
 
   private async updateAccountBalance(
     accountId: string,
+    tradedSymbol: string,
     side: OrderSide,
     totalValue: number,
     commission: number,
@@ -1146,9 +1223,28 @@ export class PaperTradingEngine {
       newCashBalance = cashBalance + totalValue - commission;
     }
 
-    // Calculate portfolio value
-    const positions = await this.getPositions(accountId);
-    const portfolioValue = positions.reduce((sum, p) => sum + p.marketValue, 0);
+    // The account's value as of this trade: the traded symbol at its fill
+    // price (just written as its mark), every other holding at its current
+    // quote. A holding whose quote can't be had keeps its last mark, a real
+    // fill price: the fill is already written, and failing here would leave
+    // the order booked without its cash.
+    const { data: holdings, error: holdingsError } = await this.supabase
+      .from("paper_positions")
+      .select("symbol, quantity, current_price")
+      .eq("account_id", accountId);
+    if (holdingsError)
+      throw new Error(`Failed to value positions: ${holdingsError.message}`);
+    const values = await Promise.all(
+      (holdings ?? []).map(async (row) => {
+        const mark = Number(row.current_price);
+        const price =
+          row.symbol === tradedSymbol
+            ? mark
+            : await this.getCurrentPrice(String(row.symbol)).catch(() => mark);
+        return Number(row.quantity) * price;
+      }),
+    );
+    const portfolioValue = values.reduce((sum, value) => sum + value, 0);
 
     const { error } = await this.supabase
       .from("paper_accounts")
@@ -1171,135 +1267,40 @@ export class PaperTradingEngine {
     orderType: OrderType,
     limitPrice?: number,
   ): number {
-    if (orderType === "limit" && limitPrice) {
-      // For limit orders, use limit price (assuming it's marketable)
-      return limitPrice;
-    }
-
-    // Apply slippage for market orders
     const slippage = currentPrice * (this.config.slippagePercent / 100);
-    return side === "buy" ? currentPrice + slippage : currentPrice - slippage;
+    const market =
+      side === "buy" ? currentPrice + slippage : currentPrice - slippage;
+    if (orderType !== "limit" || limitPrice === undefined) return market;
+
+    // A marketable limit (validateOrder refuses the rest) fills at the market,
+    // and never at a worse price than its limit.
+    return side === "buy"
+      ? Math.min(market, limitPrice)
+      : Math.max(market, limitPrice);
   }
 
+  /**
+   * The price an order fills against and a position is valued at, from the
+   * platform's market data service (Polygon, then Alpha Vantage, cached
+   * there). Nothing stands in for it: this used to fall back to
+   * `100 + Math.random() * 100` whenever Polygon failed, so orders filled and
+   * positions were valued at invented prices. Loaded on first use so that
+   * importing the engine does not start the service's health checks.
+   */
   private async getCurrentPrice(symbol: string): Promise<number> {
-    // Check cache first
-    const cached = this.priceCache.get(symbol);
-    if (cached && Date.now() - cached.timestamp < this.PRICE_CACHE_TTL) {
-      return cached.price;
-    }
-
-    // Fetch from market data service (simplified - would use real API)
-    try {
-      const response = await fetch(
-        `https://api.polygon.io/v2/aggs/ticker/${symbol}/prev?apiKey=${process.env.POLYGON_API_KEY}`,
+    const { marketDataService } = await import(
+      "@/lib/investments/market-data-service"
+    );
+    const quote = await marketDataService.getQuote(symbol, AssetType.STOCK);
+    if (!Number.isFinite(quote.price) || quote.price <= 0) {
+      throw new MarketDataAPIError(
+        `No usable price for ${symbol}`,
+        "NO_DATA",
+        "PaperTradingEngine",
+        false,
       );
-      const data = await response.json();
-
-      if (data.results && data.results[0]) {
-        const price = data.results[0].c; // Close price
-        this.priceCache.set(symbol, { price, timestamp: Date.now() });
-        return price;
-      }
-    } catch {
-      // Fallback to mock price for testing
     }
-
-    // Fallback mock price
-    const mockPrice = 100 + Math.random() * 100;
-    this.priceCache.set(symbol, { price: mockPrice, timestamp: Date.now() });
-    return mockPrice;
-  }
-
-  private async calculateMaxDrawdown(
-    accountId: string,
-    startDate: Date,
-    endDate: Date,
-  ): Promise<number> {
-    const dailyReturns = await this.getDailyReturns(
-      accountId,
-      startDate,
-      endDate,
-    );
-
-    if (dailyReturns.length === 0) return 0;
-
-    let peak = dailyReturns[0].value;
-    let maxDrawdown = 0;
-
-    for (const day of dailyReturns) {
-      if (day.value > peak) {
-        peak = day.value;
-      }
-      const drawdown = (peak - day.value) / peak;
-      if (drawdown > maxDrawdown) {
-        maxDrawdown = drawdown;
-      }
-    }
-
-    return maxDrawdown * 100;
-  }
-
-  private async calculateSharpeRatio(
-    accountId: string,
-    startDate: Date,
-    endDate: Date,
-  ): Promise<number> {
-    const dailyReturns = await this.getDailyReturns(
-      accountId,
-      startDate,
-      endDate,
-    );
-
-    if (dailyReturns.length < 2) return 0;
-
-    const returns = dailyReturns.map((d) => d.return);
-    const avgReturn = returns.reduce((sum, r) => sum + r, 0) / returns.length;
-    const variance =
-      returns.reduce((sum, r) => sum + Math.pow(r - avgReturn, 2), 0) /
-      returns.length;
-    const stdDev = Math.sqrt(variance);
-
-    if (stdDev === 0) return 0;
-
-    const riskFreeRate = 0.05 / 252; // Annualized 5% / trading days
-    const sharpe = ((avgReturn - riskFreeRate) / stdDev) * Math.sqrt(252);
-
-    return sharpe;
-  }
-
-  private async getDailyReturns(
-    accountId: string,
-    startDate: Date,
-    endDate: Date,
-  ): Promise<{ date: string; value: number; return: number }[]> {
-    // Simplified - would query actual daily snapshots
-    const { data: account } = await this.supabase
-      .from("paper_accounts")
-      .select("initial_balance, total_value")
-      .eq("id", accountId)
-      .single();
-
-    if (!account) return [];
-
-    // Generate mock daily returns for now
-    const days: { date: string; value: number; return: number }[] = [];
-    let currentValue = Number(account.initial_balance);
-    const currentDate = new Date(startDate);
-
-    while (currentDate <= endDate) {
-      const dailyReturn = (Math.random() - 0.48) * 0.04; // -2% to +2%
-      currentValue = currentValue * (1 + dailyReturn);
-
-      days.push({
-        date: currentDate.toISOString().split("T")[0],
-        value: currentValue,
-        return: dailyReturn * 100,
-      });
-
-      currentDate.setDate(currentDate.getDate() + 1);
-    }
-
-    return days;
+    return quote.price;
   }
 
   /**
@@ -1315,7 +1316,7 @@ export class PaperTradingEngine {
     price: number,
   ): Promise<number> {
     try {
-      const existing = await this.getPosition(accountId, symbol);
+      const existing = await this.getPositionRow(accountId, symbol);
       if (!existing) return 0;
 
       if (side === "buy" && existing.quantity < 0) {

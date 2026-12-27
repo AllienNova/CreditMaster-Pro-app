@@ -1,11 +1,30 @@
 /**
  * Order Entry Sheet Component
  *
- * Bottom sheet for placing orders on mobile.
+ * Bottom sheet for placing orders on mobile. With `isPaperTrading` the order
+ * goes to the paper engine, which fills it at once or refuses it; without,
+ * to the live orders route. (Paper mode used to be a badge only: the order
+ * still went to the live route.)
+ *
+ * A paper order is a paper action like a reset or a close: the store sends it
+ * only when no other is in flight, and when it can't be confirmed the screen
+ * says so in every state, so this sheet closes. A live order has no such
+ * screen: the store keeps the unconfirmed order, and every live sheet, on any
+ * screen and however often reopened, says so and sends no live order until
+ * the user says they have checked their orders. The store reloads the orders
+ * at once, so the list they check is not the one from before the order.
  */
 
 import React, { useState, useCallback } from "react";
 import { api } from "../../services/api/client";
+import {
+  NOW_OR_NOT_AT_ALL,
+  refusedForCertain,
+  refusalMessage,
+  type PaperOrderRequest,
+} from "../../services/api/trading";
+import { useTradingStore } from "../../store/tradingStore";
+import { lightTheme as theme } from "../../constants/theme";
 import {
   View,
   Text,
@@ -36,19 +55,48 @@ interface OrderEntrySheetProps {
   defaultSide?: OrderSide;
   suggestedStopLoss?: number;
   suggestedTakeProfit?: number;
-  onOrderCreated?: (order: CreatedOrder) => void;
+  onOrderCreated?: () => void;
   isPaperTrading?: boolean;
 }
 
-interface CreatedOrder {
-  id: string;
-  symbol: string;
-  side: OrderSide;
-  type: OrderType;
-  quantity: number;
-  limitPrice?: number;
-  stopLossPrice?: number;
-  takeProfitPrice?: number;
+type SubmitResult =
+  | { ok: true }
+  | { ok: false; unconfirmed: true }
+  | { ok: false; unconfirmed: false; message: string };
+
+const unconfirmedResult: SubmitResult = { ok: false, unconfirmed: true };
+const PAPER_BUSY =
+  "Another paper trading action is still in progress. Try again when it finishes.";
+
+async function submitLiveOrder(
+  order: PaperOrderRequest & { stopLossPrice?: number; takeProfitPrice?: number },
+): Promise<SubmitResult> {
+  try {
+    const res = await api.post<{ order: { id: string } }>(
+      "/trading/orders",
+      { action: "create", ...order, timeInForce: "day" },
+      NOW_OR_NOT_AT_ALL,
+    );
+    if (res.success && res.data?.order) return { ok: true };
+    if (!refusedForCertain(res)) return unconfirmedResult;
+    // Surface specific validation message when backend returns
+    // { success: false, validation: { errors: [{message, ...}] } }.
+    // client.ts stashes the raw response body in error.details.
+    const validationErrors = (
+      res.error?.details as
+        | { validation?: { errors?: { message: string }[] } }
+        | undefined
+    )?.validation?.errors;
+    return {
+      ok: false,
+      message:
+        validationErrors?.[0]?.message ??
+        refusalMessage(res, "Failed to create order"),
+      unconfirmed: false,
+    };
+  } catch {
+    return unconfirmedResult;
+  }
 }
 
 // ============================================================================
@@ -81,6 +129,28 @@ export function OrderEntrySheet({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // After an unconfirmed live order it may exist, and sending it again could
+  // place it twice. Kept in the store: closing the sheet must not forget it.
+  const liveOrderToCheck = useTradingStore((state) =>
+    isPaperTrading ? null : state.unconfirmedLiveOrder,
+  );
+  const flagUnconfirmedLiveOrder = useTradingStore(
+    (state) => state.flagUnconfirmedLiveOrder,
+  );
+  const clearUnconfirmedLiveOrder = useTradingStore(
+    (state) => state.clearUnconfirmedLiveOrder,
+  );
+  const awaitingCheck = liveOrderToCheck !== null;
+  const placePaperOrder = useTradingStore((state) => state.placePaperOrder);
+  const paperBusy = useTradingStore(
+    (state) => isPaperTrading && state.paperActionPending,
+  );
+  const scrollRef = React.useRef<ScrollView>(null);
+
+  // The message is written below the order, under the fold of a long form.
+  React.useEffect(() => {
+    if (error) scrollRef.current?.scrollToEnd({ animated: true });
+  }, [error]);
 
   // Reset form when modal opens
   React.useEffect(() => {
@@ -103,25 +173,27 @@ export function OrderEntrySheet({
     suggestedTakeProfit,
   ]);
 
-  // Calculate estimated value
+  // Estimated value, or null when there is no price to estimate from: a
+  // market order on a screen that does not know the current price.
   const estimatedValue = React.useMemo(() => {
     const qty = parseFloat(quantity) || 0;
     const price =
-      orderType === "limit" ? parseFloat(limitPrice) || 0 : currentPrice || 0;
-    return qty * price;
+      orderType === "limit" ? parseFloat(limitPrice) || 0 : currentPrice;
+    return price === undefined ? null : qty * price;
   }, [quantity, limitPrice, orderType, currentPrice]);
 
   // Calculate risk
   const estimatedRisk = React.useMemo(() => {
-    if (!stopLoss || !limitPrice || !quantity) return null;
+    if (isPaperTrading || !stopLoss || !limitPrice || !quantity) return null;
     const qty = parseFloat(quantity) || 0;
     const entry = parseFloat(limitPrice) || 0;
     const stop = parseFloat(stopLoss) || 0;
     return Math.abs(entry - stop) * qty;
-  }, [quantity, limitPrice, stopLoss]);
+  }, [isPaperTrading, quantity, limitPrice, stopLoss]);
 
   // Submit order
   const handleSubmit = useCallback(async () => {
+    if (awaitingCheck) return;
     setError(null);
 
     // Validation
@@ -147,42 +219,49 @@ export function OrderEntrySheet({
     setIsSubmitting(true);
 
     try {
-      const res = await api.post<{ order: CreatedOrder }>("/trading/orders", {
-        action: "create",
+      const order: PaperOrderRequest = {
         symbol: symbol.toUpperCase(),
         side,
         type: orderType,
         quantity: qty,
         limitPrice: orderType === "limit" ? parseFloat(limitPrice) : undefined,
+      };
+      if (isPaperTrading) {
+        const outcome = await placePaperOrder(order);
+        if (outcome.status === "done") {
+          onOrderCreated?.();
+          onClose();
+        } else if (outcome.status === "unconfirmed") {
+          // The screen says so above the reloaded account, or above its
+          // failure to load; this sheet must not reopen with a blank order.
+          onClose();
+        } else {
+          setError(outcome.status === "busy" ? PAPER_BUSY : outcome.message);
+        }
+        return;
+      }
+
+      const result = await submitLiveOrder({
+        ...order,
         stopLossPrice: stopLoss ? parseFloat(stopLoss) : undefined,
         takeProfitPrice: takeProfit ? parseFloat(takeProfit) : undefined,
-        timeInForce: "day",
       });
-
-      if (res.success && res.data?.order) {
-        onOrderCreated?.(res.data.order);
+      if (result.ok) {
+        onOrderCreated?.();
         onClose();
+      } else if (result.unconfirmed) {
+        flagUnconfirmedLiveOrder(`${side === "buy" ? "Buy" : "Sell"} ${qty} ${order.symbol}`);
       } else {
-        // Surface specific validation message when backend returns
-        // { success: false, validation: { errors: [{message, ...}] } }.
-        // client.ts stashes the raw response body in error.details.
-        const validationErrors = (
-          res.error?.details as
-            | { validation?: { errors?: { message: string }[] } }
-            | undefined
-        )?.validation?.errors;
-        setError(
-          validationErrors?.[0]?.message ??
-            res.message ??
-            "Failed to create order",
-        );
+        setError(result.message);
       }
-    } catch (err) {
-      setError("Network error. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
   }, [
+    awaitingCheck,
+    isPaperTrading,
+    placePaperOrder,
+    flagUnconfirmedLiveOrder,
     symbol,
     side,
     orderType,
@@ -220,6 +299,7 @@ export function OrderEntrySheet({
           </View>
 
           <ScrollView
+            ref={scrollRef}
             style={styles.content}
             showsVerticalScrollIndicator={false}
           >
@@ -342,38 +422,53 @@ export function OrderEntrySheet({
               </View>
             )}
 
-            {/* Stop Loss */}
-            <View style={styles.field}>
-              <Text style={styles.label}>Stop Loss (optional)</Text>
-              <TextInput
-                style={styles.input}
-                value={stopLoss}
-                onChangeText={setStopLoss}
-                placeholder="0.00"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="decimal-pad"
-              />
-            </View>
+            {isPaperTrading ? (
+              // The paper engine fills an order at once against the current
+              // price; nothing watches prices afterwards, so a stop or target
+              // would be stored and never act. Not offered rather than ignored.
+              <Text style={styles.paperNote}>
+                Paper orders fill at once at the current price, or are refused
+                if they can't. Stop-loss and take-profit orders aren't
+                simulated.
+              </Text>
+            ) : (
+              <>
+                {/* Stop Loss */}
+                <View style={styles.field}>
+                  <Text style={styles.label}>Stop Loss (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={stopLoss}
+                    onChangeText={setStopLoss}
+                    placeholder="0.00"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="decimal-pad"
+                  />
+                </View>
 
-            {/* Take Profit */}
-            <View style={styles.field}>
-              <Text style={styles.label}>Take Profit (optional)</Text>
-              <TextInput
-                style={styles.input}
-                value={takeProfit}
-                onChangeText={setTakeProfit}
-                placeholder="0.00"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="decimal-pad"
-              />
-            </View>
+                {/* Take Profit */}
+                <View style={styles.field}>
+                  <Text style={styles.label}>Take Profit (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={takeProfit}
+                    onChangeText={setTakeProfit}
+                    placeholder="0.00"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+              </>
+            )}
 
             {/* Order Summary */}
             <View style={styles.summary}>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Estimated Value</Text>
                 <Text style={styles.summaryValue}>
-                  ${estimatedValue.toFixed(2)}
+                  {estimatedValue === null
+                    ? "At market price"
+                    : `$${estimatedValue.toFixed(2)}`}
                 </Text>
               </View>
               {estimatedRisk !== null && (
@@ -388,25 +483,49 @@ export function OrderEntrySheet({
 
             {/* Error Message */}
             {error && (
-              <View style={styles.errorContainer}>
-                <Text style={styles.errorText}>{error}</Text>
+              <View style={styles.errorContainer} accessibilityLiveRegion="polite">
+                <Text style={styles.errorText} accessibilityRole="alert">
+                  {error}
+                </Text>
               </View>
             )}
           </ScrollView>
 
           {/* Submit Button */}
           <View style={styles.footer}>
+            {/* Above the button, not in its place: an impatient second tap on
+                Buy must not land on "I've checked". */}
+            {liveOrderToCheck && (
+              <View style={styles.errorContainer} accessibilityLiveRegion="polite">
+                <Text style={styles.errorText} accessibilityRole="alert">
+                  {`We couldn't confirm your last order (${liveOrderToCheck}). Check your orders before placing another.`}
+                </Text>
+                <TouchableOpacity
+                  onPress={clearUnconfirmedLiveOrder}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.checkedText}>I've checked my orders</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             <TouchableOpacity
               style={[
                 styles.submitButton,
                 side === "buy" ? styles.buyButton : styles.sellButton,
-                isSubmitting && styles.submitButtonDisabled,
+                (isSubmitting || awaitingCheck || paperBusy) &&
+                  styles.submitButtonDisabled,
               ]}
               onPress={handleSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || awaitingCheck || paperBusy}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: isSubmitting || awaitingCheck || paperBusy,
+              }}
             >
               {isSubmitting ? (
                 <ActivityIndicator color="#FFFFFF" />
+              ) : awaitingCheck ? (
+                <Text style={styles.submitButtonText}>Check your orders first</Text>
               ) : (
                 <Text style={styles.submitButtonText}>
                   {side === "buy" ? "Buy" : "Sell"} {symbol || "Symbol"}
@@ -455,6 +574,11 @@ const styles = StyleSheet.create({
     color: "#3B82F6",
     fontWeight: "500",
     marginTop: 2,
+  },
+  paperNote: {
+    fontSize: 13,
+    color: "#6B7280",
+    marginBottom: 16,
   },
   closeButton: {
     width: 32,
@@ -570,6 +694,14 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     color: "#DC2626",
+    textAlign: "center",
+  },
+  checkedText: {
+    marginTop: 8,
+    paddingVertical: 6,
+    fontSize: 14,
+    fontWeight: "600",
+    color: theme.colors.primary,
     textAlign: "center",
   },
   footer: {

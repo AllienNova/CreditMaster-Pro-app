@@ -64,7 +64,6 @@
     "src/lib/notifications/notification-scheduler.ts": 1,
     "src/lib/notifications/web-push-service.ts": 1,
     "src/lib/trading/backtesting/backtest-engine.ts": 1,
-    "src/lib/trading/paper/PaperTradingEngine.ts": 2,
     "src/lib/trading/pctt/pctt-core.ts": 5,
     "src/lib/commerce/affiliate/affiliate-service.ts": 1,
     "src/lib/ai-personalization/nudge-engine.ts": 1,

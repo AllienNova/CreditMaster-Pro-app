@@ -17,6 +17,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { getPaperTradingEngine } from "@/lib/trading/paper/PaperTradingEngine";
+import { paperEngineErrorResponse } from "@/lib/trading/paper/route-errors";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,20 +71,13 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
   } catch (error) {
     // Order validation failures are the caller's problem, not the server's:
     // reporting them as 500 would send the app into a retry on a request that
-    // can never succeed.
-    const message =
-      error instanceof Error ? error.message : "Failed to close position";
-    if (message.startsWith("Order validation failed")) {
-      return NextResponse.json({ error: message }, { status: 400 });
-    }
-
-    // Never a false success: a swallowed failure here leaves the position open
-    // while the screen reports it closed and shows a realized P&L that no
-    // trade produced.
-    console.error("Failed to close paper position:", error);
-    return NextResponse.json(
-      { error: "Failed to close position" },
-      { status: 500 },
-    );
+    // can never succeed. Never a false success either: a swallowed failure
+    // here leaves the position open while the screen reports it closed and
+    // shows a realized P&L that no trade produced.
+    return paperEngineErrorResponse(error, {
+      unpriced:
+        "Market prices are unavailable right now, so the position wasn't closed. Try again in a few minutes.",
+      failure: "Failed to close position",
+    });
   }
 });

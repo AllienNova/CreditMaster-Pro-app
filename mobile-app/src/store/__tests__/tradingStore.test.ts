@@ -2,7 +2,7 @@
  * Fynvita Trading Store Unit Tests
  */
 
-import { act } from "@testing-library/react-native";
+import { act, waitFor } from "@testing-library/react-native";
 import {
   useTradingStore,
   selectOpenOrders,
@@ -59,6 +59,17 @@ const mockPositions = {
   summary: { totalValue: 5000, totalPL: 200 },
 };
 
+/** A request whose answer the test gives later. */
+function deferred() {
+  let answer!: (value: unknown) => void;
+  let fail!: (reason: unknown) => void;
+  const promise = new Promise((resolve, reject) => {
+    answer = resolve;
+    fail = reject;
+  });
+  return { promise, answer, fail };
+}
+
 describe("Trading Store", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -78,7 +89,7 @@ describe("Trading Store", () => {
 
   describe("fetchOrders", () => {
     it("should fetch orders successfully", async () => {
-      tradingApi.getOrders.mockResolvedValue({ data: mockOrders });
+      tradingApi.getOrders.mockResolvedValue({ success: true, data: mockOrders });
 
       await act(async () => {
         await useTradingStore.getState().fetchOrders();
@@ -97,13 +108,144 @@ describe("Trading Store", () => {
       });
 
       expect(useTradingStore.getState().error).toBe("Broker down");
+      expect(useTradingStore.getState().ordersLoad).toBe("failed");
+    });
+  });
+
+  // After a live order that couldn't be confirmed, the user is sent to check
+  // their orders: the list must be the server's answer, or say it isn't.
+  describe("the orders a user checks", () => {
+    const load = () => act(() => useTradingStore.getState().fetchOrders());
+    const refused = { success: false, error: { code: "HTTP_502", message: "Bad gateway" } };
+
+    it("marks an answered list as the server's", async () => {
+      tradingApi.getOrders.mockResolvedValue({ success: true, data: mockOrders });
+
+      await load();
+
+      expect(useTradingStore.getState().ordersLoad).toBe("ready");
+      expect(useTradingStore.getState().orders).toEqual(mockOrders.orders);
+    });
+
+    it("treats an answered failure as a failed load, keeping the last list", async () => {
+      tradingApi.getOrders
+        .mockResolvedValueOnce({ success: true, data: mockOrders })
+        .mockResolvedValueOnce(refused);
+
+      await load();
+      await load();
+
+      const state = useTradingStore.getState();
+      expect(state.ordersLoad).toBe("failed");
+      expect(state.error).toBe("Bad gateway");
+      expect(state.orders).toEqual(mockOrders.orders);
+      expect(state.isLoading).toBe(false);
+    });
+
+    it("treats a success with no orders in it as a failed load", async () => {
+      tradingApi.getOrders.mockResolvedValue({ success: true });
+
+      await load();
+
+      expect(useTradingStore.getState().ordersLoad).toBe("failed");
+      expect(useTradingStore.getState().error).toBe("Failed to fetch orders");
+    });
+
+    it("applies only the newest of two overlapping loads", async () => {
+      const older = deferred();
+      tradingApi.getOrders
+        .mockReturnValueOnce(older.promise)
+        .mockResolvedValueOnce({
+          success: true,
+          data: { orders: [{ id: "o-new" }], openOrders: [] },
+        });
+
+      const olderLoad = useTradingStore.getState().fetchOrders();
+      await load();
+      await act(async () => {
+        older.answer({ success: true, data: mockOrders });
+        await olderLoad;
+      });
+
+      expect(useTradingStore.getState().orders).toEqual([{ id: "o-new" }]);
+      expect(useTradingStore.getState().ordersLoad).toBe("ready");
+    });
+
+    it("keeps a newer failure when an older load answers after it", async () => {
+      const older = deferred();
+      tradingApi.getOrders
+        .mockReturnValueOnce(older.promise)
+        .mockResolvedValueOnce(refused);
+
+      const olderLoad = useTradingStore.getState().fetchOrders();
+      await load();
+      await act(async () => {
+        older.answer({ success: true, data: mockOrders });
+        await olderLoad;
+      });
+
+      expect(useTradingStore.getState().ordersLoad).toBe("failed");
+      expect(useTradingStore.getState().orders).toEqual([]);
+    });
+
+    it("ignores an older load that fails after a newer one answered", async () => {
+      const older = deferred();
+      tradingApi.getOrders
+        .mockReturnValueOnce(older.promise)
+        .mockResolvedValueOnce({ success: true, data: mockOrders });
+
+      const olderLoad = useTradingStore.getState().fetchOrders();
+      await load();
+      await act(async () => {
+        older.fail(new Error("Network request failed"));
+        await olderLoad;
+      });
+
+      expect(useTradingStore.getState().ordersLoad).toBe("ready");
+      expect(useTradingStore.getState().error).toBeNull();
+    });
+
+    it("drops a load that was in flight when the store was reset", async () => {
+      const request = deferred();
+      tradingApi.getOrders.mockReturnValueOnce(request.promise);
+
+      const pending = useTradingStore.getState().fetchOrders();
+      act(() => useTradingStore.getState().reset());
+      await act(async () => {
+        request.answer({ success: true, data: mockOrders });
+        await pending;
+      });
+
+      expect(useTradingStore.getState().orders).toEqual([]);
+      expect(useTradingStore.getState().ordersLoad).toBe("idle");
+    });
+
+    it("reloads the orders when a live order is flagged unconfirmed", async () => {
+      tradingApi.getOrders.mockResolvedValue({ success: true, data: mockOrders });
+
+      await act(async () => {
+        useTradingStore.getState().flagUnconfirmedLiveOrder("Buy 1 AAPL");
+      });
+
+      expect(useTradingStore.getState().unconfirmedLiveOrder).toBe("Buy 1 AAPL");
+      expect(tradingApi.getOrders).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(useTradingStore.getState().ordersLoad).toBe("ready"));
+    });
+
+    it("clears the flag without loading when the user has checked", () => {
+      useTradingStore.setState({ unconfirmedLiveOrder: "Buy 1 AAPL" });
+
+      act(() => useTradingStore.getState().clearUnconfirmedLiveOrder());
+
+      expect(useTradingStore.getState().unconfirmedLiveOrder).toBeNull();
+      expect(tradingApi.getOrders).not.toHaveBeenCalled();
     });
   });
 
   describe("createOrder", () => {
     it("should create order and refresh", async () => {
       tradingApi.createOrder.mockResolvedValue({ data: { order: { id: "o-3" } } });
-      tradingApi.getOrders.mockResolvedValue({ data: mockOrders });
+      tradingApi.getOrders.mockResolvedValue({ success: true, data: mockOrders });
 
       let result: CreateOrderResult | undefined;
       await act(async () => {

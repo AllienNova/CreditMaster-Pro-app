@@ -7,8 +7,41 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { getPaperTradingEngine } from "@/lib/trading/paper/PaperTradingEngine";
+import {
+  PAPER_ORDER_TYPES,
+  PAPER_SYMBOL_PATTERN,
+} from "@/lib/trading/paper/paper-order-rules";
+import { paperEngineErrorResponse } from "@/lib/trading/paper/route-errors";
+
+/**
+ * A paper order as this route accepts it. Only the types the engine can fill
+ * honestly (PAPER_ORDER_TYPES); bracket legs and stops are not simulated, so
+ * they are not accepted rather than stored and ignored. Unknown fields are
+ * refused too: a stopPrice or stopLossPrice dropped in silence would leave
+ * the user believing a stop protects the position.
+ */
+const PaperOrderBody = z
+  .strictObject({
+    symbol: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(PAPER_SYMBOL_PATTERN, "symbol must be a ticker such as AAPL"),
+    side: z.enum(["buy", "sell"]),
+    quantity: z.number().finite().positive(),
+    type: z.enum(PAPER_ORDER_TYPES).default("market"),
+    timeInForce: z
+      .enum(["day", "gtc", "ioc", "fok", "opg", "cls"])
+      .default("day"),
+    limitPrice: z.number().finite().positive().optional(),
+  })
+  .refine((order) => order.type !== "limit" || order.limitPrice !== undefined, {
+    message: "limitPrice is required for a limit order",
+    path: ["limitPrice"],
+  });
 
 // ============================================================================
 // GET - List Orders
@@ -65,16 +98,26 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 // ============================================================================
 
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  let rawBody: unknown;
   try {
-    const body = await request.json();
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const parsed = PaperOrderBody.safeParse(rawBody);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return NextResponse.json(
+      {
+        error: `Invalid order: ${issue.path.join(".") || "body"}: ${issue.message}`,
+        details: parsed.error.issues,
+      },
+      { status: 400 },
+    );
+  }
+  const body = parsed.data;
 
-    if (!body.symbol || !body.side || !body.quantity) {
-      return NextResponse.json(
-        { error: "Missing required fields: symbol, side, quantity" },
-        { status: 400 },
-      );
-    }
-
+  try {
     const engine = getPaperTradingEngine();
     const account = await engine.getAccount(user.id);
 
@@ -88,18 +131,19 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     const order = await engine.placeOrder(account.id, {
       symbol: body.symbol,
       side: body.side,
-      type: body.type || "market",
+      type: body.type,
       quantity: body.quantity,
-      timeInForce: body.timeInForce || "day",
+      timeInForce: body.timeInForce,
       limitPrice: body.limitPrice,
-      stopPrice: body.stopPrice,
     });
 
     return NextResponse.json({ success: true, data: order }, { status: 201 });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to place paper order";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return paperEngineErrorResponse(error, {
+      unpriced:
+        "Market prices are unavailable right now, so the order wasn't placed. Check the symbol, or try again in a few minutes.",
+      failure: "Failed to place paper order",
+    });
   }
 });
 

@@ -2,7 +2,7 @@
  * PaperTradingEngine - Comprehensive Test Suite
  *
  * Tests account management, order lifecycle, position tracking,
- * trade history, performance analytics, validation, and price caching.
+ * trade history, performance analytics, validation, and pricing.
  * Mocks @supabase/supabase-js (sync createClient) and global.fetch.
  *
  * IMPORTANT: jest.config has resetMocks: true, which clears all jest.fn()
@@ -91,6 +91,7 @@ jest.mock("@/lib/supabase/server", () => ({
 
 import { PaperTradingEngine } from "../PaperTradingEngine";
 import { createClient } from "@supabase/supabase-js";
+import { MarketDataAPIError } from "@/lib/investments/types/market-data.types";
 import type { OrderRequest } from "../../orders/order-types";
 
 const mockCreateClient = createClient as jest.Mock;
@@ -892,20 +893,16 @@ describe("PaperTradingEngine", () => {
 
   describe("getPerformance", () => {
     it("should return performance metrics", async () => {
-      // getPerformance calls:
-      //   1. getAccount-by-id: from().select("*").eq().single()
-      //   2. getTrades: from().select("*").eq().order().limit() -> await
-      //   3. calculateMaxDrawdown -> getDailyReturns -> account .single()
-      //   4. calculateSharpeRatio -> getDailyReturns -> account .single()
-      //   5. getDailyReturns -> account .single()
+      // getPerformance reads the account (.single()), then the period's
+      // trades (the chainable thenable), and nothing else.
 
-      // #1 getAccount
+      // account
       mockSingle.mockResolvedValueOnce({
         data: sampleAccount({ total_value: 105000 }),
         error: null,
       });
 
-      // #2 getTrades - uses the chainable thenable (raw paper_trades rows)
+      // trades - the chainable thenable (raw paper_trades rows)
       setChainResolve(
         [
           { id: "t1", realized_pl: 3000 },
@@ -915,21 +912,6 @@ describe("PaperTradingEngine", () => {
         null,
       );
 
-      // #3 getDailyReturns (for maxDrawdown) account
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 105000 },
-        error: null,
-      });
-      // #4 getDailyReturns (for sharpeRatio) account
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 105000 },
-        error: null,
-      });
-      // #5 getDailyReturns (for dailyReturns) account
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 105000 },
-        error: null,
-      });
 
       const perf = await engine.getPerformance("acct-1");
       expect(perf).toBeDefined();
@@ -947,23 +929,11 @@ describe("PaperTradingEngine", () => {
         error: null,
       });
       setChainResolve([], null);
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 100000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 100000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 100000 },
-        error: null,
-      });
 
       const perf = await engine.getPerformance("acct-1");
       expect(perf.totalTrades).toBe(0);
       expect(perf.winRate).toBe(0);
-      expect(perf.profitFactor).toBe(0);
+      expect(perf.profitFactor).toBeNull(); // no closed trade, no ratio
     });
 
     it("should throw when account not found", async () => {
@@ -977,35 +947,61 @@ describe("PaperTradingEngine", () => {
       );
     });
 
-    it("should calculate win rate correctly", async () => {
+    it("counts only fills that closed at a gain or a loss in the win rate", async () => {
       mockSingle.mockResolvedValueOnce({
         data: sampleAccount({ total_value: 102000 }),
         error: null,
       });
+      // Two round trips: each opening fill realizes nothing (stored null).
       setChainResolve(
         [
-          { id: "t1", realized_pl: 1000 },
-          { id: "t2", realized_pl: -500 },
-          { id: "t3", realized_pl: 1500 },
-          { id: "t4", realized_pl: -200 },
+          { id: "t1", realized_pl: null },
+          { id: "t2", realized_pl: 1000 },
+          { id: "t3", realized_pl: null },
+          { id: "t4", realized_pl: -500 },
         ],
         null,
       );
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 102000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 102000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 102000 },
-        error: null,
-      });
 
       const perf = await engine.getPerformance("acct-1");
-      expect(perf.winRate).toBe(50); // 2 wins / 4 trades
+      expect(perf.totalTrades).toBe(4);
+      expect(perf.winRate).toBe(50); // 1 win of 2 closes, not 1 of 4 fills
+    });
+
+    it("reports a win rate of 0 while no position has closed", async () => {
+      mockSingle.mockResolvedValueOnce({
+        data: sampleAccount(),
+        error: null,
+      });
+      setChainResolve(
+        [
+          { id: "t1", realized_pl: null },
+          { id: "t2", realized_pl: null },
+        ],
+        null,
+      );
+
+      const perf = await engine.getPerformance("acct-1");
+      expect(perf.totalTrades).toBe(2);
+      expect(perf.winRate).toBe(0);
+    });
+
+    it("reports no drawdown, Sharpe ratio or return series it has no history for", async () => {
+      // These were computed from a Math.random() series and served as the
+      // account's record; there are no daily valuations to compute them from.
+      mockSingle.mockResolvedValueOnce({
+        data: sampleAccount({ total_value: 101000 }),
+        error: null,
+      });
+      setChainResolve([{ id: "t1", realized_pl: 1000 }], null);
+      const random = jest.spyOn(Math, "random");
+
+      const perf = await engine.getPerformance("acct-1");
+      expect(perf).not.toHaveProperty("maxDrawdown");
+      expect(perf).not.toHaveProperty("sharpeRatio");
+      expect(perf).not.toHaveProperty("dailyReturns");
+      expect(random).not.toHaveBeenCalled();
+      random.mockRestore();
     });
 
     it("should calculate profit factor", async () => {
@@ -1020,44 +1016,21 @@ describe("PaperTradingEngine", () => {
         ],
         null,
       );
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 103000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 103000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 103000 },
-        error: null,
-      });
 
       const perf = await engine.getPerformance("acct-1");
       expect(perf.profitFactor).toBe(2);
     });
 
-    it("should return Infinity profit factor when no losses", async () => {
+    it("reports no profit factor while no trade has closed at a loss", async () => {
       mockSingle.mockResolvedValueOnce({
         data: sampleAccount({ total_value: 101000 }),
         error: null,
       });
       setChainResolve([{ id: "t1", realized_pl: 1000 }], null);
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 101000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 101000 },
-        error: null,
-      });
-      mockSingle.mockResolvedValueOnce({
-        data: { initial_balance: 100000, total_value: 101000 },
-        error: null,
-      });
 
       const perf = await engine.getPerformance("acct-1");
-      expect(perf.profitFactor).toBe(Infinity);
+      // Infinity would reach clients as null anyway: JSON has no Infinity.
+      expect(perf.profitFactor).toBeNull();
     });
   });
 
@@ -1078,30 +1051,24 @@ describe("PaperTradingEngine", () => {
       expect(getCurrentPriceSpy).toHaveBeenCalledWith("AAPL");
     });
 
-    it("should use fallback mock price when API fails", async () => {
-      // Override spy to simulate fetch failure → fallback price
-      getCurrentPriceSpy.mockResolvedValueOnce(105);
+    // There is no fallback price any more (it was 100 + Math.random() * 100):
+    // a position that cannot be priced is not valued. The price source itself
+    // is covered in market-prices.test.ts.
+    it.each([
+      ["the providers fail", "ALL_PROVIDERS_FAILED"],
+      ["the quote has no usable price", "NO_DATA"],
+    ])("does not value a position when %s", async (_why, code) => {
+      getCurrentPriceSpy.mockRejectedValueOnce(
+        new MarketDataAPIError("no price", code, "UnifiedService", false),
+      );
       mockSingle.mockResolvedValueOnce({
         data: samplePosition({ cost_basis: 1500 }),
         error: null,
       });
 
-      const result = await engine.getPosition("acct-1", "AAPL");
-      expect(result).toBeDefined();
-      expect(result!.currentPrice).toBeGreaterThan(0);
-    });
-
-    it("should use fallback when API returns no results", async () => {
-      // Override spy to simulate no results → fallback price
-      getCurrentPriceSpy.mockResolvedValueOnce(120);
-      mockSingle.mockResolvedValueOnce({
-        data: samplePosition({ cost_basis: 1500 }),
-        error: null,
+      await expect(engine.getPosition("acct-1", "AAPL")).rejects.toMatchObject({
+        code,
       });
-
-      const result = await engine.getPosition("acct-1", "AAPL");
-      expect(result).toBeDefined();
-      expect(result!.currentPrice).toBeGreaterThan(0);
     });
   });
 
@@ -1110,7 +1077,11 @@ describe("PaperTradingEngine", () => {
   // ==========================================================================
 
   describe("calculateExecutionPrice (via placeOrder)", () => {
-    it("should use limit price for limit orders", async () => {
+    // This used to fill a buy limit of 145 at 145 with the market at 150: a
+    // fill below any price on offer. A limit now fills only when the market
+    // has reached it, at the market price and never worse than the limit
+    // (the refusals are in market-prices.test.ts).
+    it("fills a marketable limit order at the market, capped at its limit", async () => {
       // validateOrder: getAccount
       mockSingle.mockResolvedValueOnce({
         data: sampleAccount(),
@@ -1161,11 +1132,20 @@ describe("PaperTradingEngine", () => {
         error: null,
       });
 
-      const result = await engine.placeOrder(
+      await engine.placeOrder(
         "acct-1",
-        sampleOrderRequest({ type: "limit", limitPrice: 145 }),
+        sampleOrderRequest({ type: "limit", limitPrice: 150.1 }),
       );
-      expect(result.filledAvgPrice).toBe(145);
+
+      // Market 150 plus 0.1% slippage is 150.15; the limit caps it at 150.1.
+      const fill = (chainable.insert as jest.Mock).mock.calls
+        .map(([row]) => row)
+        .find((row) => row.order_id !== undefined && row.price !== undefined);
+      expect(fill.price).toBeCloseTo(150.1, 6);
+      const filled = (chainable.update as jest.Mock).mock.calls
+        .map(([row]) => row)
+        .find((row) => row.status === "filled");
+      expect(filled.filled_avg_price).toBeCloseTo(150.1, 6);
     });
   });
 
