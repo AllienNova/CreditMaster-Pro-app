@@ -55,6 +55,15 @@ const PRICE_ID_TO_TIER: ReadonlyMap<string, SubscriptionTier> = new Map(
 );
 
 /**
+ * The whole mapping, for apply_subscription_sync (20261022000250): it derives a
+ * user's plan from all of their subscriptions, so it needs every price, not
+ * just the one being synced.
+ */
+export function priceTiers(): Record<string, SubscriptionTier> {
+  return Object.fromEntries(PRICE_ID_TO_TIER);
+}
+
+/**
  * Resolve a Stripe price ID to its canonical subscription tier.
  * @throws {TierMappingError} when the price ID matches no plan.
  */

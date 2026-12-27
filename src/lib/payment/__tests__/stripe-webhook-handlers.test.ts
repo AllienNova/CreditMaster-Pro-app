@@ -23,21 +23,26 @@ const mockLoggerWarn = jest.fn();
 const mockLoggerError = jest.fn();
 const mockResetCreditsForTier = jest.fn();
 const mockSupabaseFrom = jest.fn();
-const mockSubscriptionServiceCreated = jest.fn();
-const mockSubscriptionServiceUpdated = jest.fn();
-const mockSubscriptionServiceDeleted = jest.fn();
+const mockSyncSubscriptionFromStripe = jest.fn();
+const mockSyncPlanSubscriptions = jest.fn();
 const mockIsWebhookEventProcessed = jest.fn();
 const mockMarkWebhookEventProcessed = jest.fn();
+const mockListLineItems = jest.fn();
 
 // Mock Stripe constructor so the lazy getStripe() returns a usable instance.
 // The `customers.retrieve` method on the instance is spied on separately
-// after import via stripeService.getCustomer spy (see below).
-jest.mock("stripe", () => {
-  return jest.fn().mockImplementation(() => ({
-    customers: { retrieve: jest.fn() },
-    webhooks: { constructEvent: jest.fn() },
-  }));
-});
+// after import via stripeService.getCustomer spy (see below). A plain
+// constructor, not jest.fn: resetMocks (jest.config.js) strips a mock's
+// implementation before every test, which would leave the client empty.
+jest.mock("stripe", () =>
+  function FakeStripe() {
+    return {
+      customers: { retrieve: jest.fn() },
+      webhooks: { constructEvent: jest.fn() },
+      invoices: { listLineItems: mockListLineItems },
+    };
+  },
+);
 
 jest.mock("@/lib/notifications/notification-service", () => ({
   notificationService: {
@@ -66,9 +71,8 @@ jest.mock("@/lib/supabase/server", () => ({
 
 jest.mock("@/lib/subscriptions/subscription-service", () => ({
   subscriptionService: {
-    handleSubscriptionCreated: mockSubscriptionServiceCreated,
-    handleSubscriptionUpdated: mockSubscriptionServiceUpdated,
-    handleSubscriptionDeleted: mockSubscriptionServiceDeleted,
+    syncSubscriptionFromStripe: mockSyncSubscriptionFromStripe,
+    syncPlanSubscriptions: mockSyncPlanSubscriptions,
   },
 }));
 
@@ -91,7 +95,40 @@ let getCustomerSpy: jest.SpyInstance;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function makeInvoice(overrides: Partial<Stripe.Invoice> = {}): Stripe.Invoice {
+const USER = "3f2c8a1e-9b7d-4c3a-8e21-5f6a7b8c9d0e";
+
+/** The period every invoice line bills unless a test says otherwise. */
+const PERIOD_START = "2026-10-01T00:00:00.000Z";
+const toSeconds = (iso: string) => Date.parse(iso) / 1000;
+
+/** An invoice line: the period line, or a proration. */
+function line(price: string, proration = false, periodStart = PERIOD_START) {
+  return {
+    period: {
+      start: toSeconds(periodStart),
+      end: toSeconds(periodStart) + 30 * 24 * 60 * 60,
+    },
+    parent: {
+      type: "subscription_item_details",
+      subscription_item_details: { proration, subscription: "sub_test_123" },
+    },
+    pricing: { type: "price_details", price_details: { price } },
+  };
+}
+
+/**
+ * A paid renewal of a Pro subscription bought through Checkout: Stripe copies
+ * the link (subscription-link.ts) onto every invoice of the subscription.
+ */
+function makeInvoice(
+  overrides: Omit<Partial<Stripe.Invoice>, "lines"> & {
+    linkMetadata?: Record<string, string>;
+    lines?: unknown[];
+    /** More lines than the invoice carries: Stripe pages the rest. */
+    linesHaveMore?: boolean;
+  } = {},
+): Stripe.Invoice {
+  const { linkMetadata, lines, linesHaveMore, ...rest } = overrides;
   return {
     id: "in_test_123",
     object: "invoice",
@@ -103,10 +140,29 @@ function makeInvoice(overrides: Partial<Stripe.Invoice> = {}): Stripe.Invoice {
       type: "subscription_details",
       subscription_details: {
         subscription: "sub_test_123",
+        metadata: linkMetadata ?? {
+          kind: "plan",
+          userId: USER,
+          planId: "pro",
+          interval: "month",
+        },
       },
     },
-    ...overrides,
+    lines: { data: lines ?? [line("price_pro")], has_more: linesHaveMore ?? false },
+    ...rest,
   } as unknown as Stripe.Invoice;
+}
+
+/** listLineItems: Stripe's auto-paginating list is an async iterable. */
+async function* lineItems(lines: unknown[]) {
+  yield* lines;
+}
+
+/** listLineItems when Stripe cannot be reached. */
+function failingLineItems(error: Error): AsyncIterable<never> {
+  return {
+    [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(error) }),
+  };
 }
 
 /**
@@ -118,6 +174,14 @@ function makeInvoice(overrides: Partial<Stripe.Invoice> = {}): Stripe.Invoice {
  * care about the subscription lookup pass their own select mock here and get a
  * working ledger stub for free.
  */
+function lookupReturning(result: { data: unknown; error: unknown }): jest.Mock {
+  return jest.fn().mockReturnValue({
+    eq: jest.fn().mockReturnValue({
+      maybeSingle: jest.fn().mockResolvedValue(result),
+    }),
+  });
+}
+
 function wireSupabaseTables(mockSelect: jest.Mock): jest.Mock {
   const mockUpsert = jest.fn().mockResolvedValue({ error: null });
   mockSupabaseFrom.mockImplementation((table: string) =>
@@ -168,13 +232,7 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
     // Default DB double. handleInvoicePaid now always writes the revenue
     // ledger, including for one-off invoices with no subscription, so `from()`
     // must return something usable even in tests that never opt into wiring it.
-    wireSupabaseTables(
-      jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({ data: null, error: null }),
-        }),
-      }),
-    );
+    wireSupabaseTables(lookupReturning({ data: null, error: null }));
   });
 
   afterEach(() => {
@@ -184,40 +242,38 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
   // ── handleInvoicePaid ──────────────────────────────────────────────────────
 
   describe("handleInvoicePaid", () => {
-    it("succeeds: logs payment, resets credits, then sends email", async () => {
-      // DB returns a subscription record with a known price ID
-      const mockSelect = jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({
-            data: { user_id: "user_1", stripe_price_id: "price_free" },
-            error: null,
-          }),
-        }),
-      });
-      wireSupabaseTables(mockSelect);
+    beforeEach(() => {
       mockGetCustomer.mockResolvedValue({
         id: "cus_test_123",
         email: "user@example.com",
         name: "Test User",
       });
-      mockResetCreditsForTier.mockResolvedValue(undefined);
+      mockResetCreditsForTier.mockResolvedValue({
+        outcome: "applied",
+        newBalance: 15000,
+      });
+      // The invoice's subscription as the sync wrote it: paid, so entitled.
+      mockSyncPlanSubscriptions.mockResolvedValue({ status: "active" });
       mockSendPaymentSuccessEmail.mockResolvedValue(undefined);
+    });
 
-      const invoice = makeInvoice();
-      await stripeService.handleWebhookEvent({
-        id: "evt_1",
+    const paid = (invoice: Stripe.Invoice, id = "evt_1") =>
+      stripeService.handleWebhookEvent({
+        id,
         type: "invoice.paid",
         data: { object: invoice },
       } as unknown as Stripe.Event);
 
-      // DB work happens first (credit reset logged)
+    it("renews the allowance of the plan billed, for the user the invoice names, then emails", async () => {
+      await paid(makeInvoice());
+
       // Keyed by the invoice, so a redelivery cannot grant the allowance twice.
       expect(mockResetCreditsForTier).toHaveBeenCalledWith(
-        "user_1",
-        "free",
+        USER,
+        "pro",
         "in_test_123",
+        PERIOD_START,
       );
-      // Email sent last
       expect(mockSendPaymentSuccessEmail).toHaveBeenCalledWith(
         "user@example.com",
         "Test User",
@@ -226,47 +282,323 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
       );
     });
 
-    it("succeeds: skips credit reset when invoice has no subscription details", async () => {
-      mockGetCustomer.mockResolvedValue({
-        id: "cus_test_123",
-        email: "user@example.com",
-        name: "Customer",
-      });
-      mockSendPaymentSuccessEmail.mockResolvedValue(undefined);
+    it("brings the user's plan up to date before renewing, so the renewal is judged against it", async () => {
+      // invoice.paid can arrive before its subscription's own events, or
+      // before another plan's cancellation, and the database renews only the
+      // plan the profile is on.
+      await paid(makeInvoice());
 
-      const invoice = makeInvoice({ parent: null as unknown as undefined });
-      await stripeService.handleWebhookEvent({
-        id: "evt_2",
-        type: "invoice.paid",
-        data: { object: invoice },
-      } as unknown as Stripe.Event);
+      expect(mockSyncPlanSubscriptions).toHaveBeenCalledWith(USER, "sub_test_123");
+      expect(mockSyncPlanSubscriptions.mock.invocationCallOrder[0]).toBeLessThan(
+        mockResetCreditsForTier.mock.invocationCallOrder[0],
+      );
+      expect(mockSyncSubscriptionFromStripe).not.toHaveBeenCalled();
+    });
+
+    it("renews for the period the invoice billed", async () => {
+      await paid(
+        makeInvoice({ lines: [line("price_pro", false, "2026-11-15T00:00:00.000Z")] }),
+      );
+
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(
+        USER,
+        "pro",
+        "in_test_123",
+        "2026-11-15T00:00:00.000Z",
+      );
+    });
+
+    it.each(["already_applied", "not_current_plan", "stale_period"] as const)(
+      "acknowledges a renewal the database refused (%s), says why, and still emails",
+      async (outcome) => {
+        mockResetCreditsForTier.mockResolvedValue({ outcome, newBalance: 15000 });
+
+        await paid(makeInvoice());
+
+        expect(mockLoggerInfo).toHaveBeenCalledWith(
+          "invoice.paid: allowance not renewed",
+          expect.objectContaining({ invoiceId: "in_test_123", eventId: "evt_1", outcome }),
+        );
+        expect(mockSendPaymentSuccessEmail).toHaveBeenCalled();
+        expect(mockMarkWebhookEventProcessed).toHaveBeenCalled();
+      },
+    );
+
+    it.each(["incomplete", "unpaid", "paused"])(
+      "retries a paid invoice whose subscription Stripe still reports as %s, rather than refuse it for good",
+      async (status) => {
+        // The payment has not reached the subscription yet; once it has, the
+        // plan is the user's and the same invoice renews.
+        mockSyncPlanSubscriptions.mockResolvedValue({ status });
+        mockResetCreditsForTier.mockResolvedValue({ outcome: "not_current_plan", newBalance: null });
+
+        await expect(paid(makeInvoice())).rejects.toThrow(
+          `subscription sub_test_123 is still ${status} although this invoice is paid`,
+        );
+
+        expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
+        expect(mockMarkWebhookEventProcessed).not.toHaveBeenCalled();
+      },
+    );
+
+    it("acknowledges the plan refusal for a subscription that has ended", async () => {
+      mockSyncPlanSubscriptions.mockResolvedValue({ status: "canceled" });
+      mockResetCreditsForTier.mockResolvedValue({ outcome: "not_current_plan", newBalance: null });
+
+      await paid(makeInvoice());
+
+      expect(mockMarkWebhookEventProcessed).toHaveBeenCalled();
+      expect(mockLoggerInfo).toHaveBeenCalledWith(
+        "invoice.paid: allowance not renewed",
+        expect.objectContaining({ outcome: "not_current_plan" }),
+      );
+    });
+
+    it("says nothing extra about a renewal that applied", async () => {
+      await paid(makeInvoice());
+
+      expect(mockLoggerInfo).not.toHaveBeenCalledWith(
+        "invoice.paid: allowance not renewed",
+        expect.anything(),
+      );
+    });
+
+    it("throws when the plan cannot be brought up to date, and renews nothing, so Stripe retries", async () => {
+      mockSyncPlanSubscriptions.mockRejectedValue(
+        new Error("Failed to save subscription: apply_subscription_sync: no profile for user"),
+      );
+
+      await expect(paid(makeInvoice())).rejects.toThrow(
+        "Failed to save subscription: apply_subscription_sync: no profile for user",
+      );
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
+      expect(mockMarkWebhookEventProcessed).not.toHaveBeenCalled();
+    });
+
+    it("names the user from the invoice alone, before any subscription row exists", async () => {
+      // invoice.paid can arrive before customer.subscription.created: the
+      // link Stripe copied onto the invoice is enough. The row is still
+      // consulted, to catch one that names someone else.
+      const lookup = lookupReturning({ data: null, error: null });
+      wireSupabaseTables(lookup);
+
+      await paid(makeInvoice());
+
+      expect(lookup).toHaveBeenCalledWith("user_id");
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(USER, "pro", "in_test_123", PERIOD_START);
+    });
+
+    it("renews for the row's user when the row agrees with the link", async () => {
+      wireSupabaseTables(lookupReturning({ data: { user_id: USER }, error: null }));
+
+      await paid(makeInvoice());
+
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(USER, "pro", "in_test_123", PERIOD_START);
+    });
+
+    it("records the revenue unattributed and renews nothing when the link and the row disagree", async () => {
+      const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+      const upsert = wireSupabaseTables(
+        lookupReturning({ data: { user_id: OTHER }, error: null }),
+      );
+
+      await expect(paid(makeInvoice())).rejects.toThrow(
+        `invoice.paid in_test_123: subscription sub_test_123 is linked to user ${USER} but recorded for user ${OTHER}; nothing is renewed until someone decides whose it is`,
+      );
+      expect(upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: null, stripe_invoice_id: "in_test_123", amount_cents: 9999 }),
+        expect.anything(),
+      );
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
+    });
+
+    it("reads a subscription Stripe sent expanded rather than as an ID", async () => {
+      const upsert = wireSupabaseTables(lookupReturning({ data: null, error: null }));
+
+      await paid(
+        makeInvoice({
+          parent: {
+            type: "subscription_details",
+            subscription_details: {
+              subscription: { id: "sub_test_123" },
+              metadata: { kind: "plan", userId: USER, planId: "pro", interval: "month" },
+            },
+          } as unknown as Stripe.Invoice["parent"],
+        }),
+      );
+
+      expect(upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ stripe_subscription_id: "sub_test_123" }),
+        expect.anything(),
+      );
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(USER, "pro", "in_test_123", PERIOD_START);
+    });
+
+    it("finds the user of a subscription made before the link in its row", async () => {
+      wireSupabaseTables(
+        lookupReturning({ data: { user_id: "user_legacy" }, error: null }),
+      );
+
+      await paid(makeInvoice({ linkMetadata: {} }));
+
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(
+        "user_legacy",
+        "pro",
+        "in_test_123",
+        PERIOD_START,
+      );
+    });
+
+    it("throws when that lookup fails, rather than skipping the renewal for good", async () => {
+      const upsert = wireSupabaseTables(
+        lookupReturning({ data: null, error: { message: "connection reset" } }),
+      );
+
+      await expect(paid(makeInvoice({ linkMetadata: {} }))).rejects.toThrow(
+        "Failed to look up subscription sub_test_123: connection reset",
+      );
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(upsert).not.toHaveBeenCalled();
+      expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
+    });
+
+    it("renews the plan the invoice billed, not one remembered elsewhere", async () => {
+      await paid(
+        makeInvoice({
+          lines: [line("price_pro", true), line("price_standard")],
+        }),
+      );
+
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(
+        USER,
+        "standard",
+        "in_test_123",
+        PERIOD_START,
+      );
+    });
+
+    it("throws on a period line without a price, rather than read it as no period line", async () => {
+      const upsert = wireSupabaseTables(lookupReturning({ data: null, error: null }));
+      const priceless = { ...line("price_pro"), pricing: { type: "price_details" } };
+
+      await expect(paid(makeInvoice({ lines: [priceless] }))).rejects.toThrow(
+        "invoice in_test_123: its period line carries no price",
+      );
+
+      expect(upsert).toHaveBeenCalled();
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(mockMarkWebhookEventProcessed).not.toHaveBeenCalled();
+    });
+
+    it("renews nothing for an invoice of prorations alone", async () => {
+      const upsert = wireSupabaseTables(lookupReturning({ data: null, error: null }));
+
+      await paid(makeInvoice({ lines: [line("price_pro", true)] }));
+
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(upsert).toHaveBeenCalled();
+      expect(mockSendPaymentSuccessEmail).toHaveBeenCalled();
+      expect(mockLoggerInfo).toHaveBeenCalledWith(
+        "invoice.paid: no period line, allowance unchanged",
+        expect.objectContaining({ invoiceId: "in_test_123" }),
+      );
+    });
+
+    it("reads the rest of a long invoice before deciding it has no period line", async () => {
+      // The invoice carries only its first page of lines. Every line on it is
+      // a proration; the period line is on the next page.
+      mockListLineItems.mockReturnValue(
+        lineItems([line("price_pro", true), line("price_standard")]),
+      );
+
+      await paid(
+        makeInvoice({
+          lines: [line("price_pro", true), line("price_pro", true)],
+          linesHaveMore: true,
+        }),
+      );
+
+      expect(mockListLineItems).toHaveBeenCalledWith("in_test_123", { limit: 100 });
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(USER, "standard", "in_test_123", PERIOD_START);
+    });
+
+    it("pages no further when the first page holds the period line", async () => {
+      await paid(makeInvoice({ lines: [line("price_pro")], linesHaveMore: true }));
+
+      expect(mockListLineItems).not.toHaveBeenCalled();
+      expect(mockResetCreditsForTier).toHaveBeenCalledWith(USER, "pro", "in_test_123", PERIOD_START);
+    });
+
+    it("renews nothing when no page of a long invoice has a period line", async () => {
+      mockListLineItems.mockReturnValue(lineItems([line("price_pro", true)]));
+
+      await paid(makeInvoice({ lines: [line("price_pro", true)], linesHaveMore: true }));
+
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(mockLoggerInfo).toHaveBeenCalledWith(
+        "invoice.paid: no period line, allowance unchanged",
+        expect.objectContaining({ invoiceId: "in_test_123" }),
+      );
+    });
+
+    it("throws when the rest of the invoice cannot be read, so Stripe retries the renewal", async () => {
+      mockListLineItems.mockReturnValue(failingLineItems(new Error("Stripe API unavailable")));
+
+      await expect(
+        paid(makeInvoice({ lines: [line("price_pro", true)], linesHaveMore: true })),
+      ).rejects.toThrow("Stripe API unavailable");
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(mockMarkWebhookEventProcessed).not.toHaveBeenCalled();
+    });
+
+    it("throws on a billed price the catalogue does not know, after recording the revenue (FND-018)", async () => {
+      // This fell back to the free tier: a paying user renewed at 500 credits.
+      const upsert = wireSupabaseTables(lookupReturning({ data: null, error: null }));
+
+      await expect(
+        paid(makeInvoice({ lines: [line("price_unknown_xyz")] })),
+      ).rejects.toThrow('Unknown Stripe price ID "price_unknown_xyz"');
+
+      expect(upsert).toHaveBeenCalled();
+      expect(mockSyncPlanSubscriptions).not.toHaveBeenCalled();
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
+    });
+
+    it("reports an error and renews nothing for a subscription no user can be found for", async () => {
+      const upsert = wireSupabaseTables(lookupReturning({ data: null, error: null }));
+
+      await paid(makeInvoice({ linkMetadata: {} }));
+
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
+      expect(upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: null, stripe_subscription_id: "sub_test_123" }),
+        expect.anything(),
+      );
+      expect(mockLoggerError).toHaveBeenCalledWith(
+        "invoice.paid: subscription has no Fynvita user",
+        undefined,
+        expect.objectContaining({ subscriptionId: "sub_test_123" }),
+      );
+    });
+
+    it("renews nothing for an invoice with no subscription", async () => {
+      await paid(makeInvoice({ parent: null as unknown as undefined }));
 
       expect(mockResetCreditsForTier).not.toHaveBeenCalled();
       expect(mockSendPaymentSuccessEmail).toHaveBeenCalled();
     });
 
-    it("succeeds: skips email when customer has no email address", async () => {
-      const mockSelect = jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({
-            data: { user_id: "user_2", stripe_price_id: "price_free" },
-            error: null,
-          }),
-        }),
-      });
-      wireSupabaseTables(mockSelect);
+    it("skips the email when the customer has no email address", async () => {
       mockGetCustomer.mockResolvedValue({
         id: "cus_test_123",
         email: null,
         name: "No Email User",
       });
-      mockResetCreditsForTier.mockResolvedValue(undefined);
 
-      await stripeService.handleWebhookEvent({
-        id: "evt_3",
-        type: "invoice.paid",
-        data: { object: makeInvoice() },
-      } as unknown as Stripe.Event);
+      await paid(makeInvoice());
 
       expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
       expect(mockResetCreditsForTier).toHaveBeenCalled();
@@ -275,95 +607,35 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
     it("throws when getCustomer fails (FND-014: was silently swallowed)", async () => {
       mockGetCustomer.mockRejectedValue(new Error("Stripe network error"));
 
-      await expect(
-        stripeService.handleWebhookEvent({
-          id: "evt_4",
-          type: "invoice.paid",
-          data: { object: makeInvoice() },
-        } as unknown as Stripe.Event),
-      ).rejects.toThrow("Stripe network error");
-
-      // Email must NOT have been sent — the error happened before email
+      await expect(paid(makeInvoice(), "evt_4")).rejects.toThrow(
+        "Stripe network error",
+      );
       expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
     });
 
-    it("throws when resetCreditsForTier fails — and email is NOT sent (idempotency ordering)", async () => {
-      // Credit reset (DB work) is ordered BEFORE email send. When reset throws,
-      // the email is never sent. On Stripe retry, reset runs again (idempotent)
-      // without re-sending the email.
-      const mockSelect = jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({
-            data: { user_id: "user_3", stripe_price_id: "price_free" },
-            error: null,
-          }),
-        }),
-      });
-      wireSupabaseTables(mockSelect);
-      mockGetCustomer.mockResolvedValue({
-        id: "cus_test_123",
-        email: "user@example.com",
-        name: "Test User",
-      });
-      mockResetCreditsForTier.mockRejectedValue(
-        new Error("DB connection timeout"),
+    it("throws when the renewal fails, and sends no email (ordering)", async () => {
+      // The retry renews again (keyed, so at most once) and only then emails.
+      mockResetCreditsForTier.mockRejectedValue(new Error("DB connection timeout"));
+
+      await expect(paid(makeInvoice(), "evt_5")).rejects.toThrow(
+        "DB connection timeout",
       );
-
-      await expect(
-        stripeService.handleWebhookEvent({
-          id: "evt_5",
-          type: "invoice.paid",
-          data: { object: makeInvoice() },
-        } as unknown as Stripe.Event),
-      ).rejects.toThrow("DB connection timeout");
-
-      // The critical ordering invariant: email must NOT have been sent.
-      // If it had been sent before the throw, a Stripe retry would double-send.
       expect(mockSendPaymentSuccessEmail).not.toHaveBeenCalled();
     });
 
     it("throws when sendPaymentSuccessEmail fails (FND-014: was silently swallowed)", async () => {
-      const mockSelect = jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({
-            data: { user_id: "user_4", stripe_price_id: "price_free" },
-            error: null,
-          }),
-        }),
-      });
-      wireSupabaseTables(mockSelect);
-      mockGetCustomer.mockResolvedValue({
-        id: "cus_test_123",
-        email: "user@example.com",
-        name: "Test User",
-      });
-      mockResetCreditsForTier.mockResolvedValue(undefined);
-      mockSendPaymentSuccessEmail.mockRejectedValue(
-        new Error("Resend API down"),
+      mockSendPaymentSuccessEmail.mockRejectedValue(new Error("Resend API down"));
+
+      await expect(paid(makeInvoice(), "evt_6")).rejects.toThrow(
+        "Resend API down",
       );
-
-      await expect(
-        stripeService.handleWebhookEvent({
-          id: "evt_6",
-          type: "invoice.paid",
-          data: { object: makeInvoice() },
-        } as unknown as Stripe.Event),
-      ).rejects.toThrow("Resend API down");
-
-      // Credit reset already completed — no data loss on retry
       expect(mockResetCreditsForTier).toHaveBeenCalled();
     });
 
     it("logs the error with event ID and type before rethrowing", async () => {
       mockGetCustomer.mockRejectedValue(new Error("network timeout"));
 
-      await expect(
-        stripeService.handleWebhookEvent({
-          id: "evt_log_test",
-          type: "invoice.paid",
-          data: { object: makeInvoice() },
-        } as unknown as Stripe.Event),
-      ).rejects.toThrow();
+      await expect(paid(makeInvoice(), "evt_log_test")).rejects.toThrow();
 
       expect(mockLoggerError).toHaveBeenCalledWith(
         expect.stringContaining("invoice.paid"),
@@ -373,54 +645,15 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
     });
 
     it("resolves without calling getCustomer when invoice has no customer (customerless skip)", async () => {
-      const invoice = makeInvoice({ customer: null as unknown as string });
-
-      await stripeService.handleWebhookEvent({
-        id: "evt_paid_no_cust",
-        type: "invoice.paid",
-        data: { object: invoice },
-      } as unknown as Stripe.Event);
+      await paid(
+        makeInvoice({ customer: null as unknown as string }),
+        "evt_paid_no_cust",
+      );
 
       expect(getCustomerSpy).not.toHaveBeenCalled();
       expect(mockLoggerWarn).toHaveBeenCalledWith(
         expect.stringContaining("no customerId"),
         expect.objectContaining({ invoiceId: "in_test_123", eventId: "evt_paid_no_cust" }),
-      );
-    });
-
-    it("warns and defaults to free tier when stripe_price_id has no matching plan", async () => {
-      const mockSelect = jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({
-            data: { user_id: "user_5", stripe_price_id: "price_unknown_xyz" },
-            error: null,
-          }),
-        }),
-      });
-      wireSupabaseTables(mockSelect);
-      mockGetCustomer.mockResolvedValue({
-        id: "cus_test_123",
-        email: "user@example.com",
-        name: "Test User",
-      });
-      mockResetCreditsForTier.mockResolvedValue(undefined);
-      mockSendPaymentSuccessEmail.mockResolvedValue(undefined);
-
-      await stripeService.handleWebhookEvent({
-        id: "evt_unknown_tier",
-        type: "invoice.paid",
-        data: { object: makeInvoice() },
-      } as unknown as Stripe.Event);
-
-      expect(mockLoggerWarn).toHaveBeenCalledWith(
-        expect.stringContaining("no plan for stripe_price_id"),
-        expect.objectContaining({ stripePriceId: "price_unknown_xyz", eventId: "evt_unknown_tier" }),
-      );
-      // Defaults to free tier — does not throw
-      expect(mockResetCreditsForTier).toHaveBeenCalledWith(
-        "user_5",
-        "free",
-        "in_test_123",
       );
     });
   });
@@ -441,19 +674,11 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
       upsertResult: { error: { message: string } | null } = { error: null },
     ) {
       const mockUpsert = jest.fn().mockResolvedValue(upsertResult);
-      mockSupabaseFrom.mockImplementation((table: string) => {
-        if (table === "subscription_invoices") return { upsert: mockUpsert };
-        return {
-          select: jest.fn().mockReturnValue({
-            eq: jest.fn().mockReturnValue({
-              single: jest.fn().mockResolvedValue({
-                data: { user_id: "user_1", stripe_price_id: "price_free" },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      });
+      mockSupabaseFrom.mockImplementation((table: string) =>
+        table === "subscription_invoices"
+          ? { upsert: mockUpsert }
+          : { select: lookupReturning({ data: null, error: null }) },
+      );
       return mockUpsert;
     }
 
@@ -463,7 +688,7 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
         email: "user@example.com",
         name: "Test User",
       });
-      mockResetCreditsForTier.mockResolvedValue(undefined);
+      mockResetCreditsForTier.mockResolvedValue({ outcome: "applied", newBalance: 15000 });
       mockSendPaymentSuccessEmail.mockResolvedValue(undefined);
     });
 
@@ -483,7 +708,7 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
           stripe_customer_id: "cus_test_123",
           stripe_subscription_id: "sub_test_123",
           stripe_event_id: "evt_ledger_1",
-          user_id: "user_1",
+          user_id: USER,
           currency: "usd",
         }),
         expect.objectContaining({
@@ -523,28 +748,31 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
           data: { object: makeInvoice() },
         } as unknown as Stripe.Event),
       ).rejects.toThrow(/payments/i);
+      // Revenue is recorded first: nothing after it has run.
+      expect(mockResetCreditsForTier).not.toHaveBeenCalled();
     });
 
-    it("records the payment BEFORE sending the confirmation email", async () => {
-      // Mirrors the handler's documented "DB work FIRST, email LAST" ordering:
-      // a failed ledger write must not have already emailed the customer.
+    it("records the revenue, brings the plan up to date, renews the allowance, then emails", async () => {
+      // The handler's documented order. Revenue first: a price the catalogue
+      // does not know throws in the renewal and must not cost the record. The
+      // plan before the renewal, which is judged against it. Email last: a
+      // retry must not send it twice.
       const order: string[] = [];
       const mockUpsert = jest.fn().mockImplementation(async () => {
         order.push("ledger");
         return { error: null };
       });
-      mockSupabaseFrom.mockImplementation((table: string) => {
-        if (table === "subscription_invoices") return { upsert: mockUpsert };
-        return {
-          select: jest.fn().mockReturnValue({
-            eq: jest.fn().mockReturnValue({
-              single: jest.fn().mockResolvedValue({
-                data: { user_id: "user_1", stripe_price_id: "price_free" },
-                error: null,
-              }),
-            }),
-          }),
-        };
+      mockSupabaseFrom.mockImplementation((table: string) =>
+        table === "subscription_invoices"
+          ? { upsert: mockUpsert }
+          : { select: lookupReturning({ data: null, error: null }) },
+      );
+      mockSyncPlanSubscriptions.mockImplementation(async () => {
+        order.push("sync");
+      });
+      mockResetCreditsForTier.mockImplementation(async () => {
+        order.push("renewal");
+        return { outcome: "applied", newBalance: 15000 };
       });
       mockSendPaymentSuccessEmail.mockImplementation(async () => {
         order.push("email");
@@ -556,7 +784,7 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
         data: { object: makeInvoice() },
       } as unknown as Stripe.Event);
 
-      expect(order).toEqual(["ledger", "email"]);
+      expect(order).toEqual(["ledger", "sync", "renewal", "email"]);
     });
 
     it("still records the payment when the invoice has no subscription", async () => {
@@ -735,91 +963,44 @@ describe("wbh-phase2: stripe-service webhook handlers", () => {
 
   // ── subscription handlers ──────────────────────────────────────────────────
 
-  describe("subscription handlers (via subscriptionService delegation)", () => {
-    it("handleSubscriptionCreated: throws when subscriptionService throws", async () => {
-      mockSubscriptionServiceCreated.mockRejectedValue(
-        new Error("DB insert error"),
-      );
+  describe("subscription events (one sync from Stripe's current state)", () => {
+    it.each([
+      "customer.subscription.created",
+      "customer.subscription.updated",
+      "customer.subscription.deleted",
+      "customer.subscription.paused",
+      "customer.subscription.resumed",
+    ] as const)(
+      "%s syncs the subscription it names, by ID",
+      async (type) => {
+        mockSyncSubscriptionFromStripe.mockResolvedValue(undefined);
+
+        await stripeService.handleWebhookEvent(
+          makeSubscriptionEvent(type, {
+            id: "sub_1",
+            status: "incomplete", // the event's copy is not what gets written
+            items: { data: [{ price: { id: "price_pro" } }] },
+          }),
+        );
+
+        expect(mockSyncSubscriptionFromStripe).toHaveBeenCalledTimes(1);
+        expect(mockSyncSubscriptionFromStripe).toHaveBeenCalledWith("sub_1");
+        expect(mockMarkWebhookEventProcessed).toHaveBeenCalledWith(
+          "stripe",
+          "evt_test_sub",
+        );
+      },
+    );
+
+    it("throws when the sync fails, and leaves the event unmarked so Stripe retries", async () => {
+      mockSyncSubscriptionFromStripe.mockRejectedValue(new Error("DB insert error"));
 
       await expect(
         stripeService.handleWebhookEvent(
-          makeSubscriptionEvent("customer.subscription.created", {
-            id: "sub_1",
-            metadata: { userId: "user_1" },
-            items: { data: [{ price: { id: "price_free" } }] },
-          }),
+          makeSubscriptionEvent("customer.subscription.updated", { id: "sub_3" }),
         ),
       ).rejects.toThrow("DB insert error");
-    });
-
-    it("handleSubscriptionCreated: succeeds when subscriptionService succeeds", async () => {
-      mockSubscriptionServiceCreated.mockResolvedValue(undefined);
-
-      await expect(
-        stripeService.handleWebhookEvent(
-          makeSubscriptionEvent("customer.subscription.created", {
-            id: "sub_2",
-            metadata: { userId: "user_2" },
-            items: { data: [{ price: { id: "price_free" } }] },
-          }),
-        ),
-      ).resolves.toBeUndefined();
-    });
-
-    it("handleSubscriptionUpdated: throws when subscriptionService throws", async () => {
-      mockSubscriptionServiceUpdated.mockRejectedValue(
-        new Error("DB update error"),
-      );
-
-      await expect(
-        stripeService.handleWebhookEvent(
-          makeSubscriptionEvent("customer.subscription.updated", {
-            id: "sub_3",
-            items: { data: [{ price: { id: "price_free" } }] },
-          }),
-        ),
-      ).rejects.toThrow("DB update error");
-    });
-
-    it("handleSubscriptionUpdated: succeeds when subscriptionService succeeds", async () => {
-      mockSubscriptionServiceUpdated.mockResolvedValue(undefined);
-
-      await expect(
-        stripeService.handleWebhookEvent(
-          makeSubscriptionEvent("customer.subscription.updated", {
-            id: "sub_4",
-            items: { data: [{ price: { id: "price_free" } }] },
-          }),
-        ),
-      ).resolves.toBeUndefined();
-    });
-
-    it("handleSubscriptionDeleted: throws when subscriptionService throws", async () => {
-      mockSubscriptionServiceDeleted.mockRejectedValue(
-        new Error("DB delete error"),
-      );
-
-      await expect(
-        stripeService.handleWebhookEvent(
-          makeSubscriptionEvent("customer.subscription.deleted", {
-            id: "sub_5",
-            items: { data: [{ price: { id: "price_free" } }] },
-          }),
-        ),
-      ).rejects.toThrow("DB delete error");
-    });
-
-    it("handleSubscriptionDeleted: succeeds when subscriptionService succeeds", async () => {
-      mockSubscriptionServiceDeleted.mockResolvedValue(undefined);
-
-      await expect(
-        stripeService.handleWebhookEvent(
-          makeSubscriptionEvent("customer.subscription.deleted", {
-            id: "sub_6",
-            items: { data: [{ price: { id: "price_free" } }] },
-          }),
-        ),
-      ).resolves.toBeUndefined();
+      expect(mockMarkWebhookEventProcessed).not.toHaveBeenCalled();
     });
   });
 

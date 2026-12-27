@@ -266,7 +266,7 @@ STRIPE_FAMILY_PLUS_ANNUAL_PRICE_ID=price_1Bcd...
 For production (Vercel), set up the webhook in the Stripe Dashboard:
 1. Go to **Developers** → **Webhooks** → **Add endpoint**
 2. URL: `https://fynvita.com/api/payment/webhook`
-3. Select events: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_succeeded`, `invoice.payment_failed`
+3. Select events: `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid`, `invoice.payment_failed`, `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`. These are the events `stripeService.handleWebhookEvent` handles (`src/lib/payment/stripe-service.ts`). All five `customer.subscription.*` events are required: each change to a subscription must reach the sync, or a plan can stay out of date (ADR-0016, amendment 1). Renewals come from `invoice.paid`; `invoice.payment_succeeded` is not handled.
 4. Copy the **Signing secret** → `STRIPE_WEBHOOK_SECRET` in Vercel env vars
 
 ---
@@ -888,7 +888,7 @@ Three services send webhooks to Fynvita that need to be configured in their resp
 | Setting | Value |
 |---------|-------|
 | **URL** | `https://fynvita.com/api/payment/webhook` |
-| **Events** | `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_succeeded`, `invoice.payment_failed` |
+| **Events** | `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid`, `invoice.payment_failed`, `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed` (see step 3 above for why each is required) |
 | **Config location** | Stripe Dashboard → Developers → Webhooks |
 | **Local testing** | `stripe listen --forward-to localhost:3000/api/payment/webhook` |
 

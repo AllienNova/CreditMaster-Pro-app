@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { SUBSCRIPTION_PLANS } from "../stripe-service";
 import {
+  priceTiers,
   tierFromPriceId,
   TierMappingError,
   type SubscriptionTier,
@@ -27,6 +28,17 @@ describe("tier-mapping", () => {
     expect(() => tierFromPriceId("price_does_not_exist")).toThrow(
       "price_does_not_exist",
     );
+  });
+
+  it("hands the database every plan's price, each with the tier tierFromPriceId gives", () => {
+    const tiers = priceTiers();
+
+    expect(Object.keys(tiers).sort()).toEqual(
+      SUBSCRIPTION_PLANS.map((p) => p.priceId).sort(),
+    );
+    for (const [priceId, tier] of Object.entries(tiers)) {
+      expect(tier).toBe(tierFromPriceId(priceId));
+    }
   });
 
   it("never silently returns 'free' for an unknown price ID", () => {

@@ -9,6 +9,18 @@ const creditTransactions = () => db.from("credit_transactions");
 
 const DEFAULT_FREE_ALLOWANCE = 500;
 
+/** What reset_monthly_allowance did with a renewal (20261022000252). */
+export const RENEWAL_OUTCOMES = [
+  "applied",
+  "already_applied",
+  "not_current_plan",
+  "stale_period",
+] as const;
+export type RenewalOutcome = (typeof RENEWAL_OUTCOMES)[number];
+
+const isRenewalOutcome = (value: unknown): value is RenewalOutcome =>
+  (RENEWAL_OUTCOMES as readonly unknown[]).includes(value);
+
 export class CreditService {
   async getBalance(userId: string): Promise<CreditBalance> {
     const { data, error } = await userCredits()
@@ -131,21 +143,27 @@ export class CreditService {
   }
 
   /**
-   * Renews the allowance: the balance becomes `allowance` plus the purchased
-   * credits left. One locked database call, applied once per `periodKey` (the
-   * paid Stripe invoice), so a redelivered invoice changes nothing. It was a
-   * read then a write here, with no key: every redelivery handed back whatever
-   * had been spent since. ADR-0017.
+   * Renews the allowance from a paid invoice: the balance becomes `allowance`
+   * plus the purchased credits left. One locked database call, which renews
+   * only when `tier` is the plan the user is on, the period the invoice billed
+   * (starting `periodStart`) is later than the last renewal's, and `periodKey`
+   * (the invoice) has not renewed before. Otherwise nothing changes and
+   * `outcome` says why; `newBalance` is null for a user with no credits row.
+   * ADR-0017.
    */
   async resetMonthlyAllowance(
     userId: string,
+    tier: string,
     allowance: number,
     periodKey: string,
-  ): Promise<{ newBalance: number; alreadyApplied: boolean }> {
+    periodStart: string,
+  ): Promise<{ outcome: RenewalOutcome; newBalance: number | null }> {
     const { data, error } = await db.rpc("reset_monthly_allowance", {
       p_user_id: userId,
+      p_tier: tier,
       p_allowance: allowance,
       p_period_key: periodKey,
+      p_period_start: periodStart,
     });
 
     if (error) {
@@ -153,14 +171,13 @@ export class CreditService {
     }
 
     const row = Array.isArray(data) ? data[0] : data;
-    if (!row || row.new_balance == null) {
-      throw new Error("reset_monthly_allowance RPC returned no balance");
+    if (!row || !isRenewalOutcome(row.outcome)) {
+      throw new Error(
+        `reset_monthly_allowance RPC returned no outcome: ${JSON.stringify(row ?? null)}`,
+      );
     }
 
-    return {
-      newBalance: row.new_balance as number,
-      alreadyApplied: Boolean(row.already_applied),
-    };
+    return { outcome: row.outcome, newBalance: row.new_balance ?? null };
   }
 
   async checkSufficientCredits(

@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServiceRoleClient } from "@/lib/supabase/service-role";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { subscriptionService } from "@/lib/subscriptions/subscription-service";
 import { stripeService, SUBSCRIPTION_PLANS } from "@/lib/payment/stripe-service";
-import type { Database } from "@/lib/supabase/types";
-
-type ProfileUpdate = Database["public"]["Tables"]["profiles"]["Update"];
-
-// Helper to get typed table reference
-const profiles = () => getServiceRoleClient().from("profiles");
+import { planLinkMetadata } from "@/lib/payment/subscription-link";
 
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
@@ -28,8 +22,9 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
     // FND-019: Validate priceId against the server-side plan registry.
     // Reject unknown price IDs — do not forward arbitrary strings to Stripe.
-    const knownPlan = SUBSCRIPTION_PLANS.some((p) => p.priceId === priceId);
-    if (!knownPlan) {
+    // Free has no Stripe price to sell.
+    const plan = SUBSCRIPTION_PLANS.find((p) => p.priceId === priceId);
+    if (!plan || plan.id === "free") {
       return NextResponse.json(
         { error: "Invalid priceId: not a recognised subscription plan" },
         { status: 400 },
@@ -55,40 +50,27 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     const successUrl = `${appUrl}/payment/success`;
     const cancelUrl = `${appUrl}/pricing`;
 
-    // Get or create user profile
-    const profile = await subscriptionService.getUserProfile(user.id);
+    // Idempotent per user, so two clicks cannot mint two Stripe customers, and
+    // a failure to save the customer to the profile is an error, not a shrug.
+    const stripeCustomerId = await subscriptionService.ensureStripeCustomer(
+      user.id,
+      user.email,
+    );
 
-    // Get or create Stripe customer
-    let stripeCustomerId = profile?.stripeCustomerId;
-
-    if (!stripeCustomerId) {
-      // Create Stripe customer
-      const customer = await stripeService.createCustomer(
-        user.email,
-        profile?.fullName || undefined,
-        { userId: user.id },
-      );
-
-      stripeCustomerId = customer.id;
-
-      // Update profile with Stripe customer ID
-      const updateData: ProfileUpdate = {
-        stripe_customer_id: stripeCustomerId,
-      };
-      const query = profiles();
-      await query.update(updateData).eq("id", user.id);
-    }
-
-    // FND-021: Pass no trialDays — SubscriptionPlan has no trial field and the
-    // client must not be able to manufacture a free trial period by injecting
-    // a trialDays value. Always pass undefined.
-    const session = await stripeService.createCheckoutSession(
+    // FND-021: no trial period. The client cannot manufacture one, and the
+    // session no longer takes one at all. The link names the user to every
+    // webhook that follows.
+    const session = await stripeService.createCheckoutSession({
       priceId,
-      stripeCustomerId,
+      customerId: stripeCustomerId,
+      link: planLinkMetadata({
+        userId: user.id,
+        planId: plan.id,
+        interval: plan.interval,
+      }),
       successUrl,
       cancelUrl,
-      undefined,
-    );
+    });
 
     return NextResponse.json({ sessionId: session.id, url: session.url });
   } catch (error) {

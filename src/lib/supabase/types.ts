@@ -26,7 +26,7 @@ export interface Database {
             | "family-duo"
             | "family"
             | "family-plus";
-          subscription_status: "active" | "canceled" | "past_due" | null;
+          subscription_status: "active" | "canceled" | "incomplete" | "incomplete_expired" | "past_due" | "paused" | "trialing" | "unpaid" | null;
           stripe_customer_id: string | null;
           created_at: string;
           updated_at: string;
@@ -41,7 +41,7 @@ export interface Database {
             | "family-duo"
             | "family"
             | "family-plus";
-          subscription_status?: "active" | "canceled" | "past_due" | null;
+          subscription_status?: "active" | "canceled" | "incomplete" | "incomplete_expired" | "past_due" | "paused" | "trialing" | "unpaid" | null;
           stripe_customer_id?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -56,7 +56,7 @@ export interface Database {
             | "family-duo"
             | "family"
             | "family-plus";
-          subscription_status?: "active" | "canceled" | "past_due" | null;
+          subscription_status?: "active" | "canceled" | "incomplete" | "incomplete_expired" | "past_due" | "paused" | "trialing" | "unpaid" | null;
           stripe_customer_id?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -257,6 +257,7 @@ export interface Database {
           current_period_start: string | null;
           current_period_end: string | null;
           cancel_at_period_end: boolean;
+          sync_token: number;
           created_at: string;
           updated_at: string;
         };
@@ -269,6 +270,7 @@ export interface Database {
           current_period_start?: string | null;
           current_period_end?: string | null;
           cancel_at_period_end?: boolean;
+          sync_token?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -281,6 +283,7 @@ export interface Database {
           current_period_start?: string | null;
           current_period_end?: string | null;
           cancel_at_period_end?: boolean;
+          sync_token?: number;
           created_at?: string;
           updated_at?: string;
         };

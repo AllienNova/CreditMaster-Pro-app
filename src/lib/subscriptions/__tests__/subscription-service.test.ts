@@ -1,12 +1,15 @@
 /** @jest-environment node */
 
 /**
- * WBH-02 / WBH-04 changed-line coverage
+ * SubscriptionService against a mocked Supabase client and Stripe service:
+ *  - ADR-0016: the webhook sync takes a token, reads Stripe's current state and
+ *    hands both to apply_subscription_sync, with every price's tier (WBH-02)
+ *  - a user's own cancel and plan change write Stripe's reply the same way
+ *  - WBH-04: a write the database refuses throws, so Stripe retries
+ *  - ensureStripeCustomer
  *
- * Covers the six executable changed lines in subscription-service.ts:
- *  - WBH-02: tierFromPriceId() call sites in createSubscription (line 138),
- *             changeSubscriptionPlan (line 373), handleSubscriptionCreated (line 525)
- *  - WBH-04: throw new Error(...) in handleSubscriptionCreated on insert error (line 521)
+ * The fence and the entitlement rule are the database function's, tested in
+ * supabase/tests/subscription_sync_test.sql.
  *
  * Strategy: jest.isolateModules + jest.doMock so each test group loads a fresh
  * singleton with its own Supabase chain and stripe mock — matching the pattern
@@ -61,6 +64,7 @@ function makeChain(opts: {
   chain.delete = jest.fn().mockReturnValue(chain);
   chain.eq = jest.fn().mockReturnValue(chain);
   chain.in = jest.fn().mockReturnValue(chain);
+  chain.notIn = jest.fn().mockReturnValue(chain);
   chain.is = jest.fn().mockReturnValue(chain);
   chain.order = jest.fn().mockReturnValue(chain);
   chain.limit = jest.fn().mockReturnValue(chain);
@@ -77,52 +81,54 @@ function makeChain(opts: {
   return chain;
 }
 
+/** The two database functions: a sync token, then the row as stored. */
+function makeRpc(opts: {
+  token?: { data: unknown; error: unknown };
+  applied?: { data: unknown; error: unknown };
+} = {}): jest.Mock {
+  return jest.fn((name: string) => {
+    if (name === "next_subscription_sync_token") {
+      return Promise.resolve(opts.token ?? { data: 41, error: null });
+    }
+    if (name === "apply_subscription_sync") {
+      return Promise.resolve(opts.applied ?? { data: SUBSCRIPTION_ROW, error: null });
+    }
+    return Promise.reject(new Error(`unexpected rpc ${name}`));
+  });
+}
+
+/** The arguments apply_subscription_sync was called with, if it was. */
+function appliedArgs(rpc: jest.Mock): Record<string, unknown> | undefined {
+  return rpc.mock.calls.find(([name]) => name === "apply_subscription_sync")?.[1];
+}
+
+const PRICE_TIERS = { price_pro: "pro", price_standard: "standard" };
+
 /** Load a fresh SubscriptionService singleton with supplied mocks. */
 async function loadSvc(opts: {
   supabaseChain: Chain;
+  rpc?: jest.Mock;
   mockStripeService?: Record<string, jest.Mock>;
-  mockTierFromPriceId?: jest.Mock;
 }) {
   let svc!: typeof import("../subscription-service")["subscriptionService"];
 
   jest.isolateModules(() => {
     // Mock Supabase client
     jest.doMock("@/lib/supabase/service-role", () => ({
-      getServiceRoleClient: jest.fn().mockReturnValue({ from: jest.fn().mockReturnValue(opts.supabaseChain) }),
+      getServiceRoleClient: jest.fn().mockReturnValue({
+        from: jest.fn().mockReturnValue(opts.supabaseChain),
+        rpc: opts.rpc ?? makeRpc(),
+      }),
     }));
 
-    // Mock tier-mapping
-    const tierFn =
-      opts.mockTierFromPriceId ??
-      jest.fn().mockImplementation((priceId: string) => {
-        const map: Record<string, string> = {
-          price_pro: "pro",
-          price_standard: "standard",
-          price_free: "free",
-        };
-        if (!map[priceId]) throw new Error(`Unknown price ID "${priceId}"`);
-        return map[priceId];
-      });
     jest.doMock("@/lib/payment/tier-mapping", () => ({
-      tierFromPriceId: tierFn,
+      priceTiers: jest.fn().mockReturnValue(PRICE_TIERS),
     }));
 
     // Mock stripe-service
     const stripeDefaults: Record<string, jest.Mock> = {
       createCustomer: jest.fn().mockResolvedValue({ id: "cus_test" }),
-      createSubscription: jest.fn().mockResolvedValue({
-        id: "sub_stripe_1",
-        status: "active",
-        cancel_at_period_end: false,
-        latest_invoice: null,
-        items: { data: [{ price: { id: "price_pro" }, current_period_start: 0, current_period_end: 0 }] },
-      }),
-      updateSubscription: jest.fn().mockResolvedValue({
-        id: "sub_stripe_1",
-        status: "active",
-        cancel_at_period_end: false,
-        items: { data: [{ price: { id: "price_pro" } }] },
-      }),
+      updateSubscription: jest.fn().mockResolvedValue({}),
       cancelSubscription: jest.fn(),
     };
     jest.doMock("@/lib/payment/stripe-service", () => ({
@@ -138,16 +144,6 @@ async function loadSvc(opts: {
 }
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
-
-const PROFILE_ROW = {
-  id: "user-1",
-  full_name: "Test User",
-  subscription_tier: "pro",
-  subscription_status: "active",
-  stripe_customer_id: "cus_existing",
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-};
 
 const SUBSCRIPTION_ROW = {
   id: "sub-db-1",
@@ -181,154 +177,392 @@ function makeStripeSubscription(priceId = "price_pro") {
   };
 }
 
-// ── WBH-02: tierFromPriceId call in createSubscription (line 138) ─────────────
+// ── A user's own changes: cancel and change plan ─────────────────────────────
+//
+// Each change is made in Stripe, then synced from Stripe through the same path
+// as a webhook. The tier used to come from the price the user asked for,
+// whatever the status; now the database derives it from what Stripe reports.
 
-describe("SubscriptionService › createSubscription — WBH-02 tierFromPriceId call", () => {
-  it("calls tierFromPriceId with the priceId and uses the returned tier to update the profile", async () => {
-    const mockTierFromPriceId = jest.fn().mockReturnValue("pro");
+describe("SubscriptionService › a user's own plan changes", () => {
+  const USER = "5b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+  const ROW = { ...SUBSCRIPTION_ROW, user_id: USER };
+  type Svc = Awaited<ReturnType<typeof loadSvc>>;
 
-    // Queue: first single() = getUserProfile (profile exists with stripeCustomerId)
-    //        second single() = subscriptions().insert().select().single() = subscription row
-    const chain = makeChain({
+  /** The subscription as Stripe holds it after the change. */
+  function after(over: Record<string, unknown> = {}) {
+    return { ...makeStripeSubscription("price_pro"), metadata: {}, ...over };
+  }
+
+  /**
+   * .single() answers getUserSubscription, then the owner lookup: these
+   * subscriptions predate the link, so their row names the owner.
+   */
+  function chainFor(found: typeof ROW | null = ROW) {
+    return makeChain({
       singleResults: [
-        { data: PROFILE_ROW, error: null },   // getUserProfile
-        { data: SUBSCRIPTION_ROW, error: null }, // insert().select().single()
+        found
+          ? { data: found, error: null }
+          : { data: null, error: { code: "PGRST116", message: "no rows" } },
+        { data: ROW, error: null },
       ],
-      updateResult: { error: null },           // updateProfileSubscriptionTier
     });
+  }
 
-    const svc = await loadSvc({ supabaseChain: chain, mockTierFromPriceId });
-
-    const result = await svc.createSubscription("user-1", "price_pro");
-
-    // tierFromPriceId must have been called with the correct priceId (WBH-02 line 138)
-    expect(mockTierFromPriceId).toHaveBeenCalledWith("price_pro");
-    expect(result.subscription).toBeDefined();
-    expect(result.subscription.userId).toBe("user-1");
-  });
-
-  it("propagates TierMappingError when priceId is unknown", async () => {
-    const mockTierFromPriceId = jest.fn().mockImplementation((id: string) => {
-      throw new Error(`Unknown price ID "${id}"`);
+  it("a plan change writes the price Stripe then bills", async () => {
+    const rpc = makeRpc({
+      applied: { data: { ...ROW, stripe_price_id: "price_standard" }, error: null },
     });
-
-    const chain = makeChain({
-      singleResults: [
-        { data: PROFILE_ROW, error: null },
-        { data: SUBSCRIPTION_ROW, error: null },
-      ],
-      updateResult: { error: null },
-    });
-
-    const svc = await loadSvc({ supabaseChain: chain, mockTierFromPriceId });
-
-    await expect(svc.createSubscription("user-1", "price_unknown")).rejects.toThrow(
-      'Unknown price ID "price_unknown"',
+    const updateSubscription = jest.fn().mockResolvedValue({});
+    const getSubscription = jest.fn().mockResolvedValue(
+      after({
+        items: { data: [{ price: { id: "price_standard" }, current_period_start: 1, current_period_end: 2 }] },
+      }),
     );
-  });
-});
-
-// ── WBH-02: tierFromPriceId call in changeSubscriptionPlan (line 373) ─────────
-
-describe("SubscriptionService › changeSubscriptionPlan — WBH-02 tierFromPriceId call", () => {
-  it("calls tierFromPriceId with the newPriceId and uses the returned tier to update the profile", async () => {
-    const mockTierFromPriceId = jest.fn().mockReturnValue("standard");
-
-    // Queue: getUserSubscription → active subscription row
-    //        subscriptions().update().eq().select().single() → updated row
-    const chain = makeChain({
-      singleResults: [
-        { data: SUBSCRIPTION_ROW, error: null },   // getUserSubscription
-        { data: { ...SUBSCRIPTION_ROW, stripe_price_id: "price_standard" }, error: null }, // update result
-      ],
-      updateResult: { error: null }, // updateProfileSubscriptionTier
+    const svc = await loadSvc({
+      supabaseChain: chainFor(),
+      rpc,
+      mockStripeService: { updateSubscription, getSubscription },
     });
 
-    const svc = await loadSvc({ supabaseChain: chain, mockTierFromPriceId });
+    const result = await svc.changeSubscriptionPlan(USER, "price_standard");
 
-    const result = await svc.changeSubscriptionPlan("user-1", "price_standard");
-
-    // tierFromPriceId must have been called with the new priceId (WBH-02 line 373)
-    expect(mockTierFromPriceId).toHaveBeenCalledWith("price_standard");
-    expect(result).toBeDefined();
-    expect(result.stripeSubscriptionId).toBe("sub_stripe_1");
+    expect(updateSubscription).toHaveBeenCalledWith("sub_stripe_1", "price_standard");
+    expect(appliedArgs(rpc)).toEqual(
+      expect.objectContaining({ p_user_id: USER, p_stripe_price_id: "price_standard", p_status: "active" }),
+    );
+    expect(result.stripePriceId).toBe("price_standard");
   });
-});
 
-// ── WBH-04: throw in handleSubscriptionCreated on insert error (line 521) ─────
+  it("a plan change Stripe leaves unpaid is written as unpaid, not as the plan asked for", async () => {
+    const rpc = makeRpc();
+    const getSubscription = jest.fn().mockResolvedValue(
+      after({ status: "unpaid", items: { data: [{ price: { id: "price_standard" } }] } }),
+    );
+    const svc = await loadSvc({ supabaseChain: chainFor(), rpc, mockStripeService: { getSubscription } });
 
-describe("SubscriptionService › handleSubscriptionCreated — WBH-04 throw on insert error", () => {
-  it("throws when the Supabase insert fails (was silent return before WBH-04)", async () => {
-    // getSubscriptionByStripeId → PGRST116 (not found) so it returns null
-    // Then insert → returns an error object (simulating a DB constraint violation)
-    const chain = makeChain({
-      singleResults: [
-        { data: null, error: { code: "PGRST116", message: "no rows" } }, // getSubscriptionByStripeId → null
-      ],
-      insertResult: { error: { message: "duplicate key value" } },
-    });
+    await svc.changeSubscriptionPlan(USER, "price_standard");
 
-    const svc = await loadSvc({ supabaseChain: chain });
-    const stripeSub = makeStripeSubscription("price_pro");
-
-    await expect(svc.handleSubscriptionCreated(stripeSub as never)).rejects.toThrow(
-      "Failed to save subscription from webhook: duplicate key value",
+    expect(appliedArgs(rpc)).toEqual(
+      expect.objectContaining({ p_status: "unpaid", p_stripe_price_id: "price_standard" }),
     );
   });
 
-  // WBH-02 line 525: tierFromPriceId called in the success path
-  it("calls tierFromPriceId with the item priceId on successful insert", async () => {
-    const mockTierFromPriceId = jest.fn().mockReturnValue("pro");
-
-    // getSubscriptionByStripeId → null (new subscription)
-    // insert → no error (success)
-    // updateProfileSubscriptionTier → profiles().update().eq() → no error
-    const chain = makeChain({
-      singleResults: [
-        { data: null, error: { code: "PGRST116", message: "no rows" } }, // getSubscriptionByStripeId
-      ],
-      insertResult: { error: null }, // insert succeeds
-      updateResult: { error: null }, // updateProfileSubscriptionTier
+  it("a cancellation at period end is written as Stripe keeps it: active until the end", async () => {
+    const rpc = makeRpc();
+    const cancelSubscription = jest.fn().mockResolvedValue({});
+    const getSubscription = jest.fn().mockResolvedValue(after({ cancel_at_period_end: true }));
+    const svc = await loadSvc({
+      supabaseChain: chainFor(),
+      rpc,
+      mockStripeService: { cancelSubscription, getSubscription },
     });
 
-    const svc = await loadSvc({ supabaseChain: chain, mockTierFromPriceId });
-    const stripeSub = makeStripeSubscription("price_pro");
+    await svc.cancelSubscription(USER);
 
-    await svc.handleSubscriptionCreated(stripeSub as never);
-
-    // Line 525: tierFromPriceId must have been called with the item's price ID
-    expect(mockTierFromPriceId).toHaveBeenCalledWith("price_pro");
+    expect(cancelSubscription).toHaveBeenCalledWith("sub_stripe_1", false);
+    expect(appliedArgs(rpc)).toEqual(
+      expect.objectContaining({ p_user_id: USER, p_status: "active", p_cancel_at_period_end: true }),
+    );
   });
 
-  it("returns early without throwing when userId is missing from metadata", async () => {
-    const chain = makeChain();
-    const svc = await loadSvc({ supabaseChain: chain });
-    const stripeSub = { ...makeStripeSubscription(), metadata: {} };
-
-    // Should resolve without throwing (early return guard)
-    await expect(svc.handleSubscriptionCreated(stripeSub as never)).resolves.toBeUndefined();
-  });
-
-  it("returns early when the subscription already exists in the database", async () => {
-    const mockTierFromPriceId = jest.fn();
-
-    // getSubscriptionByStripeId → returns existing subscription (not null)
-    const chain = makeChain({
-      singleResults: [
-        { data: SUBSCRIPTION_ROW, error: null }, // existing record found
-      ],
+  it("an immediate cancellation is written as canceled", async () => {
+    const rpc = makeRpc();
+    const cancelSubscription = jest.fn().mockResolvedValue({});
+    const getSubscription = jest.fn().mockResolvedValue(after({ status: "canceled" }));
+    const svc = await loadSvc({
+      supabaseChain: chainFor(),
+      rpc,
+      mockStripeService: { cancelSubscription, getSubscription },
     });
 
-    const svc = await loadSvc({ supabaseChain: chain, mockTierFromPriceId });
-    const stripeSub = makeStripeSubscription("price_pro");
+    await svc.cancelSubscription(USER, true);
 
-    await svc.handleSubscriptionCreated(stripeSub as never);
+    expect(cancelSubscription).toHaveBeenCalledWith("sub_stripe_1", true);
+    expect(appliedArgs(rpc)).toEqual(expect.objectContaining({ p_status: "canceled" }));
+  });
 
-    // tierFromPriceId must NOT be called — we returned early
-    expect(mockTierFromPriceId).not.toHaveBeenCalled();
+  it("answers with the row as stored, which a later sync may already have written", async () => {
+    const rpc = makeRpc({ applied: { data: { ...ROW, status: "canceled" }, error: null } });
+    const getSubscription = jest.fn().mockResolvedValue(after({ cancel_at_period_end: true }));
+    const svc = await loadSvc({ supabaseChain: chainFor(), rpc, mockStripeService: { getSubscription } });
+
+    const result = await svc.cancelSubscription(USER);
+
+    expect(result.status).toBe("canceled");
+  });
+
+  it("a change whose row vanished meanwhile (an account erasure) is an error", async () => {
+    const chain = makeChain({
+      singleResults: [
+        { data: ROW, error: null },
+        { data: null, error: { code: "PGRST116", message: "no rows" } },
+      ],
+    });
+    const rpc = makeRpc();
+    const getSubscription = jest.fn().mockResolvedValue(after());
+    const svc = await loadSvc({ supabaseChain: chain, rpc, mockStripeService: { getSubscription } });
+
+    await expect(svc.cancelSubscription(USER)).rejects.toThrow(
+      "Subscription sub_stripe_1 has no Fynvita user",
+    );
+    expect(appliedArgs(rpc)).toBeUndefined();
+  });
+
+  it.each<[string, (svc: Svc) => Promise<unknown>]>([
+    ["changeSubscriptionPlan", (svc) => svc.changeSubscriptionPlan(USER, "price_standard")],
+    ["cancelSubscription", (svc) => svc.cancelSubscription(USER)],
+  ])("%s refuses without an active subscription and leaves Stripe alone", async (_name, act) => {
+    const rpc = makeRpc();
+    const updateSubscription = jest.fn();
+    const cancelSubscription = jest.fn();
+    const svc = await loadSvc({
+      supabaseChain: chainFor(null),
+      rpc,
+      mockStripeService: { updateSubscription, cancelSubscription },
+    });
+
+    await expect(act(svc)).rejects.toThrow("No active subscription found");
+    expect(updateSubscription).not.toHaveBeenCalled();
+    expect(cancelSubscription).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
+// ── syncSubscriptionFromStripe: created, updated and deleted ─────────────────
+//
+// The fence and the entitlement rule live in apply_subscription_sync and are
+// tested against the database: supabase/tests/subscription_sync_test.sql.
+// These tests hold the application to its half: the token is taken before
+// Stripe is read, and the write carries that token, Stripe's state and every
+// price's tier.
+
+describe("SubscriptionService › syncSubscriptionFromStripe", () => {
+  const USER = "3f2c8a1e-9b7d-4c3a-8e21-5f6a7b8c9d0e";
+  const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+
+  function current(over: Record<string, unknown> = {}) {
+    return {
+      ...makeStripeSubscription("price_pro"),
+      metadata: { kind: "plan", userId: USER, planId: "pro", interval: "month" },
+      ...over,
+    };
+  }
+
+  /** .single() answers the owner lookup; by default there is no row yet. */
+  async function sync(opts: {
+    subscription?: Record<string, unknown>;
+    chain?: Chain;
+    rpc?: jest.Mock;
+  } = {}) {
+    const chain =
+      opts.chain ??
+      makeChain({ singleResults: [{ data: null, error: { code: "PGRST116", message: "no rows" } }] });
+    const rpc = opts.rpc ?? makeRpc();
+    const getSubscription = jest.fn().mockResolvedValue(opts.subscription ?? current());
+    const svc = await loadSvc({ supabaseChain: chain, rpc, mockStripeService: { getSubscription } });
+    await svc.syncSubscriptionFromStripe("sub_stripe_1");
+    return { chain, rpc, getSubscription };
+  }
+
+  it.each([
+    ["two items", [{ price: { id: "price_pro" } }, { price: { id: "price_addon" } }], false],
+    ["no items", [], false],
+    ["more items than one page", [{ price: { id: "price_pro" } }], true],
+  ])("refuses a subscription that bills %s, and writes nothing", async (_what, data, hasMore) => {
+    const subscription = current({ items: { data, has_more: hasMore } });
+    const rpc = makeRpc();
+    const getSubscription = jest.fn().mockResolvedValue(subscription);
+    const svc = await loadSvc({
+      supabaseChain: makeChain({ singleResults: [{ data: null, error: { code: "PGRST116", message: "no rows" } }] }),
+      rpc,
+      mockStripeService: { getSubscription },
+    });
+
+    await expect(svc.syncSubscriptionFromStripe("sub_stripe_1")).rejects.toThrow(
+      "a plan subscription bills exactly one",
+    );
+    expect(appliedArgs(rpc)).toBeUndefined();
+  });
+
+  it("takes a token, then reads Stripe, then writes what Stripe said with that token", async () => {
+    const { rpc, getSubscription } = await sync();
+
+    expect(rpc).toHaveBeenNthCalledWith(1, "next_subscription_sync_token");
+    expect(getSubscription).toHaveBeenCalledWith("sub_stripe_1");
+    expect(rpc).toHaveBeenNthCalledWith(2, "apply_subscription_sync", {
+      p_sync_token: 41,
+      p_user_id: USER,
+      p_stripe_subscription_id: "sub_stripe_1",
+      p_stripe_price_id: "price_pro",
+      p_status: "active",
+      p_current_period_start: new Date(1700000000 * 1000).toISOString(),
+      p_current_period_end: new Date(1702678400 * 1000).toISOString(),
+      p_cancel_at_period_end: false,
+      p_price_tiers: PRICE_TIERS,
+    });
+    // A token taken after the read could be newer than a read that saw a
+    // later state, and its stale write would win.
+    const [tokenAt, applyAt] = rpc.mock.invocationCallOrder;
+    expect(tokenAt).toBeLessThan(getSubscription.mock.invocationCallOrder[0]);
+    expect(getSubscription.mock.invocationCallOrder[0]).toBeLessThan(applyAt);
+  });
+
+  it("stores no period when Stripe gives none", async () => {
+    const { rpc } = await sync({
+      subscription: current({ items: { data: [{ price: { id: "price_pro" } }] } }),
+    });
+
+    expect(appliedArgs(rpc)).toEqual(
+      expect.objectContaining({ p_current_period_start: null, p_current_period_end: null }),
+    );
+  });
+
+  it("writes for the user the link names; a row naming someone else is the database's to refuse", async () => {
+    const chain = makeChain({
+      singleResults: [{ data: { ...SUBSCRIPTION_ROW, user_id: OTHER }, error: null }],
+    });
+
+    const { rpc } = await sync({ chain });
+
+    expect(appliedArgs(rpc)).toEqual(expect.objectContaining({ p_user_id: USER }));
+  });
+
+  it("finds the user of a subscription made before the link in its existing row", async () => {
+    const chain = makeChain({
+      singleResults: [{ data: { ...SUBSCRIPTION_ROW, user_id: USER }, error: null }],
+    });
+
+    const { rpc } = await sync({ subscription: current({ metadata: {} }), chain });
+
+    expect(chain.eq).toHaveBeenCalledWith("stripe_subscription_id", "sub_stripe_1");
+    expect(appliedArgs(rpc)).toEqual(expect.objectContaining({ p_user_id: USER }));
+  });
+
+  it("writes nothing for a subscription no user can be found for", async () => {
+    const { rpc } = await sync({ subscription: current({ metadata: {} }) });
+
+    expect(appliedArgs(rpc)).toBeUndefined();
+  });
+
+  it.each([
+    "duplicate key value violates unique constraint",
+    `apply_subscription_sync: subscription sub_stripe_1 belongs to user ${OTHER}, not ${USER}; ownership is not moved automatically`,
+    "apply_subscription_sync: subscription sub_stripe_1 is active on price price_x, which maps to no tier",
+  ])("throws when the database refuses the write, so Stripe retries (WBH-04): %s", async (message) => {
+    const rpc = makeRpc({ applied: { data: null, error: { message } } });
+
+    await expect(sync({ rpc })).rejects.toThrow(`Failed to save subscription: ${message}`);
+  });
+
+  it("throws without reading Stripe when no token can be had", async () => {
+    const rpc = makeRpc({ token: { data: null, error: { message: "connection refused" } } });
+    const getSubscription = jest.fn();
+    const svc = await loadSvc({
+      supabaseChain: makeChain(),
+      rpc,
+      mockStripeService: { getSubscription },
+    });
+
+    await expect(svc.syncSubscriptionFromStripe("sub_stripe_1")).rejects.toThrow(
+      "Failed to start subscription sync: connection refused",
+    );
+    expect(getSubscription).not.toHaveBeenCalled();
+  });
+
+  it.each([["41"], [1.5], [null]])("refuses a token that is not an integer (%p)", async (token) => {
+    const rpc = makeRpc({ token: { data: token, error: null } });
+
+    await expect(sync({ rpc })).rejects.toThrow(
+      `Subscription sync token is not an integer: ${String(token)}`,
+    );
+    expect(appliedArgs(rpc)).toBeUndefined();
+  });
+});
+
+
+// ── syncPlanSubscriptions: the plan, current, before a renewal is judged ─────
+//
+// invoice.paid renews only the plan the profile is on, and webhooks lag behind
+// Stripe: a Pro plan that ended there, its cancellation not delivered yet,
+// would refuse a due Standard renewal. So every subscription of the user whose
+// status can still change is read from Stripe first.
+
+describe("SubscriptionService › syncPlanSubscriptions", () => {
+  const USER = "3f2c8a1e-9b7d-4c3a-8e21-5f6a7b8c9d0e";
+
+  /** The awaited query answers with the user's rows (makeChain's updateResult). */
+  async function syncPlan(rows: { data: unknown; error: unknown }, rpc = makeRpc()) {
+    const chain = makeChain({ updateResult: rows });
+    const getSubscription = jest.fn((id: string) =>
+      Promise.resolve({
+        ...makeStripeSubscription("price_pro"),
+        id,
+        metadata: { kind: "plan", userId: USER, planId: "pro", interval: "month" },
+      }),
+    );
+    const svc = await loadSvc({ supabaseChain: chain, rpc, mockStripeService: { getSubscription } });
+    return { chain, rpc, getSubscription, run: () => svc.syncPlanSubscriptions(USER, "sub_invoice") };
+  }
+
+  const readFromStripe = (getSubscription: jest.Mock) =>
+    getSubscription.mock.calls.map(([id]) => id as string).sort();
+
+  it("reads every subscription of the user whose status can still change, and the invoice's, once each", async () => {
+    const t = await syncPlan({
+      data: [{ stripe_subscription_id: "sub_invoice" }, { stripe_subscription_id: "sub_pro_ended" }],
+      error: null,
+    });
+
+    await t.run();
+
+    expect(t.chain.eq).toHaveBeenCalledWith("user_id", USER);
+    expect(t.chain.notIn).toHaveBeenCalledWith("status", ["canceled", "incomplete_expired"]);
+    expect(readFromStripe(t.getSubscription)).toEqual(["sub_invoice", "sub_pro_ended"]);
+    expect(t.rpc.mock.calls.filter(([name]) => name === "apply_subscription_sync")).toHaveLength(2);
+  });
+
+  it("reads the invoice's subscription even before its row exists", async () => {
+    const t = await syncPlan({ data: [], error: null });
+
+    await t.run();
+
+    expect(readFromStripe(t.getSubscription)).toEqual(["sub_invoice"]);
+  });
+
+  it("returns the invoice's subscription as it was written", async () => {
+    const rpc = jest.fn((name: string, args: Record<string, unknown>) =>
+      name === "next_subscription_sync_token"
+        ? Promise.resolve({ data: 41, error: null })
+        : Promise.resolve({
+            data: { ...SUBSCRIPTION_ROW, stripe_subscription_id: args.p_stripe_subscription_id, status: "incomplete" },
+            error: null,
+          }),
+    );
+    const t = await syncPlan({ data: [{ stripe_subscription_id: "sub_pro_ended" }], error: null }, rpc);
+
+    const written = await t.run();
+
+    expect(written).toMatchObject({ stripeSubscriptionId: "sub_invoice", status: "incomplete" });
+  });
+
+  it("throws when the user's subscriptions cannot be read, and reads nothing from Stripe", async () => {
+    const t = await syncPlan({ data: null, error: { message: "statement timeout" } });
+
+    await expect(t.run()).rejects.toThrow("Failed to read the user's subscriptions: statement timeout");
+    expect(t.getSubscription).not.toHaveBeenCalled();
+  });
+
+  it("throws when one of them cannot be written, so Stripe retries the renewal", async () => {
+    const rpc = makeRpc({
+      applied: { data: null, error: { message: "apply_subscription_sync: no profile for user" } },
+    });
+    const t = await syncPlan({ data: [{ stripe_subscription_id: "sub_pro_ended" }], error: null }, rpc);
+
+    await expect(t.run()).rejects.toThrow(
+      "Failed to save subscription: apply_subscription_sync: no profile for user",
+    );
+  });
+});
 
 // ── ensureStripeCustomer (lazy customer for a first upgrade) ─────────────────
 

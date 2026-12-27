@@ -13,6 +13,62 @@ import {
   isWebhookEventProcessed,
   markWebhookEventProcessed,
 } from "@/lib/payment/webhook-idempotency";
+import {
+  parseSubscriptionLink,
+  type LinkMetadata,
+} from "@/lib/payment/subscription-link";
+
+const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
+  line.parent?.type === "subscription_item_details" &&
+  line.parent.subscription_item_details?.proration === false;
+
+/**
+ * What an invoice bills for its subscription period: the price and the start
+ * of the period, from the subscription line that is not a proration. An
+ * invoice of prorations alone (a plan change billed at once) has no period line
+ * and renews nothing; the next period invoice does. A period line whose price
+ * cannot be read throws: read as "no period line" it would acknowledge the
+ * payment and skip the renewal for good. (A plan subscription bills one item;
+ * the sync refuses one with more, so the first period line is the plan's.)
+ *
+ * An invoice carries only the first page of its lines (has_more), and Stripe
+ * does not promise the period line comes first. Concluding "no period line"
+ * from that page would acknowledge the payment and skip the renewal for good,
+ * so the rest is read from Stripe; a failed read throws and Stripe retries.
+ */
+async function periodLine(
+  invoice: Stripe.Invoice,
+): Promise<{ priceId: string; periodStart: string } | null> {
+  let line = invoice.lines.data.find(isPeriodLine);
+  if (!line && invoice.lines.has_more) {
+    for await (const next of stripe.invoices.listLineItems(invoice.id, { limit: 100 })) {
+      if (isPeriodLine(next)) {
+        line = next;
+        break;
+      }
+    }
+  }
+  if (!line) return null;
+  const priceId = line.pricing?.price_details?.price;
+  if (!priceId) {
+    throw new Error(
+      `invoice ${invoice.id}: its period line carries no price, so the tier it renews is unknown`,
+    );
+  }
+  return { priceId, periodStart: new Date(line.period.start * 1000).toISOString() };
+}
+
+/**
+ * Subscription states that a paid invoice moves to entitled: the first
+ * invoice of an incomplete subscription, the latest of an unpaid or paused
+ * one. If Stripe still reports one of these after the invoice is paid, the
+ * payment has not reached the subscription yet.
+ */
+const AWAITING_ENTITLEMENT: ReadonlySet<string> = new Set([
+  "incomplete",
+  "unpaid",
+  "paused",
+]);
 
 // Initialize Stripe with API key — lazy to allow graceful degradation
 let _stripe: Stripe | null = null;
@@ -277,17 +333,6 @@ class StripePaymentService {
   }
 
   /**
-   * Reactivate canceled subscription
-   */
-  async reactivateSubscription(
-    subscriptionId: string,
-  ): Promise<Stripe.Subscription> {
-    return await stripe.subscriptions.update(subscriptionId, {
-      cancel_at_period_end: false,
-    });
-  }
-
-  /**
    * Create a payment intent
    */
   async createPaymentIntent(
@@ -308,35 +353,29 @@ class StripePaymentService {
   }
 
   /**
-   * Create a checkout session
+   * Create a Checkout session that starts a subscription. `link` ties it to
+   * the user (subscription-link.ts): it goes on the session and, through
+   * subscription_data, on the subscription Stripe creates, which copies it
+   * onto every invoice. Without it no webhook could tell whose plan it was.
    */
-  async createCheckoutSession(
-    priceId: string,
-    customerId: string,
-    successUrl: string,
-    cancelUrl: string,
-    trialDays?: number,
-  ): Promise<Stripe.Checkout.Session> {
-    const session = await stripe.checkout.sessions.create({
-      customer: customerId,
+  async createCheckoutSession(params: {
+    priceId: string;
+    customerId: string;
+    link: LinkMetadata;
+    successUrl: string;
+    cancelUrl: string;
+  }): Promise<Stripe.Checkout.Session> {
+    return stripe.checkout.sessions.create({
+      customer: params.customerId,
       mode: "subscription",
       payment_method_types: ["card"],
-      line_items: [
-        {
-          price: priceId,
-          quantity: 1,
-        },
-      ],
-      subscription_data: trialDays
-        ? {
-            trial_period_days: trialDays,
-          }
-        : undefined,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
+      line_items: [{ price: params.priceId, quantity: 1 }],
+      client_reference_id: params.link.userId,
+      metadata: params.link,
+      subscription_data: { metadata: params.link },
+      success_url: params.successUrl,
+      cancel_url: params.cancelUrl,
     });
-
-    return session;
   }
 
   /**
@@ -538,19 +577,11 @@ class StripePaymentService {
 
     switch (event.type) {
       case "customer.subscription.created":
-        await this.handleSubscriptionCreated(
-          event.data.object as Stripe.Subscription,
-        );
-        break;
       case "customer.subscription.updated":
-        await this.handleSubscriptionUpdated(
-          event.data.object as Stripe.Subscription,
-        );
-        break;
       case "customer.subscription.deleted":
-        await this.handleSubscriptionDeleted(
-          event.data.object as Stripe.Subscription,
-        );
+      case "customer.subscription.paused":
+      case "customer.subscription.resumed":
+        await this.syncSubscription(event.data.object as Stripe.Subscription);
         break;
       case "invoice.paid":
         await this.handleInvoicePaid(
@@ -592,31 +623,17 @@ class StripePaymentService {
 
   // Webhook handlers
 
-  private async handleSubscriptionCreated(
+  // Every event of a subscription's lifecycle (created, updated, deleted,
+  // paused, resumed) only says which subscription changed; the sync reads it
+  // from Stripe as it stands now (out-of-order delivery). Stripe documents
+  // paused and resumed as their own events, so they are signals too: the fence
+  // in apply_subscription_sync converges only if every change reaches a sync.
+  private async syncSubscription(
     subscription: Stripe.Subscription,
   ): Promise<void> {
-    // Stripe: Subscription created
     const { subscriptionService } =
       await import("../subscriptions/subscription-service");
-    await subscriptionService.handleSubscriptionCreated(subscription);
-  }
-
-  private async handleSubscriptionUpdated(
-    subscription: Stripe.Subscription,
-  ): Promise<void> {
-    // Stripe: Subscription updated
-    const { subscriptionService } =
-      await import("../subscriptions/subscription-service");
-    await subscriptionService.handleSubscriptionUpdated(subscription);
-  }
-
-  private async handleSubscriptionDeleted(
-    subscription: Stripe.Subscription,
-  ): Promise<void> {
-    // Stripe: Subscription deleted
-    const { subscriptionService } =
-      await import("../subscriptions/subscription-service");
-    await subscriptionService.handleSubscriptionDeleted(subscription);
+    await subscriptionService.syncSubscriptionFromStripe(subscription.id);
   }
 
   private async handleInvoicePaid(
@@ -652,12 +669,13 @@ class StripePaymentService {
         currency: invoice.currency,
       });
 
-      // ── Idempotency ordering: DB work FIRST, email LAST ───────────────────
-      // If the credit reset throws, Stripe retries this handler. The reset is
-      // keyed by this invoice's ID (reset_monthly_allowance, ADR-0017), so a
-      // retry or a redelivery changes nothing it already did. The email is sent
-      // LAST so a retry after a failed reset does not re-send to the customer.
-      // Do not move the email above the credit reset.
+      // ── Ordering: revenue, then the allowance, then the email ────────────
+      // Anything that throws makes Stripe retry this handler, and every step is
+      // keyed by this invoice: the ledger upsert ignores a duplicate and the
+      // reset applies once (reset_monthly_allowance, ADR-0017). Revenue comes
+      // first so a price the catalogue does not know (which throws below)
+      // cannot cost the record of money already taken. The email comes last so
+      // a retry does not send it twice. Do not reorder.
       // ─────────────────────────────────────────────────────────────────────
 
       const { supabaseAdmin } = await import("../supabase/server");
@@ -668,52 +686,45 @@ class StripePaymentService {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = supabaseAdmin as any;
 
-      // Resolved from the subscription record below when this invoice belongs
-      // to a subscription. A one-off invoice leaves both null — the payment is
-      // still recorded, just unattributed.
-      let resolvedUserId: string | null = null;
-      let resolvedSubId: string | null = null;
-
-      // Reset monthly credit allowance on subscription renewal
+      // Who paid. Stripe snapshots the subscription's metadata onto each of its
+      // invoices, so the link Checkout wrote names the user even when this
+      // event arrives before customer.subscription.created. A subscription
+      // made before the link has none; its row, if an earlier event wrote it,
+      // does. A one-off invoice has neither and is recorded unattributed.
+      // When the link and the row name different users, neither is believed:
+      // the revenue is recorded unattributed and the handler refuses below,
+      // as the subscription sync does (subscription-service ownerOf).
       const subDetails = invoice.parent?.subscription_details;
-      if (subDetails?.subscription) {
-        const stripeSubId =
-          typeof subDetails.subscription === "string"
-            ? subDetails.subscription
-            : subDetails.subscription.id;
-        resolvedSubId = stripeSubId;
-
-        // Look up the user from the subscription record
-        const { data: subRecord } = await db
+      const resolvedSubId = !subDetails?.subscription
+        ? null
+        : typeof subDetails.subscription === "string"
+          ? subDetails.subscription
+          : subDetails.subscription.id;
+      const linkedUserId =
+        parseSubscriptionLink(subDetails?.metadata)?.userId ?? null;
+      let recordedUserId: string | null = null;
+      if (resolvedSubId) {
+        const { data: subRecord, error: lookupError } = await db
           .from("subscriptions")
-          .select("user_id, stripe_price_id")
-          .eq("stripe_subscription_id", stripeSubId)
-          .single();
-
-        if (subRecord) {
-          resolvedUserId = subRecord.user_id ?? null;
-          const { resetCreditsForTier } =
-            await import("../credits/credit-reset");
-
-          // Determine tier from price ID
-          const plan = SUBSCRIPTION_PLANS.find(
-            (p) => p.priceId === subRecord.stripe_price_id,
+          .select("user_id")
+          .eq("stripe_subscription_id", resolvedSubId)
+          .maybeSingle();
+        // A failed lookup is not "no user": read as one, the renewal below
+        // would be skipped and this invoice acknowledged for good.
+        if (lookupError) {
+          throw new Error(
+            `Failed to look up subscription ${resolvedSubId}: ${lookupError.message}`,
           );
-          if (!plan) {
-            logger.warn(
-              "invoice.paid: no plan for stripe_price_id, defaulting tier to free",
-              {
-                stripePriceId: subRecord.stripe_price_id,
-                userId: subRecord.user_id,
-                eventId,
-              },
-            );
-          }
-          const tier = plan?.id ?? "free";
-
-          await resetCreditsForTier(subRecord.user_id, tier, invoice.id);
         }
+        recordedUserId = subRecord?.user_id ?? null;
       }
+      const ownersDisagree =
+        linkedUserId !== null &&
+        recordedUserId !== null &&
+        linkedUserId !== recordedUserId;
+      const resolvedUserId = ownersDisagree
+        ? null
+        : (linkedUserId ?? recordedUserId);
 
       // ── Revenue ledger ───────────────────────────────────────────────────
       // Record the payment. Before this existed, NOTHING in the codebase wrote
@@ -758,6 +769,78 @@ class StripePaymentService {
         throw new Error(
           `Failed to record payment in revenue ledger (payments) for invoice ${invoice.id}: ${ledgerError.message}`,
         );
+      }
+
+      if (ownersDisagree) {
+        throw new Error(
+          `invoice.paid ${invoice.id}: subscription ${resolvedSubId} is linked to user ${linkedUserId} but recorded for user ${recordedUserId}; nothing is renewed until someone decides whose it is`,
+        );
+      }
+
+      // Renew the allowance for the period this invoice billed, at the tier of
+      // the price it billed. The renewal applies only if that tier is the plan
+      // the user is on and the period is later than the last renewal's
+      // (reset_monthly_allowance, ADR-0017), so a late invoice from before a
+      // plan change, or from a second subscription, cannot replace the
+      // allowance. Webhooks lag behind Stripe (this invoice can arrive before
+      // its subscription's own events, or before another plan's
+      // cancellation), so every subscription of the user that can still
+      // change is read from Stripe first and the plan is current when the
+      // renewal is judged. tierFromPriceId throws on a price the catalogue
+      // does not know, and the retry keeps that visible until the catalogue
+      // is fixed (FND-018).
+      if (resolvedUserId && resolvedSubId) {
+        const line = await periodLine(invoice);
+        if (line) {
+          const { tierFromPriceId } = await import("./tier-mapping");
+          const tier = tierFromPriceId(line.priceId);
+          const { subscriptionService } =
+            await import("../subscriptions/subscription-service");
+          const invoiceSubscription =
+            await subscriptionService.syncPlanSubscriptions(resolvedUserId, resolvedSubId);
+          const { resetCreditsForTier } =
+            await import("../credits/credit-reset");
+          const { outcome } = await resetCreditsForTier(
+            resolvedUserId,
+            tier,
+            invoice.id,
+            line.periodStart,
+          );
+          // Paid, yet the plan is not the user's because Stripe still reports
+          // this invoice's own subscription as not entitled: acknowledging the
+          // refusal would lose the period's allowance for good, so throw and
+          // let Stripe redeliver once the payment has reached it.
+          if (
+            outcome === "not_current_plan" &&
+            invoiceSubscription &&
+            AWAITING_ENTITLEMENT.has(invoiceSubscription.status)
+          ) {
+            throw new Error(
+              `invoice.paid ${invoice.id}: subscription ${resolvedSubId} is still ${invoiceSubscription.status} although this invoice is paid; retrying until Stripe reports it entitled`,
+            );
+          }
+          if (outcome !== "applied") {
+            logger.info("invoice.paid: allowance not renewed", {
+              invoiceId: invoice.id,
+              eventId,
+              outcome,
+            });
+          }
+        } else {
+          logger.info("invoice.paid: no period line, allowance unchanged", {
+            invoiceId: invoice.id,
+            eventId,
+          });
+        }
+      } else if (resolvedSubId) {
+        // Every subscription Fynvita creates names its user (subscription-link),
+        // so a paid one that names nobody was made elsewhere: an error to look
+        // at, not a routine event. The payment is in the ledger, unattributed.
+        logger.error("invoice.paid: subscription has no Fynvita user", undefined, {
+          invoiceId: invoice.id,
+          subscriptionId: resolvedSubId,
+          eventId,
+        });
       }
 
       // Send payment confirmation email — always last so a retry after a

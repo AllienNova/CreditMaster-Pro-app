@@ -6,27 +6,17 @@
  * - successUrl/cancelUrl are server-built; client values are ignored
  * - trialDays are server-controlled; client values are ignored
  * - 500 errors must not leak raw error.message to client
+ *
+ * ADR-0016: the session carries the link that names the user to the webhook,
+ * and the customer comes from ensureStripeCustomer (idempotent per user).
  */
 
 import { NextRequest } from "next/server";
 
 const mockValidateFromHeaders = jest.fn();
 const mockResolveRoleFromDb = jest.fn();
-const mockGetUserProfile = jest.fn();
-const mockCreateCustomer = jest.fn();
+const mockEnsureStripeCustomer = jest.fn();
 const mockCreateCheckoutSession = jest.fn();
-
-// Supabase mock: plain function (not jest.fn) so clearAllMocks cannot wipe the implementation.
-// The route calls getSupabase().from("profiles").update(...).eq(...) — model that chain.
-jest.mock("@/lib/supabase/client", () => ({
-  getSupabase: () => ({
-    from: () => ({
-      update: () => ({
-        eq: () => Promise.resolve({ data: null, error: null }),
-      }),
-    }),
-  }),
-}));
 
 jest.mock("@/lib/auth/jwt-validation", () => ({
   jwtValidation: {
@@ -37,20 +27,30 @@ jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRoleFromDb(...args),
 }));
 jest.mock("@/lib/subscriptions/subscription-service", () => ({
-  subscriptionService: { getUserProfile: (...args: unknown[]) => mockGetUserProfile(...args) },
+  subscriptionService: {
+    ensureStripeCustomer: (...args: unknown[]) => mockEnsureStripeCustomer(...args),
+  },
 }));
 jest.mock("@/lib/payment/stripe-service", () => ({
   stripeService: {
-    createCustomer: (...args: unknown[]) => mockCreateCustomer(...args),
     createCheckoutSession: (...args: unknown[]) => mockCreateCheckoutSession(...args),
   },
   SUBSCRIPTION_PLANS: [
-    { id: "free",       priceId: "price_free",     price: 0,      name: "Free" },
-    { id: "standard",   priceId: "price_standard",  price: 29.99,  name: "Standard" },
-    { id: "pro",        priceId: "price_pro",        price: 99.99,  name: "Pro" },
+    { id: "free",       priceId: "price_free",     price: 0,      name: "Free",     interval: "month" },
+    { id: "standard",   priceId: "price_standard",  price: 29.99,  name: "Standard", interval: "month" },
+    { id: "pro",        priceId: "price_pro",        price: 99.99,  name: "Pro",      interval: "month" },
   ],
 }));
-jest.mock("@/lib/supabase/types", () => ({}));
+
+/** The options object the route passed to createCheckoutSession. */
+const sessionArgs = () =>
+  mockCreateCheckoutSession.mock.calls[0][0] as {
+    priceId: string;
+    customerId: string;
+    link: Record<string, string>;
+    successUrl: string;
+    cancelUrl: string;
+  };
 
 import { POST } from "../route";
 
@@ -82,7 +82,7 @@ describe("/api/payment/checkout", () => {
       user: { id: "user-1", email: "user@example.com" },
     });
     mockResolveRoleFromDb.mockResolvedValue("user");
-    mockGetUserProfile.mockResolvedValue({ stripeCustomerId: "cus_existing" });
+    mockEnsureStripeCustomer.mockResolvedValue("cus_existing");
     mockCreateCheckoutSession.mockResolvedValue({ id: "cs_test", url: "https://checkout.stripe.com/test" });
   });
 
@@ -113,9 +113,11 @@ describe("/api/payment/checkout", () => {
     expect(res.status).toBe(200);
   });
 
-  it("accepts the free-tier priceId (price_free)", async () => {
+  it("refuses the free plan: it has no Stripe price to sell", async () => {
+    // Accepted before, it opened a Checkout for a price Stripe does not have.
     const res = await POST(createMockRequest({ priceId: "price_free" }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
+    expect(mockCreateCheckoutSession).not.toHaveBeenCalled();
   });
 
   // ── WBH-06: server-authoritative URLs (FND-020) ──────────────────────────────
@@ -130,9 +132,8 @@ describe("/api/payment/checkout", () => {
     );
 
     expect(mockCreateCheckoutSession).toHaveBeenCalledTimes(1);
-    const [,, actualSuccessUrl] = mockCreateCheckoutSession.mock.calls[0] as [unknown, unknown, string];
-    expect(actualSuccessUrl).not.toBe(clientSuccessUrl);
-    expect(actualSuccessUrl).not.toContain("evil.com");
+    expect(sessionArgs().successUrl).not.toBe(clientSuccessUrl);
+    expect(sessionArgs().successUrl).not.toContain("evil.com");
   });
 
   it("ignores client cancelUrl — createCheckoutSession receives server-built URL", async () => {
@@ -142,40 +143,36 @@ describe("/api/payment/checkout", () => {
     );
 
     expect(mockCreateCheckoutSession).toHaveBeenCalledTimes(1);
-    const [,,, actualCancelUrl] = mockCreateCheckoutSession.mock.calls[0] as [unknown, unknown, unknown, string];
-    expect(actualCancelUrl).not.toBe(clientCancelUrl);
-    expect(actualCancelUrl).not.toContain("evil.com");
+    expect(sessionArgs().cancelUrl).not.toBe(clientCancelUrl);
+    expect(sessionArgs().cancelUrl).not.toContain("evil.com");
   });
 
   it("server-built successUrl contains expected path", async () => {
     await POST(createMockRequest({ priceId: "price_pro" }));
 
     expect(mockCreateCheckoutSession).toHaveBeenCalledTimes(1);
-    const [,, actualSuccessUrl] = mockCreateCheckoutSession.mock.calls[0] as [unknown, unknown, string];
-    expect(actualSuccessUrl).toContain("/payment/success");
+    expect(sessionArgs().successUrl).toBe("https://app.fynvita.com/payment/success");
   });
 
   it("server-built cancelUrl contains expected path", async () => {
     await POST(createMockRequest({ priceId: "price_pro" }));
 
     expect(mockCreateCheckoutSession).toHaveBeenCalledTimes(1);
-    const [,,, actualCancelUrl] = mockCreateCheckoutSession.mock.calls[0] as [unknown, unknown, unknown, string];
-    expect(actualCancelUrl).toContain("/pricing");
+    expect(sessionArgs().cancelUrl).toBe("https://app.fynvita.com/pricing");
   });
 
   // ── WBH-06: trialDays dropped (FND-021) ─────────────────────────────────────
   // Client-supplied trialDays must never reach createCheckoutSession.
 
-  it("ignores client-supplied trialDays — 5th arg to createCheckoutSession is undefined", async () => {
+  it("ignores client-supplied trialDays — the session takes no trial at all", async () => {
     await POST(
       createMockRequest({ priceId: "price_standard", trialDays: 9999 }),
     );
 
     expect(mockCreateCheckoutSession).toHaveBeenCalledTimes(1);
-    const callArgs = mockCreateCheckoutSession.mock.calls[0] as unknown[];
-    // 5th positional arg (index 4) must not be the client value
-    expect(callArgs[4]).not.toBe(9999);
-    expect(callArgs[4]).toBeUndefined();
+    expect(Object.keys(sessionArgs()).sort()).toEqual(
+      ["cancelUrl", "customerId", "link", "priceId", "successUrl"],
+    );
   });
 
   // ── WBH-06 review Fix 1: NEXT_PUBLIC_APP_URL must be set — no Host-spoofable fallback ──
@@ -229,26 +226,31 @@ describe("/api/payment/checkout", () => {
     expect(json.error).toBeTruthy();
   });
 
-  // ── Happy path: creates new Stripe customer when none exists ─────────────────
+  // ── Happy path: the customer, and the link that names the user ────────────
 
-  it("creates a Stripe customer when profile has no stripeCustomerId", async () => {
-    mockGetUserProfile.mockResolvedValue({ stripeCustomerId: null, fullName: "Test User" });
-    mockCreateCustomer.mockResolvedValue({ id: "cus_new" });
+  it("opens Checkout for the user's customer, linked to the user and the plan", async () => {
+    mockEnsureStripeCustomer.mockResolvedValue("cus_new");
 
     const res = await POST(createMockRequest({ priceId: "price_standard" }));
+
     expect(res.status).toBe(200);
-    expect(mockCreateCustomer).toHaveBeenCalledWith(
-      "user@example.com",
-      "Test User",
-      { userId: "user-1" },
-    );
-    expect(mockCreateCheckoutSession).toHaveBeenCalledWith(
-      "price_standard",
-      "cus_new",
-      expect.stringContaining("/payment/success"),
-      expect.stringContaining("/pricing"),
-      undefined,
-    );
+    expect(mockEnsureStripeCustomer).toHaveBeenCalledWith("user-1", "user@example.com");
+    expect(sessionArgs()).toEqual({
+      priceId: "price_standard",
+      customerId: "cus_new",
+      link: { kind: "plan", userId: "user-1", planId: "standard", interval: "month" },
+      successUrl: "https://app.fynvita.com/payment/success",
+      cancelUrl: "https://app.fynvita.com/pricing",
+    });
+  });
+
+  it("returns 500, and opens no Checkout, when the customer cannot be saved", async () => {
+    mockEnsureStripeCustomer.mockRejectedValue(new Error("Failed to save Stripe customer"));
+
+    const res = await POST(createMockRequest({ priceId: "price_standard" }));
+
+    expect(res.status).toBe(500);
+    expect(mockCreateCheckoutSession).not.toHaveBeenCalled();
   });
 
   it("returns sessionId and url on success", async () => {

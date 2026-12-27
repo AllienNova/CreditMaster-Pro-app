@@ -1,35 +1,39 @@
 /**
- * Subscription Service (Database Version)
+ * Subscription Service
  *
- * Manages subscription lifecycle with Stripe + Supabase:
- * - Create subscriptions
- * - Update subscription status
- * - Cancel subscriptions
- * - Sync with Stripe webhooks
- * - Update user profile subscription tier
+ * The user's Fynvita plan as Stripe holds it. Plans are bought through Stripe
+ * Checkout (ADR-0016); this service mirrors the result into `subscriptions` and
+ * the profile's plan, and makes the changes a user asks for (cancel, change
+ * plan) in Stripe. Every write of plan state goes through one database
+ * function, apply_subscription_sync (20261022000250), so the webhook and the
+ * user's own changes apply one entitlement rule, and a write from an older read
+ * of Stripe never lands over a newer one.
  */
 
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "../supabase/types";
 import { stripeService } from "../payment/stripe-service";
-import {
-  tierFromPriceId,
-  type SubscriptionTier,
-} from "../payment/tier-mapping";
+import { parseSubscriptionLink } from "../payment/subscription-link";
+import { priceTiers, type SubscriptionTier } from "../payment/tier-mapping";
+import { logger } from "../monitoring/logger";
 import type Stripe from "stripe";
 
 // Type helpers for Supabase operations
 type SubscriptionRow = Database["public"]["Tables"]["subscriptions"]["Row"];
-type SubscriptionInsert =
-  Database["public"]["Tables"]["subscriptions"]["Insert"];
-type SubscriptionUpdate =
-  Database["public"]["Tables"]["subscriptions"]["Update"];
 type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
-type ProfileUpdate = Database["public"]["Tables"]["profiles"]["Update"];
 
 // Helper to get typed table references
 const subscriptions = () => getServiceRoleClient().from("subscriptions");
 const profiles = () => getServiceRoleClient().from("profiles");
+
+const toIsoOrNull = (seconds: number | null | undefined): string | null =>
+  seconds ? new Date(seconds * 1000).toISOString() : null;
+
+/** Statuses a Stripe subscription never leaves. */
+const FINAL_STATUSES: readonly Stripe.Subscription.Status[] = [
+  "canceled",
+  "incomplete_expired",
+];
 
 export type SubscriptionStatus =
   | "active"
@@ -55,7 +59,7 @@ export interface UserProfile {
   id: string;
   fullName: string | null;
   subscriptionTier: SubscriptionTier;
-  subscriptionStatus: "active" | "canceled" | "past_due" | null;
+  subscriptionStatus: Stripe.Subscription.Status | null;
   stripeCustomerId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -65,89 +69,6 @@ export interface UserProfile {
  * Subscription Service Class with Stripe + Supabase
  */
 class SubscriptionService {
-  /**
-   * Create a new subscription
-   */
-  async createSubscription(
-    userId: string,
-    priceId: string,
-    trialDays?: number,
-  ): Promise<{ subscription: Subscription; clientSecret: string }> {
-    // Get or create Stripe customer
-    const profile = await this.getUserProfile(userId);
-    let customerId = profile?.stripeCustomerId;
-
-    if (!customerId) {
-      // Get user email from auth
-      const { data: authUser } = await getServiceRoleClient().auth.getUser();
-      if (!authUser.user) {
-        throw new Error("User not authenticated");
-      }
-
-      // Create Stripe customer
-      const customer = await stripeService.createCustomer(
-        authUser.user.email!,
-        profile?.fullName || undefined,
-        { userId },
-      );
-
-      customerId = customer.id;
-
-      // Update profile with Stripe customer ID
-      await this.updateProfileStripeCustomer(userId, customerId);
-    }
-
-    // Create Stripe subscription
-    const stripeSubscription = await stripeService.createSubscription(
-      customerId,
-      priceId,
-      trialDays,
-    );
-
-    // Get client secret for payment confirmation
-    const clientSecret = this.extractClientSecret(stripeSubscription);
-
-    // Save subscription to database
-    // In Stripe API v2025+, current_period_start/end are on subscription items
-    const firstItem = stripeSubscription.items.data[0];
-    const insertData: SubscriptionInsert = {
-      user_id: userId,
-      stripe_subscription_id: stripeSubscription.id,
-      stripe_price_id: priceId,
-      status: stripeSubscription.status,
-      current_period_start: firstItem?.current_period_start
-        ? new Date(firstItem.current_period_start * 1000).toISOString()
-        : null,
-      current_period_end: firstItem?.current_period_end
-        ? new Date(firstItem.current_period_end * 1000).toISOString()
-        : null,
-      cancel_at_period_end: stripeSubscription.cancel_at_period_end,
-    };
-
-    const { data, error } = await subscriptions()
-      .insert(insertData as any)
-      .select()
-      .single();
-
-    if (error) {
-      // Subscription error:('Failed to save subscription to database:', error);
-      throw new Error(`Failed to save subscription: ${error.message}`);
-    }
-
-    // Update profile subscription tier
-    const tier = tierFromPriceId(priceId);
-    await this.updateProfileSubscriptionTier(
-      userId,
-      tier,
-      stripeSubscription.status,
-    );
-
-    return {
-      subscription: this.mapToSubscription(data as SubscriptionRow),
-      clientSecret,
-    };
-  }
-
   /**
    * Get user's active subscription
    */
@@ -195,189 +116,44 @@ class SubscriptionService {
   }
 
   /**
-   * Update subscription status (called from webhooks)
-   */
-  async updateSubscriptionStatus(
-    stripeSubscriptionId: string,
-    status: string,
-    currentPeriodStart?: number,
-    currentPeriodEnd?: number,
-    cancelAtPeriodEnd?: boolean,
-  ): Promise<Subscription> {
-    const updates: SubscriptionUpdate = { status };
-
-    if (currentPeriodStart) {
-      updates.current_period_start = new Date(
-        currentPeriodStart * 1000,
-      ).toISOString();
-    }
-    if (currentPeriodEnd) {
-      updates.current_period_end = new Date(
-        currentPeriodEnd * 1000,
-      ).toISOString();
-    }
-    if (cancelAtPeriodEnd !== undefined) {
-      updates.cancel_at_period_end = cancelAtPeriodEnd;
-    }
-
-    const query1 = subscriptions();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (query1 as any)
-      .update(updates)
-      .eq("stripe_subscription_id", stripeSubscriptionId)
-      .select()
-      .single();
-
-    if (error) {
-      // Subscription error:('Failed to update subscription:', error);
-      throw new Error(`Failed to update subscription: ${error.message}`);
-    }
-
-    // Update profile subscription status
-    const subscription = this.mapToSubscription(data as SubscriptionRow);
-    await this.updateProfileSubscriptionStatus(subscription.userId, status);
-
-    return subscription;
-  }
-
-  /**
-   * Cancel subscription
+   * Cancel the user's plan in Stripe, at the end of the paid period unless
+   * `immediately`. The row and the tier then follow Stripe: a plan canceled
+   * at period end is still active and keeps its tier until Stripe ends it,
+   * which customer.subscription.deleted then syncs.
    */
   async cancelSubscription(
     userId: string,
     immediately: boolean = false,
   ): Promise<Subscription> {
-    const subscription = await this.getUserSubscription(userId);
-    if (!subscription) {
+    const current = await this.getUserSubscription(userId);
+    if (!current) {
       throw new Error("No active subscription found");
     }
-
-    // Cancel in Stripe
-    const stripeSubscription = await stripeService.cancelSubscription(
-      subscription.stripeSubscriptionId,
+    await stripeService.cancelSubscription(
+      current.stripeSubscriptionId,
       immediately,
     );
-
-    // Update database
-    const updateData: SubscriptionUpdate = {
-      status: stripeSubscription.status,
-      cancel_at_period_end: stripeSubscription.cancel_at_period_end,
-    };
-
-    const query2 = subscriptions();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (query2 as any)
-      .update(updateData)
-      .eq("stripe_subscription_id", subscription.stripeSubscriptionId)
-      .select()
-      .single();
-
-    if (error) {
-      // Subscription error:('Failed to update canceled subscription:', error);
-      throw new Error(`Failed to update subscription: ${error.message}`);
-    }
-
-    // Update profile
-    if (immediately) {
-      await this.updateProfileSubscriptionTier(userId, "free", "canceled");
-    } else {
-      await this.updateProfileSubscriptionStatus(
-        userId,
-        stripeSubscription.status,
-      );
-    }
-
-    return this.mapToSubscription(data as SubscriptionRow);
+    return this.reconcileOwn(current.stripeSubscriptionId);
   }
 
   /**
-   * Reactivate canceled subscription
-   */
-  async reactivateSubscription(userId: string): Promise<Subscription> {
-    const subscription = await this.getUserSubscription(userId);
-    if (!subscription || !subscription.cancelAtPeriodEnd) {
-      throw new Error("No subscription to reactivate");
-    }
-
-    // Reactivate in Stripe
-    const stripeSubscription = await stripeService.reactivateSubscription(
-      subscription.stripeSubscriptionId,
-    );
-
-    // Update database
-    const updateData: SubscriptionUpdate = {
-      cancel_at_period_end: false,
-      status: stripeSubscription.status,
-    };
-
-    const query3 = subscriptions();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (query3 as any)
-      .update(updateData)
-      .eq("stripe_subscription_id", subscription.stripeSubscriptionId)
-      .select()
-      .single();
-
-    if (error) {
-      // Subscription error:('Failed to update reactivated subscription:', error);
-      throw new Error(`Failed to update subscription: ${error.message}`);
-    }
-
-    // Update profile
-    await this.updateProfileSubscriptionStatus(
-      userId,
-      stripeSubscription.status,
-    );
-
-    return this.mapToSubscription(data as SubscriptionRow);
-  }
-
-  /**
-   * Change subscription plan
+   * Move the user's plan to another price in Stripe. The tier follows the price
+   * Stripe then bills, and only while the subscription is entitled: asking for
+   * a plan grants nothing Stripe has not agreed to.
    */
   async changeSubscriptionPlan(
     userId: string,
     newPriceId: string,
   ): Promise<Subscription> {
-    const subscription = await this.getUserSubscription(userId);
-    if (!subscription) {
+    const current = await this.getUserSubscription(userId);
+    if (!current) {
       throw new Error("No active subscription found");
     }
-
-    // Update in Stripe
-    const stripeSubscription = await stripeService.updateSubscription(
-      subscription.stripeSubscriptionId,
+    await stripeService.updateSubscription(
+      current.stripeSubscriptionId,
       newPriceId,
     );
-
-    // Update database
-    const updateData2: SubscriptionUpdate = {
-      stripe_price_id: newPriceId,
-      status: stripeSubscription.status,
-    };
-
-    const query4 = subscriptions();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (query4 as any)
-      .update(updateData2)
-      .eq("stripe_subscription_id", subscription.stripeSubscriptionId)
-      .select()
-      .single();
-
-    if (error) {
-      // Subscription error:('Failed to update subscription plan:', error);
-      throw new Error(`Failed to update subscription: ${error.message}`);
-    }
-
-    // Update profile tier
-    const tier = tierFromPriceId(newPriceId);
-    await this.updateProfileSubscriptionTier(
-      userId,
-      tier,
-      stripeSubscription.status,
-    );
-
-    return this.mapToSubscription(data as SubscriptionRow);
+    return this.reconcileOwn(current.stripeSubscriptionId);
   }
 
   /**
@@ -446,174 +222,162 @@ class SubscriptionService {
   }
 
   /**
-   * Update profile Stripe customer ID
+   * customer.subscription.created, .updated and .deleted all end here.
+   *
+   * Stripe does not deliver events in order, so an event's copy of the
+   * subscription can be older than one already applied: an `updated` (active)
+   * handled before the `created` (incomplete) it follows would be overwritten,
+   * leaving a paying user on Free. So the event is only a signal. The
+   * subscription is read from Stripe as it stands now and written whole, and
+   * any order or repetition of events gives the same result.
+   *
+   * The tier is the plan's while the subscriber is entitled and Free otherwise.
+   * ADR-0016.
    */
-  private async updateProfileStripeCustomer(
+  async syncSubscriptionFromStripe(stripeSubscriptionId: string): Promise<void> {
+    await this.reconcile(stripeSubscriptionId);
+  }
+
+  /**
+   * Brings the user's plan up to date with Stripe before a renewal is judged
+   * against it: the invoice's subscription, and every other one of theirs
+   * whose status can still change. Webhooks lag behind Stripe. A Pro plan that
+   * has ended there, its cancellation not delivered yet, would keep the
+   * profile on Pro, and a due Standard renewal would be refused for good.
+   * Stripe says a canceled subscription "is a terminal state that can't be
+   * updated", and an incomplete_expired one is replaced by a new subscription,
+   * so those rows are not read again. Returns the invoice's subscription as
+   * written, or null if no Fynvita user holds it.
+   */
+  async syncPlanSubscriptions(
     userId: string,
-    stripeCustomerId: string,
-  ): Promise<void> {
-    const updateData: ProfileUpdate = { stripe_customer_id: stripeCustomerId };
-    const query5 = profiles();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (query5 as any).update(updateData).eq("id", userId);
-
+    stripeSubscriptionId: string,
+  ): Promise<Subscription | null> {
+    const { data, error } = await subscriptions()
+      .select("stripe_subscription_id")
+      .eq("user_id", userId)
+      .notIn("status", FINAL_STATUSES);
     if (error) {
-      // Subscription error:('Failed to update profile Stripe customer:', error);
-      throw new Error(`Failed to update profile: ${error.message}`);
+      throw new Error(`Failed to read the user's subscriptions: ${error.message}`);
     }
+    const ids = new Set([
+      stripeSubscriptionId,
+      ...(data ?? []).map((row) => row.stripe_subscription_id),
+    ]);
+    let invoiceSubscription: Subscription | null = null;
+    for (const id of ids) {
+      const synced = await this.reconcile(id);
+      if (id === stripeSubscriptionId) invoiceSubscription = synced;
+    }
+    return invoiceSubscription;
   }
 
   /**
-   * Update profile subscription tier
+   * Writes the subscription as Stripe has it now. Handlers overlap: one that
+   * read the subscription before a cancellation can finish after another has
+   * written it. So the token is taken BEFORE Stripe is read, and the database
+   * drops a write whose token is older than the row's. Whatever order handlers
+   * finish in, an earlier read never lands over a later one, and the change
+   * that made a read stale has an event of its own whose sync reads it.
+   * Returns null for a subscription no Fynvita user holds.
    */
-  private async updateProfileSubscriptionTier(
-    userId: string,
-    tier: SubscriptionTier,
-    status: string,
-  ): Promise<void> {
-    const updateData: ProfileUpdate = {
-      subscription_tier: tier,
-      subscription_status: status as "active" | "canceled" | "past_due",
-    };
-    const { error } = await profiles().update(updateData).eq("id", userId);
-
-    if (error) {
-      // Subscription error:('Failed to update profile subscription tier:', error);
-      throw new Error(`Failed to update profile: ${error.message}`);
-    }
-  }
-
-  /**
-   * Update profile subscription status
-   */
-  private async updateProfileSubscriptionStatus(
-    userId: string,
-    status: string,
-  ): Promise<void> {
-    const updateData: ProfileUpdate = {
-      subscription_status: status as "active" | "canceled" | "past_due",
-    };
-    const query7 = profiles();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (query7 as any).update(updateData).eq("id", userId);
-
-    if (error) {
-      // Subscription error:('Failed to update profile subscription status:', error);
-      throw new Error(`Failed to update profile: ${error.message}`);
-    }
-  }
-
-  /**
-   * Extract client secret from Stripe subscription
-   * In Stripe API v2025+, the client_secret is in confirmation_secret
-   */
-  private extractClientSecret(subscription: Stripe.Subscription): string {
-    const latestInvoice = subscription.latest_invoice;
-    if (typeof latestInvoice === "object" && latestInvoice !== null) {
-      const invoice = latestInvoice as Stripe.Invoice;
-      // In newer Stripe API versions, use confirmation_secret
-      const confirmationSecret = invoice.confirmation_secret;
-      if (confirmationSecret && typeof confirmationSecret === "object") {
-        // The confirmation_secret object contains the client_secret
-        return (
-          (confirmationSecret as { client_secret?: string }).client_secret || ""
-        );
-      }
-    }
-    return "";
-  }
-
-  /**
-   * Webhook handler: Subscription created
-   */
-  async handleSubscriptionCreated(
-    stripeSubscription: Stripe.Subscription,
-  ): Promise<void> {
-    const userId = stripeSubscription.metadata?.userId;
+  private async reconcile(
+    stripeSubscriptionId: string,
+  ): Promise<Subscription | null> {
+    const syncToken = await this.nextSyncToken();
+    const subscription = await stripeService.getSubscription(stripeSubscriptionId);
+    const userId = await this.ownerOf(subscription);
     if (!userId) {
-      // Subscription error:('No userId in subscription metadata');
-      return;
+      logger.warn("Stripe subscription has no Fynvita user; ignored", {
+        subscriptionId: subscription.id,
+      });
+      return null;
     }
+    return this.applyFromStripe(subscription, userId, syncToken);
+  }
 
-    // Check if already exists
-    const existing = await this.getSubscriptionByStripeId(
-      stripeSubscription.id,
+  /** A token from the database's sequence; a later call gets a larger one. */
+  private async nextSyncToken(): Promise<number> {
+    const { data, error } = await getServiceRoleClient().rpc(
+      "next_subscription_sync_token",
     );
-    if (existing) {
-      // Subscription:('Subscription already exists, skipping');
-      return;
-    }
-
-    // Create subscription record - In Stripe API v2025+, current_period_start/end are on subscription items
-    const firstItem = stripeSubscription.items.data[0];
-    const insertData: SubscriptionInsert = {
-      user_id: userId,
-      stripe_subscription_id: stripeSubscription.id,
-      stripe_price_id: firstItem.price.id,
-      status: stripeSubscription.status,
-      current_period_start: firstItem?.current_period_start
-        ? new Date(firstItem.current_period_start * 1000).toISOString()
-        : null,
-      current_period_end: firstItem?.current_period_end
-        ? new Date(firstItem.current_period_end * 1000).toISOString()
-        : null,
-      cancel_at_period_end: stripeSubscription.cancel_at_period_end,
-    };
-
-    const { error } = await subscriptions().insert(insertData as any);
-
     if (error) {
-      throw new Error(`Failed to save subscription from webhook: ${error.message}`);
+      throw new Error(`Failed to start subscription sync: ${error.message}`);
     }
-
-    // Update profile
-    const tier = tierFromPriceId(firstItem.price.id);
-    await this.updateProfileSubscriptionTier(
-      userId,
-      tier,
-      stripeSubscription.status,
-    );
+    const token: unknown = data;
+    if (typeof token !== "number" || !Number.isSafeInteger(token)) {
+      throw new Error(`Subscription sync token is not an integer: ${String(token)}`);
+    }
+    return token;
   }
 
   /**
-   * Webhook handler: Subscription updated
+   * A user's own change. The subscription they hold has an owner unless its
+   * row vanished in the meantime (an account erasure); that is an error, not
+   * a quiet success.
    */
-  async handleSubscriptionUpdated(
-    stripeSubscription: Stripe.Subscription,
-  ): Promise<void> {
-    const firstItem = stripeSubscription.items.data[0];
-    await this.updateSubscriptionStatus(
-      stripeSubscription.id,
-      stripeSubscription.status,
-      firstItem?.current_period_start,
-      firstItem?.current_period_end,
-      stripeSubscription.cancel_at_period_end,
-    );
+  private async reconcileOwn(stripeSubscriptionId: string): Promise<Subscription> {
+    const synced = await this.reconcile(stripeSubscriptionId);
+    if (!synced) {
+      throw new Error(`Subscription ${stripeSubscriptionId} has no Fynvita user`);
+    }
+    return synced;
   }
 
   /**
-   * Webhook handler: Subscription deleted
+   * The Fynvita user a subscription belongs to: the one its link names
+   * (subscription-link.ts), or, for a subscription made before the link, the
+   * one its row names. The database refuses a row that names someone else:
+   * moving a paid plan between users is a decision, not a side effect of a
+   * webhook.
    */
-  async handleSubscriptionDeleted(
-    stripeSubscription: Stripe.Subscription,
-  ): Promise<void> {
-    const subscription = await this.getSubscriptionByStripeId(
-      stripeSubscription.id,
-    );
-    if (!subscription) {
-      // Subscription error:('Subscription not found for deletion');
-      return;
+  private async ownerOf(
+    subscription: Stripe.Subscription,
+  ): Promise<string | null> {
+    const linked = parseSubscriptionLink(subscription.metadata)?.userId;
+    if (linked) return linked;
+    return (await this.getSubscriptionByStripeId(subscription.id))?.userId ?? null;
+  }
+
+  /**
+   * The one writer of plan state (20261022000250). In one transaction the
+   * database writes the row as Stripe reports the subscription, unless a later
+   * read already wrote it, and derives the profile's plan from all of the
+   * user's subscriptions: the highest plan among those active, trialing or
+   * past_due, Free otherwise. Returns the row as stored, which is the newer one
+   * when this write was dropped.
+   */
+  private async applyFromStripe(
+    subscription: Stripe.Subscription,
+    userId: string,
+    syncToken: number,
+  ): Promise<Subscription> {
+    // A plan subscription bills one price. With more items, which one is the
+    // plan is a guess, and a renewal judged on it could grant the wrong tier.
+    const [item, ...others] = subscription.items.data;
+    if (!item || others.length > 0 || subscription.items.has_more) {
+      throw new Error(
+        `Subscription ${subscription.id} bills ${subscription.items.data.length}${subscription.items.has_more ? "+" : ""} items; a plan subscription bills exactly one`,
+      );
     }
-
-    // Update status to canceled
-    await this.updateSubscriptionStatus(stripeSubscription.id, "canceled");
-
-    // Update profile to free tier
-    await this.updateProfileSubscriptionTier(
-      subscription.userId,
-      "free",
-      "canceled",
+    const { data, error } = await getServiceRoleClient().rpc(
+      "apply_subscription_sync",
+      {
+        p_sync_token: syncToken,
+        p_user_id: userId,
+        p_stripe_subscription_id: subscription.id,
+        p_stripe_price_id: item.price.id,
+        p_status: subscription.status,
+        p_current_period_start: toIsoOrNull(item.current_period_start),
+        p_current_period_end: toIsoOrNull(item.current_period_end),
+        p_cancel_at_period_end: subscription.cancel_at_period_end,
+        p_price_tiers: priceTiers(),
+      },
     );
+    if (error) {
+      throw new Error(`Failed to save subscription: ${error.message}`);
+    }
+    return this.mapToSubscription(data as SubscriptionRow);
   }
 
   /**

@@ -83,8 +83,21 @@ const mockProfile = {
   updatedAt: new Date("2026-01-01"),
 };
 
+const APP_URL = "https://app.fynvita.com";
+
+/** The options object the route passed to createCheckoutSession. */
+const sessionArgs = () =>
+  (stripeService.createCheckoutSession as jest.Mock).mock.calls[0][0] as {
+    priceId: string;
+    customerId: string;
+    link: Record<string, string>;
+    successUrl: string;
+    cancelUrl: string;
+  };
+
+// The request arrives at a forged host: nothing it says may reach Checkout.
 function makeRequest(body: Record<string, unknown>): NextRequest {
-  const url = "http://localhost:3000/api/payment/billing/plan";
+  const url = "https://evil.example/api/payment/billing/plan";
   return {
     url,
     method: "POST",
@@ -99,6 +112,7 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 describe("POST /api/payment/billing/plan", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env.NEXT_PUBLIC_APP_URL = APP_URL;
     (jwtValidation.validateFromHeaders as jest.Mock).mockResolvedValue({
       valid: true,
       user: mockUser,
@@ -155,13 +169,32 @@ describe("POST /api/payment/billing/plan", () => {
     expect(res.status).toBe(200);
     expect(json.status).toBe("redirect");
     expect(json.checkoutUrl).toBe("https://checkout.stripe.com/session/test_001");
-    expect(stripeService.createCheckoutSession).toHaveBeenCalledWith(
-      "price_pro",
-      "cus_test_001",
-      expect.any(String),
-      expect.any(String),
-    );
+    expect(sessionArgs()).toEqual({
+      priceId: "price_pro",
+      customerId: "cus_test_001",
+      // Names the user to every webhook that follows (ADR-0016).
+      link: { kind: "plan", userId: mockUser.id, planId: "pro", interval: "month" },
+      successUrl: `${APP_URL}/payment/success?plan=pro`,
+      cancelUrl: `${APP_URL}/payment/cancel?plan=pro`,
+    });
     expect(subscriptionService.changeSubscriptionPlan).not.toHaveBeenCalled();
+  });
+
+  it("builds the return URLs from configuration, never from the request's host", async () => {
+    await POST(makeRequest({ planId: "pro" }));
+
+    expect(sessionArgs().successUrl).not.toContain("evil.example");
+    expect(sessionArgs().cancelUrl).not.toContain("evil.example");
+  });
+
+  it("returns 500 and creates nothing in Stripe when NEXT_PUBLIC_APP_URL is unset", async () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+
+    const res = await POST(makeRequest({ planId: "pro" }));
+
+    expect(res.status).toBe(500);
+    expect(subscriptionService.ensureStripeCustomer).not.toHaveBeenCalled();
+    expect(stripeService.createCheckoutSession).not.toHaveBeenCalled();
   });
 
   it("creates a Stripe customer lazily when the user has none, then redirects", async () => {
@@ -179,11 +212,8 @@ describe("POST /api/payment/billing/plan", () => {
       mockUser.id,
       mockUser.email,
     );
-    expect(stripeService.createCheckoutSession).toHaveBeenCalledWith(
-      "price_pro",
-      "cus_new_001",
-      expect.stringContaining("/payment/success"),
-      expect.stringContaining("/payment/cancel"),
+    expect(sessionArgs()).toEqual(
+      expect.objectContaining({ priceId: "price_pro", customerId: "cus_new_001" }),
     );
   });
 

@@ -421,81 +421,100 @@ describe("CreditService", () => {
   });
 
   describe("resetMonthlyAllowance", () => {
-    it("renews through the keyed reset_monthly_allowance RPC", async () => {
+    const renew = () =>
+      service.resetMonthlyAllowance(
+        "user-1",
+        "standard",
+        5000,
+        "in_123",
+        "2026-10-01T00:00:00.000Z",
+      );
+
+    it("renews through the fenced reset_monthly_allowance RPC", async () => {
       h().rpc.mockResolvedValueOnce({
-        data: [{ new_balance: 5300, already_applied: false }],
+        data: [{ outcome: "applied", new_balance: 5300 }],
         error: null,
       });
 
-      const result = await service.resetMonthlyAllowance(
-        "user-1",
-        5000,
-        "in_123",
-      );
+      const result = await renew();
 
       expect(h().rpc).toHaveBeenCalledWith("reset_monthly_allowance", {
         p_user_id: "user-1",
+        p_tier: "standard",
         p_allowance: 5000,
         p_period_key: "in_123",
+        p_period_start: "2026-10-01T00:00:00.000Z",
       });
-      expect(result).toEqual({ newBalance: 5300, alreadyApplied: false });
+      expect(result).toEqual({ outcome: "applied", newBalance: 5300 });
       // The balance is no longer read and rewritten from application code.
       expect(h().update).not.toHaveBeenCalled();
       expect(h().insert).not.toHaveBeenCalled();
     });
 
-    it("reports a redelivered invoice as already applied", async () => {
+    it.each(["already_applied", "not_current_plan", "stale_period"] as const)(
+      "reports a renewal the database refused (%s) with the balance unchanged",
+      async (outcome) => {
+        h().rpc.mockResolvedValueOnce({
+          data: [{ outcome, new_balance: 4100 }],
+          error: null,
+        });
+
+        await expect(renew()).resolves.toEqual({ outcome, newBalance: 4100 });
+      },
+    );
+
+    it("reports no balance for a user who has no credits row", async () => {
       h().rpc.mockResolvedValueOnce({
-        data: [{ new_balance: 4100, already_applied: true }],
+        data: [{ outcome: "not_current_plan", new_balance: null }],
         error: null,
       });
 
-      await expect(
-        service.resetMonthlyAllowance("user-1", 5000, "in_123"),
-      ).resolves.toEqual({ newBalance: 4100, alreadyApplied: true });
+      await expect(renew()).resolves.toEqual({
+        outcome: "not_current_plan",
+        newBalance: null,
+      });
     });
 
     it("handles a non-array RPC response", async () => {
       h().rpc.mockResolvedValueOnce({
-        data: { new_balance: 500, already_applied: false },
+        data: { outcome: "applied", new_balance: 500 },
         error: null,
       });
 
-      await expect(
-        service.resetMonthlyAllowance("user-1", 500, "in_9"),
-      ).resolves.toEqual({ newBalance: 500, alreadyApplied: false });
+      await expect(renew()).resolves.toEqual({
+        outcome: "applied",
+        newBalance: 500,
+      });
     });
 
     it("throws on RPC error", async () => {
       h().rpc.mockResolvedValueOnce({
         data: null,
-        error: { message: "reset_monthly_allowance requires a period key" },
+        error: { message: "reset_monthly_allowance: no profile for user user-1" },
       });
 
-      await expect(
-        service.resetMonthlyAllowance("user-1", 5000, " "),
-      ).rejects.toThrow(
-        "Failed to reset monthly allowance: reset_monthly_allowance requires a period key",
+      await expect(renew()).rejects.toThrow(
+        "Failed to reset monthly allowance: reset_monthly_allowance: no profile for user user-1",
       );
     });
 
     it("throws when the RPC returns no row", async () => {
       h().rpc.mockResolvedValueOnce({ data: [], error: null });
 
-      await expect(
-        service.resetMonthlyAllowance("user-1", 5000, "in_123"),
-      ).rejects.toThrow("reset_monthly_allowance RPC returned no balance");
+      await expect(renew()).rejects.toThrow(
+        "reset_monthly_allowance RPC returned no outcome: null",
+      );
     });
 
-    it("throws when the RPC returns a row without a balance", async () => {
+    it("throws on an outcome it does not know", async () => {
       h().rpc.mockResolvedValueOnce({
-        data: [{ new_balance: null, already_applied: false }],
+        data: [{ outcome: "granted", new_balance: 5000 }],
         error: null,
       });
 
-      await expect(
-        service.resetMonthlyAllowance("user-1", 5000, "in_123"),
-      ).rejects.toThrow("reset_monthly_allowance RPC returned no balance");
+      await expect(renew()).rejects.toThrow(
+        'reset_monthly_allowance RPC returned no outcome: {"outcome":"granted","new_balance":5000}',
+      );
     });
   });
 
