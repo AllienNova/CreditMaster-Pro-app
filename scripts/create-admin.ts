@@ -2,11 +2,14 @@
  * Create Admin User Script
  *
  * Run with the project's settings in the environment, for example:
- *   ADMIN_EMAIL=... ADMIN_PASSWORD=... ADMIN_NAME=... doppler run -- npx tsx scripts/create-admin.ts
+ *   doppler run -- npx tsx scripts/create-admin.ts
+ * It needs ADMIN_EMAIL, ADMIN_PASSWORD and ADMIN_NAME too; keep the password in
+ * Doppler, not on the command line.
  *
  * Creates the user, or finds the existing one, then sets profiles.role to
  * admin: the only role the app trusts (src/lib/auth/resolve-role.ts). An
- * existing user's password is left unchanged. Exits non-zero if any step fails.
+ * existing user's password is left unchanged, so one who never confirmed the
+ * address is refused: anyone can sign up with it and hold that password. Exits non-zero if any step fails.
  */
 
 import {
@@ -22,7 +25,7 @@ import {
  * they are rotated.
  */
 function requireEnv(name: string): string {
-  const value = process.env[name];
+  const value = process.env[name]?.trim();
   if (!value) {
     console.error(`Missing ${name}; nothing was created.`);
     process.exit(1);
@@ -59,6 +62,11 @@ async function findOrCreateUser(supabase: SupabaseClient): Promise<string> {
   console.log(`Checking if user ${ADMIN_EMAIL} exists...`);
   const existing = await findUserByEmail(supabase, ADMIN_EMAIL);
   if (existing) {
+    if (!existing.email_confirmed_at) {
+      throw new Error(
+        `${ADMIN_EMAIL} was signed up but never confirmed, so whoever did it may not own the address. Remove that user, then run this again.`,
+      );
+    }
     console.log("User already exists; their password is left unchanged.");
     const { error } = await supabase.auth.admin.updateUserById(existing.id, {
       user_metadata: { ...existing.user_metadata, full_name: ADMIN_NAME },

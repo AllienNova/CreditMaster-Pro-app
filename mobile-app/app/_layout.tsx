@@ -15,7 +15,8 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const { colors, fontWeight, isDark } = useTheme();
-  const { initialize, sessionCheck, isAuthenticated, isLoading } = useAuthStore();
+  const { initialize, abandonSavedSession, sessionCheck, isAuthenticated, isLoading } =
+    useAuthStore();
 
   useEffect(() => {
     const init = async () => {
@@ -51,7 +52,13 @@ export default function RootLayout() {
   // Not "signed out": the saved session may be fine. Sending a deep link to
   // sign-in on a network blip treated a session nobody could read as gone.
   if (sessionCheck === "failed") {
-    return <SessionCheckFailed busy={isLoading} onRetry={() => void initialize()} />;
+    return (
+      <SessionCheckFailed
+        busy={isLoading}
+        onRetry={() => void initialize()}
+        onSignIn={() => void abandonSavedSession()}
+      />
+    );
   }
 
   // The redirect above runs after this render is drawn, so on its own it let
@@ -205,8 +212,17 @@ export default function RootLayout() {
   );
 }
 
-/** The launch could not tell whether the saved session is good: offer to look again. */
-function SessionCheckFailed({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
+interface SessionCheckFailedProps {
+  busy: boolean;
+  onRetry: () => void;
+  onSignIn: () => void;
+}
+
+/**
+ * The launch could not tell whether the saved session is good: offer to look
+ * again, or to sign in afresh when it can never be read.
+ */
+function SessionCheckFailed({ busy, onRetry, onSignIn }: SessionCheckFailedProps) {
   const { colors } = useTheme();
   return (
     <View style={[styles.failed, { backgroundColor: colors.background }]}>
@@ -219,6 +235,13 @@ function SessionCheckFailed({ busy, onRetry }: { busy: boolean; onRetry: () => v
       <Button
         title={busy ? "Checking…" : "Try again"}
         onPress={onRetry}
+        disabled={busy}
+        style={styles.failedButton}
+      />
+      <Button
+        title="Sign in again"
+        variant="ghost"
+        onPress={onSignIn}
         disabled={busy}
         style={styles.failedButton}
       />

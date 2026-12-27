@@ -58,15 +58,15 @@ type ErasureOutcome = "deleted" | "refused" | "partial" | "unconfirmed";
 
 /**
  * What a POST /api/privacy/delete answer says happened, from its HTTP status
- * (null when no answer arrived) and the `status` in the body of the route's
- * own 500. Nothing was erased only when the route refused before erasing
+ * (null when no answer arrived) and the `status` in the route's own body. A
+ * 2xx without the route's "completed" is some other page's answer. Nothing was erased only when the route refused before erasing
  * (400, 403, 429) or the cascade rolled back ("failed"). "partial": the data
  * is gone, the sign-in is not. A 401 proves nothing: a deleted account
  * answers 401.
  */
 function erasureOutcome(code: number | null, status: unknown): ErasureOutcome {
   if (code === null) return "unconfirmed";
-  if (code >= 200 && code < 300) return "deleted";
+  if (code >= 200 && code < 300) return status === "completed" ? "deleted" : "unconfirmed";
   if ([400, 403, 429].includes(code)) return "refused";
   // Only the route's own 500 carries a status worth reading; a gateway's
   // error page does not.
@@ -98,6 +98,7 @@ export default function PrivacySettingsPage() {
   const [pending, setPending] = useState<ReadonlySet<ConsentType>>(new Set());
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [dataDeleted, setDataDeleted] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -201,8 +202,9 @@ export default function PrivacySettingsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirm: "DELETE" }),
     }).catch(() => null);
-    const body =
-      res && !res.ok ? ((await res.json().catch(() => null)) as { status?: unknown } | null) : null;
+    const body = res
+      ? ((await res.json().catch(() => null)) as { status?: unknown } | null)
+      : null;
     const outcome = erasureOutcome(res?.status ?? null, body?.status);
     if (outcome === "deleted") {
       // The account is gone; drop this browser's session too so it stops
@@ -219,10 +221,13 @@ export default function PrivacySettingsPage() {
       setDeletionUnconfirmed(true);
       return;
     }
+    // Once the data is gone, a refused attempt to finish does not bring it back.
+    const isDataGone = outcome === "partial" || dataDeleted;
+    setDataDeleted(isDataGone);
     setNotice({
       kind: "error",
       text:
-        outcome === "partial"
+        isDataGone
           ? "Your data was deleted, but your sign-in couldn't be closed. Select Permanently delete again to finish, or contact support."
           : "Your account was not deleted, and nothing was removed. Please try again, or contact support if this keeps happening.",
     });

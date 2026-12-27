@@ -286,6 +286,19 @@ describe("account deletion", () => {
     expect(mockLogout).not.toHaveBeenCalled();
   });
 
+  it("does not say nothing was removed when finishing a partial deletion is refused", async () => {
+    mockPost.mockResolvedValueOnce(failed("HTTP_500", { status: "partial" }));
+    mockPost.mockResolvedValueOnce(failed("HTTP_429"));
+    render(<PrivacySettingsScreen />);
+    await screen.findByLabelText("Delete account");
+
+    await deletePermanently();
+    await deletePermanently();
+
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(alerts.at(-1)?.title).toBe("Not finished");
+  });
+
   it.each([
     ["a lost answer", failed("NETWORK_ERROR")],
     ["a 401, which a deleted account also answers", failed("HTTP_401")],

@@ -98,6 +98,7 @@ describe("Auth Store", () => {
       ["the network is down", { user: null, error: new AuthRetryableFetchError("Network request failed", 0) }],
       ["a gateway answers 503", { user: null, error: new AuthRetryableFetchError("Service Unavailable", 503) }],
       ["the server fails", { user: null, error: new AuthApiError("Internal error", 500, undefined) }],
+      ["the server is rate limiting", { user: null, error: new AuthApiError("Too many requests", 429, "over_request_rate_limit") }],
     ])("fails, rather than calling it signed out, when %s", async (_when, answer) => {
       getCurrentUser.mockResolvedValueOnce(answer);
 
@@ -109,6 +110,30 @@ describe("Auth Store", () => {
         isAuthenticated: false,
         isLoading: false,
         error: answer.error.message,
+      });
+    });
+
+    // Without a way out, a saved session that can never be read (a restored
+    // device's keychain) kept its owner on "Try again" for good.
+    it.each([
+      ["clears", () => signOut.mockResolvedValueOnce({ error: null })],
+      ["cannot be cleared", () => signOut.mockRejectedValueOnce(new Error("keychain"))],
+    ])("lets the user sign in again when the unreadable session %s", async (_when, arrange) => {
+      getCurrentUser.mockRejectedValueOnce(new Error("keychain"));
+      await launch();
+      arrange();
+
+      await act(async () => {
+        await useAuthStore.getState().abandonSavedSession();
+      });
+
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(check()).toMatchObject({
+        sessionCheck: "ready",
+        user: null,
+        isAuthenticated: false,
+        isLoading: false,
+        error: null,
       });
     });
 

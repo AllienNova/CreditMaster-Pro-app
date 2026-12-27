@@ -160,6 +160,19 @@ describe("buildRoadmap", () => {
     expect(roadmap.progressMetrics.targetScore).toBe(668 + 20);
   });
 
+  it("gives a finished area no score still to be reached", () => {
+    const roadmap = buildRoadmap({
+      scores: SCORES,
+      items: [],
+      actions: [
+        action({ id: "a-1", category: "payment_history", points_impact: 20, completed: false }),
+        action({ id: "a-2", category: "credit_mix", points_impact: 10, completed: true }),
+      ],
+    });
+    const finished = roadmap.milestones.find((m) => m.id === "milestone-credit_mix");
+    expect(finished).toMatchObject({ status: "completed", targetScore: 668 });
+  });
+
   // Milestone targets used to add every action's points, completed ones too,
   // so a milestone could sit above the roadmap's own target.
   it("sets milestone targets from outstanding points, ending at the roadmap's target", () => {

@@ -53,6 +53,8 @@ interface AuthState {
   cancelMfa: () => Promise<void>;
   register: (email: string, password: string, name: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  /** Leave a saved session the launch could not read, and offer sign-in. */
+  abandonSavedSession: () => Promise<void>;
   clearError: () => void;
   updateProfile: (updates: ProfileUpdate) => Promise<void>;
   completeOnboarding: () => Promise<void>;
@@ -77,12 +79,14 @@ const SESSION_CHECK_DEADLINE_MS = 15_000;
 
 /**
  * Does this failure prove there is no session to resume: none was saved, or
- * the server rejected it (a 4xx)? A network failure, a gateway's 502-504 or
- * another 5xx proves nothing: the saved session may be fine.
+ * the server rejected it (a 4xx)? A network failure, a gateway's 502-504,
+ * another 5xx, a timeout (408) or a rate limit (429) proves nothing: the saved
+ * session may be fine.
  */
 function provesSignedOut(error: unknown): boolean {
   if (isAuthSessionMissingError(error)) return true;
-  return isAuthApiError(error) && error.status >= 400 && error.status < 500;
+  if (!isAuthApiError(error) || error.status === 408 || error.status === 429) return false;
+  return error.status >= 400 && error.status < 500;
 }
 
 const unknownSession = (error: unknown): SavedSession => ({
@@ -472,6 +476,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       user: null,
       isAuthenticated: false,
       isLoading: false,
+      onboardingCompleted: false,
+      mfaPending: false,
+    });
+  },
+
+  abandonSavedSession: async () => {
+    set({ isLoading: true });
+    // Clearing it can fail for the reason it could not be read. Signing in
+    // replaces it either way, so the user is let through.
+    try {
+      await signOut();
+    } catch (error) {
+      if (__DEV__) console.warn("The saved session could not be cleared", error);
+    }
+    set({
+      sessionCheck: "ready",
+      user: null,
+      isAuthenticated: false,
+      isLoading: false,
+      error: null,
       onboardingCompleted: false,
       mfaPending: false,
     });

@@ -295,6 +295,40 @@ describe("account deletion", () => {
     expect(screen.queryByRole("button", { name: "Permanently delete" })).not.toBeInTheDocument();
   });
 
+  it("does not say nothing was removed when finishing a partial deletion is refused", async () => {
+    consents();
+    let attempts = 0;
+    server.use(
+      rest.post(DELETE, (_req, res, ctx) => {
+        attempts += 1;
+        return attempts === 1
+          ? res(ctx.status(500), ctx.json({ success: false, status: "partial" }))
+          : res(ctx.status(429), ctx.json({ error: "Too Many Requests" }));
+      }),
+    );
+    const user = userEvent.setup();
+    render(<PrivacySettingsPage />);
+    await confirmDeletion(user);
+    await screen.findByText(PARTIAL);
+
+    await user.click(screen.getByRole("button", { name: "Permanently delete" }));
+
+    await waitFor(() => expect(attempts).toBe(2));
+    expect(await screen.findByText(PARTIAL)).toBeInTheDocument();
+    expect(screen.queryByText(NOT_DELETED)).not.toBeInTheDocument();
+  });
+
+  it("does not take another page's 200 for a deletion", async () => {
+    consents();
+    server.use(rest.post(DELETE, (_req, res, ctx) => res(ctx.text("<html>Sign in</html>"))));
+    const user = userEvent.setup();
+    render(<PrivacySettingsPage />);
+
+    await confirmDeletion(user);
+
+    expect(await screen.findByText(/couldn't confirm whether your account was deleted/)).toBeInTheDocument();
+  });
+
   it("still leaves when signing out fails after a deletion", async () => {
     mockSignOut.mockRejectedValue(new Error("session already gone"));
     server.use(rest.post(DELETE, (_req, res, ctx) => res(ctx.json({ success: true, status: "completed" }))));

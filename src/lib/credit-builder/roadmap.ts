@@ -301,17 +301,20 @@ function buildMilestones(
       .filter((a) => !a.completed)
       .reduce((sum, a) => sum + a.impact, 0);
     const done = group.filter((a) => a.completed).length;
+    const isFinished = done === group.length;
 
     milestones[milestones.length] = {
       id: `milestone-${category}`,
       title: CATEGORY_LABELS[category],
       description: `${group.length} recorded action${group.length === 1 ? "" : "s"} in this area.`,
-      targetScore: currentScore + cumulative,
+      // A finished area's points are in the current score; the areas before it
+      // may still be ahead.
+      targetScore: isFinished ? currentScore : currentScore + cumulative,
       estimatedDays: group.filter((a) => !a.completed).length * DAYS_PER_ACTION,
       actions: group.map((a) => a.title),
       priority: toPriority(points),
       status:
-        done === group.length
+        isFinished
           ? "completed"
           : done > 0
             ? "in_progress"

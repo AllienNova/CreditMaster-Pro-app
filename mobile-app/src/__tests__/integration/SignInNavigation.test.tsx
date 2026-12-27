@@ -211,6 +211,20 @@ describe("launch", () => {
     expect(mockNavigatorMounts).toBe(1);
   });
 
+  it("offers a way to sign in when the saved session can never be read", async () => {
+    mockScreen = "protected";
+    mockSegments = ["(tabs)"];
+    getCurrentUser.mockRejectedValue(new Error("keychain"));
+    render(<RootLayout />);
+    await settle();
+
+    fireEvent.press(screen.getByText("Sign in again"));
+    await settle();
+
+    expect(screen.queryByText("Can't reach Fynvita")).toBeNull();
+    expect(router.replace).toHaveBeenCalledWith("/(auth)/login");
+  });
+
   it("offers to try again, not sign-in, when it cannot tell whether a session was saved", async () => {
     mockScreen = "protected";
     mockSegments = ["trading", "paper"];

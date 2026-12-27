@@ -15,7 +15,7 @@
  *  - Delete: /api/privacy/delete with the literal "DELETE" confirmation; the
  *    answer is read for what is left (erasureOutcome)
  */
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -80,6 +80,7 @@ export default function PrivacySettingsScreen() {
   const [pending, setPending] = useState<ReadonlySet<ConsentType>>(new Set());
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const dataDeleted = useRef(false);
 
   const loadConsents = useCallback(async () => {
     setConsentStatus("loading");
@@ -185,7 +186,9 @@ export default function PrivacySettingsScreen() {
               await logout();
               return;
             }
-            if (outcome === "partial") {
+            // Once the data is gone, a refused attempt to finish does not bring it back.
+            if (outcome === "partial" || dataDeleted.current) {
+              dataDeleted.current = true;
               Alert.alert(
                 "Not finished",
                 "Your data was deleted, but your sign-in couldn't be closed. Tap Delete account again to finish, or contact support.",
