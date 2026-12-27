@@ -14,6 +14,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { apiUrl, root } from "../verification-env.mjs";
 import {
+  launchArguments,
   runtimeEnvironment,
   spawnOwnedRuntime,
   superviseRuntime,
@@ -157,6 +158,29 @@ test("Expo dotenv loading is disabled in the launched process", (t) => {
     { cwd: mobileRoot, env, encoding: "utf8" },
   );
   assert.deepEqual(JSON.parse(output), { api: "http://127.0.0.1:3101/api" });
+});
+
+test("Expo accepts the mobile runtime's arguments, on localhost and offline", async () => {
+  // The CLI's own resolver: it refused `--offline --localhost` as two host
+  // options, so the mobile runtime never started.
+  const { resolveOptionsAsync } = require(
+    join(root, "mobile-app/node_modules/@expo/cli/build/src/start/resolveOptions.js"),
+  );
+  const [, ...flags] = launchArguments("mobile");
+  const parsed = {};
+  for (let i = 0; i < flags.length; i += 1) {
+    const value = flags[i + 1];
+    if (value !== undefined && !value.startsWith("--")) {
+      parsed[flags[i]] = Number(value);
+      i += 1;
+    } else {
+      parsed[flags[i]] = true;
+    }
+  }
+  const options = await resolveOptionsAsync(join(root, "mobile-app"), parsed);
+  assert.equal(options.host, "localhost");
+  assert.equal(options.port, 8081);
+  assert.equal(runtimeEnvironment({ status }).EXPO_OFFLINE, "1");
 });
 
 test("runtime rejects hosted or incomplete Supabase status", () => {

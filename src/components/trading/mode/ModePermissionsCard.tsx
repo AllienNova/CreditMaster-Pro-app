@@ -76,8 +76,13 @@ export function ModePermissionsCard({ className = "" }: ModePermissionsCardProps
         if (!res.ok) {
           throw new Error(`Failed to fetch permissions: ${res.status}`);
         }
-        const data = await res.json();
-        setPermissions(data.data ?? data);
+        // The route answers { success, data, timestamp }. Without `data` the
+        // request failed; the envelope is not a set of permissions.
+        const body = (await res.json()) as { data?: ModePermissions };
+        if (!body.data) {
+          throw new Error("Failed to fetch permissions: the response had no permissions");
+        }
+        setPermissions(body.data);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Failed to load permissions",

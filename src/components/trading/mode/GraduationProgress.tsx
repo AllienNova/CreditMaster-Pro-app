@@ -163,8 +163,13 @@ export function GraduationProgress({
         if (!res.ok) {
           throw new Error(`Failed to fetch progress: ${res.status}`);
         }
-        const data = await res.json();
-        setReport(data.data ?? data);
+        // The route answers { success, data, timestamp }. Without `data` the
+        // request failed; the envelope is not a report.
+        const body = (await res.json()) as { data?: GraduationProgressReport };
+        if (!body.data) {
+          throw new Error("Failed to fetch progress: the response had no report");
+        }
+        setReport(body.data);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load progress");
       } finally {

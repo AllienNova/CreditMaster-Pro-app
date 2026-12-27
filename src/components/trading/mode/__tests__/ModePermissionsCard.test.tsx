@@ -141,6 +141,21 @@ describe("ModePermissionsCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows an error, not the response itself, when the answer carries no permissions", async () => {
+    // The route answers { success, data, timestamp }; without `data` the card
+    // used to read that envelope as the permissions.
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ success: true, timestamp: "t" }),
+    });
+
+    render(<ModePermissionsCard />);
+
+    expect(
+      await screen.findByText("Failed to fetch permissions: the response had no permissions"),
+    ).toBeInTheDocument();
+  });
+
   // ========================================================================
   // Network error
   // ========================================================================

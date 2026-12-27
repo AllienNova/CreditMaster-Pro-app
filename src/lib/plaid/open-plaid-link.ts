@@ -96,9 +96,8 @@ export async function connectBankWithPlaid(): Promise<PlaidLinkResult> {
   }
   const tokenBody = (await tokenRes.json()) as {
     data?: { linkToken?: string };
-    linkToken?: string;
   };
-  const linkToken = tokenBody.data?.linkToken ?? tokenBody.linkToken;
+  const linkToken = tokenBody.data?.linkToken;
   if (!linkToken) {
     throw new Error("Bank connections are unavailable right now. Please try again later.");
   }

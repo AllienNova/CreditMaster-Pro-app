@@ -68,6 +68,9 @@ export function runtimeEnvironment({ status, parentEnv = process.env }) {
     STANDALONE_MODE: "false",
     __NEXT_PROCESSED_ENV: "1",
     EXPO_NO_DOTENV: "1",
+    // What Expo's --offline sets (@expo/cli api/settings.js): no requests to
+    // Expo's servers, anonymous manifest signatures.
+    EXPO_OFFLINE: "1",
     NEXT_TELEMETRY_DISABLED: "1",
     DO_NOT_TRACK: "1",
     CI: "1",
@@ -209,6 +212,18 @@ export function superviseRuntime({
   });
 }
 
+/**
+ * The dev server's arguments. Expo accepts one host option of --offline,
+ * --host, --tunnel, --lan and --localhost, and --offline forces lan
+ * (@expo/cli start/resolveOptions.js), so the runtime stays offline through
+ * EXPO_OFFLINE in runtimeEnvironment instead.
+ */
+export function launchArguments(mode) {
+  return mode === "mobile"
+    ? ["start", "--localhost", "--port", "8081"]
+    : ["dev", "--hostname", "127.0.0.1", "--port", "3100"];
+}
+
 async function main() {
   const mode = process.argv[2];
   if (mode !== "web" && mode !== "mobile") {
@@ -235,9 +250,7 @@ async function main() {
   const cli = mobile
     ? "node_modules/expo/bin/cli"
     : "node_modules/next/dist/bin/next";
-  const args = mobile
-    ? ["start", "--offline", "--localhost", "--port", "8081"]
-    : ["dev", "--hostname", "127.0.0.1", "--port", "3100"];
+  const args = launchArguments(mode);
   console.log(
     `Starting isolated local ${mode} runtime; source SHA-256 ${snapshot.digest}; external AI is unavailable.`,
   );

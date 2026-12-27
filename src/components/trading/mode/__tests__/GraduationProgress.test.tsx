@@ -184,6 +184,21 @@ describe("GraduationProgress", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows an error, not the response itself, when the answer carries no report", async () => {
+    // The route answers { success, data, timestamp }; without `data` the
+    // component used to render that envelope as the report.
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ success: true, timestamp: "t" }),
+    });
+
+    render(<GraduationProgress />);
+
+    expect(
+      await screen.findByText("Failed to fetch progress: the response had no report"),
+    ).toBeInTheDocument();
+  });
+
   // ========================================================================
   // Graduation failure callback
   // ========================================================================

@@ -643,39 +643,88 @@ export function classifyRequestFailure(errorText) {
 }
 
 /**
- * A 4xx is not automatically a defect. Three different things arrive as one:
+ * A 4xx is not automatically a defect:
  *
- *   - **403 / 402 — a decision.** The server was asked, understood, and said
- *     no on entitlement. `/credit-builder/freeze` on a free-tier account gets
- *     403 from `/api/credit-monitoring/alerts` and renders "Identity alerts
- *     are not included on your plan ... it is not reporting that you have
- *     none." That is the behaviour we want, and failing the route for it
- *     trains everyone to ignore the FAIL column.
+ *   - **402 / 403 — a denial, judged by judgeDenial below.** A plan
+ *     entitlement saying no is the behaviour we want (`/credit-builder/freeze`
+ *     on a free account gets 403 from `/api/credit-monitoring/alerts` and says
+ *     "Identity alerts are not included on your plan"). An RBAC regression and
+ *     mfa_required arrive with the same status (api-guard.ts), so the status
+ *     alone proves nothing either way.
  *   - **401 — NOT a decision.** The sweep is signed in. A 401 means the
  *     session broke or the route rejects a valid bearer, which is exactly the
  *     class of bug this sweep exists to find. Stays a failure.
  *   - **404 / 5xx** — the page asked for something that does not exist, or the
  *     server fell over. Always a failure.
- *
- * Gated responses are still reported, as WARN, because a 403 the page SWALLOWS
- * is a real defect — it is just not one the status code alone can prove.
  */
 export function classifyResponseStatus(status) {
   if (status < 400) return "ok";
-  if (status === 402 || status === 403) return "gated";
+  if (status === 402 || status === 403) return "denial";
   return "failed";
 }
 
-/** The browser logs its own error line for a gated response; not a second defect. */
-export function isGatedConsoleEcho(text) {
+/**
+ * The denials a signed-in account of each role is expected to meet while the
+ * sweep reads every screen, as "<api path>::<permission>". Declared here, not
+ * derived from rbac.ts: derived, a permission removed from a role by mistake
+ * would read as expected, which is the regression this list exists to catch.
+ * Add an entry only with the screen that meets it saying so to the user.
+ */
+export const EXPECTED_DENIALS = {
+  user: ["/api/credit-monitoring/alerts::credit:alerts"],
+};
+
+/**
+ * Is a 402/403 one this account's role is declared to meet? `body` is the
+ * parsed response (null when it was not JSON); `declared` is a table shaped
+ * like EXPECTED_DENIALS. mfa_required always fails: the sweep signs in with a
+ * session that has met MFA, so the gate refusing it means the session or the
+ * gate is broken. Anything not declared fails.
+ */
+export function judgeDenial({ status, path, body, role }, declared) {
+  const error = typeof body?.error === "string" ? body.error : "";
+  const message = typeof body?.message === "string" ? body.message : "";
+  if (error === "mfa_required") {
+    return { expected: false, why: "mfa_required: the signed-in session did not satisfy MFA" };
+  }
+  const permission = status === 403 ? /^Missing required permission: (\S+)$/.exec(message)?.[1] : undefined;
+  if (permission) {
+    return (declared[role] ?? []).includes(`${path}::${permission}`)
+      ? { expected: true, why: permission }
+      : { expected: false, why: `undeclared denial of ${permission} for role ${role}` };
+  }
+  return { expected: false, why: `undeclared ${status}${message ? `: ${message.slice(0, 80)}` : error ? `: ${error}` : ""}` };
+}
+
+/** How long a denial's body may take to arrive before the denial fails unread. */
+const DENIAL_BODY_TIMEOUT_MS = 10_000;
+
+/**
+ * `{ value }` once `promise` settles (`value` is null if it rejected), or
+ * `{ timedOut: true }` if `ms` pass first. A body that never finishes must
+ * fail its route, not hang the sweep.
+ */
+export function settleWithin(promise, ms) {
+  let timer;
+  const timeout = new Promise((done) => {
+    timer = setTimeout(() => done({ timedOut: true }), ms);
+  });
+  return Promise.race([
+    promise.then((value) => ({ value }), () => ({ value: null })),
+    timeout,
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** The browser logs its own error line for a 402/403; judged once, by its response. */
+export function isDenialConsoleEcho(text) {
   return /Failed to load resource:.*status of (402|403)\b/.test(text ?? "");
 }
 
 function selfTestResponseClassification() {
   const cases = [
-    // A decision, not a defect.
-    [403, "gated"],
-    [402, "gated"],
+    // Judged by judgeDenial, on its body.
+    [403, "denial"],
+    [402, "denial"],
     // The sweep is signed in; a 401 means the session broke or the route
     // rejects a valid bearer. That is the bug this sweep exists to find.
     [401, "failed"],
@@ -706,7 +755,7 @@ function selfTestResponseClassification() {
     [undefined, false],
   ];
   for (const [input, want] of echoes) {
-    const got = isGatedConsoleEcho(input);
+    const got = isDenialConsoleEcho(input);
     if (got !== want) {
       failures[failures.length] = `echo ${JSON.stringify(input)}: want ${want}, got ${got}`;
     }
@@ -720,6 +769,54 @@ function selfTestResponseClassification() {
   console.log(
     `dogfood-sweep response-classification self-test PASSED — ${cases.length + echoes.length}/${cases.length + echoes.length} cases correct.`,
   );
+}
+
+async function selfTestDenials() {
+  const permissionDenied = (permission) => ({
+    error: "Forbidden",
+    message: `Missing required permission: ${permission}`,
+  });
+  const alerts = "/api/credit-monitoring/alerts";
+  // The judge's own table, not EXPECTED_DENIALS: these cases test the rule,
+  // and the sweep's real table can grow or shrink without touching them.
+  const declared = { user: [`${alerts}::credit:alerts`] };
+  const cases = [
+    ["a declared plan denial", { status: 403, path: alerts, body: permissionDenied("credit:alerts"), role: "user" }, true],
+    ["the same denial for a role that should have it", { status: 403, path: alerts, body: permissionDenied("credit:alerts"), role: "premium" }, false],
+    ["a permission the role should have (an RBAC regression)", { status: 403, path: "/api/credit/report", body: permissionDenied("credit:read"), role: "user" }, false],
+    ["the declared permission on another route", { status: 403, path: "/api/credit/report", body: permissionDenied("credit:alerts"), role: "user" }, false],
+    ["mfa_required, always", { status: 403, path: alerts, body: { error: "mfa_required", message: "Complete multi-factor authentication to continue." }, role: "user" }, false],
+    ["a role check", { status: 403, path: "/api/admin/users", body: { error: "Forbidden", message: "Requires admin role or higher" }, role: "user" }, false],
+    ["a 402", { status: 402, path: "/api/ai/chat", body: { error: "Insufficient credits" }, role: "user" }, false],
+    ["a 403 with no body", { status: 403, path: alerts, body: null, role: "user" }, false],
+    ["a 402 that borrows the permission wording", { status: 402, path: alerts, body: permissionDenied("credit:alerts"), role: "user" }, false],
+    // Only the guard's own message (api-guard.ts) names a permission.
+    ["a message that quotes the wording", { status: 403, path: alerts, body: { error: "Forbidden", message: "Upstream said: Missing required permission: credit:alerts" }, role: "user" }, false],
+    ["a message that goes on past the permission", { status: 403, path: alerts, body: { error: "Forbidden", message: "Missing required permission: credit:alerts and plan" }, role: "user" }, false],
+  ];
+  const failures = cases
+    .filter(([, input, want]) => judgeDenial(input, declared).expected !== want)
+    .map(([name, , want]) => `${name}: want expected=${want}`);
+  // The reason is what the operator reads: a failed MFA is named as one.
+  const mfa = judgeDenial({ status: 403, path: alerts, body: { error: "mfa_required" }, role: "user" }, declared);
+  if (!mfa.why.startsWith("mfa_required")) failures.push(`mfa_required named as: ${mfa.why}`);
+  // A denial's body is read with a deadline: one that never finishes fails
+  // its route rather than hanging the sweep.
+  const bodies = [
+    ["a body that never arrives", () => new Promise(() => {}), { timedOut: true }],
+    ["a body that arrives", () => Promise.resolve({ error: "Forbidden" }), { value: { error: "Forbidden" } }],
+    ["a body that is not JSON", () => Promise.reject(new SyntaxError("Unexpected token")), { value: null }],
+  ];
+  for (const [name, body, want] of bodies) {
+    const got = await settleWithin(body(), 20);
+    if (JSON.stringify(got) !== JSON.stringify(want)) failures.push(`${name}: want ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
+  }
+  if (failures.length) {
+    console.error(`dogfood-sweep denial self-test FAILED:\n  ${failures.join("\n  ")}`);
+    process.exit(1);
+  }
+  const total = cases.length + bodies.length;
+  console.log(`dogfood-sweep denial self-test PASSED — ${total}/${total} cases correct.`);
 }
 
 function selfTestRequestClassification() {
@@ -848,7 +945,16 @@ export async function verifyBrowserIdentity(context, meta, email, status) {
   if (data.user.id !== meta._owner) {
     throw new Error("Verified browser user ID does not match seed owner");
   }
-  return { id: data.user.id, email: data.user.email, verified: true };
+  // The role the denials are judged against, read as the API guard reads it.
+  const { data: profile, error: profileError } = await client
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .single();
+  if (profileError || typeof profile?.role !== "string") {
+    throw new Error("Signed-in user's role could not be read; denials cannot be judged without it");
+  }
+  return { id: data.user.id, email: data.user.email, role: profile.role, verified: true };
 }
 
 // Each route owns a page so navigation cannot attribute the previous route's
@@ -856,19 +962,27 @@ export async function verifyBrowserIdentity(context, meta, email, status) {
 export async function inspectRoute(
   context,
   { route, pattern },
-  { base, timeoutMs = 30_000, minObservationMs = 2_500, settleMs = 500 },
+  {
+    base,
+    role,
+    timeoutMs = 30_000,
+    minObservationMs = 2_500,
+    settleMs = 500,
+    denialBodyTimeoutMs = DENIAL_BODY_TIMEOUT_MS,
+  },
 ) {
   const page = await context.newPage();
   const consoleErrors = [];
   const failedRequests = [];
   const cancelledRequests = [];
-  const gatedRequests = [];
+  const expectedDenials = [];
+  const pendingDenials = [];
   const problems = [];
   const relativeUrl = (url) => url.replace(base, "").slice(0, 160);
   const onConsole = (message) => {
     if (message.type() !== "error") return;
     const text = message.text().slice(0, 300);
-    if (isGatedConsoleEcho(text)) return;
+    if (isDenialConsoleEcho(text)) return;
     consoleErrors.push(text);
   };
   const onPageError = (error) => {
@@ -883,13 +997,36 @@ export async function inspectRoute(
     }
     failedRequests[failedRequests.length] = entry;
   };
+  const appOrigin = new URL(base).origin;
   const onResponse = (response) => {
     const status = response.status();
     const kind = classifyResponseStatus(status);
     if (kind === "ok") return;
+    const url = new URL(response.url());
     const entry = `${status} ${relativeUrl(response.url())}`;
-    if (kind === "gated") gatedRequests.push(entry);
-    else failedRequests.push(entry);
+    // Only the app's own API is judged. Another origin's 402/403 is a resource
+    // the page failed to load, whatever its body says.
+    if (kind === "failed" || url.origin !== appOrigin) {
+      failedRequests.push(entry);
+      return;
+    }
+    pendingDenials.push(
+      settleWithin(response.json(), denialBodyTimeoutMs).then(({ value, timedOut }) => {
+        if (timedOut) {
+          failedRequests.push(`${entry} — body not read within ${denialBodyTimeoutMs}ms`);
+          return;
+        }
+        const verdict = judgeDenial({ status, path: url.pathname, body: value, role }, EXPECTED_DENIALS);
+        if (verdict.expected) expectedDenials.push(entry);
+        else failedRequests.push(`${entry} — ${verdict.why}`);
+      }),
+    );
+  };
+  const stopObserving = () => {
+    page.off("console", onConsole);
+    page.off("pageerror", onPageError);
+    page.off("requestfailed", onRequestFailed);
+    page.off("response", onResponse);
   };
   page.on("console", onConsole);
   page.on("pageerror", onPageError);
@@ -988,22 +1125,24 @@ export async function inspectRoute(
       }
     }
 
+    // The observation window closes here: with the listeners off, nothing can
+    // join pendingDenials, so every denial the route met is judged before it
+    // has a result.
+    stopObserving();
+    await Promise.all(pendingDenials);
     return {
       route, pattern, status, landedOn, bodyChars: body.chars,
       head: body.head, lines: body.lines, contentLines: body.contentLines,
       consoleErrors: [...new Set(consoleErrors)],
       failedRequests: [...new Set(failedRequests)],
-      gatedRequests: [...new Set(gatedRequests)],
+      expectedDenials: [...new Set(expectedDenials)],
       cancelledRequests: [...new Set(cancelledRequests)],
       overflow,
       problems,
       ok: false, // Arrival is finalized across the complete sweep.
     };
   } finally {
-    page.off("console", onConsole);
-    page.off("pageerror", onPageError);
-    page.off("requestfailed", onRequestFailed);
-    page.off("response", onResponse);
+    stopObserving();
     await page.close();
   }
 }
@@ -1029,6 +1168,7 @@ async function main() {
   selfTestArrival();
   selfTestRequestClassification();
   selfTestResponseClassification();
+  await selfTestDenials();
   // Proven on every run, not only under --selftest. A layout detector that
   // silently answers "no overflow" for all 204 routes reads exactly like a
   // clean sweep, which is the failure mode this whole document is about.
@@ -1211,28 +1351,35 @@ async function main() {
         sinceRecycle = 0;
       }
       sinceRecycle++;
-      const result = await inspectRoute(context, { route, pattern }, { base: BASE });
+      const result = await inspectRoute(context, { route, pattern }, { base: BASE, role: identity.role });
       results.push(result);
       const { problems, failedRequests, consoleErrors, cancelledRequests } =
         result;
-      const gated = result.gatedRequests ?? [];
+      const denied = result.expectedDenials ?? [];
       const mark =
         problems.length || failedRequests.length || consoleErrors.length
           ? "FAIL"
-          : gated.length
-            ? "WARN"
-            : "SEEN";
+          : "SEEN";
       // Cancelled requests are printed but never promote a route to FAIL:
       // StrictMode aborts every in-flight read once on mount, and that is the
       // abort working. Visible so a real cancellation storm is still readable.
       const cancelled = cancelledRequests?.length
         ? `  (${cancelledRequests.length} cancelled)` : "";
       // Named, not counted: which endpoint said no is the whole question.
-      const gatedNote = gated.length ? `  <- gated: ${gated.join(", ")}` : "";
+      const deniedNote = denied.length ? `  (expected denial: ${denied.join(", ")})` : "";
       console.log(
         `  ${mark} ${route}${problems.length ? "  <- " + problems.join(", ") : ""}${
           !problems.length && failedRequests.length
-            ? "  <- " + failedRequests.length + " failed request(s)" : ""}${gatedNote}${cancelled}`,
+            ? "  <- " + failedRequests.join("; ") : ""}${deniedNote}${cancelled}`,
+      );
+    }
+
+    // Denials were judged against the role read at sign-in. A page that
+    // changed the account's role would leave every later judgement wrong.
+    const after = await verifyBrowserIdentity(context, meta, EMAIL, status);
+    if (after.role !== identity.role) {
+      throw new Error(
+        `Account role changed during the sweep (${identity.role} -> ${after.role}); its denials cannot be trusted`,
       );
     }
   } finally {
@@ -1252,12 +1399,8 @@ async function main() {
       result.consoleErrors.length === 0;
   }
   const { failing, unmeasured, passed } = summarizeSweep(all, results);
-  // A route that is otherwise clean but was told "no" on entitlement. Worth a
-  // look — a 403 the page swallows is a real defect — but not a failure, and
-  // `warning` had been hardcoded empty since the column was introduced.
-  const warning = results.filter(
-    (r) => r.ok && (r.gatedRequests?.length ?? 0) > 0,
-  );
+  // Clean routes that met a denial their account's role is declared to meet.
+  const denied = results.filter((r) => r.ok && (r.expectedDenials?.length ?? 0) > 0);
   process.exitCode = passed ? 0 : 1;
   const arrived = results.filter((r) => r.arrived);
   const notArrived = results.filter((r) => !r.arrived);
@@ -1285,7 +1428,7 @@ async function main() {
   );
 
   console.log(
-    `\n${results.length} tested — ${failing.length} FAIL, ${warning.length} WARN, ${results.length - failing.length - warning.length} ok`,
+    `\n${results.length} tested as role ${identity?.role ?? "unknown"} — ${failing.length} FAIL, ${results.length - failing.length} ok (${denied.length} met an expected denial)`,
   );
   console.log(
     `${arrived.length} of ${results.length} ARRIVED — rendered content of their own beyond the shared chrome`,
@@ -1327,7 +1470,8 @@ if (
   if (process.argv.includes("--selftest")) {
     selfTestArrival();
     selfTestRequestClassification();
-  selfTestResponseClassification();
+    selfTestResponseClassification();
+    await selfTestDenials();
     await selfTestOverflow();
   } else {
     main().catch((error) => {

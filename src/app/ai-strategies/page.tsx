@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense, useCallback } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import StrategyRecommendation from "@/components/ai-strategies/StrategyRecommendation";
 import ExecutionPlan from "@/components/ai-strategies/ExecutionPlan";
@@ -10,11 +10,128 @@ import type {
   StrategyExecutionPlanSummary,
 } from "@/types/ai-strategy";
 
-function AIStrategiesContent() {
-  const searchParams = useSearchParams();
-  const loanId = searchParams.get("loan");
+async function requestStrategies(
+  loanId: string,
+  signal: AbortSignal,
+): Promise<AIStrategySummary[]> {
+  const response = await fetch("/api/ai/recommend-strategy", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ loan_id: loanId }),
+    signal,
+  });
 
-  const [strategies, setStrategies] = useState<AIStrategySummary[]>([]);
+  if (!response.ok) {
+    throw new Error("Failed to fetch strategies");
+  }
+
+  // The route answers { success, recommendation, timestamp }, where
+  // recommendation is the list of strategies. An answer without it failed;
+  // shown as an empty list it would say this loan has no strategies. So did
+  // one that says it failed, and one about another loan is not this loan's.
+  const data = (await response.json()) as {
+    success?: boolean;
+    recommendation?: AIStrategySummary[];
+  };
+  if (
+    data.success !== true ||
+    !Array.isArray(data.recommendation) ||
+    data.recommendation.some((strategy) => strategy.loan_id !== loanId)
+  ) {
+    throw new Error("Failed to fetch strategies");
+  }
+  return data.recommendation;
+}
+
+async function requestPlan(
+  strategy: AIStrategySummary,
+  signal: AbortSignal,
+): Promise<StrategyExecutionPlanSummary> {
+  const response = await fetch("/api/ai/orchestrate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      strategy_id: strategy.recommendation_id,
+      loan_id: strategy.loan_id,
+    }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to generate execution plan");
+  }
+
+  // A plan for another strategy or loan is not this strategy's plan.
+  const data = (await response.json()) as {
+    success?: boolean;
+    orchestration?: StrategyExecutionPlanSummary;
+  };
+  const plan = data.orchestration;
+  if (
+    data.success !== true ||
+    !plan ||
+    plan.recommendation_id !== strategy.recommendation_id ||
+    plan.loan_id !== strategy.loan_id
+  ) {
+    throw new Error("Failed to generate execution plan");
+  }
+  return plan;
+}
+
+function messageOf(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
+function AIStrategiesContent() {
+  const loanId = useSearchParams().get("loan");
+  if (!loanId) return <NoLoanSelected />;
+  // Keyed by the loan: another loan starts from nothing in the same render,
+  // so no strategy, plan or error of the last one is drawn under it, and
+  // leaving a loan cancels what it was waiting on.
+  return <LoanStrategies key={loanId} loanId={loanId} />;
+}
+
+function NoLoanSelected() {
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-8">
+      <div className="max-w-7xl mx-auto">
+        <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-12 text-center">
+          <svg
+            className="w-16 h-16 text-gray-400 dark:text-slate-500 mx-auto mb-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+            />
+          </svg>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+            No Loan Selected
+          </h2>
+          <p className="text-gray-600 dark:text-slate-300 mb-6">
+            Please select a loan from your portfolio to view AI-powered
+            strategies
+          </p>
+          <a
+            href="/student-loans"
+            className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            Go to Student Loans
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LoanStrategies({ loanId }: { loanId: string }) {
+  // null until a fetch succeeds: after a failure the page cannot say the loan
+  // has no strategies, only that it could not get them.
+  const [strategies, setStrategies] = useState<AIStrategySummary[] | null>(null);
   const [selectedStrategy, setSelectedStrategy] =
     useState<AIStrategySummary | null>(null);
   const [executionPlan, setExecutionPlan] =
@@ -25,78 +142,46 @@ function AIStrategiesContent() {
     "recommendations" | "execution" | "predictions"
   >("recommendations");
 
-  const fetchStrategies = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch("/api/ai/recommend-strategy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ loan_id: loanId }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch strategies");
-      }
-
-      const data = (await response.json()) as {
-        strategies?: AIStrategySummary[];
-      };
-      const strategyList = data.strategies ?? [];
-      setStrategies(strategyList);
-      if (strategyList.length > 0) {
-        setSelectedStrategy(strategyList[0]);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  }, [loanId]);
+  // The plan the page is waiting on. A newer plan replaces it: however a
+  // replaced request ends, it must not touch the page. Leaving this loan
+  // unmounts this state, plan and all.
+  const planRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (loanId) {
-      void fetchStrategies();
-      return;
-    }
-    // Without a loanId there is nothing to fetch, and nothing ever cleared the
-    // initial `loading = true` — so the page sat on the skeleton below FOREVER.
-    // That skeleton contains only animated divs and no text, so the screen was
-    // literally blank: 20KB of markup, zero readable characters. The `!loanId`
-    // empty state twenty lines down was unreachable.
-    //
-    // Found by the route sweep, which measured 0 rendered characters after a
-    // reload and a further 6s wait on an already-compiled route.
-    setLoading(false);
-  }, [loanId, fetchStrategies]);
+    const request = new AbortController();
+    void requestStrategies(loanId, request.signal)
+      .then(
+        (list) => ({ list, error: null }),
+        (err: unknown) => ({ list: null, error: messageOf(err, "An error occurred") }),
+      )
+      .then((answer) => {
+        if (request.signal.aborted) return;
+        setStrategies(answer.list);
+        setSelectedStrategy(answer.list?.[0] ?? null);
+        setError(answer.error);
+        setLoading(false);
+      });
+    return () => request.abort();
+  }, [loanId]);
 
   const handleGenerateExecutionPlan = async (strategy: AIStrategySummary) => {
-    try {
-      const response = await fetch("/api/ai/orchestrate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          strategy_id: strategy.recommendation_id,
-          loan_id: strategy.loan_id,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to generate execution plan");
-      }
-
-      const data = (await response.json()) as {
-        execution_plan: StrategyExecutionPlanSummary;
-      };
-      setExecutionPlan(data.execution_plan);
+    planRequest.current?.abort();
+    const request = new AbortController();
+    planRequest.current = request;
+    setError(null);
+    setExecutionPlan(null);
+    const answer = await requestPlan(strategy, request.signal).then(
+      (plan) => ({ plan, error: null }),
+      (err: unknown) => ({
+        plan: null,
+        error: messageOf(err, "Failed to generate execution plan"),
+      }),
+    );
+    if (request.signal.aborted) return;
+    setError(answer.error);
+    if (answer.plan) {
+      setExecutionPlan(answer.plan);
       setActiveTab("execution");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to generate execution plan",
-      );
     }
   };
 
@@ -107,43 +192,6 @@ function AIStrategiesContent() {
           <div className="animate-pulse">
             <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-1/3 mb-8"></div>
             <div className="h-96 bg-gray-200 dark:bg-slate-700 rounded"></div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!loanId) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-12 text-center">
-            <svg
-              className="w-16 h-16 text-gray-400 dark:text-slate-500 mx-auto mb-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-              />
-            </svg>
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              No Loan Selected
-            </h2>
-            <p className="text-gray-600 dark:text-slate-300 mb-6">
-              Please select a loan from your portfolio to view AI-powered
-              strategies
-            </p>
-            <a
-              href="/student-loans"
-              className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Go to Student Loans
-            </a>
           </div>
         </div>
       </div>
@@ -208,7 +256,7 @@ function AIStrategiesContent() {
           <div className="p-6">
             {activeTab === "recommendations" && (
               <div className="space-y-6">
-                {strategies.length === 0 ? (
+                {strategies === null ? null : strategies.length === 0 ? (
                   <div className="text-center py-12">
                     <p className="text-gray-500 dark:text-slate-400">
                       No strategies available for this loan

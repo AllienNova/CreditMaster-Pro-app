@@ -84,4 +84,14 @@ describe("connectBankWithPlaid", () => {
     global.fetch = (async () => ({ ok: false, json: async () => ({}) })) as unknown as typeof fetch;
     await expect(connectBankWithPlaid()).rejects.toThrow(/unavailable/);
   });
+
+  it("reads the token only where the route puts it, under data", async () => {
+    // /api/financial/plaid/link-token answers { success, data: { linkToken } };
+    // a top-level linkToken was a fallback for a shape the route never sends.
+    global.fetch = (async () => ({
+      ok: true,
+      json: async () => ({ success: true, linkToken: "top-level" }),
+    })) as unknown as typeof fetch;
+    await expect(connectBankWithPlaid()).rejects.toThrow(/unavailable/);
+  });
 });
