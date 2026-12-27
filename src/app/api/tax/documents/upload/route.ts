@@ -13,7 +13,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
-import { createClient } from "@/lib/supabase/server";
+import { supabaseAdmin } from "@/lib/supabase/server";
 import { taxDocumentProcessor } from "@/lib/tax/documents";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -26,8 +26,6 @@ const ALLOWED_TYPES = [
 
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
-    const supabase = await createClient();
-
     // 2. Parse form data
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
@@ -93,7 +91,10 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       extraction_confidence: result.overallConfidence,
       is_verified: !result.requiresReview,
     };
-    const { data: docRecord, error: dbError } = await supabase
+    // The server writes the row, with the signed-in user's id: clients hold no
+    // write grant on tax_documents (20261022000310). One that could write its
+    // own rows could store any figures as extracted and mark them verified.
+    const { data: docRecord, error: dbError } = await supabaseAdmin
       .from("tax_documents")
       .insert(insertData as never)
       .select()
