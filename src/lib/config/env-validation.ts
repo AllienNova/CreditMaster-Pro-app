@@ -108,10 +108,9 @@ const envSchema = z.object({
 	ANTHROPIC_API_KEY: optionalString(),
 	ANTHROPIC_BASE_URL: optionalString(),
 
+	GEMINI_API_KEY: optionalString(),
 	GOOGLE_API_KEY: optionalString(),
-	GOOGLE_DEFAULT_MODEL: optionalStringWithDefault(
-		"gemini-2.5-pro-preview-03-25",
-	),
+	GOOGLE_DEFAULT_MODEL: optionalStringWithDefault("gemini-4-hydrogen"),
 
 	DEEPSEEK_API_KEY: optionalString(),
 	DEEPSEEK_BASE_URL: optionalUrlWithDefault("https://api.deepseek.com/v1"),

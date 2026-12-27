@@ -100,7 +100,7 @@ export default function CreditPurchaseModal({
               >
                 {isValue && (
                   <span className="absolute -top-2.5 left-4 bg-emerald-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
-                    Most Popular
+                    Best value
                   </span>
                 )}
 

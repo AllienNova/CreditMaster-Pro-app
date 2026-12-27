@@ -17,6 +17,11 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/app/ai-tools/page.tsx: TOOLS": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "The list of tools offered. Which Gemini ones show comes from GET /api/ai/gemini/status."
+    },
     "src/app/analytics/layout.tsx: analyticsNavItems": {
       "classification": "catalogue",
       "offline": false,
@@ -52,6 +57,16 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/app/credit-builder/freeze/page.tsx: bureaus": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "The three credit bureaus and their contact routes. A fixed, public list — Experian, Equifax, TransUnion — not a claim about the caller. The file makes three real requests for the freeze actions themselves."
+    },
+    "src/app/credit-builder/mix/page.tsx: MIX_GUIDANCE": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Our published guidance on a healthy credit mix — the ideal count per category, plus which credit_accounts.account_type values map to each row, plus icon and colour. Identical for every reader and therefore not a claim about anyone. The `current` counts that sit beside it ARE per-reader and are now counted from the accounts hook, not stated here."
+    },
     "src/app/credit/factors/page.tsx: SCORE_RANGES": {
       "classification": "catalogue",
       "offline": false,
@@ -61,6 +76,11 @@
       "classification": "catalogue",
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+    },
+    "src/app/dashboard/chat/page.tsx: messages": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "A single opening greeting from the assistant listing what it can help with, seeded into the transcript. An opening line, not a fabricated conversation history; the file makes a real request for every subsequent turn. Same verdict as mobile's INITIAL_MESSAGES."
     },
     "src/app/features/page.tsx: featureSections, platformFeatures": {
       "classification": "catalogue",
@@ -177,10 +197,10 @@
       "offline": true,
       "why": "Feature descriptions on the onboarding welcome screen: written copy, not a claim about the caller. The entry this replaces also covered `testimonials`, invented reviews with score gains filed here as catalogue; they are deleted, and outcome numbers in copy are now gated by audit:claims (review 1792706547)."
     },
-    "src/app/page.tsx: pricing, products": {
+    "src/app/page.tsx: APP_STORE_LINKS, approachPillars, moreInApp": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Public landing page — `pricing` and `products` are the real product catalogue."
+      "why": "Landing page copy and store links; says nothing about the reader."
     },
     "src/app/recommendations/credit-cards/page.tsx: CREDIT_CARD_OFFERS": {
       "classification": "catalogue",
@@ -212,9 +232,24 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/app/tax/scenarios/page.tsx: scenarios": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Named what-if templates (Baseline, \"Max 401(k)\" at 13000, \"Max All Retirement\") that the reader edits. Scenario PRESETS, not a statement about this person's taxes — the figures are contribution limits, not their contributions."
+    },
     "src/app/trading/strategies/page.tsx: CATEGORIES": {
       "classification": "catalogue",
       "offline": false,
+      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+    },
+    "src/components/ai/GeminiLiveCoach.tsx: VOICES": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Voice options the server accepts (SUPPORTED_LIVE_VOICES)."
+    },
+    "src/components/brand/registry.ts: BRAND_ASSETS": {
+      "classification": "catalogue",
+      "offline": true,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
     "src/components/credit-repair/GoodwillLetterGenerator.tsx: reasons": {
@@ -222,10 +257,15 @@
       "offline": false,
       "why": "The seven hardship reasons offered in the letter form's select. Options the user picks from, not a claim about the caller."
     },
-    "src/components/brand/registry.ts: BRAND_ASSETS": {
-      "classification": "catalogue",
+    "src/components/credit-repair/PaymentTimingOptimizer.tsx: cards": {
+      "classification": "fabrication",
       "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "useState initialiser holding the reader's cards, with no request in the file. Timing advice is computed from balances and statement dates nobody read."
+    },
+    "src/components/credit-repair/UtilizationOptimizer.tsx: cards": {
+      "classification": "fabrication",
+      "offline": true,
+      "why": "useState initialiser holding the reader's cards, with no request in the file. The twin of PaymentTimingOptimizer; both feed utilisation advice from invented balances."
     },
     "src/components/documents/DocumentUpload.tsx: STEPS": {
       "classification": "catalogue",
@@ -266,6 +306,21 @@
       "classification": "catalogue",
       "offline": true,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+    },
+    "src/components/landing/AreaExplorer.tsx: AREAS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Landing page copy: what each product area offers."
+    },
+    "src/components/landing/StartWithYourQuestion.tsx: PATHS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Landing page copy: example questions and where they lead."
+    },
+    "src/components/landing/YearWithFynvita.tsx: MOMENTS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Landing page copy: an illustrative year, not presented as the reader's data."
     },
     "src/components/onboarding/ImpactCalculator.tsx: scoreRangeValues": {
       "classification": "catalogue",
@@ -311,36 +366,6 @@
       "classification": "catalogue",
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/credit-builder/freeze/page.tsx: bureaus": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "The three credit bureaus and their contact routes. A fixed, public list — Experian, Equifax, TransUnion — not a claim about the caller. The file makes three real requests for the freeze actions themselves."
-    },
-    "src/app/dashboard/chat/page.tsx: messages": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "A single opening greeting from the assistant listing what it can help with, seeded into the transcript. An opening line, not a fabricated conversation history; the file makes a real request for every subsequent turn. Same verdict as mobile's INITIAL_MESSAGES."
-    },
-    "src/app/tax/scenarios/page.tsx: scenarios": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "Named what-if templates (Baseline, \"Max 401(k)\" at 13000, \"Max All Retirement\") that the reader edits. Scenario PRESETS, not a statement about this person's taxes — the figures are contribution limits, not their contributions."
-    },
-    "src/components/credit-repair/PaymentTimingOptimizer.tsx: cards": {
-      "classification": "fabrication",
-      "offline": true,
-      "why": "useState initialiser holding the reader's cards, with no request in the file. Timing advice is computed from balances and statement dates nobody read."
-    },
-    "src/components/credit-repair/UtilizationOptimizer.tsx: cards": {
-      "classification": "fabrication",
-      "offline": true,
-      "why": "useState initialiser holding the reader's cards, with no request in the file. The twin of PaymentTimingOptimizer; both feed utilisation advice from invented balances."
-    },
-    "src/app/credit-builder/mix/page.tsx: MIX_GUIDANCE": {
-      "classification": "catalogue",
-      "offline": false,
-      "why": "Our published guidance on a healthy credit mix — the ideal count per category, plus which credit_accounts.account_type values map to each row, plus icon and colour. Identical for every reader and therefore not a claim about anyone. The `current` counts that sit beside it ARE per-reader and are now counted from the accounts hook, not stated here."
     }
   }
 }

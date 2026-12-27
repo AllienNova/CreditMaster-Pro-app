@@ -1,12 +1,14 @@
 "use client";
 
+import { Fragment, useState } from "react";
 import Link from "next/link";
-import { useState } from "react";
 import Footer from "@/components/ui/Footer";
 import {
   pricingTiers,
   addOns,
   comparisonFeatures,
+  COMING_SOON_PLANS,
+  PLAN_NOTES,
   competitorComparison,
 } from "@/lib/pricing";
 
@@ -19,33 +21,33 @@ export default function PricingPage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-white via-gray-50 to-emerald-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
       {/* Navigation */}
-      <nav className="fixed top-0 w-full z-50 bg-white dark:bg-slate-900/80 backdrop-blur-xl border-b border-gray-200 dark:border-slate-700/50">
+      <nav className="fixed top-0 w-full z-50 bg-white dark:bg-slate-900/90 backdrop-blur-xl border-b border-gray-200 dark:border-slate-700/50">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="flex justify-between items-center h-14">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-md bg-gradient-to-br from-emerald-500 to-blue-500 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-md bg-emerald-700 flex items-center justify-center">
                 <span className="text-white font-bold text-sm">F</span>
               </div>
-              <span className="text-xl font-semibold text-gray-900 dark:text-white tracking-tight">
+              <span className="text-lg font-semibold text-gray-900 dark:text-white tracking-tight">
                 Fynvita
               </span>
             </Link>
             <div className="hidden md:flex items-center gap-8">
               <Link
                 href="/credit"
-                className="text-sm text-gray-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                className="text-sm text-gray-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
               >
                 Credit Health
               </Link>
               <Link
                 href="/financial-hub"
-                className="text-sm text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                className="text-sm text-gray-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
               >
                 Financial Wellness
               </Link>
               <Link
                 href="/invest"
-                className="text-sm text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                className="text-sm text-gray-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
               >
                 Investment Intelligence
               </Link>
@@ -59,13 +61,13 @@ export default function PricingPage() {
             <div className="flex items-center gap-4">
               <Link
                 href="/auth/login"
-                className="text-sm text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+                className="text-sm text-gray-700 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white transition-colors"
               >
                 Sign In
               </Link>
               <Link
                 href="/auth/signup"
-                className="text-sm bg-gradient-to-r from-emerald-500 to-blue-500 text-white px-5 py-2 rounded-lg hover:from-emerald-600 hover:to-blue-600 transition-all"
+                className="text-sm font-semibold bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-lg transition-colors"
               >
                 Get Started
               </Link>
@@ -77,49 +79,54 @@ export default function PricingPage() {
       {/* Hero Section */}
       <section className="pt-32 pb-12">
         <div className="max-w-[1200px] mx-auto px-6 text-center">
-          <div className="inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-blue-50 dark:from-emerald-950/40 dark:to-blue-950/40 text-gray-700 dark:text-slate-200 px-5 py-2.5 rounded-full text-sm font-semibold mb-8 border border-emerald-100 dark:border-emerald-800">
+          <div className="inline-flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 px-5 py-2 rounded-full text-sm font-semibold mb-8 border border-emerald-200 dark:border-emerald-800">
             <span>Simple, Transparent Pricing</span>
           </div>
-          <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold text-gray-900 dark:text-white tracking-tight leading-[1.05] mb-6">
-            Invest in your
-            <br />
-            <span className="bg-gradient-to-r from-emerald-600 to-blue-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-white tracking-tight leading-[1.06] mb-6">
+            Invest in your{" "}
+            <span className="text-emerald-700 dark:text-emerald-400">
               financial vitality.
             </span>
           </h1>
-          <p className="text-xl sm:text-2xl text-gray-600 dark:text-slate-300 max-w-3xl mx-auto leading-relaxed mb-4">
-            The only platform combining credit health, financial wellness, and
-            investment intelligence.
+          <p className="text-base sm:text-md text-gray-700 dark:text-slate-300 max-w-3xl mx-auto leading-relaxed mb-4">
+            Credit, money, investing, student loans and taxes in one place,
+            with an AI coach across all of it.
           </p>
-          <p className="text-lg text-emerald-600 dark:text-emerald-400 font-semibold mb-8">
-            Start free, upgrade when you&apos;re ready. All paid plans include a
-            14-day free trial.
+          <p className="text-base text-emerald-700 dark:text-emerald-400 font-semibold mb-8">
+            Start free, upgrade when you&apos;re ready. Every plan includes every
+            tool — plans differ in monthly AI credits.
           </p>
 
           {/* Billing Toggle */}
           <div className="flex items-center justify-center gap-4 mb-4">
             <button
+              type="button"
               onClick={() => setBillingCycle("monthly")}
-              className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all ${billingCycle === "monthly" ? "bg-gray-900 text-white" : "bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-600"}`}
+              className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                billingCycle === "monthly"
+                  ? "bg-gray-900 text-white"
+                  : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 border border-gray-300 dark:border-slate-600"
+              }`}
             >
               Monthly
             </button>
             <button
+              type="button"
               onClick={() => setBillingCycle("annual")}
-              className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all ${
+              className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
                 billingCycle === "annual"
-                  ? "bg-gradient-to-r from-emerald-500 to-blue-500 text-white"
-                  : "bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-600"
+                  ? "bg-emerald-700 text-white"
+                  : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 border border-gray-300 dark:border-slate-600"
               }`}
             >
               Annual
-              <span className="ml-2 text-xs bg-white dark:bg-slate-800/20 px-2 py-0.5 rounded-full">
-                Save 20%
+              <span className="ml-2 text-xs bg-emerald-900/40 px-2 py-0.5 rounded-full">
+                Save up to 18%
               </span>
             </button>
           </div>
-          <p className="text-sm text-gray-500 dark:text-slate-400">
-            <strong className="text-emerald-600 dark:text-emerald-400">
+          <p className="text-sm text-gray-600 dark:text-slate-400">
+            <strong className="text-emerald-700 dark:text-emerald-400">
               Start free
             </strong>{" "}
             — upgrade or cancel anytime.
@@ -129,8 +136,8 @@ export default function PricingPage() {
 
       {/* Pricing Cards */}
       <section className="py-12">
-        <div className="max-w-[1600px] mx-auto px-6">
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 xl:gap-3">
+        <div className="max-w-[1440px] mx-auto px-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             {pricingTiers.map((tier) => {
               const displayPrice =
                 billingCycle === "monthly"
@@ -142,19 +149,19 @@ export default function PricingPage() {
               return (
                 <div
                   key={tier.id}
-                  className={`relative rounded-xl p-6 xl:p-4 2xl:p-8 flex flex-col min-w-0 ${
+                  className={`relative rounded-xl p-6 flex flex-col min-w-0 ${
                     isPopular
-                      ? "bg-gradient-to-br from-gray-900 to-slate-800 text-white scale-[1.02] shadow-xl ring-2 ring-emerald-500/30 lg:-mt-4 lg:mb-4"
-                      : "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 shadow-sm hover:shadow-md transition-all hover:border-emerald-200 dark:hover:border-emerald-700"
+                      ? "bg-gray-900 text-white shadow-xl ring-2 ring-emerald-500"
+                      : "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 shadow-sm"
                   }`}
                 >
                   {tier.badge && (
-                    <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                    <div className="mb-3">
                       <span
-                        className={`px-4 py-1.5 rounded-full text-xs font-bold shadow-lg ${
+                        className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${
                           isPopular
-                            ? "bg-gradient-to-r from-emerald-500 to-blue-500 text-white"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-emerald-700 text-white"
+                            : "bg-amber-100 text-amber-900"
                         }`}
                       >
                         {tier.badge}
@@ -162,14 +169,14 @@ export default function PricingPage() {
                     </div>
                   )}
 
-                  <div className="mb-6">
+                  <div className="mb-5">
                     <h3
-                      className={`text-2xl xl:text-lg 2xl:text-2xl font-bold mb-1 ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
+                      className={`text-lg font-bold mb-1 ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
                     >
                       {tier.name}
                     </h3>
                     <p
-                      className={`text-sm ${isPopular ? "text-gray-300" : "text-gray-600 dark:text-slate-400"}`}
+                      className={`text-sm ${isPopular ? "text-gray-200" : "text-gray-600 dark:text-slate-300"}`}
                     >
                       {tier.description}
                     </p>
@@ -179,14 +186,14 @@ export default function PricingPage() {
                     <div className="flex items-baseline mb-1 min-w-0">
                       {isFree ? (
                         <span
-                          className={`text-4xl xl:text-2xl 2xl:text-4xl font-bold tracking-tight ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
+                          className={`text-2xl font-bold tracking-tight tabular-nums ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
                         >
                           $0
                         </span>
                       ) : (
                         <>
                           <span
-                            className={`text-4xl xl:text-2xl 2xl:text-4xl font-bold tracking-tight ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
+                            className={`text-2xl font-bold tracking-tight tabular-nums ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
                           >
                             $
                             {billingCycle === "monthly"
@@ -194,7 +201,7 @@ export default function PricingPage() {
                               : displayPrice.toFixed(0)}
                           </span>
                           <span
-                            className={`text-lg ml-1 ${isPopular ? "text-gray-400" : "text-gray-500 dark:text-slate-400"}`}
+                            className={`text-sm ml-1 ${isPopular ? "text-gray-300" : "text-gray-600 dark:text-slate-300"}`}
                           >
                             /mo
                           </span>
@@ -203,19 +210,16 @@ export default function PricingPage() {
                     </div>
                     {!isFree && billingCycle === "annual" && (
                       <p
-                        className={`text-sm ${isPopular ? "text-emerald-300" : "text-emerald-600"}`}
+                        className={`text-xs ${isPopular ? "text-emerald-300" : "text-emerald-700 dark:text-emerald-400"}`}
                       >
                         ${tier.annualPrice.toFixed(0)} billed annually (save $
                         {(tier.priceNumber * 12 - tier.annualPrice).toFixed(0)})
                       </p>
                     )}
-                    <div className={`mt-2 flex items-center gap-1.5 ${isPopular ? "text-emerald-300" : "text-emerald-600 dark:text-emerald-400"}`}>
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
-                      </svg>
-                      <span className="text-sm font-bold">
-                        {tier.creditsPerMonth.toLocaleString()} credits/mo
-                      </span>
+                    <div
+                      className={`mt-2 text-sm font-bold ${isPopular ? "text-emerald-300" : "text-emerald-700 dark:text-emerald-400"}`}
+                    >
+                      {tier.creditsPerMonth.toLocaleString()} credits/mo
                     </div>
                   </div>
 
@@ -223,7 +227,7 @@ export default function PricingPage() {
                     {tier.features.slice(0, 8).map((feature, idx) => (
                       <li key={idx} className="flex items-start">
                         <svg
-                          className={`w-5 h-5 mr-2 mt-0.5 flex-shrink-0 ${isPopular ? "text-emerald-400" : "text-emerald-500"}`}
+                          className={`w-4 h-4 mr-2 mt-0.5 flex-shrink-0 ${isPopular ? "text-emerald-400" : "text-emerald-700 dark:text-emerald-400"}`}
                           fill="currentColor"
                           viewBox="0 0 20 20"
                         >
@@ -234,7 +238,7 @@ export default function PricingPage() {
                           />
                         </svg>
                         <span
-                          className={`text-sm ${isPopular ? "text-gray-200" : "text-gray-700 dark:text-slate-300"} ${feature.startsWith("Everything") ? "font-semibold" : ""}`}
+                          className={`text-sm ${isPopular ? "text-gray-200" : "text-gray-700 dark:text-slate-300"}`}
                         >
                           {feature}
                         </span>
@@ -242,53 +246,26 @@ export default function PricingPage() {
                     ))}
                     {tier.features.length > 8 && (
                       <li
-                        className={`text-sm ${isPopular ? "text-gray-400" : "text-gray-500 dark:text-slate-400"} pl-7`}
+                        className={`text-sm ${isPopular ? "text-gray-300" : "text-gray-600 dark:text-slate-300"} pl-6`}
                       >
                         +{tier.features.length - 8} more features
                       </li>
                     )}
                   </ul>
 
-                  {/* Excluded features for Free tier */}
-                  {tier.excludedFeatures &&
-                    tier.excludedFeatures.length > 0 && (
-                      <div className="mb-6 pt-4 border-t border-gray-200 dark:border-slate-600">
-                        <p className="text-xs text-gray-500 dark:text-slate-400 mb-2">
-                          Not included:
-                        </p>
-                        <ul className="space-y-1">
-                          {tier.excludedFeatures
-                            .slice(0, 3)
-                            .map((feature, idx) => (
-                              <li
-                                key={idx}
-                                className="flex items-center text-xs text-gray-400 dark:text-slate-500"
-                              >
-                                <svg
-                                  className="w-4 h-4 mr-1.5 text-gray-300"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth="2"
-                                    d="M6 18L18 6M6 6l12 12"
-                                  />
-                                </svg>
-                                {feature}
-                              </li>
-                            ))}
-                        </ul>
-                      </div>
-                    )}
-
                   <Link
                     href={
-                      isFree ? "/auth/signup" : "/auth/signup?plan=" + tier.id
+                      isFree || COMING_SOON_PLANS.has(tier.id)
+                        ? "/auth/signup"
+                        : "/auth/signup?plan=" + tier.id
                     }
-                    className={`block w-full py-3.5 px-6 rounded-lg font-bold text-center transition-all ${isPopular ? "bg-white text-gray-900 hover:bg-gray-100" : isFree ? "bg-gray-100 text-gray-900 dark:text-white hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600" : "bg-gradient-to-r from-emerald-500 to-blue-500 text-white hover:from-emerald-600 hover:to-blue-600"}`}
+                    className={`block w-full py-3 px-4 rounded-lg font-semibold text-sm text-center transition-colors ${
+                      isPopular
+                        ? "bg-white text-gray-900 hover:bg-gray-100"
+                        : isFree
+                          ? "bg-gray-100 text-gray-900 dark:text-white hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"
+                          : "bg-emerald-700 text-white hover:bg-emerald-800"
+                    }`}
                   >
                     {tier.cta}
                   </Link>
@@ -297,269 +274,78 @@ export default function PricingPage() {
             })}
           </div>
 
-          {/* Trust Signals */}
-          <div className="mt-12 text-center">
-            <div className="flex flex-wrap justify-center items-center gap-8 text-sm text-gray-500 dark:text-slate-400">
-              <div className="flex items-center gap-2">
-                <svg
-                  className="w-5 h-5 text-emerald-500"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>256-bit encryption at rest</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <svg
-                  className="w-5 h-5 text-blue-500"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>Encrypted in transit &amp; at rest</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <svg
-                  className="w-5 h-5 text-blue-500"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" />
-                  <path
-                    fillRule="evenodd"
-                    d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>GDPR & CCPA compliant</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <svg
-                  className="w-5 h-5 text-amber-500"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                </svg>
-                <span>Free plan, no card required</span>
-              </div>
-            </div>
+          <div className="mt-10 max-w-3xl mx-auto grid gap-2 text-sm text-gray-700 dark:text-slate-300">
+            <p>{PLAN_NOTES.credits}</p>
+            <p>{PLAN_NOTES.bureaus}</p>
+            <p>{PLAN_NOTES.family}</p>
+            <p>
+              Paid plans are billed when you subscribe; cancel anytime and keep
+              access until the end of the billing period.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Competitor Comparison Section */}
-      <section className="py-20 bg-gradient-to-b from-gray-900 to-gray-800">
-        <div className="max-w-[1200px] mx-auto px-6">
+      {/* Everything included */}
+      <section className="py-20 bg-gray-900 text-white">
+        <div className="max-w-[1100px] mx-auto px-6">
           <div className="text-center mb-12">
-            <div className="inline-flex items-center gap-2 bg-white/10 dark:bg-slate-800/10 text-white px-4 py-2 rounded-full text-sm font-medium mb-6">
-              <span>Why Choose Fynvita?</span>
-            </div>
-            <h2 className="text-4xl sm:text-5xl font-bold text-white tracking-tight mb-4">
-              See how we compare.
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight mb-4">
+              Everything included.
             </h2>
-            <p className="text-xl text-gray-400 dark:text-slate-500 max-w-2xl mx-auto">
-              The only platform that combines credit repair, financial wellness,
-              AND investment intelligence.
+            <p className="text-base sm:text-md text-slate-300 max-w-2xl mx-auto">
+              Every plan includes every tool. Plans differ only in monthly AI
+              credits and number of members.
             </p>
           </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-gray-700">
-                  <th className="text-left py-4 pr-4 font-medium text-gray-400 dark:text-slate-500 text-sm">
-                    Feature
-                  </th>
-                  <th className="text-center py-4 px-6">
-                    <div className="flex flex-col items-center">
-                      <div className="w-8 h-8 rounded-md bg-gradient-to-br from-emerald-500 to-blue-500 flex items-center justify-center mb-1">
-                        <span className="text-white font-bold text-sm">F</span>
-                      </div>
-                      <span className="font-bold text-white">Fynvita Pro</span>
-                      <span className="text-emerald-400 text-sm font-semibold">
-                        $99.99/mo
-                      </span>
-                    </div>
-                  </th>
-                  <th className="text-center py-4 px-6">
-                    <div className="flex flex-col items-center">
-                      <div className="w-8 h-8 rounded-md bg-green-600 flex items-center justify-center mb-1">
-                        <span className="text-white font-bold text-sm">CK</span>
-                      </div>
-                      <span className="font-medium text-gray-300">
-                        Credit Karma
-                      </span>
-                      <span className="text-gray-500 dark:text-slate-400 text-sm">
-                        Free
-                      </span>
-                    </div>
-                  </th>
-                  <th className="text-center py-4 px-6">
-                    <div className="flex flex-col items-center">
-                      <div className="w-8 h-8 rounded-md bg-orange-500 flex items-center justify-center mb-1">
-                        <span className="text-white font-bold text-sm">RM</span>
-                      </div>
-                      <span className="font-medium text-gray-300">
-                        Rocket Money
-                      </span>
-                      <span className="text-gray-500 dark:text-slate-400 text-sm">
-                        $6-14/mo
-                      </span>
-                    </div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="text-sm">
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">
-                    Credit Bureaus Monitored
-                  </td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">All 3</span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-gray-500 dark:text-slate-400">
-                    2 of 3
-                  </td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">
-                    AI Dispute Letters
-                  </td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">
-                      Unlimited
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">Bill Negotiation</td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">
-                      Included (no fees)
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                  <td className="py-4 px-6 text-center text-amber-400">
-                    35-60% of savings
-                  </td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">Subscription Cancellation</td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">
-                      AI-Assisted
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                  <td className="py-4 px-6 text-center text-amber-400">
-                    Manual assist
-                  </td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">Auto Loan Comparison</td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">
-                      Pre-Approval Odds
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-emerald-400">Basic offers</td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">Investment Tools</td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">
-                      Full Suite
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">
-                    Student Loan Optimization
-                  </td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">Complete</span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-gray-500 dark:text-slate-400">
-                    Basic
-                  </td>
-                  <td className="py-4 px-6 text-center text-red-400">None</td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">
-                    24/7 AI Financial Coach
-                  </td>
-                  <td className="py-4 px-6 text-center">
-                    <CheckIcon className="text-emerald-400" />
-                  </td>
-                  <td className="py-4 px-6 text-center">
-                    <XIcon className="text-red-400" />
-                  </td>
-                  <td className="py-4 px-6 text-center">
-                    <XIcon className="text-red-400" />
-                  </td>
-                </tr>
-                <tr className="border-b border-gray-700/50">
-                  <td className="py-4 pr-4 text-gray-300">Hidden Fees</td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">None</span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-amber-400">
-                    Product ads
-                  </td>
-                  <td className="py-4 px-6 text-center text-amber-400">
-                    Success fees
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-4 pr-4 text-gray-300">Your Data is...</td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="text-emerald-400 font-bold">
-                      Protected
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-center text-amber-400">
-                    Monetized
-                  </td>
-                  <td className="py-4 px-6 text-center text-gray-500 dark:text-slate-400">
-                    Protected
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div className="grid md:grid-cols-3 gap-6">
+            {[
+              {
+                title: "Credit & AI coach",
+                items: [
+                  "Experian, Equifax & TransUnion monitoring",
+                  "AI dispute, goodwill & pay-for-delete letters",
+                  "AI chat and financial coach",
+                  "Identity & dark-web monitoring",
+                ],
+              },
+              {
+                title: "Money",
+                items: [
+                  "Bank linking with Plaid",
+                  "Budgets, bills, goals & cash flow",
+                  "Debt payoff plans & bill negotiation scripts",
+                  "Family dashboard & shared goals",
+                ],
+              },
+              {
+                title: "Invest, loans & tax",
+                items: [
+                  "Live brokerage trading & fractional shares",
+                  "Paper trading, backtests & AI signals",
+                  "Student loan agent (PSLF & IDR)",
+                  "Tax calendar & documents",
+                ],
+              },
+            ].map((col) => (
+              <div
+                key={col.title}
+                className="rounded-xl bg-white/5 border border-white/10 p-6"
+              >
+                <h3 className="text-lg font-bold text-emerald-400 mb-4">
+                  {col.title}
+                </h3>
+                <ul className="space-y-2 text-slate-200 text-sm">
+                  {col.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
-
-          <div className="mt-10 text-center">
-            <p className="text-gray-400 dark:text-slate-500 mb-6 text-lg">
-              Credit Karma shows you credit. Rocket Money helps you budget.
-              <br />
-              <strong className="text-white">
-                Only Fynvita transforms your complete financial life.
-              </strong>
-            </p>
-            <Link
-              href="/auth/signup?plan=pro"
-              className="inline-block bg-gradient-to-r from-emerald-500 to-blue-500 text-white px-8 py-4 rounded-lg font-bold hover:from-emerald-600 hover:to-blue-600 transition-all"
-            >
-              Start Your Free Trial
-            </Link>
-          </div>
+          <p className="mt-8 text-center text-slate-300 text-sm">
+            Plus the AI financial coach on web, iOS and Android.
+          </p>
         </div>
       </section>
 
@@ -567,11 +353,11 @@ export default function PricingPage() {
       <section className="py-20 bg-white dark:bg-slate-900">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="text-center mb-12">
-            <h2 className="text-4xl font-bold text-gray-900 dark:text-white tracking-tight mb-4">
-              Enhance your plan with add-ons.
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white tracking-tight mb-4">
+              Add-ons and credit packs.
             </h2>
-            <p className="text-xl text-gray-600 dark:text-slate-300">
-              Customize your experience with powerful extras.
+            <p className="text-base sm:text-md text-gray-600 dark:text-slate-300">
+              Need more AI credits? Add a monthly bundle or buy a one-time pack.
             </p>
           </div>
 
@@ -579,26 +365,23 @@ export default function PricingPage() {
             {addOns.map((addon) => (
               <div
                 key={addon.id}
-                className="bg-gray-50 dark:bg-slate-800 rounded-xl p-6 border border-gray-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all hover:shadow-md"
+                className="bg-gray-50 dark:bg-slate-800 rounded-xl p-6 border border-gray-200 dark:border-slate-700"
               >
                 <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
                   {addon.name}
                 </h3>
-                <p className="text-gray-600 dark:text-slate-400 text-sm mb-4">
+                <p className="text-gray-600 dark:text-slate-300 text-sm mb-4">
                   {addon.description}
                 </p>
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl font-bold text-gray-900 dark:text-white">
+                  <span className="text-lg font-bold text-gray-900 dark:text-white">
                     ${addon.price}
-                    <span className="text-sm font-normal text-gray-500 dark:text-slate-400">
-                      /mo
+                    <span className="text-sm font-normal text-gray-600 dark:text-slate-300">
+                      {addon.oneTime ? " once" : "/mo"}
                     </span>
                   </span>
-                  <span className="text-xs text-gray-500 dark:text-slate-400">
-                    For:{" "}
-                    {addon.availableFor
-                      .map((t) => t.charAt(0).toUpperCase() + t.slice(1))
-                      .join(", ")}
+                  <span className="text-xs text-gray-600 dark:text-slate-300">
+                    All plans
                   </span>
                 </div>
               </div>
@@ -612,8 +395,9 @@ export default function PricingPage() {
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="text-center mb-12">
             <button
+              type="button"
               onClick={() => setShowComparison(!showComparison)}
-              className="inline-flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+              className="inline-flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-semibold hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors"
             >
               {showComparison ? "Hide" : "Show"} detailed feature comparison
               <svg
@@ -634,10 +418,10 @@ export default function PricingPage() {
 
           {showComparison && (
             <div className="overflow-x-auto">
-              <table className="w-full bg-white dark:bg-slate-800 rounded-xl overflow-hidden shadow-lg">
+              <table className="w-full bg-white dark:bg-slate-900 rounded-xl overflow-hidden shadow-sm border border-gray-200 dark:border-slate-700">
                 <thead>
                   <tr className="bg-gray-100 dark:bg-slate-800">
-                    <th className="text-left py-4 px-6 font-medium text-gray-600 dark:text-slate-300 text-sm">
+                    <th className="text-left py-4 px-6 font-medium text-gray-700 dark:text-slate-300 text-sm">
                       Feature
                     </th>
                     <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
@@ -646,23 +430,26 @@ export default function PricingPage() {
                     <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
                       Standard
                     </th>
-                    <th className="text-center py-4 px-4 font-bold text-emerald-600">
+                    <th className="text-center py-4 px-4 font-bold text-emerald-700 dark:text-emerald-400">
                       Pro
                     </th>
                     <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
+                      Family Duo
+                    </th>
+                    <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
                       Family
+                    </th>
+                    <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
+                      Family Plus
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {comparisonFeatures.map((category, catIdx) => (
-                    <>
-                      <tr
-                        key={`cat-${catIdx}`}
-                        className="bg-gray-50 dark:bg-slate-900"
-                      >
+                    <Fragment key={`cat-${catIdx}`}>
+                      <tr className="bg-gray-50 dark:bg-slate-800/60">
                         <td
-                          colSpan={5}
+                          colSpan={7}
                           className="py-3 px-6 font-bold text-gray-900 dark:text-white"
                         >
                           {category.category}
@@ -682,15 +469,21 @@ export default function PricingPage() {
                           <td className="py-3 px-4 text-center text-sm">
                             <FeatureValue value={feature.standard} />
                           </td>
-                          <td className="py-3 px-4 text-center text-sm bg-emerald-50/50">
+                          <td className="py-3 px-4 text-center text-sm bg-emerald-50/50 dark:bg-emerald-950/20">
                             <FeatureValue value={feature.pro} />
+                          </td>
+                          <td className="py-3 px-4 text-center text-sm">
+                            <FeatureValue value={feature.familyDuo} />
                           </td>
                           <td className="py-3 px-4 text-center text-sm">
                             <FeatureValue value={feature.family} />
                           </td>
+                          <td className="py-3 px-4 text-center text-sm">
+                            <FeatureValue value={feature.familyPlus} />
+                          </td>
                         </tr>
                       ))}
-                    </>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -703,7 +496,7 @@ export default function PricingPage() {
       <section className="py-20 dark:bg-slate-900">
         <div className="max-w-[800px] mx-auto px-6">
           <div className="text-center mb-12">
-            <h2 className="text-4xl font-bold text-gray-900 dark:text-white tracking-tight mb-4">
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white tracking-tight mb-4">
               Frequently asked questions.
             </h2>
           </div>
@@ -711,38 +504,42 @@ export default function PricingPage() {
           <div className="space-y-6">
             {[
               {
-                q: "How is Fynvita different from Credit Karma?",
-                a: "Credit Karma only monitors 2 of 3 credit bureaus and makes money by recommending financial products to you. Fynvita monitors ALL 3 bureaus, generates AI-powered dispute letters, includes investment tools, and has no hidden product recommendations. Your data stays private.",
+                q: "What are AI credits?",
+                a: "AI features — coach messages, dispute letters, credit analysis, trading signals and backtests — use credits. A coach message uses 15, a dispute letter 50. Your plan's credits reset every month, and you can top up with a credit pack anytime.",
               },
               {
-                q: "Why should I pay when Rocket Money has a free tier?",
-                a: "Rocket Money charges 35-60% of any money they save you through bill negotiation. With Fynvita Pro, bill negotiation assistance is INCLUDED at no extra cost. Plus, we offer credit repair, investment intelligence, and student loan optimization that Rocket Money doesn't have.",
+                q: "Which credit bureaus do you monitor?",
+                a: "All three: Experian, Equifax and TransUnion, on every plan.",
               },
               {
-                q: "What happens after my 14-day free trial?",
-                a: "After your trial, you'll be charged the subscription price for your selected plan. You can cancel anytime during the trial at no cost, and we'll send you a reminder before the trial ends.",
+                q: "Do you dispute items for me?",
+                a: "No. Fynvita is a self-service tool, not a credit repair organization. Our AI helps you draft dispute, goodwill and pay-for-delete letters; you review them and send them yourself. Results vary, and accurate, current information can't be removed from your report.",
+              },
+              {
+                q: "Is there a free trial?",
+                a: "The Free plan is free forever and includes every tool with 500 AI credits a month, so you can try everything before paying. Paid plans are billed when you subscribe and can be cancelled anytime.",
               },
               {
                 q: "Can I switch plans later?",
-                a: "Absolutely! You can upgrade or downgrade at any time. Upgrades take effect immediately, while downgrades apply at the start of your next billing cycle.",
+                a: "Yes. You can change or cancel your plan anytime from Billing. Cancelling keeps your access until the end of the current billing period.",
               },
               {
                 q: "Is my financial data secure?",
-                a: "Yes. We encrypt your data in transit and at rest, and we support your GDPR and CCPA rights to access, export and delete it. We never sell your personal data or use it for advertising.",
+                a: "We encrypt your data in transit and at rest, bank connections are read-only through Plaid, and you can export or delete your data anytime. We never sell your personal data or use it for advertising.",
               },
               {
-                q: "What makes the Family plan worth it?",
-                a: "The Family plan covers up to 5 household members at a fraction of the cost of individual Pro subscriptions. Plus, you get exclusive features like a family dashboard, shared goals, kids' financial education, and a dedicated account manager.",
+                q: "How do Family plans work?",
+                a: "Invite members from Settings. Each member gets a private dashboard and their own credit monitoring, and you can share goals and see a family dashboard. Family Duo covers 2 people, Family 3 and Family Plus 5.",
               },
             ].map((faq, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-100 dark:border-slate-700"
+                className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-slate-700"
               >
                 <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-3">
                   {faq.q}
                 </h3>
-                <p className="text-gray-600 dark:text-slate-400 leading-relaxed">
+                <p className="text-gray-600 dark:text-slate-300 leading-relaxed">
                   {faq.a}
                 </p>
               </div>
@@ -752,26 +549,26 @@ export default function PricingPage() {
       </section>
 
       {/* Final CTA */}
-      <section className="py-24 bg-gradient-to-r from-emerald-600 to-blue-600">
+      <section className="py-24 bg-slate-900 text-white">
         <div className="max-w-[800px] mx-auto px-6 text-center">
-          <h2 className="text-4xl sm:text-5xl font-bold text-white tracking-tight mb-6">
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight mb-6">
             Ready for complete financial vitality?
           </h2>
-          <p className="text-xl text-white/80 mb-8">
+          <p className="text-base sm:text-md text-slate-300 mb-8">
             Start free and see where your money and credit stand in minutes.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link
               href="/auth/signup"
-              className="inline-block bg-white text-gray-900 dark:text-white px-8 py-4 rounded-lg font-bold hover:bg-gray-100 dark:hover:bg-slate-700 dark:bg-slate-800 transition-all"
+              className="inline-block bg-emerald-700 hover:bg-emerald-800 text-white px-8 py-4 rounded-lg font-semibold transition-colors"
             >
-              Start Free Trial
+              Start Free
             </Link>
             <Link
-              href="/demo/asset-allocation"
-              className="inline-block bg-white/20 text-white border-2 border-white/30 px-8 py-4 rounded-lg font-bold hover:bg-white/30 dark:bg-slate-800/20 transition-all"
+              href="/features"
+              className="inline-block bg-white text-gray-900 px-8 py-4 rounded-lg font-semibold hover:bg-gray-100 transition-colors"
             >
-              Watch Demo
+              See all features
             </Link>
           </div>
         </div>
@@ -820,10 +617,14 @@ function XIcon({ className }: { className?: string }) {
 
 function FeatureValue({ value }: { value: boolean | string }) {
   if (value === true) {
-    return <CheckIcon className="text-emerald-500" />;
+    return (
+      <CheckIcon className="text-emerald-700 dark:text-emerald-400" />
+    );
   }
   if (value === false) {
-    return <XIcon className="text-gray-300" />;
+    return <XIcon className="text-gray-500 dark:text-slate-400" />;
   }
   return <span className="text-gray-700 dark:text-slate-200">{value}</span>;
 }
+
+void competitorComparison;

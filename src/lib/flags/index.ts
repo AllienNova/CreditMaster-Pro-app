@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { logger } from "@/lib/monitoring/logger";
 import type { FlagKey } from "./types";
 
 const CACHE_TTL_MS = 1_000;
@@ -35,4 +36,19 @@ export async function isFlagEnabled(key: FlagKey): Promise<boolean> {
   const value = data?.enabled ?? false;
   cache.set(key, { value, at: now() });
   return value;
+}
+
+/**
+ * Reads a flag that gates something unsafe to do by accident (vendor PII
+ * egress, live orders, bureau contact). Any read failure, including unset
+ * env, means off: the feature stays disabled rather than guessing.
+ */
+export async function isFlagEnabledFailClosed(key: FlagKey): Promise<boolean> {
+  try {
+    return await isFlagEnabled(key);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+    logger.error("feature flag read failed; treating as off", undefined, { flag: key, reason });
+    return false;
+  }
 }

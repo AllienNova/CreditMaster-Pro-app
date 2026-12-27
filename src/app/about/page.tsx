@@ -20,11 +20,11 @@ import Footer from "@/components/ui/Footer";
 export const metadata: Metadata = {
   title: "About Fynvita | Your Financial Vitality Platform",
   description:
-    "Learn about Fynvita, the industry-leading financial wellness platform combining AI-powered credit health, financial wellness, and investment intelligence.",
+    "Learn about Fynvita, a financial wellness app that brings credit, budgeting, investing, student loans and taxes together with an AI coach.",
   keywords: [
     "about fynvita",
     "financial wellness platform",
-    "credit repair company",
+    "credit monitoring",
     "ai financial advisor",
     "investment intelligence",
     "fintech company",
@@ -125,7 +125,7 @@ const values = [
     ),
     title: "Continuous Learning",
     description:
-      "Our AI systems learn and improve continuously, ensuring you always receive the most relevant and effective guidance.",
+      "Recommendations adapt to your own accounts, goals and progress, so guidance gets more specific as you use Fynvita.",
   },
 ];
 
@@ -135,7 +135,7 @@ const platformFeatures = [
     title: "Credit Health",
     subtitle: "Monitor. Repair. Optimize.",
     description:
-      "Real-time monitoring across all three bureaus, AI-powered dispute letters, and strategic credit building plans.",
+      "Three-bureau monitoring, AI-drafted dispute letters you send yourself, identity protection and credit building plans.",
     gradient: "from-emerald-500 to-teal-600",
     icon: (
       <svg
@@ -157,7 +157,7 @@ const platformFeatures = [
     title: "Financial Wellness",
     subtitle: "Budget. Save. Thrive.",
     description:
-      "Smart budgeting that learns your patterns, automated savings goals, and personalized debt payoff strategies.",
+      "Smart budgeting that learns your patterns, savings goals, and personalized debt payoff strategies.",
     gradient: "from-blue-500 to-blue-600",
     icon: (
       <svg
@@ -179,7 +179,7 @@ const platformFeatures = [
     title: "Investment Intelligence",
     subtitle: "Analyze. Grow. Prosper.",
     description:
-      "Portfolio analytics with institutional-grade insights, risk assessment, and AI-powered market intelligence.",
+      "Portfolio analytics, risk assessment, AI research, live trading and a paper-trading lab.",
     gradient: "from-blue-600 to-blue-600",
     icon: (
       <svg
@@ -203,7 +203,7 @@ const platformFeatures = [
 const securityFeatures = [
   { title: "Encryption at Rest", description: "256-bit AES encryption" },
   { title: "Read-Only Bank Access", description: "We can view, never move, your money" },
-  { title: "GDPR & CCPA Compliant", description: "Your data, your rights" },
+  { title: "Your Data Rights", description: "Export or delete your data anytime" },
   { title: "Zero Data Selling", description: "We never sell your information" },
 ];
 
@@ -236,9 +236,8 @@ export default function AboutPage() {
             </span>
           </h1>
           <p className="text-xl sm:text-2xl text-gray-600 dark:text-slate-300 max-w-3xl mx-auto leading-relaxed">
-            Fynvita is revolutionizing personal finance by combining AI-powered
-            credit health, financial wellness, and investment intelligence into
-            one seamless platform.
+            Fynvita brings credit, budgeting, investing, student loans and taxes
+            into one app, with an AI coach that sees how they connect.
           </p>
         </div>
       </section>
@@ -346,8 +345,8 @@ export default function AboutPage() {
               Powered by Advanced AI
             </h2>
             <p className="text-lg text-gray-400 dark:text-slate-500 max-w-2xl mx-auto">
-              Access to 300+ AI models including Claude, GPT, DeepSeek, and
-              Gemini, intelligently routed for optimal results.
+              Leading models including Claude, GPT, DeepSeek and Gemini, each
+              routed to the tasks it handles best.
             </p>
           </div>
 
@@ -372,9 +371,8 @@ export default function AboutPage() {
                 <h3 className="text-xl font-bold">Intelligent Model Routing</h3>
               </div>
               <p className="text-gray-400 dark:text-slate-500 leading-relaxed">
-                Our proprietary routing system automatically selects the best AI
-                model for each task, balancing speed, cost, and quality to
-                deliver optimal results every time.
+                Our routing layer picks a suitable model for each task,
+                balancing speed, cost and quality.
               </p>
             </div>
 
@@ -398,9 +396,9 @@ export default function AboutPage() {
                 <h3 className="text-xl font-bold">Multi-Model Consensus</h3>
               </div>
               <p className="text-gray-400 dark:text-slate-500 leading-relaxed">
-                For critical financial decisions, we use multiple AI models to
-                cross-validate recommendations, ensuring you receive the most
-                accurate and reliable guidance.
+                For some important analyses, more than one model is asked and
+                the answers are compared. AI can still be wrong, so you review
+                before acting.
               </p>
             </div>
 
@@ -424,9 +422,8 @@ export default function AboutPage() {
                 <h3 className="text-xl font-bold">Continuous Learning</h3>
               </div>
               <p className="text-gray-400 dark:text-slate-500 leading-relaxed">
-                Our AI systems continuously learn from anonymized patterns to
-                improve recommendations, adapting to changing regulations and
-                market conditions.
+                Guidance adapts to your own accounts, goals and progress over
+                time. We don&apos;t train models on your personal data.
               </p>
             </div>
 
@@ -567,7 +564,7 @@ export default function AboutPage() {
               href="/auth/signup"
               className="inline-flex items-center justify-center px-8 py-4 text-lg font-semibold text-white bg-gradient-to-r from-emerald-500 to-blue-500 rounded-full hover:from-emerald-600 hover:to-blue-600 transition-all shadow-lg hover:shadow-xl"
             >
-              Start Free Trial
+              Start Free
               <svg
                 className="w-5 h-5 ml-2"
                 fill="none"

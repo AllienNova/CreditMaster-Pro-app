@@ -14,19 +14,19 @@ const faqs = [
     category: "general",
     question: "What is Fynvita?",
     answer:
-      "Fynvita is your complete financial health platform. We combine AI-powered credit repair, financial wellness tools, and investment intelligence to help you achieve total financial vitality. We identify errors on your credit reports, help you manage your finances, and guide your investment decisions.",
+      "Fynvita brings your credit, budget, investments, student loans and taxes into one app with an AI coach. It helps you spot possible errors on your credit report and draft dispute letters, manage your money, and research investments. Fynvita is a self-service tool — not a credit repair organization or an investment adviser.",
   },
   {
     category: "general",
-    question: "How does the credit repair process work?",
+    question: "How does disputing work in Fynvita?",
     answer:
-      "Our AI analyzes your credit reports from all three bureaus, identifies negative items that may be inaccurate or outdated, generates professional dispute letters, and tracks the progress of your disputes until resolution.",
+      "Fynvita reads your reports from Experian, Equifax and TransUnion, flags items that may be inaccurate or outdated, and drafts dispute letters for you. You review each letter and send it yourself, then track responses in the app.",
   },
   {
     category: "general",
     question: "How long does it take to see results?",
     answer:
-      "Most users see their first results within 30-45 days, which is the time credit bureaus have to respond to disputes. Significant score improvements typically occur within 3-6 months of consistent effort.",
+      "Credit bureaus generally have 30 days (sometimes 45) to investigate a dispute. Outcomes vary: accurate, current information can't be removed, and we can't promise any change to your score.",
   },
   {
     category: "disputes",
@@ -38,7 +38,7 @@ const faqs = [
     category: "disputes",
     question: "What types of items can be disputed?",
     answer:
-      "You can dispute late payments, collections, charge-offs, bankruptcies, inquiries, and any inaccurate information on your credit report. Our AI helps identify which items have the best chance of removal.",
+      "You can dispute late payments, collections, charge-offs, bankruptcies, inquiries, and any inaccurate information on your credit report. Our AI helps you identify which items may be inaccurate.",
   },
   {
     category: "disputes",
@@ -50,7 +50,7 @@ const faqs = [
     category: "billing",
     question: "What plans do you offer?",
     answer:
-      "We offer three plans: Basic ($29/month) for essential features, Premium ($79/month) for advanced AI tools and priority support, and Enterprise ($199/month) for unlimited disputes and dedicated account management.",
+      "Every plan includes every tool; plans differ in monthly AI credits. Free ($0, 500 credits), Standard ($29.99/month, 5,000 credits), Pro ($99.99/month, 15,000 credits), and Family Duo, Family and Family Plus for 2, 3 or 5 members. See the Pricing page for details.",
   },
   {
     category: "billing",
@@ -68,19 +68,19 @@ const faqs = [
     category: "account",
     question: "Is my personal information secure?",
     answer:
-      "Yes. Your data is encrypted in transit and at rest with 256-bit AES encryption, and we do not sell your personal information.",
+      "Yes. Your data is encrypted in transit and at rest, sensitive personal information is encrypted at the application level, and bank connections are read-only through Plaid. You can export or delete your data anytime.",
   },
   {
     category: "account",
     question: "How do I connect my credit bureaus?",
     answer:
-      "Go to Settings > Connected Accounts and follow the prompts to securely connect to Experian, Equifax, and TransUnion. You'll need to verify your identity to access your reports.",
+      "Go to Settings > Connected Accounts and follow the prompts to connect Experian, Equifax and TransUnion. You'll need to verify your identity to access your reports.",
   },
   {
     category: "account",
     question: "Can I use Fynvita on mobile?",
     answer:
-      "Yes! Our platform is fully responsive and works on any device. We also have native iOS and Android apps available for download.",
+      "Yes. Download the Fynvita app for iOS or Android, or use the web app on any phone, tablet or computer.",
   },
 ];
 

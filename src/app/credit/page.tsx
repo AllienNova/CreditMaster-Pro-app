@@ -30,7 +30,7 @@ export default function CreditPage() {
                 Credit
               </Link>
               <Link
-                href="/financial"
+                href="/financial-hub"
                 className="text-xs text-gray-600 hover:text-gray-900 dark:text-white dark:hover:text-white transition-colors"
               >
                 Financial
@@ -86,7 +86,7 @@ export default function CreditPage() {
             </span>
           </h1>
           <p className="text-xl text-gray-600 dark:text-slate-300 max-w-2xl mx-auto mb-8 leading-relaxed">
-            Monitor all three bureaus, automate disputes, and optimize your
+            Monitor all three bureaus, draft dispute letters with AI, and optimize your
             score with intelligent strategies that adapt to your unique
             situation.
           </p>
@@ -95,7 +95,7 @@ export default function CreditPage() {
               href="/auth/signup"
               className="text-lg bg-blue-600 text-white px-8 py-4 rounded-full hover:bg-blue-700 transition-colors font-medium"
             >
-              Start Free Trial
+              Start Free
             </Link>
             <Link
               href="#features"
@@ -120,11 +120,11 @@ export default function CreditPage() {
                 </div>
               </div>
               <h2 className="text-3xl font-semibold text-white mb-4">
-                Track Your Progress in Real-Time
+                Track Your Progress
               </h2>
               <p className="text-gray-400 dark:text-slate-500 max-w-lg mx-auto">
-                Watch your credit score improve as our AI identifies and
-                resolves negative items on your report.
+                See what&apos;s on your report, which items may be worth
+                disputing, and how your score changes over time.
               </p>
             </FadeIn>
           </div>
@@ -162,11 +162,11 @@ export default function CreditPage() {
                 </svg>
               </div>
               <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
-                Tri-Bureau Monitoring
+                Credit Monitoring
               </h3>
               <p className="text-gray-600 dark:text-slate-300 leading-relaxed">
-                Monitor Experian, Equifax, and TransUnion in one unified
-                dashboard. Get alerts for any changes instantly.
+                Monitor Experian, Equifax and TransUnion in one dashboard, with
+                alerts when something changes.
               </p>
             </div>
 
@@ -272,7 +272,7 @@ export default function CreditPage() {
                 Connect
               </h3>
               <p className="text-gray-600 dark:text-slate-300">
-                Securely connect your credit reports from all three bureaus.
+                Securely connect your reports from all three bureaus.
               </p>
             </div>
             <div className="text-center">
@@ -294,7 +294,7 @@ export default function CreditPage() {
                 Improve
               </h3>
               <p className="text-gray-600 dark:text-slate-300">
-                Watch your score climb as we handle the dispute process.
+                Review the AI-drafted letters, send them, and track responses.
               </p>
             </div>
           </StaggerList>

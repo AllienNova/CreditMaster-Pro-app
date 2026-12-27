@@ -93,7 +93,7 @@ export default function InvestPage() {
               href="/auth/signup"
               className="text-lg bg-blue-600 text-white px-8 py-4 rounded-full hover:bg-blue-700 transition-colors font-medium"
             >
-              Start Free Trial
+              Start Free
             </Link>
             <Link
               href="#features"
@@ -112,15 +112,15 @@ export default function InvestPage() {
             <div className="absolute inset-0 bg-gradient-to-r from-blue-600/20 to-emerald-500/20"></div>
             <div className="relative">
               {/* Chart Placeholder */}
-              <div className="bg-white dark:bg-slate-800/5 backdrop-blur rounded-xl p-6 mb-6">
-                <div className="flex justify-between items-center mb-4">
-                  <div>
+              <div className="bg-white/5 backdrop-blur rounded-xl p-6 mb-6">
+                <div className="flex flex-wrap justify-between items-end gap-x-6 gap-y-2 mb-4">
+                  <div className="min-w-0">
                     <p className="text-gray-400 dark:text-slate-500 text-sm">
-                      Portfolio Value
+                      Portfolio Value · sample data
                     </p>
-                    <p className="text-4xl font-bold text-white">$248,567.89</p>
+                    <p className="text-xl sm:text-4xl font-bold text-white">$248,567.89</p>
                   </div>
-                  <div className="text-right">
+                  <div className="sm:text-right">
                     <p className="text-green-400 text-lg font-medium">
                       +$12,456.78
                     </p>
@@ -143,28 +143,28 @@ export default function InvestPage() {
 
               {/* Holdings */}
               <div className="grid md:grid-cols-4 gap-4">
-                <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-4">
+                <div className="bg-white/10 backdrop-blur rounded-xl p-4">
                   <p className="text-gray-400 dark:text-slate-500 text-xs mb-1">
                     AAPL
                   </p>
                   <p className="text-white font-semibold">$189.45</p>
                   <p className="text-green-400 text-xs">+2.3%</p>
                 </div>
-                <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-4">
+                <div className="bg-white/10 backdrop-blur rounded-xl p-4">
                   <p className="text-gray-400 dark:text-slate-500 text-xs mb-1">
                     GOOGL
                   </p>
                   <p className="text-white font-semibold">$142.78</p>
                   <p className="text-green-400 text-xs">+1.8%</p>
                 </div>
-                <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-4">
+                <div className="bg-white/10 backdrop-blur rounded-xl p-4">
                   <p className="text-gray-400 dark:text-slate-500 text-xs mb-1">
                     MSFT
                   </p>
                   <p className="text-white font-semibold">$378.92</p>
                   <p className="text-red-400 text-xs">-0.5%</p>
                 </div>
-                <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-4">
+                <div className="bg-white/10 backdrop-blur rounded-xl p-4">
                   <p className="text-gray-400 dark:text-slate-500 text-xs mb-1">
                     NVDA
                   </p>
@@ -174,6 +174,12 @@ export default function InvestPage() {
               </div>
             </div>
           </div>
+          <p className="mt-4 text-center text-sm text-gray-600 dark:text-slate-300">
+            <Link href="/demo/asset-allocation" className="font-medium text-blue-700 dark:text-blue-400 underline">
+              Explore a sample portfolio
+            </Link>{" "}
+            (sign in required; sample data)
+          </p>
         </div>
       </section>
 
@@ -263,8 +269,8 @@ export default function InvestPage() {
                 AI Insights
               </h3>
               <p className="text-gray-600 dark:text-slate-300 leading-relaxed">
-                Get personalized investment recommendations based on your goals
-                and risk tolerance.
+                Get AI analysis of your portfolio against your goals and risk
+                tolerance. Educational information, not investment advice.
               </p>
             </div>
 
@@ -360,8 +366,8 @@ export default function InvestPage() {
                 the market.
               </h2>
               <p className="text-xl text-gray-600 dark:text-slate-300 mb-8 leading-relaxed">
-                Our AI analyzes thousands of data points including financials,
-                news sentiment, technical indicators, and market trends.
+                Our AI summarizes financials, news sentiment, technical
+                indicators and market trends for the stocks you follow.
               </p>
               <ul className="space-y-4">
                 <li className="flex items-center space-x-3">
@@ -401,7 +407,7 @@ export default function InvestPage() {
                     </svg>
                   </div>
                   <span className="text-gray-700 dark:text-slate-200">
-                    Real-time sentiment tracking
+                    News sentiment tracking
                   </span>
                 </li>
                 <li className="flex items-center space-x-3">
@@ -421,7 +427,7 @@ export default function InvestPage() {
                     </svg>
                   </div>
                   <span className="text-gray-700 dark:text-slate-200">
-                    Risk-adjusted recommendations
+                    Risk analysis for your portfolio
                   </span>
                 </li>
               </ul>
@@ -443,13 +449,13 @@ export default function InvestPage() {
                     </div>
                   </div>
                   <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">
-                    Buy
+                    Example
                   </span>
                 </div>
                 <p className="text-sm text-gray-600 dark:text-slate-300 leading-relaxed">
-                  Strong fundamentals with 15% YoY revenue growth. Technical
-                  indicators show bullish momentum. Sentiment analysis positive
-                  across 89% of recent news.
+                  Illustrative example of an AI research summary: revenue
+                  trend, technical signals and recent news sentiment, explained
+                  in plain English. Not a recommendation to buy or sell.
                 </p>
               </div>
               <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm">
@@ -488,7 +494,7 @@ export default function InvestPage() {
             Start investing smarter today.
           </h2>
           <p className="text-xl text-gray-400 dark:text-slate-500 mb-8 max-w-2xl mx-auto">
-            Create a free account and explore the tools before you invest.
+            Track your portfolio, research with AI, and trade — for real or on paper.
           </p>
           <Link
             href="/auth/signup"

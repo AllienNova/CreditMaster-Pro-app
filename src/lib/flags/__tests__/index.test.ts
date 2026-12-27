@@ -3,7 +3,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
 const mockFrom = jest.fn();
 jest.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: mockFrom }) }));
-import { isFlagEnabled, __clearFlagCache, __setNow } from "../index";
+import { isFlagEnabled, isFlagEnabledFailClosed, __clearFlagCache, __setNow } from "../index";
 
 const ok = (enabled: boolean) => ({
   select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: { key: "x", enabled }, error: null }) }) }),
@@ -39,5 +39,28 @@ describe("isFlagEnabled", () => {
     __setNow(() => 2_500);
     await isFlagEnabled("payouts.enabled");
     expect(mockFrom).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("isFlagEnabledFailClosed", () => {
+  beforeEach(() => { jest.clearAllMocks(); __clearFlagCache(); __setNow(() => 1_000); });
+
+  it("returns true only when the row says enabled", async () => {
+    mockFrom.mockReturnValue(ok(true));
+    expect(await isFlagEnabledFailClosed("trading_live_orders")).toBe(true);
+  });
+  it("is off when the database returns an error", async () => {
+    mockFrom.mockReturnValue({ select: () => ({ eq: () => ({ single: () =>
+      Promise.resolve({ data: null, error: { code: "42501", message: "permission denied" } }) }) }) });
+    expect(await isFlagEnabledFailClosed("tax_doc_extraction")).toBe(false);
+  });
+  it("is off when the read throws", async () => {
+    mockFrom.mockImplementation(() => { throw new Error("network down"); });
+    expect(await isFlagEnabledFailClosed("credit_bureau_pull")).toBe(false);
+  });
+  it("is off when the row is missing", async () => {
+    mockFrom.mockReturnValue({ select: () => ({ eq: () => ({ single: () =>
+      Promise.resolve({ data: null, error: { code: "PGRST116" } }) }) }) });
+    expect(await isFlagEnabledFailClosed("credit_bureau_submit")).toBe(false);
   });
 });

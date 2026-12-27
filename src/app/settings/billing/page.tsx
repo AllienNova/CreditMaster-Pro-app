@@ -167,7 +167,7 @@ function BillingContent({ data }: { data: BillingApiResponse }) {
             <p className="text-white/80">{formatPlanPrice(plan)}</p>
           </div>
           <div className="text-right">
-            <span className="inline-block px-3 py-1 bg-white dark:bg-slate-800/20 rounded-full text-sm">
+            <span className="inline-block px-3 py-1 bg-white/20 rounded-full text-sm">
               {capitalize(subscription.status)}
             </span>
             {subscription.currentPeriodEnd && (

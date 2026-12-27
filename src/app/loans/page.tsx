@@ -93,7 +93,7 @@ export default function LoansPage() {
               href="/auth/signup"
               className="text-lg bg-orange-500 text-white px-8 py-4 rounded-full hover:bg-orange-600 transition-colors font-medium"
             >
-              Start Free Trial
+              Start Free
             </Link>
             <Link
               href="#features"
@@ -158,7 +158,7 @@ export default function LoansPage() {
                         </svg>
                       </div>
                       <span className="text-gray-300">
-                        Automatic sync with servicers
+                        Import loans via Plaid or add them manually
                       </span>
                     </div>
                     <div className="flex items-center space-x-3">
@@ -178,12 +178,12 @@ export default function LoansPage() {
                         </svg>
                       </div>
                       <span className="text-gray-300">
-                        Real-time interest tracking
+                        Interest and balance tracking
                       </span>
                     </div>
                   </div>
                 </div>
-                <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-6">
+                <div className="bg-white/10 backdrop-blur rounded-xl p-6">
                   <div className="text-center mb-6">
                     <p className="text-gray-400 dark:text-slate-500 text-sm mb-2">
                       Total Balance
@@ -431,7 +431,7 @@ export default function LoansPage() {
                       SAVE Plan
                     </p>
                     <p className="text-sm text-gray-600 dark:text-slate-300">
-                      Lowest payments for most borrowers
+                      Ending — enrolled borrowers must move to another plan
                     </p>
                   </div>
                 </li>
@@ -613,8 +613,8 @@ export default function LoansPage() {
             Take control of your student loans.
           </h2>
           <p className="text-xl text-gray-400 dark:text-slate-500 mb-8 max-w-2xl mx-auto">
-            See your loans in one place and plan your path to becoming
-            debt-free.
+            Compare repayment plans, track forgiveness progress and build
+            your payoff plan.
           </p>
           <Link
             href="/auth/signup"

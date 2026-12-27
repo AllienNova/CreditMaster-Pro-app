@@ -131,10 +131,10 @@ export default function AICreditInsights() {
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg shadow-lg p-6 animate-pulse">
-        <div className="h-6 bg-white dark:bg-slate-800/20 rounded w-1/3 mb-4"></div>
+        <div className="h-6 bg-white/20 rounded w-1/3 mb-4"></div>
         <div className="space-y-3">
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-full"></div>
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-5/6"></div>
+          <div className="h-4 bg-white/20 rounded w-full"></div>
+          <div className="h-4 bg-white/20 rounded w-5/6"></div>
         </div>
       </div>
     );
@@ -170,7 +170,7 @@ export default function AICreditInsights() {
           {/* Health Score & Predictions */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             {/* Overall Health Score */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium opacity-90">
                   Credit Health Score
@@ -179,7 +179,7 @@ export default function AICreditInsights() {
                   {data.overallHealthScore}/100
                 </span>
               </div>
-              <div className="w-full bg-white dark:bg-slate-800/20 rounded-full h-2">
+              <div className="w-full bg-white/20 rounded-full h-2">
                 <div
                   className="bg-white dark:bg-slate-800 rounded-full h-2 transition-all duration-500"
                   style={{ width: `${data.overallHealthScore}%` }}
@@ -196,7 +196,7 @@ export default function AICreditInsights() {
 
             {/* 30-Day Prediction */}
             {data.predictions[0] && (
-              <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+              <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-medium opacity-90">
                     30-Day Prediction
@@ -234,7 +234,7 @@ export default function AICreditInsights() {
               {data.predictions.map((pred) => (
                 <div
                   key={pred.timeframe}
-                  className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                  className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                 >
                   <div className="text-xs opacity-75 mb-1">
                     {pred.timeframe === "30_days"
@@ -265,7 +265,7 @@ export default function AICreditInsights() {
               {data.factorAnalysis.slice(0, 4).map((factor, idx) => (
                 <div
                   key={idx}
-                  className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                  className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex-1">
@@ -295,7 +295,7 @@ export default function AICreditInsights() {
                       </div>
                     </div>
                   </div>
-                  <p className="text-xs bg-white dark:bg-slate-800/10 rounded px-2 py-1 mt-2">
+                  <p className="text-xs bg-white/10 rounded px-2 py-1 mt-2">
                     {factor.recommendation}
                   </p>
                 </div>
@@ -313,7 +313,7 @@ export default function AICreditInsights() {
               {data.improvementOpportunities.slice(0, 3).map((opp) => (
                 <div
                   key={opp.id}
-                  className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                  className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex-1">
@@ -353,7 +353,7 @@ export default function AICreditInsights() {
                 {data.alerts.slice(0, 3).map((alert) => (
                   <div
                     key={alert.id}
-                    className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                    className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                   >
                     <div className="flex items-start gap-3">
                       <span
@@ -380,7 +380,7 @@ export default function AICreditInsights() {
           )}
 
           {/* Recommended Actions */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h4 className="text-sm font-semibold mb-3">Recommended Actions</h4>
             <ul className="space-y-2">
               {data.recommendedActions.slice(0, 3).map((action, idx) => (

@@ -48,15 +48,6 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="disputes"
-        options={{
-          title: "Disputes",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="document-text" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="financial"
         options={{
           title: "Money",
@@ -66,20 +57,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="investments"
+        name="coach"
         options={{
-          title: "Invest",
+          title: "Coach",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="trending-up" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: "Profile",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person" size={size} color={color} />
+            <Ionicons name="sparkles" size={size} color={color} />
           ),
         }}
       />
@@ -92,7 +74,25 @@ export default function TabLayout() {
           ),
         }}
       />
-      {/* Hidden tabs - accessible via navigation but not shown in tab bar */}
+      {/* Hidden tabs - accessible via navigation and More directory without crowding the 5-tab bar */}
+      <Tabs.Screen
+        name="disputes"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="investments"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          href: null,
+        }}
+      />
       <Tabs.Screen
         name="reports"
         options={{

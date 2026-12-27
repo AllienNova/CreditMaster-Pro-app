@@ -127,6 +127,11 @@ export {
   type MarketplaceTradeline,
 } from "./marketplace";
 export {
+  geminiApi,
+  type DocumentAnalysisData,
+  type GroundedResearchData,
+} from "./gemini";
+export {
   adminAnalyticsApi,
   ANALYTICS_RANGES,
   type AnalyticsRange,
@@ -159,6 +164,7 @@ import {
   taxComparisonApi,
 } from "./tax";
 import { marketplaceApi } from "./marketplace";
+import geminiApiDefault from "./gemini";
 
 /**
  * Unified API object for easy access to all services
@@ -198,6 +204,9 @@ export const cpfiApi = {
 
   // Marketplace services
   marketplace: marketplaceApi,
+
+  // Gemini 4 AI services
+  gemini: geminiApiDefault,
 };
 
 export default cpfiApi;

@@ -1,7 +1,8 @@
 /**
  * Google Gemini Direct Provider
  *
- * Native integration with Google GenAI using the official `@google/genai` SDK.
+ * Native integration with Google GenAI using the official `@google/genai` SDK
+ * (v3.9+ Interactions API, Gemini 4 model family).
  */
 
 import { GoogleGenAI } from "@google/genai";
@@ -13,19 +14,54 @@ import {
 	ProviderError,
 } from "./types";
 
+const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+
+const LEGACY_GEMINI_PATTERN =
+	/^(?:models\/)?(?:gemini-(?:2\.5|2\.0|1\.5|1\.0)|gemini-live-2\.5|gemini-4-argon)/i;
+
+/**
+ * Normalize a model identifier for the Google Gemini Interactions API:
+ * - Strips any leading `google/` router prefix
+ * - Substitutes legacy/deprecated Gemini models (`2.5`/`2.0`/`1.5`/`4-argon`)
+ *   with `gemini-4-hydrogen`
+ */
+export function normalizeGeminiModelId(modelId?: string): string {
+	const raw = (
+		modelId ||
+		process.env.GOOGLE_DEFAULT_MODEL ||
+		DEFAULT_GEMINI_MODEL
+	)
+		.trim()
+		.replace(/^google\//i, "");
+
+	if (!raw || LEGACY_GEMINI_PATTERN.test(raw)) {
+		return DEFAULT_GEMINI_MODEL;
+	}
+	return raw;
+}
+
 export class GoogleProvider implements AIProvider {
 	readonly name = "Google";
 	private client: GoogleGenAI | null = null;
+	private clientKey: string | null = null;
+
+	private resolveApiKey(): string | undefined {
+		const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+		return key && key.trim().length > 0 ? key.trim() : undefined;
+	}
 
 	isAvailable(): boolean {
-		return (
-			!!process.env.GOOGLE_API_KEY && process.env.GOOGLE_API_KEY.length > 0
-		);
+		return Boolean(this.resolveApiKey());
 	}
 
 	private getClient(): GoogleGenAI {
-		if (!this.client) {
-			this.client = new GoogleGenAI({ apiKey: process.env.GOOGLE_API_KEY! });
+		const apiKey = this.resolveApiKey();
+		if (!apiKey) {
+			throw new Error("GEMINI_API_KEY or GOOGLE_API_KEY is required");
+		}
+		if (!this.client || this.clientKey !== apiKey) {
+			this.client = new GoogleGenAI({ apiKey });
+			this.clientKey = apiKey;
 		}
 		return this.client;
 	}
@@ -36,24 +72,22 @@ export class GoogleProvider implements AIProvider {
 		options?: ChatOptions,
 	): Promise<NormalizedChatCompletion> {
 		try {
-			const { system, contents } = this.toGeminiFormat(messages);
-			const model =
-				modelId ||
-				process.env.GOOGLE_DEFAULT_MODEL ||
-				"gemini-2.5-pro-preview-03-25";
+			const { system, input } = this.toInteractionFormat(messages);
+			const model = normalizeGeminiModelId(modelId);
 
-			const result = await this.getClient().models.generateContent({
+			const interaction = await this.getClient().interactions.create({
 				model,
-				contents,
-				config: {
-					systemInstruction: system || undefined,
+				input,
+				system_instruction: system || undefined,
+				generation_config: {
 					temperature: options?.temperature ?? 0.7,
-					maxOutputTokens: options?.max_tokens ?? 2000,
-					topP: options?.top_p,
+					max_output_tokens: options?.max_tokens ?? 2000,
+					top_p: options?.top_p,
 				},
+				store: false,
 			});
 
-			return this.normalizeCompletion(result, model);
+			return this.normalizeInteractionCompletion(interaction, model);
 		} catch (err) {
 			throw this.toProviderError(err, modelId, "chat");
 		}
@@ -65,32 +99,34 @@ export class GoogleProvider implements AIProvider {
 		options?: ChatOptions,
 	): Promise<AsyncIterable<NormalizedChatCompletionChunk>> {
 		try {
-			const { system, contents } = this.toGeminiFormat(messages);
-			const model =
-				modelId ||
-				process.env.GOOGLE_DEFAULT_MODEL ||
-				"gemini-2.5-pro-preview-03-25";
+			const { system, input } = this.toInteractionFormat(messages);
+			const model = normalizeGeminiModelId(modelId);
 
-			const stream = await this.getClient().models.generateContentStream({
+			const stream = await this.getClient().interactions.create({
 				model,
-				contents,
-				config: {
-					systemInstruction: system || undefined,
+				input,
+				system_instruction: system || undefined,
+				generation_config: {
 					temperature: options?.temperature ?? 0.7,
-					maxOutputTokens: options?.max_tokens ?? 2000,
-					topP: options?.top_p,
+					max_output_tokens: options?.max_tokens ?? 2000,
+					top_p: options?.top_p,
 				},
+				store: false,
+				stream: true,
 			});
 
-			return this.normalizeStream(stream, model);
+			return this.normalizeInteractionStream(stream, model);
 		} catch (err) {
 			throw this.toProviderError(err, modelId, "chatStream");
 		}
 	}
 
-	private toGeminiFormat(messages: ChatMessage[]): {
+	private toInteractionFormat(messages: ChatMessage[]): {
 		system: string | null;
-		contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }>;
+		input: Array<
+			| { type: "user_input"; content: Array<{ type: "text"; text: string }> }
+			| { type: "model_output"; content: Array<{ type: "text"; text: string }> }
+		>;
 	} {
 		const systemMsgs = messages.filter((m) => m.role === "system");
 		const system =
@@ -98,23 +134,71 @@ export class GoogleProvider implements AIProvider {
 				? systemMsgs.map((m) => m.content).join("\n")
 				: null;
 
-		const contents = messages
+		const turns = messages
 			.filter((m) => m.role !== "system")
-			.map((m) => ({
-				role: m.role === "assistant" ? ("model" as const) : ("user" as const),
-				parts: [{ text: m.content }],
-			}));
+			.map((m) =>
+				m.role === "assistant"
+					? {
+							type: "model_output" as const,
+							content: [{ type: "text" as const, text: m.content }],
+						}
+					: {
+							type: "user_input" as const,
+							content: [{ type: "text" as const, text: m.content }],
+						},
+			);
 
-		return { system, contents };
+		const input =
+			turns.length > 0
+				? turns
+				: [
+						{
+							type: "user_input" as const,
+							content: [{ type: "text" as const, text: "" }],
+						},
+					];
+
+		return { system, input };
 	}
 
-	private normalizeCompletion(
-		res: Awaited<ReturnType<GoogleGenAI["models"]["generateContent"]>>,
+	private normalizeInteractionCompletion(
+		interaction: {
+			id?: string;
+			output_text?: string;
+			steps?: Array<{
+				type?: string;
+				content?: Array<{ type?: string; text?: string }>;
+			}>;
+			usage?: {
+				total_input_tokens?: number;
+				total_output_tokens?: number;
+				total_tokens?: number;
+			};
+		},
 		modelId: string,
 	): NormalizedChatCompletion {
-		const text = res.text ?? "";
+		let text = interaction.output_text ?? "";
+		if (!text && Array.isArray(interaction.steps)) {
+			const parts: string[] = [];
+			for (const step of interaction.steps) {
+				if (step.type === "model_output" && Array.isArray(step.content)) {
+					for (const item of step.content) {
+						if (item.type === "text" && item.text) {
+							parts.push(item.text);
+						}
+					}
+				}
+			}
+			text = parts.join("");
+		}
+
+		const promptTokens = interaction.usage?.total_input_tokens ?? 0;
+		const completionTokens = interaction.usage?.total_output_tokens ?? 0;
+		const totalTokens =
+			interaction.usage?.total_tokens ?? promptTokens + completionTokens;
+
 		return {
-			id: `google-${Date.now()}`,
+			id: interaction.id || `google-${Date.now()}`,
 			object: "chat.completion",
 			created: Math.floor(Date.now() / 1000),
 			model: modelId,
@@ -126,27 +210,27 @@ export class GoogleProvider implements AIProvider {
 				},
 			],
 			usage: {
-				prompt_tokens: res.usageMetadata?.promptTokenCount ?? 0,
-				completion_tokens: res.usageMetadata?.candidatesTokenCount ?? 0,
-				total_tokens: res.usageMetadata?.totalTokenCount ?? 0,
+				prompt_tokens: promptTokens,
+				completion_tokens: completionTokens,
+				total_tokens: totalTokens,
 			},
 		};
 	}
 
-	private async *normalizeStream(
+	private async *normalizeInteractionStream(
 		source: AsyncIterable<unknown>,
 		modelId: string,
 	): AsyncIterable<NormalizedChatCompletionChunk> {
-		for await (const chunk of source) {
-			const c = chunk as {
-				text?: string;
-				usageMetadata?: {
-					promptTokenCount?: number;
-					candidatesTokenCount?: number;
-					totalTokenCount?: number;
-				};
+		for await (const rawEvent of source) {
+			const event = rawEvent as {
+				event_type?: string;
+				delta?: { type?: string; text?: string };
 			};
-			if (c.text) {
+			if (
+				event.event_type === "step.delta" &&
+				event.delta?.type === "text" &&
+				event.delta.text
+			) {
 				yield {
 					id: `google-${Date.now()}`,
 					object: "chat.completion.chunk",
@@ -155,7 +239,7 @@ export class GoogleProvider implements AIProvider {
 					choices: [
 						{
 							index: 0,
-							delta: { role: "assistant", content: c.text },
+							delta: { role: "assistant", content: event.delta.text },
 							finish_reason: null,
 						},
 					],

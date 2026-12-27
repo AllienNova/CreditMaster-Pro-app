@@ -168,8 +168,8 @@ describe("ModelRouter", () => {
       ["openai/gpt-5-pro", "GPT-5 Pro", "OpenAI", 400000, "high"],
       ["deepseek/deepseek-r1", "DeepSeek R1", "DeepSeek", 128000, "medium"],
       ["openai/gpt-4o-mini", "GPT-4o Mini", "OpenAI", 128000, "low"],
-      ["google/gemini-2.5-pro", "Gemini 2.5 Pro", "Google", 1000000, "high"],
-      ["google/gemini-2.5-flash", "Gemini 2.5 Flash", "Google", 1000000, "low"],
+      ["google/gemini-4-hydrogen", "Gemini 4 Hydrogen", "Google", 1000000, "high"],
+      ["google/gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "Google", 1000000, "low"],
     ])(
       "should return correct info for %s",
       (id, name, provider, contextWindow, costTier) => {
@@ -191,11 +191,11 @@ describe("ModelRouter", () => {
     it("should return all model IDs with info", () => {
       const models = router.getAllAvailableModels();
 
-      expect(models.length).toBe(9);
+      expect(models.length).toBe(11);
       expect(models).toContain("anthropic/claude-4.5-sonnet");
       expect(models).toContain("openai/gpt-5-pro");
       expect(models).toContain("deepseek/deepseek-r1");
-      expect(models).toContain("google/gemini-2.5-pro");
+      expect(models).toContain("google/gemini-4-hydrogen");
     });
 
     it("should not include specialized models without info entries", () => {
@@ -240,9 +240,11 @@ describe("ModelRouter", () => {
     it("should return Google models", () => {
       const models = router.getModelsByProvider("Google");
 
-      expect(models).toContain("google/gemini-2.5-pro");
-      expect(models).toContain("google/gemini-2.5-flash");
-      expect(models).toHaveLength(2);
+      expect(models).toContain("google/gemini-4-hydrogen");
+      expect(models).toContain("google/gemini-4-neon");
+      expect(models).toContain("google/gemini-4-carbon");
+      expect(models).toContain("google/gemini-3.5-flash-lite");
+      expect(models).toHaveLength(4);
     });
 
     it("should return empty array for unknown provider", () => {
@@ -261,7 +263,7 @@ describe("ModelRouter", () => {
 
       expect(models).toContain("openai/gpt-4o-mini");
       expect(models).toContain("anthropic/claude-4.5-haiku");
-      expect(models).toContain("google/gemini-2.5-flash");
+      expect(models).toContain("google/gemini-3.5-flash-lite");
     });
 
     it("should return medium-cost models", () => {
@@ -277,7 +279,7 @@ describe("ModelRouter", () => {
 
       expect(models).toContain("anthropic/claude-4.5-sonnet");
       expect(models).toContain("openai/gpt-5-pro");
-      expect(models).toContain("google/gemini-2.5-pro");
+      expect(models).toContain("google/gemini-4-hydrogen");
     });
 
     it("should return empty array for free tier (none configured)", () => {
@@ -300,8 +302,8 @@ describe("ModelRouter", () => {
       const model = router.selectModel(TaskType.GENERAL_CHAT, {
         costTier: "high",
       });
-      // openai/gpt-4o is medium, claude-4.5-sonnet is high, gemini-2.5-pro is high
-      expect(["anthropic/claude-4.5-sonnet", "google/gemini-2.5-pro"]).toContain(
+      // openai/gpt-4o is medium, claude-4.5-sonnet is high, gemini-4-hydrogen is high
+      expect(["anthropic/claude-4.5-sonnet", "google/gemini-4-hydrogen"]).toContain(
         model,
       );
     });
@@ -317,9 +319,9 @@ describe("ModelRouter", () => {
       const model = router.selectModel(TaskType.GENERAL_CHAT, {
         contextWindow: 200000,
       });
-      // Only models with >= 200k context: claude-4.5-sonnet (200k), gemini-2.5-pro (1M)
+      // Only models with >= 200k context: claude-4.5-sonnet (200k), gemini-4-hydrogen (1M)
       expect(
-        ["anthropic/claude-4.5-sonnet", "google/gemini-2.5-pro"].includes(model),
+        ["anthropic/claude-4.5-sonnet", "google/gemini-4-hydrogen"].includes(model),
       ).toBe(true);
     });
 
@@ -336,8 +338,8 @@ describe("ModelRouter", () => {
         costTier: "high",
         contextWindow: 500000,
       });
-      // Only gemini-2.5-pro is high cost + >= 500k context
-      expect(model).toBe("google/gemini-2.5-pro");
+      // Only gemini-4-hydrogen is high cost + >= 500k context in GENERAL_CHAT
+      expect(model).toBe("google/gemini-4-hydrogen");
     });
 
     it("should include models without info when filtering", () => {

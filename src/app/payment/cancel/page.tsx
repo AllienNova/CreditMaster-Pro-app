@@ -137,7 +137,7 @@ export default function PaymentCancelPage() {
           {/* Free Trial CTA */}
           <div className="pt-6 border-t border-gray-200 dark:border-slate-700">
             <p className="text-sm text-gray-600 dark:text-slate-300 mb-3">
-              Not ready to commit? Try our free tier with limited features.
+              Not ready to commit? The Free plan includes every tool, with fewer AI credits.
             </p>
             <Link
               href="/dashboard"

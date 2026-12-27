@@ -245,7 +245,7 @@ export default function ChallengesPage() {
                   >
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex items-center gap-3">
-                        <div className="p-2 bg-white dark:bg-slate-800/20 rounded-lg">
+                        <div className="p-2 bg-white/20 rounded-lg">
                           <Icon className="w-5 h-5" />
                         </div>
                         <div>
@@ -255,7 +255,7 @@ export default function ChallengesPage() {
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 bg-white dark:bg-slate-800/20 px-2 py-1 rounded-full text-sm">
+                      <div className="flex items-center gap-1 bg-white/20 px-2 py-1 rounded-full text-sm">
                         <Clock className="w-3 h-3" />
                         {formatTimeRemaining(challenge.endDate)}
                       </div>
@@ -269,7 +269,7 @@ export default function ChallengesPage() {
                         </span>
                         <span>{progress.toFixed(0)}%</span>
                       </div>
-                      <div className="h-2 bg-white dark:bg-slate-800/30 rounded-full overflow-hidden">
+                      <div className="h-2 bg-white/30 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-white dark:bg-slate-800 rounded-full transition-all"
                           style={{ width: `${Math.min(100, progress)}%` }}

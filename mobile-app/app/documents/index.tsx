@@ -18,6 +18,7 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
+import { useGeminiAvailability } from "../../src/hooks/useGeminiAvailability";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
 import { documentApi } from "../../src/services/api/user";
@@ -34,6 +35,7 @@ const FILTER_TYPES: { key: Document["type"] | "all"; label: string }[] = [
 ];
 
 export default function DocumentsScreen() {
+  const scannerOn = useGeminiAvailability()?.documents ?? false;
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -211,6 +213,35 @@ export default function DocumentsScreen() {
         </View>
 
         {/* Stats */}
+        {scannerOn ? (
+        <View style={{ paddingHorizontal: theme.spacing.lg, marginBottom: theme.spacing.md }}>
+          <TouchableOpacity
+            testID="scan-with-gemini-btn"
+            onPress={() => router.push("/documents/scan" as never)}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              backgroundColor: theme.colors.primary,
+              borderRadius: 12,
+              padding: theme.spacing.md,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Ionicons name="scan-outline" size={22} color="#fff" />
+              <View>
+                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+                  Scan a document
+                </Text>
+                <Text style={{ color: "#ecfdf5", fontSize: 12 }}>
+                  Pull out the amounts and dates
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#fff" />
+          </TouchableOpacity>
+        </View>
+        ) : null}
         <View style={styles.statsRow}>
           <Card style={styles.statCard}>
             <Text style={styles.statValue}>{stats.total}</Text>

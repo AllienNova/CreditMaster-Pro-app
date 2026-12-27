@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useGeminiAvailability } from "../../src/hooks/useGeminiAvailability";
 import { useTheme } from "../../src/hooks/useTheme";
 import { useCoachStore } from "../../src/store";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
@@ -24,6 +25,7 @@ import { ScreenLoading } from "../../src/components/ScreenLoading";
 export default function CoachDashboardScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const researchOn = useGeminiAvailability()?.tools ?? false;
   const { dashboard, dashboardLoading, dashboardError, fetchDashboard } =
     useCoachStore();
 
@@ -160,6 +162,16 @@ export default function CoachDashboardScreen() {
             </Text>
           ) : null}
         </TouchableOpacity>
+
+        {researchOn ? (
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.card }]}
+            onPress={() => router.push("/coach/voice" as never)}
+          >
+            <Ionicons name="search-outline" size={28} color={colors.primary} />
+            <Text style={[styles.actionText, { color: colors.text }]}>Research</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Next Milestone */}

@@ -180,7 +180,7 @@ export function GamifiedDashboard({ className }: GamifiedDashboardProps) {
         </div>
 
         {progress && (
-          <div className="bg-white dark:bg-slate-800/10 rounded-xl p-4">
+          <div className="bg-white/10 rounded-xl p-4">
             <XpBar
               currentXp={progress.xp.totalEarned - progress.xp.toNextLevel}
               xpToNextLevel={progress.xp.toNextLevel}

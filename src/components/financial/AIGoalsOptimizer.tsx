@@ -175,10 +175,10 @@ export default function AIGoalsOptimizer() {
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-blue-500 to-emerald-600 rounded-lg shadow-lg p-6 animate-pulse">
-        <div className="h-6 bg-white dark:bg-slate-800/20 rounded w-1/3 mb-4"></div>
+        <div className="h-6 bg-white/20 rounded w-1/3 mb-4"></div>
         <div className="space-y-3">
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-full"></div>
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-5/6"></div>
+          <div className="h-4 bg-white/20 rounded w-full"></div>
+          <div className="h-4 bg-white/20 rounded w-5/6"></div>
         </div>
       </div>
     );
@@ -237,7 +237,7 @@ export default function AIGoalsOptimizer() {
           {/* Auto-Save Toggle & Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             {/* Auto-Save Toggle */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <div className="text-sm font-medium opacity-90 mb-1">
@@ -253,7 +253,7 @@ export default function AIGoalsOptimizer() {
                   className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors ${
                     data.autoSaveEnabled
                       ? "bg-green-500"
-                      : "bg-white dark:bg-slate-800/30"
+                      : "bg-white/30"
                   } ${enablingAutoSave ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
                   <span
@@ -276,7 +276,7 @@ export default function AIGoalsOptimizer() {
             </div>
 
             {/* Monthly Auto-Savings */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="text-sm font-medium opacity-90 mb-2">
                 Estimated Monthly Auto-Savings
               </div>
@@ -308,7 +308,7 @@ export default function AIGoalsOptimizer() {
                   .map((rule) => (
                     <div
                       key={rule.id}
-                      className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                      className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
@@ -438,7 +438,7 @@ export default function AIGoalsOptimizer() {
                 {data.behindSchedule.slice(0, 3).map((goal) => (
                   <div
                     key={goal.goalId}
-                    className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                    className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                   >
                     <div className="font-medium text-sm mb-1">
                       {goal.goalName}

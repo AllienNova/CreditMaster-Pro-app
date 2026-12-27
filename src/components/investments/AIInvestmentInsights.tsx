@@ -114,8 +114,8 @@ export default function AIInvestmentInsights() {
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg p-6 mb-6 animate-pulse">
-        <div className="h-8 bg-white dark:bg-slate-800/20 rounded w-1/3 mb-4"></div>
-        <div className="h-24 bg-white dark:bg-slate-800/20 rounded"></div>
+        <div className="h-8 bg-white/20 rounded w-1/3 mb-4"></div>
+        <div className="h-24 bg-white/20 rounded"></div>
       </div>
     );
   }
@@ -142,7 +142,7 @@ export default function AIInvestmentInsights() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-white dark:bg-slate-800/20 rounded-lg flex items-center justify-center text-2xl"></div>
+          <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center text-2xl"></div>
           <div>
             <h2 className="text-xl font-bold">AI Investment Intelligence</h2>
             <p className="text-blue-100 text-sm">
@@ -152,7 +152,7 @@ export default function AIInvestmentInsights() {
         </div>
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className="p-2 hover:bg-white dark:bg-slate-800/10 rounded-lg transition-colors"
+          className="p-2 hover:bg-white/10 rounded-lg transition-colors"
           aria-label={isExpanded ? "Collapse insights" : "Expand insights"}
         >
           {isExpanded ? (
@@ -190,7 +190,7 @@ export default function AIInvestmentInsights() {
       {isExpanded && (
         <div className="space-y-6">
           {/* Portfolio Health Score */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-semibold flex items-center space-x-2">
                 <span className="text-xl"></span>
@@ -200,7 +200,7 @@ export default function AIInvestmentInsights() {
                 {data.portfolioHealthScore}/100
               </span>
             </div>
-            <div className="w-full bg-white dark:bg-slate-800/20 rounded-full h-3">
+            <div className="w-full bg-white/20 rounded-full h-3">
               <div
                 className="bg-white dark:bg-slate-800 rounded-full h-3 transition-all duration-500"
                 style={{ width: `${data.portfolioHealthScore}%` }}
@@ -220,7 +220,7 @@ export default function AIInvestmentInsights() {
               have, and a heading over an empty list reads as a failure to
               load rather than a capability that does not exist. */}
           {data.recommendations.length > 0 && (
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl"></span>
               <span>AI Investment Recommendations</span>
@@ -229,7 +229,7 @@ export default function AIInvestmentInsights() {
               {data.recommendations.slice(0, 3).map((rec) => (
                 <div
                   key={rec.id}
-                  className="bg-white dark:bg-slate-800/10 rounded-lg p-3"
+                  className="bg-white/10 rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div>
@@ -271,7 +271,7 @@ export default function AIInvestmentInsights() {
           )}
 
           {/* Risk Analysis */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl"></span>
               <span>Portfolio Risk Analysis</span>
@@ -321,7 +321,7 @@ export default function AIInvestmentInsights() {
           </div>
 
           {/* Diversification Suggestions */}
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3 flex items-center space-x-2">
               <span className="text-xl"></span>
               <span>Diversification Suggestions</span>
@@ -330,7 +330,7 @@ export default function AIInvestmentInsights() {
               {data.diversificationSuggestions.slice(0, 3).map((suggestion) => (
                 <div
                   key={suggestion.id}
-                  className="bg-white dark:bg-slate-800/10 rounded-lg p-3"
+                  className="bg-white/10 rounded-lg p-3"
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium">{suggestion.assetClass}</span>
@@ -370,7 +370,7 @@ export default function AIInvestmentInsights() {
             data.performanceForecasts.length > 0) && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Market Predictions */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <h3 className="font-semibold mb-3 text-sm">Market Predictions</h3>
               <div className="space-y-2">
                 {data.marketPredictions.map((pred, idx) => (
@@ -402,7 +402,7 @@ export default function AIInvestmentInsights() {
             </div>
 
             {/* Performance Forecasts */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <h3 className="font-semibold mb-3 text-sm">
                 Performance Forecasts
               </h3>
@@ -431,7 +431,7 @@ export default function AIInvestmentInsights() {
 
           {/* AI Insights */}
           {data.aiInsights.length > 0 && (
-          <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
             <h3 className="font-semibold mb-3">Key AI Insights</h3>
             <ul className="space-y-2">
               {data.aiInsights.map((insight, idx) => (

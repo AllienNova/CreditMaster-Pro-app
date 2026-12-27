@@ -66,6 +66,12 @@ export default function CoachLayout() {
           title: "Debt Strategy",
         }}
       />
+      <Stack.Screen
+        name="voice"
+        options={{
+          title: "Research",
+        }}
+      />
     </Stack>
   );
 }

@@ -1,4 +1,5 @@
 import { withDisclosureLayout } from "@/components/compliance/Disclosure";
 
-// Every page in /ai-strategies carries the trading disclosure (see Disclosure.tsx).
-export default withDisclosureLayout("trading");
+// Student-loan repayment strategies: general information, not advice. This
+// section carried the trading disclosure until 2026-10-23.
+export default withDisclosureLayout("advice");

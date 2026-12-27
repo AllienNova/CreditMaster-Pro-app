@@ -3,27 +3,17 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 
+// Only channels that exist. (This listed a live chat and a "1-800-FynvitaREDIT"
+// phone line that do not exist, and the form below "sent" nothing.)
+const SUPPORT_EMAIL = "support@fynvita.com";
+
 const contactMethods = [
   {
     icon: "envelope",
     title: "Email Support",
-    description: "Get a response within 24 hours",
-    action: "support@fynvita.com",
-    available: "24/7",
-  },
-  {
-    icon: "envelope",
-    title: "Live Fynvita Chat",
-    description: "Fynvita Chat with our support team",
-    action: "Start Fynvita Chat",
-    available: "Mon-Fri 9am-6pm EST",
-  },
-  {
-    icon: "chat",
-    title: "Phone Support",
-    description: "Premium & Enterprise only",
-    action: "1-800-FynvitaREDIT",
-    available: "Mon-Fri 9am-6pm EST",
+    description: "Write to us and a person will reply.",
+    action: SUPPORT_EMAIL,
+    available: "We reply on business days",
   },
 ];
 
@@ -46,8 +36,13 @@ export default function FynvitaContactPage() {
   });
   const [submitted, setSubmitted] = useState(false);
 
+  // Opens the visitor's email app with the message filled in. Honest about
+  // what happens: nothing is sent until they press Send there.
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const subject = `[${formData.topic || "Support"}] from ${formData.name}`;
+    const body = `${formData.message}\n\n— ${formData.name} (${formData.email})`;
+    window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     setSubmitted(true);
   };
 
@@ -58,17 +53,17 @@ export default function FynvitaContactPage() {
           <span className="text-4xl"></span>
         </div>
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-          Message Sent!
+          Finish in your email app
         </h1>
         <p className="text-gray-600 dark:text-slate-300 mb-8">
-          Thank you for contacting us. We&apos;ll get back to you within 24
-          hours.
+          We opened your email app with your message ready to send. If it
+          didn&apos;t open, email us at {SUPPORT_EMAIL}.
         </p>
         <button
           onClick={() => setSubmitted(false)}
           className="px-6 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition"
         >
-          Send Another Message
+          Back to the form
         </button>
       </div>
     );
@@ -77,11 +72,11 @@ export default function FynvitaContactPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
-        Fynvita Contact Us
+        Contact Us
       </h1>
 
       {/* Fynvita Contact Methods */}
-      <div className="grid md:grid-cols-3 gap-6 mb-12">
+      <div className="grid md:grid-cols-1 max-w-md mx-auto gap-6 mb-12">
         {contactMethods.map((method) => (
           <div
             key={method.title}
@@ -94,7 +89,9 @@ export default function FynvitaContactPage() {
             <p className="text-gray-500 dark:text-slate-400 text-sm mb-2">
               {method.description}
             </p>
-            <p className="text-emerald-500 font-medium">{method.action}</p>
+            <a href={`mailto:${method.action}`} className="text-emerald-700 dark:text-emerald-400 font-medium underline">
+              {method.action}
+            </a>
             <p className="text-xs text-gray-400 dark:text-slate-500 mt-2">
               {method.available}
             </p>
@@ -182,7 +179,7 @@ export default function FynvitaContactPage() {
               type="submit"
               className="w-full px-6 py-3 bg-gradient-to-r from-emerald-500 to-blue-500 text-white font-semibold rounded-lg hover:shadow-lg transition"
             >
-              Send Message
+              Write email
             </button>
           </form>
         </div>

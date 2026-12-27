@@ -7,7 +7,7 @@ const footerColumns = [
       { href: "/credit", label: "Credit Health" },
       { href: "/financial-hub", label: "Financial Wellness" },
       { href: "/invest", label: "Investments" },
-      { href: "/tax", label: "Tax Optimization" },
+      { href: "/features#tax", label: "Tax Planning" },
       { href: "/loans", label: "Student Loans" },
     ],
   },
@@ -32,14 +32,6 @@ const footerColumns = [
     links: [
       { href: "/privacy-policy", label: "Privacy Policy" },
       { href: "/terms", label: "Terms of Service" },
-    ],
-  },
-  {
-    title: "Connect",
-    links: [
-      { href: "https://twitter.com", label: "Twitter", external: true },
-      { href: "https://linkedin.com", label: "LinkedIn", external: true },
-      { href: "https://github.com", label: "GitHub", external: true },
     ],
   },
 ] as const;
@@ -98,7 +90,7 @@ export default function Footer() {
                   clipRule="evenodd"
                 />
               </svg>
-              256-bit Encryption
+              Encrypted in transit
             </span>
             <span className="flex items-center gap-1">
               <svg
@@ -126,7 +118,7 @@ export default function Footer() {
                   clipRule="evenodd"
                 />
               </svg>
-              GDPR Compliant
+              Export or delete your data
             </span>
           </div>
         </div>

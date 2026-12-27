@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import PricingPage from "../page";
 
 // Mock next/navigation
@@ -29,15 +29,16 @@ describe("PricingPage", () => {
 
   it("should display pricing information", () => {
     render(<PricingPage />);
-    // Updated to match new pricing - $29.99, $99.99, etc.
-    expect(screen.getAllByText(/\$29/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/\$99/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
+    // Monthly prices: $29.99, $99.99, etc.
+    expect(screen.getAllByText(/29\.99/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/99\.99/).length).toBeGreaterThan(0);
   });
 
   it("should highlight the Pro tier as popular", () => {
     render(<PricingPage />);
-    // Badge renders with emoji prefix: "⭐ Most Popular"
-    const popularBadges = screen.getAllByText(/Most Popular/i);
+    // Pro carries the "Recommended" badge (no popularity claims before launch)
+    const popularBadges = screen.getAllByText(/Recommended/i);
     expect(popularBadges.length).toBeGreaterThan(0);
   });
 

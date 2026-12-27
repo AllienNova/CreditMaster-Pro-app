@@ -99,7 +99,7 @@ export default function InsightsPage() {
                   Risk Tolerance Score
                 </p>
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 h-3 bg-white dark:bg-slate-800/20 rounded-full overflow-hidden">
+                  <div className="flex-1 h-3 bg-white/20 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-white dark:bg-slate-800 rounded-full transition-all duration-500"
                       style={{

@@ -475,14 +475,14 @@ export default function VitalityScorePage() {
             <div className="flex-1 text-center md:text-left">
               <div className="flex items-center justify-center md:justify-start gap-3 mb-4">
                 {data.trend === "improving" && (
-                  <div className="flex items-center gap-1 px-3 py-1 bg-white dark:bg-slate-800/20 rounded-full">
+                  <div className="flex items-center gap-1 px-3 py-1 bg-white/20 rounded-full">
                     <ArrowTrendingUpIcon className="w-4 h-4" />
                     <span className="text-sm font-medium">
                       +{data.trendPercentage}% this month
                     </span>
                   </div>
                 )}
-                <div className="px-3 py-1 bg-white dark:bg-slate-800/20 rounded-full">
+                <div className="px-3 py-1 bg-white/20 rounded-full">
                   <span className="text-sm">
                     Top {100 - data.percentile}% of users
                   </span>
@@ -509,7 +509,7 @@ export default function VitalityScorePage() {
               </p>
 
               {/* Component mini-bars */}
-              <div className="flex gap-1 h-3 rounded-full overflow-hidden bg-white dark:bg-slate-800/20">
+              <div className="flex gap-1 h-3 rounded-full overflow-hidden bg-white/20">
                 {data.components.map((comp, i) => (
                   <div
                     key={i}

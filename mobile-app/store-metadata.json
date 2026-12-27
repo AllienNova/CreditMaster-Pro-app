@@ -1,38 +1,44 @@
 {
-  "appName": "Fynvita - Credit Pro & Financial Intelligence",
-  "subtitle": "AI-Powered Credit Repair & Financial Wellness",
-  "shortDescription": "Repair your credit with AI-powered dispute letters, expert strategies, and comprehensive financial intelligence",
-  "fullDescription": "Fynvita (Credit Pro & Financial Intelligence) is the ultimate AI-powered credit repair and financial wellness solution that helps you take control of your financial future. Beat Credit Karma with more features, better design, and smarter AI!\n\n🎯 KEY FEATURES:\n\n✅ AI-Powered Dispute Letters\nGenerate legally compliant, personalized dispute letters for all three credit bureaus using advanced AI technology.\n\n✅ 10 Proven Letter Templates\nAccess battle-tested templates with documented success rates for common credit issues:\n• Unauthorized inquiries (62% success)\n• Obsolete debts (78% success)\n• Mixed credit files (71% success)\n• Medical debt under $500 (85% success)\n• And more!\n\n✅ 7 Advanced Dispute Strategies\nLeverage expert-level tactics including:\n• Multi-level escalation (CFPB, State AG)\n• Method of Verification challenges\n• Furnisher direct disputes\n• FDCPA debt validation\n• Procedural violation exploitation\n\n✅ Credit Score Tracking\nMonitor your credit scores across all three bureaus (Experian, Equifax, TransUnion) and track improvements over time.\n\n✅ Financial Intelligence Dashboard\nComprehensive financial wellness tools including:\n• Net worth tracking\n• Cash flow analysis\n• Debt management strategies\n• Budget optimization\n• Investment tracking\n• Bill management\n\n✅ Student Loan Management\nNavigate federal programs including Fresh Start, IDR plans, and PSLF with our comprehensive student loan tools.\n\n✅ Educational Resources\nLearn credit repair strategies through our extensive library of guides, tutorials, and expert tips.\n\n📱 WHY CHOOSE Fynvita?\n\n• FREE credit scores from all 3 bureaus\n• More features than Credit Karma\n• FCRA-compliant letter generation\n• Real success rate data\n• Progress tracking dashboard\n• Secure document storage\n• Expert support available\n• No ads or upsells\n\n⚖️ LEGAL COMPLIANCE\nAll dispute letters cite relevant federal laws including:\n• Fair Credit Reporting Act (FCRA)\n• Fair Debt Collection Practices Act (FDCPA)\n• Consumer Financial Protection Bureau regulations\n\n🔒 SECURITY\n• Bank-level encryption\n• Biometric authentication\n• Secure cloud storage\n• GDPR compliant\n\nStart your credit repair journey today with Fynvita!",
+  "appName": "Fynvita: Credit & Money Coach",
+  "subtitle": "Credit, budget & AI coach",
+  "shortDescription": "Credit, dispute letters, budgets, loans & taxes, with one AI money coach.",
+  "fullDescription": "Fynvita brings your credit, budget, investments, student loans and taxes into one app, with an AI coach that sees how they connect.\n\nCREDIT\n• Monitor your credit scores and reports from Experian, Equifax and TransUnion\n• Spot items that may be inaccurate and draft FCRA-based dispute, goodwill and pay-for-delete letters with AI — you review and send every letter yourself\n• Score simulator and credit-building plans for utilization, credit mix and payment history\n• Track dispute responses in one place\n• Identity and dark-web monitoring with alerts and a recovery plan\n\nMONEY\n• Link your bank accounts securely with Plaid\n• Budgets, bills, savings goals, cash flow and net worth\n• Debt payoff plans (avalanche or snowball) and bill negotiation scripts\n\nINVESTING\n• Portfolio and watchlist tracking with AI research summaries\n• Trade stocks and fractional shares through a connected brokerage\n• Paper trading and strategy backtests with simulated money\n\nSTUDENT LOANS & TAXES\n• Compare income-driven repayment plans and track PSLF progress\n• Tax calendar, document vault and what-if scenarios\n\nAI COACH\n• Ask questions about your money in plain English; answers use your own accounts and goals\n\nPRIVACY & SECURITY\n• Encryption in transit and at rest, read-only bank connections\n• Optional Face ID / fingerprint lock and two-step verification\n• Export or delete your data anytime; we never sell your personal data\n\nPLANS\nStart free with every tool and 500 AI credits a month. Paid plans add more monthly AI credits, and Family plans cover 2 to 5 people.\n\nIMPORTANT\nFynvita is a self-service software tool. It is not a credit repair organization, law firm, bank, broker-dealer or registered investment adviser. Accurate, current information can't be removed from a credit report, and results vary. Investing involves risk; brokerage services are provided by our brokerage partners. Paper trading uses simulated money. AI-generated content is general information, not financial, tax, legal or investment advice.",
   "keywords": [
-    "credit repair",
-    "dispute letters",
     "credit score",
-    "FCRA",
-    "credit bureau",
-    "Experian",
-    "Equifax",
-    "TransUnion",
-    "debt collection",
     "credit report",
-    "financial",
-    "AI"
+    "dispute letter",
+    "FCRA",
+    "budget",
+    "budgeting",
+    "student loans",
+    "PSLF",
+    "investing",
+    "AI coach",
+    "identity protection",
+    "net worth"
   ],
   "categories": {
-    "ios": ["Finance", "Productivity"],
-    "android": ["Finance", "Tools"]
+    "ios": [
+      "Finance",
+      "Productivity"
+    ],
+    "android": [
+      "Finance",
+      "Tools"
+    ]
   },
   "ageRating": "4+",
   "contentRating": {
     "ios": "4+",
     "android": "Everyone"
   },
-  "supportUrl": "https://cpfi.com/support",
-  "privacyPolicyUrl": "https://cpfi.com/privacy",
-  "termsOfServiceUrl": "https://cpfi.com/terms",
-  "marketingUrl": "https://cpfi.com",
-  "contactEmail": "support@cpfi.com",
+  "supportUrl": "https://fynvita.com/help",
+  "privacyPolicyUrl": "https://fynvita.com/privacy-policy",
+  "termsOfServiceUrl": "https://fynvita.com/terms",
+  "marketingUrl": "https://fynvita.com",
+  "contactEmail": "support@fynvita.com",
   "whatsNew": {
-    "1.0.0": "🎉 Initial Release!\n\n• AI-powered dispute letter generation\n• 10 proven letter templates\n• 7 advanced dispute strategies\n• Credit score tracking\n• Student loan management tools\n• Educational resources library"
+    "1.0.0": "Welcome to Fynvita: three-bureau credit monitoring, AI dispute letters, budgeting with Plaid, investing and trading, student loan and tax tools, identity protection, and the Fynvita AI coach."
   },
   "screenshots": {
     "ios": {
@@ -66,6 +72,5 @@
       ]
     }
   },
-  "featureGraphic": "store-assets/feature-graphic.png",
-  "promoVideo": "https://youtube.com/watch?v=PROMO_VIDEO_ID"
+  "featureGraphic": "store-assets/feature-graphic.png"
 }

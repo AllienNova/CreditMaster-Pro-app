@@ -212,9 +212,9 @@ export abstract class TradingAgent<T extends BaseAgentDecision> {
   // ─── LLM Integration ─────────────────────────────────────────
 
   /**
-   * Call the LLM. This is a placeholder that will be replaced by the
-   * model registry (Task B4) with proper provider fallback. For now
-   * it calls the AIML API directly.
+   * Call the LLM. Uses AIML API directly when AIML_API_KEY is configured,
+   * and falls back to ModelRouter (Google Gemini 4 / OpenAI / Anthropic)
+   * when only direct provider keys are set.
    */
   protected async callLLM(
     prompt: string,
@@ -222,9 +222,46 @@ export abstract class TradingAgent<T extends BaseAgentDecision> {
   ): Promise<LLMCallResult> {
     const apiKey = process.env.AIML_API_KEY;
     const apiUrl = process.env.AIML_API_URL || "https://api.aimlapi.com/v1";
+    const systemContent =
+      "You are a trading intelligence agent. Respond ONLY with valid JSON matching the requested schema. No markdown, no explanation outside JSON.";
 
     if (!apiKey) {
-      throw new Error("AIML_API_KEY not configured");
+      const hasDirectProvider = Boolean(
+        process.env.GEMINI_API_KEY ||
+          process.env.GOOGLE_API_KEY ||
+          process.env.OPENAI_API_KEY ||
+          process.env.ANTHROPIC_API_KEY ||
+          process.env.DEEPSEEK_API_KEY ||
+          process.env.MISTRAL_API_KEY,
+      );
+      if (!hasDirectProvider) {
+        throw new Error("AIML_API_KEY not configured");
+      }
+      try {
+        const { getModelRouter, TaskType } = await import("@/lib/model-router");
+        const router = getModelRouter();
+        const response = await router.complete(
+          TaskType.REASONING,
+          [
+            { role: "system", content: systemContent },
+            { role: "user", content: prompt },
+          ],
+          { temperature: 0.3, max_tokens: 2000 },
+        );
+        const text = response.choices[0]?.message?.content || "";
+        const tokenCount = response.usage?.total_tokens || 0;
+        return {
+          text,
+          provider: this.config.defaultProvider,
+          model: response.model || this.config.defaultModel,
+          tokenCount,
+          costUsd: tokenCount * 0.000002,
+        };
+      } catch (routerErr) {
+        throw new Error(
+          `AIML_API_KEY not configured (${routerErr instanceof Error ? routerErr.message : "direct provider fallback failed"})`,
+        );
+      }
     }
 
     const controller = new AbortController();
@@ -245,8 +282,7 @@ export abstract class TradingAgent<T extends BaseAgentDecision> {
           messages: [
             {
               role: "system",
-              content:
-                "You are a trading intelligence agent. Respond ONLY with valid JSON matching the requested schema. No markdown, no explanation outside JSON.",
+              content: systemContent,
             },
             { role: "user", content: prompt },
           ],

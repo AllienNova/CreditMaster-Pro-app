@@ -22,6 +22,8 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import Link from "next/link";
+import { WhenGeminiOn } from "@/components/ai/GeminiGate";
+import GeminiPodcastStudio from "@/components/ai/GeminiPodcastStudio";
 
 interface WeeklySummary {
   healthScore: number;
@@ -208,7 +210,7 @@ export default function WeeklySummaryPage() {
                 <span
                   className={`flex items-center gap-1 px-2 py-1 rounded-full text-sm ${
                     summary.healthScoreChange > 0
-                      ? "bg-white dark:bg-slate-800/20"
+                      ? "bg-white/20"
                       : "bg-red-500/30"
                   }`}
                 >
@@ -550,6 +552,16 @@ export default function WeeklySummaryPage() {
             </div>
           </div>
         </div>
+
+        {/* AI Financial Podcast Briefing */}
+        <WhenGeminiOn>
+        <div className="mt-8 bg-white dark:bg-slate-800 rounded-xl shadow-sm overflow-hidden border border-gray-200 dark:border-slate-700">
+          <GeminiPodcastStudio
+            defaultTopic="Weekly Financial Vitality Briefing"
+            defaultContext={`Health score ${summary.healthScore}/100, weekly spending ${formatCurrency(summary.spending.totalSpent)}, budget used ${summary.budget.percentUsed.toFixed(0)}%, credit score ${summary.credit.currentScore}, portfolio ${formatCurrency(summary.investments.portfolioValue)}.`}
+          />
+        </div>
+        </WhenGeminiOn>
       </div>
     </div>
   );

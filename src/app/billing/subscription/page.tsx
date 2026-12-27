@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { clearIntendedPlan, readIntendedPlan } from "@/lib/billing/intended-plan";
+import { COMING_SOON_PLANS } from "@/lib/pricing";
 
 interface BillingPlan {
   id: string;
@@ -163,7 +164,10 @@ export default function SubscriptionManagement() {
 
         {(() => {
           const plan = data.plans.find(
-            (p) => p.id === intendedPlan && p.id !== selectedPlan,
+            (p) =>
+              p.id === intendedPlan &&
+              p.id !== selectedPlan &&
+              !COMING_SOON_PLANS.has(p.id),
           );
           if (!plan) return null;
           return (
@@ -243,14 +247,20 @@ export default function SubscriptionManagement() {
                   <button
                     type="button"
                     onClick={() => handlePlanChange(plan.id)}
-                    disabled={mutating || isActive}
+                    // Plans listed in COMING_SOON_PLANS (none at launch) are
+                    // shown but can't be bought.
+                    disabled={mutating || isActive || COMING_SOON_PLANS.has(plan.id)}
                     className={`w-full px-4 py-2 rounded-lg ${
                       isActive
                         ? "bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400 cursor-not-allowed"
                         : "bg-blue-600 text-white hover:bg-blue-700"
                     } transition-colors`}
                   >
-                    {isActive ? "Current plan" : "Switch to this plan"}
+                    {isActive
+                      ? "Current plan"
+                      : COMING_SOON_PLANS.has(plan.id)
+                        ? "Coming soon"
+                        : "Switch to this plan"}
                   </button>
                 </div>
               </div>

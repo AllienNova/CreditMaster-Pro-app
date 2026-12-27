@@ -208,7 +208,7 @@ export default function ProfilePage() {
             ← Back to Dashboard
           </Link>
           <div className="flex items-center gap-6">
-            <div className="w-24 h-24 rounded-full bg-white dark:bg-slate-800/20 flex items-center justify-center text-4xl font-bold">
+            <div className="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center text-4xl font-bold">
               {initials(profile)}
             </div>
             <div>
@@ -220,7 +220,7 @@ export default function ProfilePage() {
               )}
               <div className="flex items-center gap-4 mt-2">
                 {planLabel && (
-                  <span className="px-3 py-1 bg-white dark:bg-slate-800/20 rounded-full text-sm">
+                  <span className="px-3 py-1 bg-white/20 rounded-full text-sm">
                     {planLabel} Member
                   </span>
                 )}

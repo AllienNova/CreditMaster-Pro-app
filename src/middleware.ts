@@ -38,6 +38,9 @@ const publicRoutes = [
   "/terms",
   "/privacy-policy",
   "/features",
+  // Help center, FAQ and contact are static content a visitor needs before
+  // signing up (support questions, billing FAQ). The footer links here.
+  "/help",
 ];
 
 // Marketing landing pages matched EXACTLY. Prefix-matching "/credit" or

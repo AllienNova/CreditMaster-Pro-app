@@ -23,12 +23,12 @@ export function withOpacity(hex: string, opacity: number): string {
 // ============================================================================
 
 const baseColors = {
-  primary: "#3B82F6",
-  primaryDark: "#2563EB",
-  primaryLight: "#60A5FA",
-  secondary: "#10B981",
-  secondaryDark: "#059669",
-  accent: "#8B5CF6",
+  primary: "#10B981",
+  primaryDark: "#059669",
+  primaryLight: "#34D399",
+  secondary: "#3B82F6",
+  secondaryDark: "#2563EB",
+  accent: "#0D9488",
 
   success: "#22C55E",
   warning: "#F59E0B",
@@ -162,12 +162,12 @@ export const lightTheme: Theme = {
 
 const darkColors: ThemeColors = {
   ...baseColors,
-  primary: "#60A5FA",
-  primaryDark: "#3B82F6",
-  primaryLight: "#93C5FD",
-  secondary: "#34D399",
-  secondaryDark: "#10B981",
-  accent: "#A78BFA",
+  primary: "#34D399",
+  primaryDark: "#10B981",
+  primaryLight: "#6EE7B7",
+  secondary: "#60A5FA",
+  secondaryDark: "#3B82F6",
+  accent: "#2DD4BF",
   background: "#0F172A",
   backgroundSecondary: "#1E293B",
   surface: "#1E293B",

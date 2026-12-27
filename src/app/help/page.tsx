@@ -83,18 +83,6 @@ const quickLinks = [
     description: "Get help via email",
     action: "support@fynvita.com",
   },
-  {
-    icon: "chat",
-    title: "Live Chat",
-    description: "Chat with our team",
-    action: "Start Chat",
-  },
-  {
-    icon: "phone",
-    title: "Phone Support",
-    description: "Premium members only",
-    action: "1-800-FYNVITA",
-  },
 ];
 
 export default function HelpCenterPage() {

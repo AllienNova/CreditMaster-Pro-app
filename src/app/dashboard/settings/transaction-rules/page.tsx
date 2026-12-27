@@ -746,7 +746,7 @@ export default function TransactionRulesPage() {
           <div className="bg-gradient-to-r from-blue-500 to-blue-500 rounded-xl p-5 mb-6 text-white">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
-                <div className="p-3 bg-white dark:bg-slate-800/20 rounded-lg">
+                <div className="p-3 bg-white/20 rounded-lg">
                   <SparklesIcon className="w-6 h-6" />
                 </div>
                 <div>

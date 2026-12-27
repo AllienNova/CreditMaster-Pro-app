@@ -29,10 +29,27 @@ describe("HomePage", () => {
 
   it("should display the hero heading", () => {
     render(<HomePage />);
-    // Updated to match new Fynvita branding - may appear multiple times
-    expect(
-      screen.getAllByText(/The Only Platform That/i).length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/One App That/i).length).toBeGreaterThan(0);
+  });
+
+  it("makes no unsupported claims", () => {
+    // No user counts, ratings, outcome stats, trials or certifications we
+    // can't back up.
+    const { container } = render(<HomePage />);
+    const text = container.textContent ?? "";
+    for (const banned of [
+      /50,000\+|50K\+/i,
+      /\b4\.9\b/,
+      /\+127/,
+      /94% /,
+      /free trial/i,
+      /SOC 2/,
+      /300\+/,
+      /money-back/i,
+    ]) {
+      expect(text).not.toMatch(banned);
+    }
+    expect(text).toMatch(/not a credit repair organization/i);
   });
 
   it("should display financial life text", () => {

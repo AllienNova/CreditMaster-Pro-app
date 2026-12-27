@@ -68,6 +68,7 @@ const EXEMPT = {
   "app/(auth)/forgot-password.tsx":
     "Reached from login, which is itself the session root; the screen provides its own return-to-login link.",
   "app/(tabs)/index.tsx": "Tab root — reached by the tab bar, not a push.",
+  "app/(tabs)/coach.tsx": "Tab root.",
   "app/(tabs)/credit.tsx": "Tab root.",
   "app/(tabs)/disputes.tsx": "Tab root.",
   "app/(tabs)/financial.tsx": "Tab root.",

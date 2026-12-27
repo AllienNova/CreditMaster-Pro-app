@@ -4,16 +4,19 @@
  * Defines subscription pricing tiers for Fynvita.
  * Integrates with Stripe for payment processing.
  *
- * New pricing model as of 2025:
- * - Free: Basic credit monitoring and budgeting
- * - Standard ($29.99/mo): Full credit health + financial wellness (3% annual discount)
- * - Pro ($99.99/mo): Everything + Investment Intelligence + AI Coach (8% annual discount)
+ * Plans are metered by monthly AI credits (src/lib/credits/credit-costs.ts);
+ * every plan includes the same tools.
+ * - Free: 500 credits
+ * - Standard ($29.99/mo): 5,000 credits (3% annual discount)
+ * - Pro ($99.99/mo): 15,000 credits (8% annual discount)
  * - Family Duo ($159.99/mo): 2 members + all Pro features (18% annual discount)
  * - Family ($199.99/mo): 3 members + all Pro features (18% annual discount)
  * - Family Plus ($399.99/mo): 5 members + premium perks (18% annual discount)
  *
  * @module pricing
  */
+
+import { CREDIT_COSTS, ADDON_BUNDLES, CREDIT_PACKS } from "@/lib/credits/credit-costs";
 
 /**
  * Represents a subscription pricing tier
@@ -28,7 +31,7 @@ export interface PricingTier {
   price: string;
   /** Numeric price value for calculations */
   priceNumber: number;
-  /** Annual price (20% discount) */
+  /** Annual price (discount varies by tier: 3%, 8% or 18%) */
   annualPrice: number;
   /** Price suffix for display (e.g., '/month') */
   priceSuffix: string;
@@ -70,14 +73,42 @@ export interface AddOn {
   price: number;
   priceId: string;
   availableFor: string[]; // Which tiers can purchase this add-on
+  /** One-time purchase (credit pack) rather than a monthly add-on. */
+  oneTime?: boolean;
 }
 
 /**
- * Available subscription pricing tiers
+ * What a plan's monthly credits buy, in the units people think in.
+ * Derived from CREDIT_COSTS (src/lib/credits/credit-costs.ts) so the copy can
+ * never drift from what the credit ledger actually charges.
+ */
+
+export function creditAllowanceSummary(credits: number): string {
+  const chats = Math.floor(credits / CREDIT_COSTS.chat_message);
+  const letters = Math.floor(credits / CREDIT_COSTS.dispute_letter_single);
+  return `${credits.toLocaleString("en-US")} AI credits/mo — about ${chats.toLocaleString("en-US")} coach messages or ${letters.toLocaleString("en-US")} dispute letters`;
+}
+
+/**
+ * Shared honesty notes rendered with the plans. Usage is metered by credits
+ * (not by per-feature caps), member sharing is not built yet, and checkout
+ * starts billing immediately (no trial — see FND-021).
+ */
+export const PLAN_NOTES = {
+  credits:
+    "Every plan includes the same tools. Plans differ in how many AI credits you get each month; when you run out you can buy a credit pack or wait for the monthly reset.",
+  bureaus:
+    "Credit monitoring covers all three bureaus: Experian, Equifax and TransUnion.",
+  family:
+    "Family plans: invite members from Settings; each member gets their own private dashboard plus shared goals.",
+} as const;
+
+/**
+ * Available subscription pricing tiers.
  *
- * Competitive positioning:
- * - vs Credit Karma: We offer ALL 3 bureaus, AI disputes, investment tools
- * - vs Rocket Money: Bill negotiation INCLUDED (no 35-60% fees), plus credit repair
+ * Copy rule: only describe what the product does today. Tiers are metered by
+ * credits (CREDIT_COSTS), not by per-feature limits, so plans are described by
+ * their allowance rather than by "unlimited" features.
  *
  * @constant
  */
@@ -91,34 +122,26 @@ export const pricingTiers: PricingTier[] = [
     priceSuffix: "/month",
     priceId: "price_free",
     annualPriceId: "price_free",
-    description: "Get started with basic financial tracking",
+    description: "Track your credit and money, and try every AI tool",
     cta: "Get Started Free",
     popular: false,
     creditsPerMonth: 500,
     limits: {
-      disputes: 0,
-      linkedAccounts: 2,
+      disputes: 10,
+      linkedAccounts: "unlimited",
       users: 1,
-      aiChatMessages: 10,
-      portfolioHoldings: 5,
+      aiChatMessages: 33,
+      portfolioHoldings: "unlimited",
     },
     features: [
-      "Credit score monitoring (1 bureau)",
-      "Basic budget tracking",
-      "Transaction categorization",
-      "Financial health score",
-      "Mobile app access",
-      "Educational resources",
-      "10 AI chat messages/month",
+      creditAllowanceSummary(500),
+      "Credit monitoring from all 3 bureaus",
+      "Budgets, bills, goals & spending insights",
+      "Link bank accounts securely with Plaid",
+      "Credit builder tools & score simulator",
+      "Investment tracking & paper trading",
+      "Student loan and tax tools",
       "Email support",
-    ],
-    excludedFeatures: [
-      "All 3 credit bureaus",
-      "AI dispute letters",
-      "Bill negotiation",
-      "Investment tracking",
-      "Student loan tools",
-      "24/7 AI coach",
     ],
   },
   {
@@ -133,37 +156,24 @@ export const pricingTiers: PricingTier[] = [
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_STANDARD_ANNUAL_PRICE_ID ||
       "price_standard_annual",
-    description: "Complete credit health & financial wellness",
-    cta: "Start 14-Day Free Trial",
+    description: "For working through your credit report and budget",
+    cta: "Choose Standard",
     popular: false,
     creditsPerMonth: 5000,
     limits: {
-      disputes: 10,
-      linkedAccounts: 10,
+      disputes: 100,
+      linkedAccounts: "unlimited",
       users: 1,
-      aiChatMessages: 100,
-      portfolioHoldings: 25,
+      aiChatMessages: 333,
+      portfolioHoldings: "unlimited",
     },
     features: [
-      "Credit monitoring (ALL 3 bureaus)",
-      "AI-powered credit analysis",
-      "10 AI dispute letters/month",
-      "Credit score simulator",
-      "Smart budgeting with AI",
-      "Bill detection & alerts",
-      "Debt payoff strategies",
-      "Savings goal tracking",
-      "Transaction insights",
-      "100 AI chat messages/month",
-      "Basic investment tracking",
-      "Priority email support",
-    ],
-    excludedFeatures: [
-      "Unlimited disputes",
-      "Bill negotiation assistance",
-      "Advanced investment analytics",
-      "Student loan optimization",
-      "24/7 AI financial coach",
+      "Everything in Free, plus:",
+      creditAllowanceSummary(5000),
+      "AI dispute letters you review and mail",
+      "Goodwill, pay-for-delete & inquiry letters",
+      "AI budgeting and debt payoff plans",
+      "Bill negotiation scripts",
     ],
   },
   {
@@ -176,33 +186,25 @@ export const pricingTiers: PricingTier[] = [
     priceId: process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID || "price_pro",
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_PRO_ANNUAL_PRICE_ID || "price_pro_annual",
-    description: "Everything you need for complete financial vitality",
-    cta: "Start 14-Day Free Trial",
+    description: "For heavy use of the AI coach, analysis and trading lab",
+    cta: "Choose Pro",
     popular: true,
-    badge: "Most Popular",
+    badge: "Recommended",
     creditsPerMonth: 15000,
     limits: {
-      disputes: "unlimited",
+      disputes: 300,
       linkedAccounts: "unlimited",
       users: 1,
-      aiChatMessages: "unlimited",
+      aiChatMessages: 1000,
       portfolioHoldings: "unlimited",
     },
     features: [
       "Everything in Standard, plus:",
-      "Unlimited AI dispute letters",
-      "Bill negotiation assistance (no fees!)",
-      "Advanced credit building strategies",
-      "Full investment intelligence suite",
+      creditAllowanceSummary(15000),
+      "AI trading signals, backtests & live brokerage trading",
       "Portfolio analytics & risk assessment",
-      "AI trading signals & alerts",
-      "Student loan optimization",
-      "PSLF & IDR program tracking",
-      "Loan forgiveness calculator",
-      "24/7 AI financial coach",
-      "Real-time market data",
-      "Tax loss harvesting insights",
-      "Priority chat & phone support",
+      "Student loan strategy agent (PSLF & IDR)",
+      "Tax scenarios & tax-loss harvesting insights",
     ],
   },
   {
@@ -217,26 +219,22 @@ export const pricingTiers: PricingTier[] = [
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_FAMILY_DUO_ANNUAL_PRICE_ID ||
       "price_family_duo_annual",
-    description: "Perfect for couples managing finances together",
-    cta: "Start 14-Day Free Trial",
+    description: "For two people managing money together",
+    cta: "Choose Family Duo",
     popular: false,
     creditsPerMonth: 25000,
     limits: {
-      disputes: "unlimited",
+      disputes: 500,
       linkedAccounts: "unlimited",
       users: 2,
-      aiChatMessages: "unlimited",
+      aiChatMessages: 1666,
       portfolioHoldings: "unlimited",
     },
     features: [
       "Everything in Pro, plus:",
-      "Up to 2 family members",
-      "Family financial dashboard",
-      "Shared goals & milestones",
-      "Joint account tracking",
-      "Family budget collaboration",
-      "Family net worth tracking",
-      "Priority support",
+      creditAllowanceSummary(25000),
+      "Up to 2 members, each with a private dashboard",
+      "Shared goals & family dashboard",
     ],
   },
   {
@@ -250,28 +248,22 @@ export const pricingTiers: PricingTier[] = [
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_FAMILY_ANNUAL_PRICE_ID ||
       "price_family_annual",
-    description: "Complete financial management for families",
-    cta: "Start 14-Day Free Trial",
+    description: "For households of up to three",
+    cta: "Choose Family",
     popular: false,
     creditsPerMonth: 35000,
     limits: {
-      disputes: "unlimited",
+      disputes: 700,
       linkedAccounts: "unlimited",
       users: 3,
-      aiChatMessages: "unlimited",
+      aiChatMessages: 2333,
       portfolioHoldings: "unlimited",
     },
     features: [
       "Everything in Pro, plus:",
-      "Up to 3 family members",
-      "Family financial dashboard",
-      "Shared goals & milestones",
-      "Joint account tracking",
-      "Family budget collaboration",
-      "Kids financial education module",
-      "College savings optimizer",
-      "Family net worth tracking",
-      "Priority support",
+      creditAllowanceSummary(35000),
+      "Up to 3 members, each with a private dashboard",
+      "Shared goals & family dashboard",
     ],
   },
   {
@@ -287,451 +279,164 @@ export const pricingTiers: PricingTier[] = [
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_FAMILY_PLUS_ANNUAL_PRICE_ID ||
       "price_family_plus_annual",
-    description: "Premium financial management for larger households",
-    cta: "Start 14-Day Free Trial",
+    description: "For larger households",
+    cta: "Choose Family Plus",
     popular: false,
     badge: "Best Value",
     creditsPerMonth: 50000,
     limits: {
-      disputes: "unlimited",
+      disputes: 1000,
       linkedAccounts: "unlimited",
       users: 5,
-      aiChatMessages: "unlimited",
+      aiChatMessages: 3333,
       portfolioHoldings: "unlimited",
     },
     features: [
-      "Everything in Family, plus:",
-      "Up to 5 family members",
-      "Inheritance & estate planning tools",
-      "Dedicated account manager",
-      "Monthly family financial review call",
-      "Custom reporting & exports",
-      "API access for integrations",
-      "White-glove onboarding",
-      "Priority everything (1-hour response)",
+      "Everything in Pro, plus:",
+      creditAllowanceSummary(50000),
+      "Up to 5 members, each with a private dashboard",
+      "Shared goals & family dashboard",
     ],
   },
 ];
 
 /**
- * Feature add-ons for enhanced functionality
+ * Plans not yet open for purchase. Empty at launch: every plan is available.
+ * Add a plan id here to show it as "Coming soon" across the site and block it
+ * in the in-app plan picker.
+ */
+export const COMING_SOON_PLANS = new Set<string>([]);
+
+/**
+ * Add-ons that can actually be bought (api/addons/subscribe → ADDON_BUNDLES)
+ * plus one-off credit packs. The previous list advertised products with no
+ * backend (identity monitoring with "$1M insurance", a 3-bureau report bundle,
+ * a 1-hour support desk).
  */
 export const addOns: AddOn[] = [
-  {
-    id: "credit_report_bundle",
-    name: "Credit Report Bundle",
-    description:
-      "Full credit reports from all 3 bureaus with detailed analysis",
-    price: 19.99,
-    priceId:
-      process.env.NEXT_PUBLIC_STRIPE_ADDON_CREDIT_REPORT ||
-      "price_addon_credit_report",
-    availableFor: ["free", "standard"],
-  },
-  {
-    id: "identity_protection",
-    name: "Identity Protection Plus",
-    description:
-      "Advanced identity monitoring, dark web scanning, and $1M insurance",
-    price: 14.99,
-    priceId:
-      process.env.NEXT_PUBLIC_STRIPE_ADDON_IDENTITY || "price_addon_identity",
-    availableFor: ["free", "standard", "pro"],
-  },
-  {
-    id: "premium_support",
-    name: "Premium Support",
-    description: "Dedicated support agent with 1-hour response time",
-    price: 29.99,
-    priceId:
-      process.env.NEXT_PUBLIC_STRIPE_ADDON_SUPPORT || "price_addon_support",
-    availableFor: ["standard", "pro"],
-  },
-  {
-    id: "extra_users",
-    name: "Additional Users (3-pack)",
-    description: "Add 3 more users to your Family plan",
-    price: 49.99,
-    priceId: process.env.NEXT_PUBLIC_STRIPE_ADDON_USERS || "price_addon_users",
-    availableFor: ["family"],
-  },
-  {
-    id: "crypto_analytics",
-    name: "Crypto Analytics Pro",
-    description: "Advanced cryptocurrency portfolio analysis and DeFi tracking",
-    price: 19.99,
-    priceId:
-      process.env.NEXT_PUBLIC_STRIPE_ADDON_CRYPTO || "price_addon_crypto",
-    availableFor: ["standard", "pro", "family"],
-  },
+  ...ADDON_BUNDLES.map((b) => ({
+    id: b.type,
+    name: b.name,
+    description: `${b.description} (+${b.creditsPerPeriod.toLocaleString("en-US")} credits/mo)`,
+    price: b.priceUsd,
+    priceId: `addon_${b.type}`,
+    availableFor: ["free", "standard", "pro", "family-duo", "family", "family-plus"],
+  })),
+  ...CREDIT_PACKS.map((p) => ({
+    id: `pack_${p.type}`,
+    name: `${p.credits.toLocaleString("en-US")} credit pack`,
+    description: "One-time top-up of AI credits.",
+    price: p.priceUsd,
+    priceId: `pack_${p.type}`,
+    oneTime: true,
+    availableFor: ["free", "standard", "pro", "family-duo", "family", "family-plus"],
+  })),
 ];
 
 /**
- * Comparison table data for pricing page
+ * Comparison table. Rows describe what each plan gets today; tools available
+ * on every plan are listed once with ✓ across.
  */
+const ALL = {
+  free: true,
+  standard: true,
+  pro: true,
+  familyDuo: true,
+  family: true,
+  familyPlus: true,
+};
+
 export const comparisonFeatures = [
   {
-    category: "Credit Health",
+    category: "Your allowance",
     features: [
       {
-        name: "Credit Score Monitoring",
-        free: "1 bureau",
-        standard: "All 3 bureaus",
-        pro: "All 3 bureaus",
-        familyDuo: "All 3 bureaus",
-        family: "All 3 bureaus",
-        familyPlus: "All 3 bureaus",
+        name: "AI credits per month",
+        free: "500",
+        standard: "5,000",
+        pro: "15,000",
+        familyDuo: "25,000",
+        family: "35,000",
+        familyPlus: "50,000",
       },
       {
-        name: "Credit Report Analysis",
-        free: false,
-        standard: true,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
+        name: "≈ AI coach messages",
+        free: "~33",
+        standard: "~333",
+        pro: "~1,000",
+        familyDuo: "~1,666",
+        family: "~2,333",
+        familyPlus: "~3,333",
       },
       {
-        name: "AI Dispute Letters",
-        free: false,
-        standard: "10/month",
-        pro: "Unlimited",
-        familyDuo: "Unlimited",
-        family: "Unlimited",
-        familyPlus: "Unlimited",
+        name: "≈ AI dispute letters",
+        free: "~10",
+        standard: "~100",
+        pro: "~300",
+        familyDuo: "~500",
+        family: "~700",
+        familyPlus: "~1,000",
       },
       {
-        name: "Credit Score Simulator",
-        free: false,
-        standard: true,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Credit Building Strategies",
-        free: false,
-        standard: "Basic",
-        pro: "Advanced",
-        familyDuo: "Advanced",
-        family: "Advanced",
-        familyPlus: "Advanced",
-      },
-      {
-        name: "Identity Protection",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-    ],
-  },
-  {
-    category: "Financial Wellness",
-    features: [
-      {
-        name: "Smart Budgeting",
-        free: "Basic",
-        standard: "AI-powered",
-        pro: "AI-powered",
-        familyDuo: "AI-powered",
-        family: "AI-powered",
-        familyPlus: "AI-powered",
-      },
-      {
-        name: "Bill Detection & Alerts",
-        free: false,
-        standard: true,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Bill Negotiation Assistance",
-        free: false,
-        standard: false,
-        pro: "Included (no fees)",
-        familyDuo: "Included (no fees)",
-        family: "Included (no fees)",
-        familyPlus: "Included (no fees)",
-      },
-      {
-        name: "Debt Payoff Strategies",
-        free: false,
-        standard: true,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Savings Goals",
-        free: "1 goal",
-        standard: "5 goals",
-        pro: "Unlimited",
-        familyDuo: "Unlimited",
-        family: "Unlimited",
-        familyPlus: "Unlimited",
-      },
-      {
-        name: "Cash Flow Forecasting",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-    ],
-  },
-  {
-    category: "Investment Intelligence",
-    features: [
-      {
-        name: "Portfolio Tracking",
-        free: "5 holdings",
-        standard: "25 holdings",
-        pro: "Unlimited",
-        familyDuo: "Unlimited",
-        family: "Unlimited",
-        familyPlus: "Unlimited",
-      },
-      {
-        name: "Investment Analytics",
-        free: false,
-        standard: "Basic",
-        pro: "Advanced",
-        familyDuo: "Advanced",
-        family: "Advanced",
-        familyPlus: "Advanced",
-      },
-      {
-        name: "AI Trading Signals",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Risk Assessment",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Real-time Market Data",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Tax Loss Harvesting",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-    ],
-  },
-  {
-    category: "Student Loans",
-    features: [
-      {
-        name: "Loan Portfolio Tracking",
-        free: false,
-        standard: true,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Federal Program Matching",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "PSLF Tracking",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Forgiveness Calculator",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Repayment Optimization",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-    ],
-  },
-  {
-    category: "AI & Support",
-    features: [
-      {
-        name: "AI Chat Messages",
-        free: "10/month",
-        standard: "100/month",
-        pro: "Unlimited",
-        familyDuo: "Unlimited",
-        family: "Unlimited",
-        familyPlus: "Unlimited",
-      },
-      {
-        name: "24/7 AI Financial Coach",
-        free: false,
-        standard: false,
-        pro: true,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Support Level",
-        free: "Email",
-        standard: "Priority Email",
-        pro: "Chat & Phone",
-        familyDuo: "Priority Support",
-        family: "Priority Support",
-        familyPlus: "Dedicated Manager",
-      },
-      {
-        name: "Response Time",
-        free: "48-72 hours",
-        standard: "24 hours",
-        pro: "4 hours",
-        familyDuo: "2 hours",
-        family: "2 hours",
-        familyPlus: "1 hour",
-      },
-    ],
-  },
-  {
-    category: "Family & Team",
-    features: [
-      {
-        name: "Number of Users",
+        name: "Members",
         free: "1",
         standard: "1",
         pro: "1",
-        familyDuo: "Up to 2",
-        family: "Up to 3",
-        familyPlus: "Up to 5",
+        familyDuo: "2",
+        family: "3",
+        familyPlus: "5",
       },
-      {
-        name: "Family Dashboard",
-        free: false,
-        standard: false,
-        pro: false,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Shared Goals",
-        free: false,
-        standard: false,
-        pro: false,
-        familyDuo: true,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Kids Education Module",
-        free: false,
-        standard: false,
-        pro: false,
-        familyDuo: false,
-        family: true,
-        familyPlus: true,
-      },
-      {
-        name: "Estate Planning Tools",
-        free: false,
-        standard: false,
-        pro: false,
-        familyDuo: false,
-        family: false,
-        familyPlus: true,
-      },
-      {
-        name: "API Access",
-        free: false,
-        standard: false,
-        pro: false,
-        familyDuo: false,
-        family: false,
-        familyPlus: true,
-      },
+    ],
+  },
+  {
+    category: "Credit",
+    features: [
+      { name: "Experian, Equifax & TransUnion monitoring", ...ALL },
+      { name: "Identity & dark-web monitoring", ...ALL },
+      { name: "Dispute, goodwill & pay-for-delete letters", ...ALL },
+      { name: "Credit builder tools & score simulator", ...ALL },
+    ],
+  },
+  {
+    category: "Money",
+    features: [
+      { name: "Bank linking with Plaid", ...ALL },
+      { name: "Budgets, bills, goals & cash flow", ...ALL },
+      { name: "Debt payoff plans", ...ALL },
+      { name: "Bill negotiation scripts", ...ALL },
+    ],
+  },
+  {
+    category: "Investing",
+    features: [
+      { name: "Portfolio & watchlist tracking", ...ALL },
+      { name: "Paper trading & strategy backtests", ...ALL },
+      { name: "Live brokerage trading & fractional shares", ...ALL },
+    ],
+  },
+  {
+    category: "Loans & tax",
+    features: [
+      { name: "Student loan agent (PSLF, IDR)", ...ALL },
+      { name: "Tax calendar, documents & scenarios", ...ALL },
     ],
   },
 ];
 
 /**
- * Competitor comparison data
+ * Competitor comparison data — factual and limited to what Fynvita does
+ * today. (Not rendered at present.)
  */
 export const competitorComparison = {
   fynvita: {
     name: "Fynvita Pro",
     price: "$99.99/mo",
-    creditBureaus: "All 3",
-    aiDisputes: "Unlimited",
-    billNegotiation: "Included (no fees)",
-    investmentTools: "Full suite",
-    studentLoans: "Complete",
+    creditBureaus: "All 3 (Experian, Equifax, TransUnion)",
+    aiDisputes: "AI letters you send yourself",
+    billNegotiation: "Scripts you use yourself",
+    investmentTools: "Tracking, analysis, paper & live trading",
+    studentLoans: "PSLF & IDR strategy agent",
     hiddenFees: "None",
-  },
-  creditKarma: {
-    name: "Credit Karma",
-    price: "Free",
-    creditBureaus: "2 of 3",
-    aiDisputes: "None",
-    billNegotiation: "None",
-    investmentTools: "None",
-    studentLoans: "Basic",
-    hiddenFees: "Product recommendations",
-  },
-  rocketMoney: {
-    name: "Rocket Money",
-    price: "$6-14/mo",
-    creditBureaus: "None",
-    aiDisputes: "None",
-    billNegotiation: "35-60% of savings",
-    investmentTools: "None",
-    studentLoans: "None",
-    hiddenFees: "Success fees",
   },
 };
 

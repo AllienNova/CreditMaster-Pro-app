@@ -500,7 +500,7 @@ export default function DashboardPage() {
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div className="flex-1">
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-12 h-12 bg-white dark:bg-slate-800/20 rounded-lg flex items-center justify-center">
+                  <div className="w-12 h-12 bg-white/20 rounded-lg flex items-center justify-center">
                     <svg
                       className="w-6 h-6 text-white"
                       fill="none"

@@ -111,7 +111,7 @@ describe("ProviderRegistry", () => {
 	it("maps google/* model IDs to the Google provider when key is present", () => {
 		process.env.GOOGLE_API_KEY = "test-google";
 		const registry = new ProviderRegistry();
-		const provider = registry.getProvider("google/gemini-2.5-pro");
+		const provider = registry.getProvider("google/gemini-4-hydrogen");
 		expect(provider.name).toBe("Google");
 	});
 

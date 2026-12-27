@@ -8,7 +8,7 @@
  * - OpenAI (GPT-5, GPT-4o, GPT-4o-mini)
  * - Anthropic (Claude 4.5 Sonnet, Claude 4.5 Haiku, Claude 4.5 Opus)
  * - DeepSeek (DeepSeek R1, DeepSeek V3.1)
- * - Google (Gemini 2.5 Pro, Gemini 2.5 Flash)
+ * - Google (Gemini 4 Hydrogen / Neon / Carbon, Gemini 3.5 Flash-Lite)
  * - Meta (Llama 4)
  * - xAI (Grok 4)
  */
@@ -77,7 +77,7 @@ export class ModelRouter {
 		[TaskType.CREDIT_REPORT_REVIEW]: [
 			"openai/gpt-5-pro", // Comprehensive review
 			"anthropic/claude-4.5-sonnet", // Attention to detail
-			"google/gemini-2.5-pro", // Multi-modal capabilities
+			"google/gemini-4-hydrogen", // Multi-modal capabilities
 		],
 
 		[TaskType.LEGAL_COMPLIANCE]: [
@@ -89,7 +89,7 @@ export class ModelRouter {
 		[TaskType.FINANCIAL_ADVICE]: [
 			"anthropic/claude-4.5-sonnet", // Empathetic, detailed advice
 			"openai/gpt-5-pro", // Comprehensive knowledge
-			"google/gemini-2.5-pro", // Multi-faceted analysis
+			"google/gemini-4-hydrogen", // Multi-faceted analysis
 		],
 
 		// Student Loan - Use reasoning models for complex calculations
@@ -120,13 +120,13 @@ export class ModelRouter {
 		// Document Processing
 		[TaskType.DOCUMENT_OCR]: [
 			"openai/gpt-4o", // Excellent OCR capabilities
-			"google/gemini-2.5-pro", // Multi-modal processing
+			"google/gemini-4-hydrogen", // Multi-modal processing
 		],
 
 		[TaskType.DOCUMENT_ANALYSIS]: [
 			"anthropic/claude-4.5-sonnet", // Thorough document review
 			"openai/gpt-5-pro", // Comprehensive analysis
-			"google/gemini-2.5-pro", // Multi-modal understanding
+			"google/gemini-4-hydrogen", // Multi-modal understanding
 		],
 
 		[TaskType.DOCUMENT_GENERATION]: [
@@ -139,13 +139,13 @@ export class ModelRouter {
 		[TaskType.QUICK_RESPONSE]: [
 			"openai/gpt-4o-mini", // Fast and cheap
 			"anthropic/claude-4.5-haiku", // Quick responses
-			"google/gemini-2.5-flash", // Lightning fast
+			"google/gemini-3.5-flash-lite", // Lightning fast
 		],
 
 		[TaskType.GENERAL_CHAT]: [
 			"openai/gpt-4o", // Balanced performance
 			"anthropic/claude-4.5-sonnet", // Engaging conversation
-			"google/gemini-2.5-pro", // Versatile chat
+			"google/gemini-4-hydrogen", // Versatile chat
 		],
 
 		[TaskType.REASONING]: [
@@ -256,20 +256,36 @@ export class ModelRouter {
 			strengths: ["Fast", "Efficient", "Quick responses"],
 			costTier: "low",
 		},
-		"google/gemini-2.5-pro": {
-			id: "google/gemini-2.5-pro",
-			name: "Gemini 2.5 Pro",
+		"google/gemini-4-hydrogen": {
+			id: "google/gemini-4-hydrogen",
+			name: "Gemini 4 Hydrogen",
 			provider: "Google",
 			contextWindow: 1000000,
-			strengths: ["Huge context", "Multi-modal", "Versatile"],
+			strengths: ["Huge context", "Multi-modal", "Agentic tasks"],
 			costTier: "high",
 		},
-		"google/gemini-2.5-flash": {
-			id: "google/gemini-2.5-flash",
-			name: "Gemini 2.5 Flash",
+		"google/gemini-4-neon": {
+			id: "google/gemini-4-neon",
+			name: "Gemini 4 Neon",
 			provider: "Google",
 			contextWindow: 1000000,
-			strengths: ["Lightning fast", "Large context", "Efficient"],
+			strengths: ["Frontier intelligence", "Fast completion", "Multi-modal"],
+			costTier: "high",
+		},
+		"google/gemini-4-carbon": {
+			id: "google/gemini-4-carbon",
+			name: "Gemini 4 Carbon",
+			provider: "Google",
+			contextWindow: 1000000,
+			strengths: ["Deep reasoning", "Compliance auditing", "Research"],
+			costTier: "high",
+		},
+		"google/gemini-3.5-flash-lite": {
+			id: "google/gemini-3.5-flash-lite",
+			name: "Gemini 3.5 Flash-Lite",
+			provider: "Google",
+			contextWindow: 1000000,
+			strengths: ["Lightning fast", "Large context", "Cost-efficient"],
 			costTier: "low",
 		},
 	};

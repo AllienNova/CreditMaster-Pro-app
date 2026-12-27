@@ -36,6 +36,18 @@ src/app/api/ai/financial-coach/goals/[goalId]/simulate/route.ts,POST,getUser,non
 src/app/api/ai/financial-coach/goals/route.ts,GET;POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/ai/financial-coach/plan/route.ts,POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/ai/financial-coach/recommendations/route.ts,GET;POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
+src/app/api/ai/gemini/analyze-document/route.ts,POST,withAuth,none,withAuth,f,Gemini 4 multimodal document extraction + Decision 1 triage
+src/app/api/ai/gemini/credit-evidence/route.ts,POST,withAuth,user.id scoped,withAuth,f,Dual-resolution credit evidence analysis + Decision 1 triage + optional vault indexing
+src/app/api/ai/gemini/live-token/route.ts,POST,withAuth,none,withAuth,f,Gemini 4 Live ephemeral token provisioning
+src/app/api/ai/gemini/morning-brief/route.ts,POST,withAuth,none,withAuth,f,Multimodal Morning Stock & Instrument brief with code execution + Google Search + Decision 1
+src/app/api/ai/gemini/podcast/route.ts,POST,withAuth,none,withAuth,f,Gemini 4 script + Gemini 3.8 Flash TTS two-host financial podcast WAV synthesis
+src/app/api/ai/gemini/research/[id]/route.ts,GET,withAuth,user-scoped ownership check,withAuth,f,Deep Research polling with per-user IDOR guard
+src/app/api/ai/gemini/research/route.ts,POST,withAuth,none,withAuth,f,Gemini 4 Google Search grounded + Deep Research endpoint
+src/app/api/ai/gemini/simulate/route.ts,POST,withAuth,none,withAuth,f,Verified Quantitative Financial Simulator via code_execution
+src/app/api/ai/gemini/status/route.ts,GET,withAuth,user.id scoped,withAuth,f,Which Gemini tools are switched on and whether the user consented
+src/app/api/ai/gemini/transcribe-call/route.ts,POST,withAuth,none,withAuth,f,Batch audio transcription (gemini-3.5-transcribe) or agentic portal video + Decision 1 triage
+src/app/api/ai/gemini/vault/route.ts,GET;POST,withAuth,user.id scoped,withAuth,f,Cross-Modal Evidence Vault powered by gemini-embedding-2 scoped per user
+src/app/api/ai/gemini/visual-studio/route.ts,POST,withAuth,none,withAuth,f,Nano Banana 3 goal posters, layered SVGs, and transparent PNG milestone badges
 src/app/api/ai/insights/route.ts,GET,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/ai/nudges/route.ts,GET;POST,getUser,none,withAuth,f,bare session read - wrap in withAuth
 src/app/api/ai/orchestrate/route.ts,GET;POST,validateFromHeaders,"rbac.hasPermission(""ai:orchestrate_strategies"")",withPermission(ai:orchestrate_strategies),f,promote inline permission check to withPermission

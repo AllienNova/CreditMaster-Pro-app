@@ -15,6 +15,8 @@ import {
   TrendingUp,
   Calendar,
 } from "lucide-react";
+import { WhenGeminiOn } from "@/components/ai/GeminiGate";
+import GeminiVisualStudio from "@/components/ai/GeminiVisualStudio";
 
 type JourneyPhase =
   | "foundation"
@@ -273,7 +275,7 @@ export default function JourneyPage() {
             </div>
 
             {currentWaypoint && (
-              <div className="bg-white dark:bg-slate-800/20 rounded-xl p-4 min-w-[280px]">
+              <div className="bg-white/20 rounded-xl p-4 min-w-[280px]">
                 <p className="text-white/80 text-sm mb-2">Current Goal</p>
                 <div className="flex items-center gap-3">
                   <Icon
@@ -287,7 +289,7 @@ export default function JourneyPage() {
                     </p>
                   </div>
                 </div>
-                <div className="mt-3 h-2 bg-white dark:bg-slate-800/30 rounded-full overflow-hidden">
+                <div className="mt-3 h-2 bg-white/30 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-white dark:bg-slate-800 rounded-full transition-all"
                     style={{ width: `${currentWaypoint.progressPercent}%` }}
@@ -458,6 +460,15 @@ export default function JourneyPage() {
             </p>
           </div>
         </div>
+
+        {/* Roadmap & Milestone Visual Studio */}
+        <WhenGeminiOn>
+        <div className="mt-8 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 overflow-hidden">
+          <GeminiVisualStudio
+            defaultPrompt={`${journey.journeyName} (${journey.currentPhase} phase, ${journey.completedWaypoints}/${journey.totalWaypoints} milestones complete)`}
+          />
+        </div>
+        </WhenGeminiOn>
       </div>
     </div>
   );

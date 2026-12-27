@@ -119,7 +119,7 @@ export default function SecuredCardPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-white dark:bg-slate-800/20 rounded-lg flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center flex-shrink-0">
                 <span className="text-2xl"></span>
               </div>
               <div>
@@ -130,7 +130,7 @@ export default function SecuredCardPage() {
               </div>
             </div>
             <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-white dark:bg-slate-800/20 rounded-lg flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center flex-shrink-0">
                 <span className="text-2xl"></span>
               </div>
               <div>
@@ -141,7 +141,7 @@ export default function SecuredCardPage() {
               </div>
             </div>
             <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-white dark:bg-slate-800/20 rounded-lg flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center flex-shrink-0">
                 <span className="text-2xl"></span>
               </div>
               <div>

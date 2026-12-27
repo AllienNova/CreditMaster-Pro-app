@@ -93,7 +93,7 @@ export default function FinancialHubPage() {
               href="/auth/signup"
               className="text-lg bg-green-600 text-white px-8 py-4 rounded-full hover:bg-green-700 transition-colors font-medium"
             >
-              Start Free Trial
+              Start Free
             </Link>
             <Link
               href="#features"
@@ -112,19 +112,19 @@ export default function FinancialHubPage() {
             <div className="absolute inset-0 bg-gradient-to-r from-green-600/20 to-emerald-500/20"></div>
             <div className="relative grid md:grid-cols-3 gap-6">
               {/* Net Worth Card */}
-              <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-6">
-                <p className="text-green-400 text-sm mb-2">Net Worth</p>
+              <div className="bg-white/10 backdrop-blur rounded-xl p-6">
+                <p className="text-green-400 text-sm mb-2">Net Worth · sample</p>
                 <p className="text-3xl font-bold text-white">$124,500</p>
                 <p className="text-green-400 text-sm mt-2">+12.3% this year</p>
               </div>
               {/* Monthly Savings Card */}
-              <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-6">
+              <div className="bg-white/10 backdrop-blur rounded-xl p-6">
                 <p className="text-emerald-400 text-sm mb-2">Monthly Savings</p>
                 <p className="text-3xl font-bold text-white">$2,840</p>
                 <p className="text-emerald-400 text-sm mt-2">32% of income</p>
               </div>
               {/* Goals Progress Card */}
-              <div className="bg-white dark:bg-slate-800/10 backdrop-blur rounded-xl p-6">
+              <div className="bg-white/10 backdrop-blur rounded-xl p-6">
                 <p className="text-teal-400 text-sm mb-2">Goals Progress</p>
                 <p className="text-3xl font-bold text-white">78%</p>
                 <p className="text-teal-400 text-sm mt-2">On track</p>
@@ -357,7 +357,7 @@ export default function FinancialHubPage() {
                     </svg>
                   </div>
                   <span className="text-gray-700 dark:text-slate-200">
-                    12,000+ financial institutions
+                    Thousands of banks and cards via Plaid
                   </span>
                 </li>
                 <li className="flex items-center space-x-3">
@@ -377,7 +377,7 @@ export default function FinancialHubPage() {
                     </svg>
                   </div>
                   <span className="text-gray-700 dark:text-slate-200">
-                    Real-time balance updates
+                    Automatic balance updates
                   </span>
                 </li>
               </ul>
@@ -390,7 +390,7 @@ export default function FinancialHubPage() {
                   </div>
                   <div className="flex-1">
                     <p className="font-medium text-gray-900 dark:text-white">
-                      Chase Checking
+                      Everyday Checking
                     </p>
                     <p className="text-sm text-gray-600 dark:text-slate-300">
                       $8,234.56
@@ -403,7 +403,7 @@ export default function FinancialHubPage() {
                   </div>
                   <div className="flex-1">
                     <p className="font-medium text-gray-900 dark:text-white">
-                      Amex Platinum
+                      Rewards Credit Card
                     </p>
                     <p className="text-sm text-gray-600 dark:text-slate-300">
                       -$2,150.00
@@ -416,7 +416,7 @@ export default function FinancialHubPage() {
                   </div>
                   <div className="flex-1">
                     <p className="font-medium text-gray-900 dark:text-white">
-                      Fidelity 401(k)
+                      Workplace 401(k)
                     </p>
                     <p className="text-sm text-gray-600 dark:text-slate-300">
                       $45,678.90

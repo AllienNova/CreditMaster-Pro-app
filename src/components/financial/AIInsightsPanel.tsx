@@ -128,11 +128,11 @@ export default function AIInsightsPanel() {
   if (loading) {
     return (
       <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg shadow-lg p-6 animate-pulse">
-        <div className="h-6 bg-white dark:bg-slate-800/20 rounded w-1/3 mb-4"></div>
+        <div className="h-6 bg-white/20 rounded w-1/3 mb-4"></div>
         <div className="space-y-3">
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-full"></div>
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-5/6"></div>
-          <div className="h-4 bg-white dark:bg-slate-800/20 rounded w-4/6"></div>
+          <div className="h-4 bg-white/20 rounded w-full"></div>
+          <div className="h-4 bg-white/20 rounded w-5/6"></div>
+          <div className="h-4 bg-white/20 rounded w-4/6"></div>
         </div>
       </div>
     );
@@ -168,7 +168,7 @@ export default function AIInsightsPanel() {
           {/* Health Score & Top Recommendation */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             {/* Health Score */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium opacity-90">
                   Financial Health Score
@@ -190,7 +190,7 @@ export default function AIInsightsPanel() {
                 </span>
               </div>
               <div className="text-4xl font-bold">{data.healthScore}/100</div>
-              <div className="mt-2 w-full bg-white dark:bg-slate-800/20 rounded-full h-2">
+              <div className="mt-2 w-full bg-white/20 rounded-full h-2">
                 <div
                   className="bg-white dark:bg-slate-800 h-2 rounded-full transition-all duration-500"
                   style={{ width: `${data.healthScore}%` }}
@@ -199,7 +199,7 @@ export default function AIInsightsPanel() {
             </div>
 
             {/* Top Recommendation */}
-            <div className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-4">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
               <div className="text-sm font-medium opacity-90 mb-2">
                 Top Recommendation
               </div>
@@ -225,7 +225,7 @@ export default function AIInsightsPanel() {
                 {data.predictions.slice(0, 3).map((prediction, index) => (
                   <div
                     key={index}
-                    className="bg-white dark:bg-slate-800/10 backdrop-blur-sm rounded-lg p-3"
+                    className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium opacity-75">

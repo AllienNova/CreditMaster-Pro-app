@@ -30,7 +30,7 @@ export function LaptopFrame({
             <div className="w-2.5 h-2.5 rounded-full bg-green-500" />
           </div>
           <div className="flex-1 mx-8">
-            <div className="bg-gray-800 rounded-md px-3 py-0.5 text-[9px] text-gray-500 text-center">
+            <div className="bg-gray-800 rounded-md px-3 py-0.5 text-[9px] text-gray-400 text-center">
               app.fynvita.com
             </div>
           </div>
@@ -166,40 +166,40 @@ export function LaptopScreenMockup() {
         <div className="flex items-center justify-between mb-3">
           <div>
             <p className="text-[10px] font-semibold text-gray-900">Good morning, Alex</p>
-            <p className="text-[7px] text-gray-400">Monday, April 28</p>
+            <p className="text-[7px] text-gray-500">Monday, April 28</p>
           </div>
           <div className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full text-[7px] font-bold">
-            731 FICO
+            731 Experian
           </div>
         </div>
 
         {/* KPI strip */}
         <div className="grid grid-cols-4 gap-1.5 mb-3">
           <div className="bg-white rounded-lg p-2 border border-gray-100">
-            <p className="text-[7px] text-gray-400 mb-0.5">Net Worth</p>
+            <p className="text-[7px] text-gray-500 mb-0.5">Net Worth</p>
             <div className="flex items-center gap-1">
               <p className="text-[11px] font-bold text-gray-900">$47,250</p>
               <Sparkline trend="up" />
             </div>
-            <p className="text-[6px] text-emerald-600">+$2,180/mo</p>
+            <p className="text-[6px] text-emerald-700">+$2,180/mo</p>
           </div>
           <div className="bg-white rounded-lg p-2 border border-gray-100">
-            <p className="text-[7px] text-gray-400 mb-0.5">Credit Score</p>
+            <p className="text-[7px] text-gray-500 mb-0.5">Credit Score</p>
             <div className="flex items-center gap-1.5">
               <ScoreArc score={731} size={24} />
               <div>
                 <p className="text-[11px] font-bold text-gray-900">731</p>
-                <p className="text-[6px] text-emerald-600">Good</p>
+                <p className="text-[6px] text-emerald-700">Good</p>
               </div>
             </div>
           </div>
           <div className="bg-white rounded-lg p-2 border border-gray-100">
-            <p className="text-[7px] text-gray-400 mb-0.5">Savings</p>
+            <p className="text-[7px] text-gray-500 mb-0.5">Savings</p>
             <p className="text-[11px] font-bold text-gray-900">$1,840</p>
-            <p className="text-[6px] text-blue-500">22% of income</p>
+            <p className="text-[6px] text-blue-600">22% of income</p>
           </div>
           <div className="bg-white rounded-lg p-2 border border-gray-100">
-            <p className="text-[7px] text-gray-400 mb-0.5">AI Actions</p>
+            <p className="text-[7px] text-gray-500 mb-0.5">AI Actions</p>
             <p className="text-[11px] font-bold text-amber-600">3</p>
             <p className="text-[6px] text-gray-500">1 dispute ready</p>
           </div>
@@ -261,7 +261,7 @@ export function LaptopScreenMockup() {
                   className="bg-gray-50 border border-gray-100 rounded px-1.5 py-0.5 text-center"
                 >
                   <span className="text-[8px] font-bold text-gray-900">{b.score}</span>
-                  <span className="text-[6px] text-gray-400 ml-0.5">{b.name}</span>
+                  <span className="text-[6px] text-gray-500 ml-0.5">{b.name}</span>
                 </div>
               ))}
             </div>
@@ -279,15 +279,15 @@ export function LaptopScreenMockup() {
                 </span>
               </div>
               {[
-                { color: "bg-emerald-500", text: "Dispute Chase late payment", impact: "Payment history" },
-                { color: "bg-blue-500", text: "Lower Amex utilization to 8%", impact: "Utilization" },
+                { color: "bg-emerald-500", text: "Dispute a late payment", impact: "Payment history" },
+                { color: "bg-blue-500", text: "Lower card utilization to 8%", impact: "Utilization" },
                 { color: "bg-amber-500", text: "Add as authorized user", impact: "Length of history" },
               ].map((rec) => (
                 <div key={rec.text} className="flex items-center gap-1.5 py-1 border-t border-emerald-100/50">
                   <div className={`w-1.5 h-1.5 rounded-full ${rec.color} flex-shrink-0`} />
                   <div className="flex-1 min-w-0">
                     <p className="text-[7px] text-gray-800 truncate">{rec.text}</p>
-                    <p className="text-[6px] text-emerald-600">{rec.impact}</p>
+                    <p className="text-[6px] text-emerald-700">{rec.impact}</p>
                   </div>
                   <button className="bg-emerald-500 text-white text-[5px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0">
                     Apply
@@ -366,11 +366,11 @@ export function MobileScreenMockup() {
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-[14px] font-bold text-white leading-none">731</span>
-              <span className="text-[5px] text-white/70">FICO</span>
+              <span className="text-[5px] text-white/70">Sample</span>
             </div>
           </div>
           <p className="text-[7px] text-emerald-200 mt-1 flex items-center gap-0.5">
-            Updated today
+            Illustrative sample data
           </p>
         </div>
 
@@ -416,7 +416,7 @@ export function MobileScreenMockup() {
               style={{ width: "78%" }}
             />
           </div>
-          <p className="text-[6px] text-gray-400 mt-0.5">78% of budget used</p>
+          <p className="text-[6px] text-gray-500 mt-0.5">78% of budget used</p>
         </div>
 
         {/* AI Insight */}
@@ -426,20 +426,20 @@ export function MobileScreenMockup() {
             <span className="text-[7px] font-semibold text-emerald-700">Fynvita AI</span>
           </div>
           <p className="text-[7px] text-gray-700 leading-relaxed">
-            Your Equifax score jumped 15 pts after the Capital One payment posted.
+            Your utilization dropped to 8% after your card payment posted.
           </p>
-          <p className="text-[6px] text-emerald-600 font-medium mt-0.5">See full analysis &rarr;</p>
+          <p className="text-[6px] text-emerald-700 font-medium mt-0.5">See full analysis &rarr;</p>
         </div>
 
         {/* Upcoming Bills */}
         <div className="bg-white rounded-lg p-2 border border-gray-100">
           <div className="flex justify-between items-center mb-1">
             <p className="text-[8px] font-semibold text-gray-900">Upcoming Bills</p>
-            <span className="text-[6px] text-blue-500">View all</span>
+            <span className="text-[6px] text-blue-600">View all</span>
           </div>
           {[
-            { icon: "C", color: "bg-blue-500", name: "Chase Sapphire", due: "Apr 30", amount: "$245" },
-            { icon: "A", color: "bg-emerald-500", name: "Amex Gold", due: "May 3", amount: "$1,240" },
+            { icon: "C", color: "bg-blue-500", name: "Travel Card", due: "Apr 30", amount: "$245" },
+            { icon: "A", color: "bg-emerald-500", name: "Rewards Card", due: "May 3", amount: "$1,240" },
           ].map((bill) => (
             <div key={bill.name} className="flex items-center gap-1.5 py-1 border-t border-gray-50">
               <div className={`w-4 h-4 rounded-full ${bill.color} flex items-center justify-center text-[6px] font-bold text-white`}>
@@ -447,7 +447,7 @@ export function MobileScreenMockup() {
               </div>
               <div className="flex-1">
                 <p className="text-[7px] font-medium text-gray-900">{bill.name}</p>
-                <p className="text-[6px] text-gray-400">Due {bill.due}</p>
+                <p className="text-[6px] text-gray-500">Due {bill.due}</p>
               </div>
               <p className="text-[8px] font-bold text-gray-900">{bill.amount}</p>
             </div>

@@ -9,7 +9,7 @@
  *   "anthropic/claude-4.5-sonnet" → AnthropicProvider
  *   "openai/gpt-5-pro"            → OpenAIProvider
  *   "deepseek/deepseek-r1"        → DeepSeekProvider
- *   "google/gemini-2.5-pro"       → GoogleProvider
+ *   "google/gemini-4-hydrogen"    → GoogleProvider
  *   "mistral/mistral-large"       → MistralProvider
  *   anything else                 → AIMLProvider (catch-all)
  */

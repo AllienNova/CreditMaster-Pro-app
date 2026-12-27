@@ -28,23 +28,33 @@ interface HeaderProps {
 const navLinks: NavLink[] = [
   {
     href: "/credit",
-    label: "Credit Health",
+    label: "Credit",
     color: "hover:text-emerald-600 dark:hover:text-emerald-400",
   },
   {
     href: "/financial-hub",
-    label: "Financial Wellness",
+    label: "Money",
     color: "hover:text-blue-600 dark:hover:text-blue-400",
   },
   {
     href: "/invest",
-    label: "Investment Intelligence",
+    label: "Investing",
     color: "hover:text-blue-600 dark:hover:text-blue-400",
   },
   {
-    href: "/tax",
-    label: "Tax Optimization",
+    href: "/loans",
+    label: "Student Loans",
     color: "hover:text-emerald-600 dark:hover:text-emerald-400",
+  },
+  {
+    href: "/ai-tools",
+    label: "AI tools",
+    color: "hover:text-emerald-600 dark:hover:text-emerald-400",
+  },
+  {
+    href: "/features",
+    label: "Features",
+    color: "hover:text-gray-900 dark:hover:text-white",
   },
   {
     href: "/pricing",
@@ -80,7 +90,7 @@ export default function Header({
   return (
     <>
       <nav className="fixed top-0 w-full z-50 bg-white dark:bg-slate-900/80 backdrop-blur-xl border-b border-gray-200 dark:border-slate-700/50">
-        <div className="max-w-[980px] mx-auto px-6">
+        <div className="max-w-6xl mx-auto px-6">
           <div className="flex justify-between items-center h-14">
             {/* Logo */}
             <Link href="/" className="flex items-center">
@@ -88,12 +98,12 @@ export default function Header({
             </Link>
 
             {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center gap-8">
+            <div className="hidden lg:flex items-center gap-7">
               {navLinks.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`text-sm text-gray-600 dark:text-slate-300 ${link.color} transition-colors`}
+                  className={`whitespace-nowrap text-sm text-gray-600 dark:text-slate-300 ${link.color} transition-colors`}
                 >
                   {link.label}
                 </Link>
@@ -103,12 +113,12 @@ export default function Header({
             {/* Desktop Auth, Theme Toggle & Mobile Menu Button */}
             <div className="flex items-center gap-4">
               {/* Theme Toggle - visible on desktop */}
-              <div className="hidden md:block">
+              <div className="hidden lg:block">
                 <ThemeToggle variant="icon" />
               </div>
 
               {showAuth && (
-                <div className="hidden md:flex items-center gap-4">
+                <div className="hidden lg:flex items-center gap-4 whitespace-nowrap">
                   <Link
                     href="/auth/login"
                     className="text-sm text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white transition-colors"
@@ -117,7 +127,7 @@ export default function Header({
                   </Link>
                   <Link
                     href="/auth/signup"
-                    className="text-sm bg-gradient-to-r from-emerald-500 to-blue-500 text-white px-5 py-2 rounded-lg hover:from-emerald-600 hover:to-blue-600 transition-all"
+                    className="text-sm bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-5 py-2 rounded-lg transition-colors"
                   >
                     Get Started
                   </Link>
@@ -127,7 +137,7 @@ export default function Header({
               {/* Mobile Menu Button (Hamburger) */}
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
-                className="md:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
                 aria-label={isMenuOpen ? "Close menu" : "Open menu"}
                 aria-expanded={isMenuOpen}
               >
@@ -162,14 +172,14 @@ export default function Header({
       {/* Mobile Menu Overlay */}
       {isMenuOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
           onClick={() => setIsMenuOpen(false)}
         />
       )}
 
       {/* Mobile Menu Panel */}
       <div
-        className={`fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-white dark:bg-slate-900 shadow-xl z-50 transform transition-transform duration-300 ease-in-out md:hidden ${
+        className={`fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-white dark:bg-slate-900 shadow-xl z-50 transform transition-transform duration-300 ease-in-out lg:hidden ${
           isMenuOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >

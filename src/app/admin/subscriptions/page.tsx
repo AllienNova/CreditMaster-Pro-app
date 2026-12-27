@@ -42,13 +42,11 @@
  *
  * The Export Report button is gone too: it had no onClick.
  *
- * ON THE TABLE. `subscriptions` carries two meanings — Fynvita's own Stripe
- * billing (001_initial_schema.sql:63) and, since 20260110000002, the user's
- * third-party subscriptions for cancellation assistance, added as nullable
- * columns onto the same table. That migration's own comment calls the overload
- * out and defers the split. Nothing writes third-party rows today, so this
- * list is Fynvita billing; if that changes, this page will need a discriminator
- * or it will report someone's gym membership as a signup.
+ * ON THE TABLE. `subscriptions` is Fynvita's own Stripe billing
+ * (001_initial_schema.sql:63) and nothing else. The user's third-party
+ * subscriptions, once bolted onto it by 20260110000002, live in
+ * `tracked_subscriptions` since 20261022000300 (ADR-0018), so this list cannot
+ * report someone's gym membership as a signup.
  */
 
 "use client";
