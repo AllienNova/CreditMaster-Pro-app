@@ -195,7 +195,7 @@ export default function ProfileSettingsPage() {
               className={inputClass}
             />
             <p id="profile-address-help" className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-              Used as the return address on dispute letters.
+              Used as the return address on your goodwill and dispute letters, which are signed with the name above.
             </p>
           </div>
 

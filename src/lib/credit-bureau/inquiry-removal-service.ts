@@ -16,6 +16,7 @@
  */
 
 import { getSupabase } from "@/lib/supabase/client";
+import { BUREAU_DISPUTE_ADDRESSES } from "./dispute-addresses";
 import type {
   Bureau,
   ParsedCreditReport,
@@ -121,26 +122,6 @@ export interface BulkRemovalResult {
 
 /** Hard inquiries older than 24 months are eligible for removal */
 const HARD_INQUIRY_EXPIRY_MONTHS = 24;
-
-/** Bureau mailing addresses for dispute letters */
-const BUREAU_ADDRESSES: Record<Bureau, string> = {
-  experian: [
-    "Experian",
-    "P.O. Box 4500",
-    "Allen, TX 75013",
-  ].join("\n"),
-  equifax: [
-    "Equifax Information Services LLC",
-    "P.O. Box 740256",
-    "Atlanta, GA 30374",
-  ].join("\n"),
-  transunion: [
-    "TransUnion LLC",
-    "Consumer Dispute Center",
-    "P.O. Box 2000",
-    "Chester, PA 19016",
-  ].join("\n"),
-};
 
 /** Legal basis text for each removal reason */
 const LEGAL_BASIS: Record<RemovalReason, string> = {
@@ -325,7 +306,7 @@ export class InquiryRemovalService {
   ): InquiryRemovalLetter {
     const dateStr = inquiryDate.toISOString().split("T")[0];
     const bureauName = this.getBureauDisplayName(bureau);
-    const bureauAddress = BUREAU_ADDRESSES[bureau];
+    const bureauAddress = BUREAU_DISPUTE_ADDRESSES[bureau];
     const legalBasis = LEGAL_BASIS[reason];
     const name = consumerName ?? "[Your Full Legal Name]";
     const today = new Date().toISOString().split("T")[0];

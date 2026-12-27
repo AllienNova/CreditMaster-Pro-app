@@ -139,6 +139,10 @@ describe("Profile Settings Page", () => {
     // Fields render once the real profile has loaded from /api/profile.
     expect(await screen.findByLabelText("Full name")).toHaveValue("Test User");
     expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
+    // Dispute and goodwill letters are signed with this name and carry this return address (ADR-0019).
+    expect(screen.getByLabelText("Mailing address")).toHaveAccessibleDescription(
+      "Used as the return address on your goodwill and dispute letters, which are signed with the name above.",
+    );
     expect(fetchMock).toHaveBeenCalledWith("/api/profile");
   });
 });
