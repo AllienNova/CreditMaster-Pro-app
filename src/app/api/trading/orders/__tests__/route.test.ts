@@ -23,12 +23,14 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 }));
 
 // Two orders in the in-memory manager: one owned by user-A, one by user-B.
-const orderA = { id: "order-A", userId: "user-A", symbol: "AAPL" };
-const orderB = { id: "order-B", userId: "user-B", symbol: "MSFT" };
+const orderA = { id: "order-A", userId: "user-A", symbol: "AAPL", status: "pending", accountId: "paper-B" };
+const orderB = { id: "order-B", userId: "user-B", symbol: "MSFT", status: "pending", accountId: "paper-B" };
 const allOrders = [orderA, orderB];
 
 const mockGetOrders = jest.fn();
 const mockCreateOrder = jest.fn();
+const mockCancelOrder = jest.fn();
+const mockHandleOrderUpdate = jest.fn();
 const mockOrderManager = {
   getBlotter: () => ({
     openOrders: [...allOrders],
@@ -42,6 +44,8 @@ const mockOrderManager = {
   getOrders: (...args: unknown[]) => mockGetOrders(...args),
   getOrderEvents: () => [],
   createOrder: (...args: unknown[]) => mockCreateOrder(...args),
+  cancelOrder: (...args: unknown[]) => mockCancelOrder(...args),
+  handleOrderUpdate: (...args: unknown[]) => mockHandleOrderUpdate(...args),
 };
 
 const mockBrokerConn = jest.fn();
@@ -60,8 +64,13 @@ jest.mock("@/lib/trading/orders", () => ({
 jest.mock("@/lib/trading/brokers/broker-factory", () => ({
   getBrokerFactory: jest.fn(),
 }));
+const mockEngine = { getAccount: jest.fn(), getTrades: jest.fn(), placeOrder: jest.fn() };
 jest.mock("@/lib/trading/paper/PaperTradingEngine", () => ({
-  PaperTradingEngine: jest.fn(),
+  getPaperTradingEngine: () => mockEngine,
+}));
+const mockGetQuote = jest.fn();
+jest.mock("@/lib/investments/market-data-service", () => ({
+  marketDataService: { getQuote: (...a: unknown[]) => mockGetQuote(...a) },
 }));
 jest.mock("@/lib/trading/compliance/gate-runner", () => ({
   runAllGates: jest.fn(),
@@ -181,7 +190,8 @@ describe("IDOR – /api/trading/orders", () => {
     expect(res.status).toBe(403);
   });
 
-  it("DELETE of the caller's own order succeeds", async () => {
+  it("DELETE of the caller's own order cancels it", async () => {
+    mockCancelOrder.mockResolvedValue(true);
     const res = await DELETE(
       createMockRequest(
         "http://localhost:3000/api/trading/orders?id=order-B",
@@ -189,6 +199,34 @@ describe("IDOR – /api/trading/orders", () => {
       ),
     );
     expect(res.status).toBe(200);
+    expect(mockCancelOrder).toHaveBeenCalledWith("order-B", expect.anything());
+  });
+
+  it("DELETE says so when the order can no longer be cancelled", async () => {
+    mockCancelOrder.mockResolvedValue(false);
+    const res = await DELETE(
+      createMockRequest("http://localhost:3000/api/trading/orders?id=order-B", "DELETE"),
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it("DELETE all cancels only the caller's orders", async () => {
+    mockCancelOrder.mockResolvedValue(true);
+    const res = await DELETE(
+      createMockRequest("http://localhost:3000/api/trading/orders?all=true", "DELETE"),
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.orderCount).toBe(1);
+    expect(mockCancelOrder.mock.calls.map(([id]) => id)).toEqual(["order-B"]);
+  });
+
+  it("DELETE all reports the orders it could not cancel", async () => {
+    mockCancelOrder.mockRejectedValue(new Error("db down"));
+    const res = await DELETE(
+      createMockRequest("http://localhost:3000/api/trading/orders?all=true", "DELETE"),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ success: false, data: { orderCount: 0 } });
   });
 });
 
@@ -202,6 +240,9 @@ describe("R-TRD-06 – orders debit no credits", () => {
     const { runAllGates } = jest.requireMock("@/lib/trading/compliance/gate-runner");
     (runAllGates as jest.Mock).mockReturnValue({ allPassed: true, blockedGates: [] });
     mockCreateOrder.mockResolvedValue({ order: { id: "order-new", userId: "user-A" }, validation: { valid: true } });
+    mockEngine.getAccount.mockResolvedValue({ id: "paper-A", totalValue: 100000 });
+    mockEngine.getTrades.mockResolvedValue([]);
+    mockGetQuote.mockResolvedValue({ price: 100 });
   });
 
   it("creates an order without touching the credit ledger", async () => {
@@ -263,7 +304,170 @@ describe("IDOR – submit /api/trading/orders", () => {
     (req.json as jest.Mock).mockResolvedValue({ action: "submit", orderId: "order-B" });
     const res = await POST(req);
     expect(res.status).toBe(404);
-    const { PaperTradingEngine } = jest.requireMock("@/lib/trading/paper/PaperTradingEngine");
-    expect(PaperTradingEngine).not.toHaveBeenCalled();
+    expect(mockEngine.placeOrder).not.toHaveBeenCalled();
+  });
+});
+
+// R-SEC-03: the account and every figure the gates judge come from the server.
+describe("R-SEC-03 – create ignores the client's account and risk figures", () => {
+  const post = async (body: Record<string, unknown>) => {
+    const req = createMockRequest("http://localhost:3000/api/trading/orders", "POST");
+    (req.json as jest.Mock).mockResolvedValue({ action: "create", symbol: "AAPL", side: "buy", quantity: 1, type: "market", ...body });
+    return POST(req);
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidateFromHeaders.mockResolvedValue({ valid: true, user: { id: "user-A", email: "a@example.com" } });
+    mockResolveRoleFromDb.mockResolvedValue("user");
+    const mocked = jest.requireMock("@/lib/trading/compliance/gate-runner");
+    const real = jest.requireActual("@/lib/trading/compliance/gate-runner");
+    (mocked.runAllGates as jest.Mock).mockImplementation(real.runAllGates);
+    mockCreateOrder.mockResolvedValue({ order: { id: "order-new" }, validation: { isValid: true } });
+    mockEngine.getAccount.mockResolvedValue({ id: "paper-A", totalValue: 10000 });
+    mockEngine.getTrades.mockResolvedValue([]);
+    mockGetQuote.mockResolvedValue({ price: 100 });
+  });
+
+  it("stores the caller's own account, whatever accountId says", async () => {
+    const res = await post({ accountId: "paper-B" });
+    expect(res.status).toBe(200);
+    expect(mockEngine.getAccount).toHaveBeenCalledWith("user-A");
+    expect(mockCreateOrder).toHaveBeenCalledWith(expect.anything(), "user-A", "paper-A");
+  });
+
+  it("blocks an order the account cannot carry, whatever equity is claimed", async () => {
+    const res = await post({ quantity: 1000, accountEquity: 1e9 });
+    expect(res.status).toBe(403);
+    expect((await res.json()).blockedGates[0].gate).toBe("C-02");
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
+  it("sizes the order at the market price when the limit is far below it", async () => {
+    const res = await post({ quantity: 1000, side: "sell", type: "limit", limitPrice: 0.01 });
+    expect(res.status).toBe(403);
+  });
+
+  it("counts day trades from the account's own history", async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-22T18:00:00Z"), doNotFake: ["nextTick", "setImmediate"] });
+    const executedAt = new Date("2026-12-22T15:00:00Z");
+    mockEngine.getTrades.mockResolvedValue(
+      ["A", "B", "C"].flatMap((symbol) => [
+        { symbol, side: "buy", executedAt },
+        { symbol, side: "sell", executedAt },
+      ]),
+    );
+    const res = await post({ dayTradesInWindow: 0 });
+    expect(res.status).toBe(403);
+    expect((await res.json()).blockedGates[0].gate).toBe("C-01");
+    jest.useRealTimers();
+  });
+
+  it("blocks the order when there are too many trades to count", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockEngine.getTrades.mockResolvedValue(
+      Array.from({ length: 1000 }, () => ({ symbol: "A", side: "buy", executedAt: new Date() })),
+    );
+    expect((await post({})).status).toBe(503);
+  });
+
+  it("blocks the order when a figure cannot be read", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockGetQuote.mockRejectedValue(new Error("feed down"));
+    expect((await post({})).status).toBe(503);
+    mockGetQuote.mockResolvedValue({ price: 0 });
+    expect((await post({})).status).toBe(503);
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
+  it("asks for a paper account when there is none", async () => {
+    mockEngine.getAccount.mockResolvedValue(null);
+    const res = await post({});
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe("NO_PAPER_ACCOUNT");
+  });
+
+  it.each([
+    ["symbol", { symbol: "../v3/reference" }],
+    ["quantity", { quantity: "abc" }],
+    ["quantity", { quantity: -5 }],
+    ["quantity", { quantity: JSON.parse("1e309") }],
+    ["side", { side: "borrow" }],
+    ["limitPrice", { type: "limit", limitPrice: -1 }],
+  ])("refuses a bad %s before pricing it", async (field, body) => {
+    const res = await post(body);
+    expect(res.status).toBe(400);
+    expect((await res.json()).validation.errors[0].field).toBe(field);
+    expect(mockGetQuote).not.toHaveBeenCalled();
+  });
+
+  it("validates without reading an account", async () => {
+    const res = await post({ action: "validate", quantity: -5 });
+    expect((await res.json()).data.isValid).toBe(false);
+  });
+});
+
+describe("R-SEC-03 – submit fills the caller's own account, once", () => {
+  const submit = async () => {
+    const req = createMockRequest("http://localhost:3000/api/trading/orders", "POST");
+    (req.json as jest.Mock).mockResolvedValue({ action: "submit", orderId: "order-A" });
+    return POST(req);
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    orderA.status = "pending";
+    mockValidateFromHeaders.mockResolvedValue({ valid: true, user: { id: "user-A", email: "a@example.com" } });
+    mockResolveRoleFromDb.mockResolvedValue("user");
+    mockBrokerConn.mockResolvedValue({ data: { broker: "alpaca", paper_trading: true, account_id: "paper-B" }, error: null });
+    mockEngine.getAccount.mockResolvedValue({ id: "paper-A", totalValue: 10000 });
+    mockEngine.getTrades.mockResolvedValue([]);
+    mockGetQuote.mockResolvedValue({ price: 100 });
+    const mocked = jest.requireMock("@/lib/trading/compliance/gate-runner");
+    (mocked.runAllGates as jest.Mock).mockReturnValue({ allPassed: true, blockedGates: [] });
+    mockEngine.placeOrder.mockResolvedValue({ id: "p1", status: "filled", filledQty: 1, filledAvgPrice: 100 });
+  });
+
+  it("ignores the account named by the order and by the broker connection", async () => {
+    const res = await submit();
+    expect(res.status).toBe(200);
+    expect(mockEngine.placeOrder).toHaveBeenCalledWith("paper-A", expect.objectContaining({ clientOrderId: "order-A" }));
+    expect(mockHandleOrderUpdate).toHaveBeenCalledWith(expect.objectContaining({ orderId: "order-A", status: "filled" }));
+  });
+
+  it("fills once when submitted twice at the same time", async () => {
+    const statuses = (await Promise.all([submit(), submit()])).map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 409]);
+    expect(mockEngine.placeOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks the gates again and leaves a blocked order pending", async () => {
+    const mocked = jest.requireMock("@/lib/trading/compliance/gate-runner");
+    (mocked.runAllGates as jest.Mock).mockReturnValue({
+      allPassed: false,
+      blockedGates: [{ gateId: "C-02", gateName: "SEC 15c3-5", reason: "too large" }],
+    });
+    expect((await submit()).status).toBe(403);
+    expect(mockEngine.placeOrder).not.toHaveBeenCalled();
+    expect(orderA.status).toBe("pending");
+  });
+
+  it("marks a refused order rejected", async () => {
+    mockEngine.placeOrder.mockRejectedValue(new Error("Insufficient buying power"));
+    const res = await submit();
+    expect(res.status).toBe(400);
+    expect(mockHandleOrderUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "rejected", message: "Insufficient buying power" }));
+  });
+
+  it("leaves the order pending when there is no account to fill it in", async () => {
+    mockEngine.getAccount.mockResolvedValue(null);
+    expect((await submit()).status).toBe(404);
+    expect(orderA.status).toBe("pending");
+  });
+
+  it("still reports the fill when the second record fails", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockHandleOrderUpdate.mockRejectedValue(new Error("db down"));
+    expect((await submit()).status).toBe(200);
   });
 });

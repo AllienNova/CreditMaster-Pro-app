@@ -13,12 +13,181 @@ import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   getOrderManager,
-  OrderRequest,
-  OrderFilter,
-  OrderStatus,
+  type BrokerClient,
+  type Order,
+  type OrderFilter,
+  type OrderRequest,
+  type OrderStatus,
+  type OrderUpdate,
 } from "@/lib/trading/orders";
-import { PaperTradingEngine } from "@/lib/trading/paper/PaperTradingEngine";
-import { runAllGates, type GateRunnerInput } from "@/lib/trading/compliance/gate-runner";
+import {
+  getPaperTradingEngine,
+  type PaperAccount,
+  type PaperTradingEngine,
+} from "@/lib/trading/paper/PaperTradingEngine";
+import { parseOrderInput } from "@/lib/trading/orders/order-input";
+import { readPreTradeFacts } from "@/lib/trading/orders/pre-trade-facts";
+import { runAllGates } from "@/lib/trading/compliance/gate-runner";
+
+/** Orders here never reached a broker, so cancelling one must not call one. */
+const refuseBroker = async (): Promise<never> => {
+  throw new Error("No broker is connected to this route");
+};
+const NO_BROKER: BrokerClient = {
+  submitOrder: refuseBroker,
+  cancelOrder: refuseBroker,
+  getOrders: refuseBroker,
+  getOrder: refuseBroker,
+};
+
+function noPaperAccount(): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "No paper trading account found. Create one first.",
+      code: "NO_PAPER_ACCOUNT",
+    },
+    { status: 404 },
+  );
+}
+
+/**
+ * Runs the compliance gates on figures the server read. Returns the refusal,
+ * or null when the order may go on. The market-wide halt check stays skipped:
+ * no index feed exists here, and the client's word for it is not one.
+ */
+async function checkCompliance(
+  engine: PaperTradingEngine,
+  account: PaperAccount,
+  order: OrderRequest,
+): Promise<NextResponse | null> {
+  try {
+    const facts = await readPreTradeFacts(engine, account, order);
+    const { allPassed, blockedGates } = runAllGates({
+      userId: account.userId,
+      symbol: order.symbol,
+      side: order.side,
+      quantity: order.quantity,
+      ...facts,
+    });
+    if (allPassed) return null;
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Compliance gate blocked",
+        blockedGates: blockedGates.map((g) => ({
+          gate: g.gateId,
+          name: g.gateName,
+          reason: g.reason,
+        })),
+      },
+      { status: 403 },
+    );
+  } catch (gateErr) {
+    // Compliance gates MUST fail-closed: block the order if they error
+    console.error("[ComplianceGate] Error running gates:", gateErr);
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Compliance check unavailable — order blocked for safety",
+      },
+      { status: 503 },
+    );
+  }
+}
+
+/**
+ * Fills a pending order in the caller's own paper account. The status changes
+ * before the first await, so a second submit of the same order cannot fill it
+ * twice.
+ */
+async function submitPaperOrder(
+  userId: string,
+  pending: Order,
+): Promise<NextResponse> {
+  if (pending.status !== "pending") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "This order was already submitted",
+        code: "ORDER_NOT_PENDING",
+      },
+      { status: 409 },
+    );
+  }
+  pending.status = "submitted";
+
+  const engine = getPaperTradingEngine();
+  const orderManager = getOrderManager();
+  let filled: Order;
+  try {
+    const account = await engine.getAccount(userId);
+    if (!account) {
+      pending.status = "pending";
+      return noPaperAccount();
+    }
+    // Checked again here: the price, equity and day trades may have moved
+    // since the order was created.
+    const blocked = await checkCompliance(engine, account, pending);
+    if (blocked) {
+      pending.status = "pending";
+      return blocked;
+    }
+    filled = await engine.placeOrder(account.id, {
+      symbol: pending.symbol,
+      side: pending.side,
+      quantity: pending.quantity,
+      type: pending.type,
+      limitPrice: pending.limitPrice,
+      stopPrice: pending.stopPrice,
+      trailPercent: pending.trailPercent,
+      trailAmount: pending.trailAmount,
+      orderClass: pending.orderClass,
+      stopLossLimitPrice: pending.stopLossLimitPrice,
+      timeInForce: pending.timeInForce,
+      extendedHours: pending.extendedHours,
+      takeProfitPrice: pending.takeProfitPrice,
+      stopLossPrice: pending.stopLossPrice,
+      clientOrderId: pending.id,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Paper order failed";
+    await recordOutcome(orderManager, {
+      orderId: pending.id,
+      status: "rejected",
+      timestamp: new Date(),
+      message,
+    });
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
+  }
+
+  await recordOutcome(orderManager, {
+    orderId: pending.id,
+    status: filled.status,
+    filledQty: filled.filledQty,
+    filledAvgPrice: filled.filledAvgPrice,
+    timestamp: new Date(),
+  });
+  return NextResponse.json({
+    success: true,
+    data: { order: filled, mode: "paper" },
+  });
+}
+
+/**
+ * The paper account already holds the result. Failing the request over this
+ * second record would invite a retry of an order that filled.
+ */
+async function recordOutcome(
+  orderManager: ReturnType<typeof getOrderManager>,
+  update: OrderUpdate,
+): Promise<void> {
+  try {
+    await orderManager.handleOrderUpdate(update);
+  } catch (err) {
+    console.error("[Orders] Could not record the order outcome:", err);
+  }
+}
 
 // ============================================================================
 // GET - Retrieve Orders
@@ -161,79 +330,31 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     // Handle different actions
     switch (action) {
       case "create": {
-        const orderRequest: OrderRequest = {
-          symbol: body.symbol,
-          side: body.side,
-          quantity: body.quantity,
-          type: body.type || "limit",
-          limitPrice: body.limitPrice,
-          stopPrice: body.stopPrice,
-          trailPercent: body.trailPercent,
-          trailAmount: body.trailAmount,
-          timeInForce: body.timeInForce || "day",
-          extendedHours: body.extendedHours,
-          orderClass: body.orderClass,
-          takeProfitPrice: body.takeProfitPrice,
-          stopLossPrice: body.stopLossPrice,
-          stopLossLimitPrice: body.stopLossLimitPrice,
-          clientOrderId: body.clientOrderId,
-          signalId: body.signalId,
-          strategyId: body.strategyId,
-          notes: body.notes,
-        };
-
-        // ================================================================
-        // Strativion: Compliance gate-runner (pre-trade admission)
-        // ================================================================
-        try {
-          const gateInput: GateRunnerInput = {
-            userId: user.id,
-            symbol: body.symbol,
-            side: body.side === "buy" ? "buy" : body.side === "sell" ? "sell" : "buy",
-            quantity: body.quantity ?? 0,
-            price: body.limitPrice ?? body.stopPrice ?? 0,
-            accountEquity: body.accountEquity ?? 0,
-            dayTradesInWindow: body.dayTradesInWindow,
-            spxChangePct: body.spxChangePct,
-          };
-
-          const gateResult = runAllGates(gateInput);
-          if (!gateResult.allPassed) {
-            return NextResponse.json(
-              {
-                success: false,
-                error: "Compliance gate blocked",
-                blockedGates: gateResult.blockedGates.map((g) => ({
-                  gate: g.gateId,
-                  name: g.gateName,
-                  reason: g.reason,
-                })),
-              },
-              { status: 403 },
-            );
-          }
-        } catch (gateErr) {
-          // Compliance gates MUST fail-closed — block trade if gates error
-          console.error("[ComplianceGate] Error running gates:", gateErr);
+        const input = parseOrderInput(body);
+        if (!input.success) {
           return NextResponse.json(
-            {
-              success: false,
-              error: "Compliance check unavailable — order blocked for safety",
-            },
-            { status: 503 },
+            { success: false, validation: input.validation },
+            { status: 400 },
           );
         }
+        const orderRequest = input.order;
+
+        // The account is always the caller's own. A client-supplied accountId
+        // reached a service-role write, so it could name anyone's account.
+        const engine = getPaperTradingEngine();
+        const account = await engine.getAccount(user.id);
+        if (!account) return noPaperAccount();
+
+        const blocked = await checkCompliance(engine, account, orderRequest);
+        if (blocked) return blocked;
 
         // No credit charge per order (R-TRD-06, TR-02): pay per trade is
         // transaction-based compensation, which needs broker-dealer registration.
 
-        // Get account ID (in production, fetch from user's linked broker account)
-        const accountId = body.accountId || "default";
-
         const { order, validation } = await orderManager.createOrder(
           orderRequest,
           user.id,
-          accountId,
+          account.id,
         );
 
         if (!order) {
@@ -275,7 +396,7 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: brokerConn } = await (supabaseAdmin as any)
           .from("broker_connections")
-          .select("broker, paper_trading, account_id")
+          .select("broker, paper_trading")
           .eq("user_id", user.id)
           .eq("status", "active")
           .order("updated_at", { ascending: false })
@@ -285,51 +406,7 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         const isPaper = brokerConn ? Boolean(brokerConn.paper_trading) : true;
 
         if (isPaper) {
-          // Paper trading path. The engine writes trade_history and
-          // paper-account rows, which are service-role-only tables; falling
-          // back to the public anon key here would have produced a silent
-          // half-working order path rather than a clear configuration error.
-          const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-          const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-          if (!supabaseUrl || !supabaseKey) {
-            return NextResponse.json(
-              { error: "Supabase configuration missing" },
-              { status: 500 },
-            );
-          }
-
-          const paperEngine = new PaperTradingEngine(supabaseUrl, supabaseKey);
-          const accountId = brokerConn?.account_id || pendingOrder.accountId || user.id;
-
-          try {
-            const paperOrder = await paperEngine.placeOrder(accountId, {
-              symbol: pendingOrder.symbol,
-              side: pendingOrder.side,
-              quantity: pendingOrder.quantity,
-              type: pendingOrder.type,
-              limitPrice: pendingOrder.limitPrice,
-              stopPrice: pendingOrder.stopPrice,
-              timeInForce: pendingOrder.timeInForce,
-              extendedHours: pendingOrder.extendedHours,
-              takeProfitPrice: pendingOrder.takeProfitPrice,
-              stopLossPrice: pendingOrder.stopLossPrice,
-              clientOrderId: pendingOrder.id,
-            });
-
-            return NextResponse.json({
-              success: true,
-              data: { order: paperOrder, mode: "paper" },
-            });
-          } catch (err) {
-            return NextResponse.json(
-              {
-                success: false,
-                error: err instanceof Error ? err.message : "Paper order failed",
-              },
-              { status: 400 },
-            );
-          }
+          return submitPaperOrder(user.id, pendingOrder);
         }
 
         // Live orders need the user's own broker account (ADR-0026, ADR-0034).
@@ -347,20 +424,13 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       }
 
       case "validate": {
-        const orderRequest: OrderRequest = {
-          symbol: body.symbol,
-          side: body.side,
-          quantity: body.quantity,
-          type: body.type || "limit",
-          limitPrice: body.limitPrice,
-          stopPrice: body.stopPrice,
-          timeInForce: body.timeInForce || "day",
-          takeProfitPrice: body.takeProfitPrice,
-          stopLossPrice: body.stopLossPrice,
-        };
+        const input = parseOrderInput(body);
+        if (!input.success) {
+          return NextResponse.json({ success: true, data: input.validation });
+        }
 
         const validation = await orderManager.validateOrder(
-          orderRequest,
+          input.order,
           user.id,
         );
 
@@ -400,13 +470,23 @@ export const DELETE = withAuth(
     if (cancelAll) {
       // "Cancel all" is scoped to the caller's own open orders only.
       const openOrders = orderManager.getOpenOrders().filter(ownsOrder);
-      return NextResponse.json({
-        success: true,
-        data: {
-          message: "Cancel all requested",
-          orderCount: openOrders.length,
+      const results = await Promise.allSettled(
+        openOrders.map((o) => orderManager.cancelOrder(o.id, NO_BROKER)),
+      );
+      const orderCount = results.filter(
+        (r) => r.status === "fulfilled" && r.value,
+      ).length;
+      const failedCount = openOrders.length - orderCount;
+      return NextResponse.json(
+        {
+          success: failedCount === 0,
+          data: { message: `Cancelled ${orderCount} orders`, orderCount },
+          ...(failedCount > 0 && {
+            error: `${failedCount} orders could not be cancelled`,
+          }),
         },
-      });
+        { status: failedCount === 0 ? 200 : 409 },
+      );
     }
 
     if (!orderId) {
@@ -423,13 +503,15 @@ export const DELETE = withAuth(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // In production, would call brokerClient.cancelOrder
+    if (!(await orderManager.cancelOrder(orderId, NO_BROKER))) {
+      return NextResponse.json(
+        { success: false, error: "This order can no longer be cancelled" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({
       success: true,
-      data: {
-        message: "Cancel requested",
-        orderId,
-      },
+      data: { message: "Order cancelled", orderId },
     });
   } catch (_error) {
     // OrdersAPI error: Orders DELETE error
