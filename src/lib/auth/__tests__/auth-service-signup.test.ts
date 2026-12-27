@@ -2,32 +2,24 @@
  * @jest-environment node
  */
 
+/**
+ * AuthService.signUp creates the account and nothing else. The profile comes
+ * from the handle_new_user trigger, in the same transaction as the auth user,
+ * so a sign-up cannot leave an account without a profile (FND-009); clients
+ * cannot write profiles at all (20261022000260, tested in
+ * supabase/tests/profiles_server_writes_test.sql). signUp used to insert the
+ * profile itself, which conflicted with the trigger's row, and its rollback
+ * then deleted the account it had just created.
+ */
+
 const mockSignUp = jest.fn();
-const mockProfilesInsert = jest.fn();
 const mockFrom = jest.fn();
-const mockDeleteUser = jest.fn();
-const mockLoggerError = jest.fn();
 
 jest.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { signUp: mockSignUp },
     from: mockFrom,
   }),
-}));
-
-jest.mock("@/lib/supabase/admin", () => ({
-  supabaseAdmin: {
-    auth: { admin: { deleteUser: mockDeleteUser } },
-  },
-}));
-
-jest.mock("@/lib/monitoring/logger", () => ({
-  logger: {
-    error: (...args: unknown[]) => mockLoggerError(...args),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-  },
 }));
 
 import { authService } from "../auth-service";
@@ -38,61 +30,57 @@ const VALID_SIGNUP = {
   password: "Str0ng-Passw0rd!",
 };
 
-describe("AuthService.signUp atomicity (FND-009)", () => {
-  beforeEach(() => {
-    // jest.config has resetMocks: true — re-establish implementations.
-    mockFrom.mockReturnValue({ insert: mockProfilesInsert });
-  });
-
-  it("deletes the auth user when the profile insert fails (no orphan)", async () => {
+describe("AuthService.signUp", () => {
+  it("creates the account and leaves the profile to the database", async () => {
     mockSignUp.mockResolvedValue({
       data: { user: { id: "user-1" }, session: { access_token: "tok" } },
       error: null,
     });
-    mockProfilesInsert.mockResolvedValue({
-      error: { message: "profiles insert failed" },
-    });
-    mockDeleteUser.mockResolvedValue({ error: null });
 
     const result = await authService.signUp(VALID_SIGNUP);
 
-    expect(result.success).toBe(false);
-    // The orphaned auth user must be rolled back.
-    expect(mockDeleteUser).toHaveBeenCalledWith("user-1");
-  });
-
-  it("does not delete the auth user on a successful signup", async () => {
-    mockSignUp.mockResolvedValue({
-      data: { user: { id: "user-2" }, session: { access_token: "tok" } },
-      error: null,
-    });
-    mockProfilesInsert.mockResolvedValue({ error: null });
-
-    const result = await authService.signUp(VALID_SIGNUP);
-
-    expect(result.success).toBe(true);
-    expect(mockDeleteUser).not.toHaveBeenCalled();
-  });
-
-  it("logs an error when the orphan-cleanup deleteUser itself fails", async () => {
-    mockSignUp.mockResolvedValue({
-      data: { user: { id: "user-3" }, session: { access_token: "tok" } },
-      error: null,
-    });
-    mockProfilesInsert.mockResolvedValue({
-      error: { message: "profiles insert failed" },
-    });
-    mockDeleteUser.mockResolvedValue({
-      error: new Error("admin deleteUser failed"),
-    });
-
-    const result = await authService.signUp(VALID_SIGNUP);
-
-    expect(result.success).toBe(false);
-    expect(mockLoggerError).toHaveBeenCalledWith(
-      expect.stringContaining("roll back orphaned auth user"),
-      expect.any(Error),
-      { userId: "user-3" },
+    expect(result).toEqual(
+      expect.objectContaining({
+        success: true,
+        token: "tok",
+        user: expect.objectContaining({ id: "user-1", email: "jane@example.com", name: "Jane Tester" }),
+      }),
     );
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("sends the name as sign-up metadata, which the profile is named from", async () => {
+    mockSignUp.mockResolvedValue({
+      data: { user: { id: "user-2" }, session: null },
+      error: null,
+    });
+
+    await authService.signUp(VALID_SIGNUP);
+
+    expect(mockSignUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "jane@example.com",
+        options: expect.objectContaining({ data: { name: "Jane Tester" } }),
+      }),
+    );
+  });
+
+  it("returns the error when sign-up fails", async () => {
+    mockSignUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "User already registered" },
+    });
+
+    const result = await authService.signUp(VALID_SIGNUP);
+
+    expect(result).toEqual({ success: false, error: "User already registered" });
+  });
+
+  it("fails when sign-up returns no user", async () => {
+    mockSignUp.mockResolvedValue({ data: { user: null, session: null }, error: null });
+
+    const result = await authService.signUp(VALID_SIGNUP);
+
+    expect(result).toEqual({ success: false, error: "Failed to create user" });
   });
 });

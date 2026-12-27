@@ -10,8 +10,6 @@
  */
 
 import { createClient } from "@/lib/supabase/client";
-import { supabaseAdmin } from "@/lib/supabase/admin";
-import { logger } from "@/lib/monitoring/logger";
 
 /**
  * Browser client, NOT the anon-keyed getSupabase() singleton this used to hold.
@@ -124,36 +122,11 @@ class AuthService {
         };
       }
 
-      // Create user profile in database (using canonical 'profiles' table)
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: authData.user.id,
-        full_name: sanitizedName,
-        subscription_tier: "free",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
-
-      if (profileError) {
-        // FND-009: signup must be atomic. A failed profile insert previously
-        // left an orphaned auth user (an account with no profile row). Roll
-        // back by deleting the just-created auth user and fail the signup so
-        // the caller can retry cleanly.
-        const { error: deleteError } =
-          await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
-        if (deleteError) {
-          // Cleanup itself failed — the orphan persists. Surface it loudly
-          // so it can be reconciled rather than silently lost.
-          logger.error(
-            "Failed to roll back orphaned auth user after profile insert failure",
-            deleteError,
-            { userId: authData.user.id },
-          );
-        }
-        return {
-          success: false,
-          error: "Failed to create user profile. Please try again.",
-        };
-      }
+      // The profile is created with the auth user, in the same transaction, by
+      // the handle_new_user trigger: a sign-up cannot leave an auth user
+      // without a profile (FND-009), and clients cannot write profiles
+      // (20261022000260). Inserting one here conflicted with that row, and the
+      // rollback that followed deleted every account this created.
 
       const user: User = {
         id: authData.user.id,

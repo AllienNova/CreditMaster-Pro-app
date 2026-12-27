@@ -9,7 +9,6 @@ import { createClient } from "@/lib/supabase/client";
  * OAuth Callback Page
  *
  * Handles OAuth redirect callbacks using PKCE flow.
- * Creates user profile in 'profiles' table if it doesn't exist.
  * Respects 'next' query parameter for redirect after auth.
  */
 function AuthCallbackContent() {
@@ -43,34 +42,8 @@ function AuthCallbackContent() {
           }
 
           if (data.user) {
-            // Check if user profile exists in 'profiles' table (canonical table)
-            const { data: profileData, error: profileError } = await supabase
-              .from("profiles")
-              .select("id")
-              .eq("id", data.user.id)
-              .single();
-
-            // If profile doesn't exist, create it
-            if (profileError || !profileData) {
-              const { error: insertError } = await supabase
-                .from("profiles")
-                .insert({
-                  id: data.user.id,
-                  full_name:
-                    data.user.user_metadata?.full_name ||
-                    data.user.user_metadata?.name ||
-                    data.user.email?.split("@")[0] ||
-                    "User",
-                  subscription_tier: "free",
-                  created_at: new Date().toISOString(),
-                  updated_at: new Date().toISOString(),
-                });
-
-              if (insertError) {
-                // AuthCallback: Failed to create user profile (will be created later)
-                void insertError;
-              }
-            }
+            // The profile already exists: handle_new_user creates it with the
+            // auth user, and clients cannot write profiles (20261022000260).
 
             // Respect 'next' parameter for redirect, default to dashboard
             // Same-origin paths only: ?next= must never send a freshly signed-in
@@ -111,27 +84,6 @@ function AuthCallbackContent() {
             }
 
             if (user) {
-              // Create profile in 'profiles' table
-              const { data: profileData } = await supabase
-                .from("profiles")
-                .select("id")
-                .eq("id", user.id)
-                .single();
-
-              if (!profileData) {
-                await supabase.from("profiles").insert({
-                  id: user.id,
-                  full_name:
-                    user.user_metadata?.full_name ||
-                    user.user_metadata?.name ||
-                    user.email?.split("@")[0] ||
-                    "User",
-                  subscription_tier: "free",
-                  created_at: new Date().toISOString(),
-                  updated_at: new Date().toISOString(),
-                });
-              }
-
               // Same-origin paths only: ?next= must never send a freshly signed-in
             // user to another site.
             const nextUrl = safeRedirectPath(searchParams.get("next"));
