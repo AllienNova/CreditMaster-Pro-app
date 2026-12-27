@@ -84,6 +84,15 @@ function parseVTables(sql: string): Set<string> {
 }
 
 /**
+ * A migration that (re)defines the erasure function. pg_get_functiondef writes
+ * it schema-qualified (`public.delete_user_data_cascade`); the unqualified-only
+ * pattern this replaced matched nothing after 20260731000010, so "the latest
+ * definition" below was a July file and ten later redefinitions went unchecked.
+ */
+const DEFINES_ERASURE_FN =
+  /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(?:public\.)?delete_user_data_cascade\b/i;
+
+/**
  * Returns the SQL content of the LATEST migration that redefines
  * `delete_user_data_cascade`. Migrations are sorted lexicographically
  * (timestamp prefixes make this chronological). Throws — red-step — if
@@ -97,7 +106,7 @@ function loadExpandedErasureMigration(): { filename: string; sql: string } {
 
   const defining = files.filter((f) => {
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf-8");
-    return /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+delete_user_data_cascade/i.test(
+    return DEFINES_ERASURE_FN.test(
       sql,
     );
   });
@@ -219,16 +228,26 @@ const DELTA_SEED_TABLES = [
  * was observed for real (a per-feature erasure migration landed omitting the
  * Plaid tables still in flight; reverted in 9ba9c5d).
  *
- * RULE: any table added to the erasure cascade MUST be added here, or its
- * removal will pass CI unnoticed.
+ * RULE: any table added to the erasure cascade MUST be added here.
+ *
+ * Until 2026-10-22 "the LATEST defining migration" was found with a pattern
+ * that missed schema-qualified definitions, so this suite checked
+ * 20260731000010 while ten later redefinitions went unchecked, and it never
+ * noticed plaid_items being renamed. erasure-cascade-array-integrity.test.ts
+ * is the complete guard: it derives every user-scoped table from the
+ * migrations and fails on any the latest definition drops. This list is the
+ * second guard, for the tables named here.
  */
 const WAVE7_ERASURE_ADDITIONS = [
   "orders", // 20260731000001 — trade orders
   "positions", // 20260731000001 — open positions
   "bureau_disputes", // 20260731000007 — FCRA disputes + bureau reference_id
   "credit_alerts", // 20260731000007 — fraud / identity alert payloads
-  "plaid_items", // 20260731000006 — Plaid access tokens (bank credentials)
+  // 20260731000006 — Plaid access tokens (bank credentials); renamed from
+  // plaid_items in 20260801000020 (ADR-0011 provider model).
+  "bank_connections",
   "financial_accounts", // 20260731000006 — linked bank accounts + balances
+  "tracked_subscriptions", // 20261022000300 — merchant subscriptions a user tracks
 ];
 
 const DELTA_FULL = [
@@ -542,7 +561,7 @@ describe("CMP-3: delete_user_data_cascade migration coverage (FND-058)", () => {
 
   test("migration uses CREATE OR REPLACE FUNCTION", () => {
     expect(migrationSql).toMatch(
-      /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+delete_user_data_cascade/i,
+      DEFINES_ERASURE_FN,
     );
   });
 
@@ -577,7 +596,7 @@ describe("schema-drift resilience: to_regclass-guarded delete loop", () => {
 
   test("resilient migration redefines the function via CREATE OR REPLACE", () => {
     expect(resilientSql).toMatch(
-      /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+delete_user_data_cascade/i,
+      DEFINES_ERASURE_FN,
     );
   });
 

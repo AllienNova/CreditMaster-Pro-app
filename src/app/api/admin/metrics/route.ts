@@ -2,6 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { withRole } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { lookupPlanByPriceId } from "@/lib/payment/plan-lookup";
+
+/**
+ * What an active subscription brings in per month, in cents: the monthly list
+ * price the admin subscriptions list shows for the same price ID (a twelfth of
+ * an annual plan). A price the catalogue does not know throws, as in
+ * admin/stats: leaving it out would understate MRR with a plausible number.
+ */
+function monthlyCents(stripePriceId: string): number {
+  const plan = lookupPlanByPriceId(stripePriceId);
+  if (!plan) {
+    throw new Error(
+      `An active subscription bills a price the catalogue does not know: ${stripePriceId}`,
+    );
+  }
+  // money-audit: dollars-to-cents — monthlyListPrice is in dollars (29.99);
+  // Math.round removes the float error before any summing.
+  return Math.round(plan.monthlyListPrice * 100);
+}
 
 function getSupabaseClient() {
   return createClient(
@@ -49,8 +68,11 @@ export const GET = withRole(
           // `plan` does NOT exist on subscriptions and was never read here.
           // Selecting it errored the entire query, so activeSubscriptions and
           // mrr were both structurally zero — the same failure this route had
-          // on revenue. Found by scripts/audit-phantom-columns.js.
-          .select("id, status, amount", { count: "exact" }),
+          // on revenue. Found by scripts/audit-phantom-columns.js. `amount`
+          // was the subscription tracker's column, null on every Stripe row,
+          // so MRR read 0 until it was priced from the catalogue
+          // (20261022000300 moved the tracker to its own table).
+          .select("id, status, stripe_price_id", { count: "exact" }),
         supabase
           // Renamed from `payments` in 20260801000000 (ADR-0011): `payments`
           // now belongs to payment-router and holds provider-agnostic payment
@@ -73,16 +95,26 @@ export const GET = withRole(
       );
     }
 
+    // Same rule for subscribers: a failed query is not zero subscribers.
+    if (subscriptionsResult.error) {
+      throw new Error(
+        `Failed to load subscriptions: ${subscriptionsResult.error.message}`,
+      );
+    }
+
     const totalUsers = usersResult.count || 0;
     const totalDisputes = disputesResult.count || 0;
-    const activeSubscriptions =
-      subscriptionsResult.data?.filter((s) => s.status === "active").length ||
-      0;
+    const active = (subscriptionsResult.data ?? []).filter(
+      (s) => s.status === "active",
+    );
+    const activeSubscriptions = active.length;
 
-    const mrr =
-      subscriptionsResult.data
-        ?.filter((s) => s.status === "active")
-        .reduce((sum, s) => sum + (s.amount || 0), 0) || 0;
+    // Summed in cents and divided once, like revenue below.
+    const mrrCents = active.reduce(
+      (sum, s) => sum + monthlyCents(s.stripe_price_id),
+      0,
+    );
+    const mrr = Math.round(mrrCents) / 100;
 
     // amount_cents is integer MINOR UNITS (see the migration's header). Sum in
     // cents, divide once at this presentation boundary — never mix the units.

@@ -112,7 +112,7 @@ describe("SubscriptionCancellationService", () => {
 
       const result = await subscriptionCancellationService.getSubscriptions("u1");
 
-      expect(sb().from).toHaveBeenCalledWith("subscriptions");
+      expect(sb().from).toHaveBeenCalledWith("tracked_subscriptions");
       expect(chain.select).toHaveBeenCalledWith("*");
       expect(chain.eq).toHaveBeenCalledWith("user_id", "u1");
       expect(chain.order).toHaveBeenCalledWith("next_billing_date", { ascending: true });
@@ -424,14 +424,14 @@ describe("SubscriptionCancellationService", () => {
 
   describe("createCancellationRequest", () => {
     it("creates a cancellation request successfully", async () => {
-      // Mock: first from("subscriptions") for getSubscription, returns the sub
+      // Mock: first from("tracked_subscriptions") for getSubscription, returns the sub
       const subChain = chainMock({ data: subRow(), error: null });
 
       // Mock: from("cancellation_requests") insert + select + single
       const insertResult = cancellationRow({ ai_script: JSON.stringify({ opening: "Hi" }) });
       const insertChain = chainMock({ data: insertResult, error: null });
 
-      // Mock: from("subscriptions") update for status change
+      // Mock: from("tracked_subscriptions") update for status change
       const updateChain = chainMock({ data: null, error: null });
 
       let callCount = 0;
@@ -954,7 +954,7 @@ describe("SubscriptionCancellationService", () => {
         makeDetected(),
       );
 
-      expect(sb().from).toHaveBeenCalledWith("subscriptions");
+      expect(sb().from).toHaveBeenCalledWith("tracked_subscriptions");
       expect(chain.insert).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: "u1",

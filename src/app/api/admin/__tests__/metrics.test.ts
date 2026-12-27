@@ -23,11 +23,24 @@ jest.mock("@supabase/supabase-js", () => ({
   createClient: mockCreateClient,
 }));
 
+// The plan catalogue MRR is priced from: fixed here so the expected sums do
+// not depend on which STRIPE_*_PRICE_ID variables a run has set. A plain
+// array, which resetMocks cannot strip.
+jest.mock("@/lib/payment/stripe-service", () => ({
+  SUBSCRIPTION_PLANS: [
+    { id: "standard", name: "Standard", priceId: "price_standard_m", price: 29.99, interval: "month", features: [] },
+    { id: "pro", name: "Pro", priceId: "price_pro_m", price: 99.99, interval: "month", features: [] },
+    { id: "pro", name: "Pro", priceId: "price_pro_y", price: 999.99, interval: "year", features: [] },
+  ],
+}));
+
 // Import AFTER mocks are registered
 import { GET } from "../metrics/route";
 import { NextRequest } from "next/server";
 import { readFileSync } from "fs";
 import { join } from "path";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { buildSchema } = require("../../../../../scripts/schema-from-migrations");
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 function makeRequest(url = "http://localhost:3000/api/admin/metrics") {
@@ -93,9 +106,9 @@ describe("Admin Metrics API – GET /api/admin/metrics", () => {
       { id: "d3", status: "resolved", created_at: new Date().toISOString() },
     ];
     const subscriptionsData = [
-      { id: "s1", plan: "premium", status: "active", amount: 79 },
-      { id: "s2", plan: "basic", status: "active", amount: 29 },
-      { id: "s3", plan: "premium", status: "canceled", amount: 79 },
+      { id: "s1", status: "active", stripe_price_id: "price_pro_m" },
+      { id: "s2", status: "active", stripe_price_id: "price_standard_m" },
+      { id: "s3", status: "canceled", stripe_price_id: "price_pro_m" },
     ];
     // The subscription_invoices ledger stores INTEGER MINOR UNITS in amount_cents, and the
     // period column is paid_at. This fixture previously used `amount` and
@@ -195,12 +208,75 @@ describe("Admin Metrics API – GET /api/admin/metrics", () => {
       expect(body.metrics.activeSubscriptions).toBe(2);
     });
 
-    it("should compute MRR from active subscriptions' amounts", async () => {
+    it("prices MRR from the catalogue for active subscriptions only", async () => {
+      // Stripe rows carry a price ID, not an amount: the `amount` this read
+      // was the tracker's column and null on every one of them, so MRR was 0.
       const res = await GET(makeRequest());
       const body = await res.json();
 
-      // 79 + 29 = 108 (only active ones)
-      expect(body.metrics.mrr).toBe(108);
+      // Pro 99.99 + Standard 29.99; the canceled Pro is not revenue.
+      expect(body.metrics.mrr).toBe(129.98);
+    });
+
+    it("counts a twelfth of an annual plan's price per month", async () => {
+      mockFrom.mockImplementation((table: string) =>
+        table === "subscriptions"
+          ? {
+              select: jest.fn().mockResolvedValue({
+                data: [{ id: "s1", status: "active", stripe_price_id: "price_pro_y" }],
+                count: 1,
+              }),
+            }
+          : table === "subscription_invoices"
+            ? { select: jest.fn().mockReturnValue({ gte: jest.fn().mockResolvedValue({ data: [] }) }) }
+            : { select: jest.fn().mockResolvedValue({ data: [], count: 0 }) },
+      );
+
+      const body = await (await GET(makeRequest())).json();
+
+      // 99999 cents / 12 = 8333.25 cents, rounded once: $83.33.
+      expect(body.metrics.mrr).toBe(83.33);
+    });
+
+    it("returns 500 for an active subscription on a price the catalogue does not know", async () => {
+      // Leaving it out would understate MRR with a plausible number.
+      mockFrom.mockImplementation((table: string) =>
+        table === "subscriptions"
+          ? {
+              select: jest.fn().mockResolvedValue({
+                data: [{ id: "s1", status: "active", stripe_price_id: "price_retired" }],
+                count: 1,
+              }),
+            }
+          : table === "subscription_invoices"
+            ? { select: jest.fn().mockReturnValue({ gte: jest.fn().mockResolvedValue({ data: [] }) }) }
+            : { select: jest.fn().mockResolvedValue({ data: [], count: 0 }) },
+      );
+
+      const res = await GET(makeRequest());
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).metrics).toBeUndefined();
+    });
+
+    it("returns 500 on a subscriptions query error rather than reporting no subscribers", async () => {
+      mockFrom.mockImplementation((table: string) =>
+        table === "subscriptions"
+          ? {
+              select: jest.fn().mockResolvedValue({
+                data: null,
+                error: { message: 'column subscriptions.amount does not exist' },
+              }),
+            }
+          : table === "subscription_invoices"
+            ? { select: jest.fn().mockReturnValue({ gte: jest.fn().mockResolvedValue({ data: [] }) }) }
+            : { select: jest.fn().mockResolvedValue({ data: [], count: 0 }) },
+      );
+
+      const res = await GET(makeRequest());
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).metrics).toBeUndefined();
     });
 
     it("should compute revenue from payments in the period", async () => {
@@ -234,6 +310,24 @@ describe("Admin Metrics API – GET /api/admin/metrics", () => {
 
       expect(selectArg).toBeDefined();
       expect(selectArg!.split(",").map((c) => c.trim())).not.toContain("plan");
+    });
+
+    it("selects only columns the subscriptions table has, per the migrations", () => {
+      // The general form of the test above. It also catches `amount`, which
+      // 20261022000300 dropped with the rest of the tracker's columns.
+      const routeSrc = readFileSync(
+        join(process.cwd(), "src/app/api/admin/metrics/route.ts"),
+        "utf8",
+      );
+      const afterFrom = routeSrc.split('.from("subscriptions")')[1] ?? "";
+      const selected = afterFrom
+        .match(/\.select\(\s*"([^"]*)"/)?.[1]
+        ?.split(",")
+        .map((c) => c.trim());
+      const columns: Set<string> = buildSchema().get("subscriptions");
+
+      expect(selected).toBeDefined();
+      expect(selected!.filter((c) => !columns.has(c))).toEqual([]);
     });
 
     it("returns 500 on a payments query error rather than reporting $0 revenue", async () => {

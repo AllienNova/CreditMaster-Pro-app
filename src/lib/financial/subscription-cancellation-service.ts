@@ -277,7 +277,7 @@ class SubscriptionCancellationService {
     const supabase = supabaseAdmin as any;
 
     const { data, error } = await supabase
-      .from("subscriptions")
+      .from("tracked_subscriptions")
       .select("*")
       .eq("user_id", userId)
       .order("next_billing_date", { ascending: true });
@@ -508,7 +508,7 @@ class SubscriptionCancellationService {
 
     // Update subscription status
     await supabase
-      .from("subscriptions")
+      .from("tracked_subscriptions")
       .update({
         status: "pending_cancellation",
         updated_at: new Date().toISOString(),
@@ -563,7 +563,7 @@ class SubscriptionCancellationService {
     // Update subscription status based on outcome
     const newStatus = outcome === "cancelled" ? "cancelled" : "active";
     await supabase
-      .from("subscriptions")
+      .from("tracked_subscriptions")
       .update({
         status: newStatus,
         cancellation_status: outcome,
@@ -587,7 +587,7 @@ class SubscriptionCancellationService {
     const supabase = supabaseAdmin as any;
 
     const { data, error } = await supabase
-      .from("subscriptions")
+      .from("tracked_subscriptions")
       .select("*")
       .eq("id", subscriptionId)
       .eq("user_id", userId)
@@ -853,7 +853,7 @@ class SubscriptionCancellationService {
       const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
 
       const { data: subs } = await supabase
-        .from("subscriptions")
+        .from("tracked_subscriptions")
         .select("*")
         .eq("user_id", userId)
         .lte("created_at", monthEnd.toISOString());
@@ -925,7 +925,7 @@ class SubscriptionCancellationService {
 
     const { data, error } = await supabase
       // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-      .from("subscriptions")
+      .from("tracked_subscriptions")
       .insert({
         user_id: userId,
         name: detected.merchantName,
