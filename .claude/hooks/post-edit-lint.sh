@@ -13,18 +13,22 @@ FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // .tool_input.path // 
 [ -z "$FILE_PATH" ] && exit 0
 [ ! -f "$FILE_PATH" ] && exit 0
 
+# Lint from the repository (or worktree) that holds the file, whatever folder
+# the session is in. Files outside any repository are not linted.
+ROOT=$(git -C "$(dirname "$FILE_PATH")" rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$ROOT" || exit 0
+
 LINT_CMD=""
 case "$FILE_PATH" in
   *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs)
-    if [ -f "biome.json" ] || [ -f "biome.jsonc" ]; then
-      LINT_CMD="npx --no biome check --reporter=summary --max-diagnostics=20"
-    elif [ -f "next.config.js" ] || [ -f "next.config.mjs" ] || [ -f "next.config.ts" ]; then
-      # Next.js projects: `next lint` handles both legacy .eslintrc and flat
-      # config. Bare `npx eslint` fails on a legacy .eslintrc under ESLint 9+.
-      LINT_CMD="npx --no next lint --file"
-    elif [ -f ".eslintrc.js" ] || [ -f ".eslintrc.json" ] || [ -f "eslint.config.js" ] || [ -f "eslint.config.mjs" ]; then
-      LINT_CMD="npx --no eslint --max-warnings 0"
-    fi
+    # The same config and rules as each package's own `lint` script. The web one
+    # needs --rulesdir: without it every file reports the local rules as missing.
+    export ESLINT_USE_FLAT_CONFIG=false
+    case "$FILE_PATH" in
+      */mobile-app/*) cd mobile-app || exit 0; LINT_CMD="node_modules/.bin/eslint --quiet" ;;
+      *) LINT_CMD="node_modules/.bin/eslint --quiet --rulesdir eslint-rules" ;;
+    esac
+    [ -x node_modules/.bin/eslint ] || exit 0
     ;;
   *.py)
     if command -v ruff >/dev/null 2>&1; then
