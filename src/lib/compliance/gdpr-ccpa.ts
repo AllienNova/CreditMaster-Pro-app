@@ -139,7 +139,12 @@ export interface DataDeletionRequest {
   userId: string;
   requestDate: Date;
   reason?: string;
-  status: "pending" | "processing" | "completed" | "failed" | "rejected";
+  /**
+   * failed: the cascade rolled back, nothing was erased. partial: the data is
+   * erased (the cascade committed) but the sign-in could not be deleted;
+   * running the erasure again finishes it.
+   */
+  status: "pending" | "processing" | "completed" | "partial" | "failed" | "rejected";
   completionDate?: Date;
   error?: string;
 }
@@ -260,7 +265,8 @@ export class GDPRComplianceService {
     const { error: authError } = await this.db.auth.admin.deleteUser(userId);
 
     if (authError) {
-      request.status = "failed";
+      // The cascade has committed: the data is gone, the sign-in is not.
+      request.status = "partial";
       request.error = `Auth user delete failed: ${authError.message}`;
       return request;
     }

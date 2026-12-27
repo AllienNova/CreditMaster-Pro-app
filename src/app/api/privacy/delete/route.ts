@@ -17,7 +17,10 @@
  * `gdpr_erasure_completed` rows. Those RPC-side rows are written inside the
  * SAME transaction as the cascade delete, so a mid-transaction failure rolls
  * them back too — this route's logs are the only durable record of a failed
- * erasure attempt.
+ * erasure attempt. The outcome is written the way the cascade writes its own
+ * rows (writeErasureOutcome): once the cascade has run, a row naming the
+ * subject in user_id is refused (it references profiles), and was, on every
+ * erasure, until 2026-10-23.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -26,7 +29,7 @@ import { withAuth } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 import { gdprService } from "@/lib/compliance/gdpr-ccpa";
 import { rateLimit } from "@/lib/security/redis-rate-limiting";
-import { writeAuditLog } from "../_lib/audit";
+import { writeAuditLog, writeErasureOutcome } from "../_lib/audit";
 
 const DELETE_RATE_LIMIT = 3; // requests per hour, per user
 const deleteLimiter = rateLimit({ interval: 60 * 60 * 1000 });
@@ -85,32 +88,32 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     );
 
     if (result.status !== "completed") {
-      // Honest failure: the RPC or the auth-user delete failed. Never report
-      // success when the account was not actually erased.
-      await writeAuditLog({
-        userId: user.id,
+      // Honest failure, never reported as success. `status` tells the caller
+      // what is left: "failed", the cascade rolled back and nothing was
+      // erased; "partial", the data is erased but the sign-in remains, and a
+      // retry finishes it. The reason goes to the audit log, not the caller.
+      await writeErasureOutcome({
+        subjectId: user.id,
         action: "gdpr_erasure_api_failed",
-        resourceType: "user_account",
-        request,
         details: { status: result.status, error: result.error ?? null },
       });
 
       return NextResponse.json(
         {
           success: false,
-          error: "Account erasure failed",
+          error:
+            result.status === "partial"
+              ? "Account erasure incomplete"
+              : "Account erasure failed",
           status: result.status,
-          detail: result.error,
         },
         { status: 500 },
       );
     }
 
-    await writeAuditLog({
-      userId: user.id,
+    await writeErasureOutcome({
+      subjectId: user.id,
       action: "gdpr_erasure_api_completed",
-      resourceType: "user_account",
-      request,
     });
 
     return NextResponse.json({
@@ -121,16 +124,16 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
 
-    await writeAuditLog({
-      userId: user.id,
+    await writeErasureOutcome({
+      subjectId: user.id,
       action: "gdpr_erasure_api_failed",
-      resourceType: "user_account",
-      request,
       details: { error: message },
     });
 
+    // A throw can come after the cascade committed, so what was erased is
+    // not known here.
     return NextResponse.json(
-      { success: false, error: "Account erasure failed", detail: message },
+      { success: false, error: "Account erasure outcome unknown", status: "unknown" },
       { status: 500 },
     );
   }

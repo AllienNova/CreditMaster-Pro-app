@@ -54,6 +54,37 @@ const CONSENT_OPTIONS: Array<{
 
 type LoadState = "loading" | "ready" | "error";
 
+type ErasureOutcome = "deleted" | "refused" | "partial" | "unconfirmed";
+
+/**
+ * What a POST /api/privacy/delete answer says happened, from its HTTP status
+ * (null when no answer arrived) and the `status` in the body of the route's
+ * own 500. Nothing was erased only when the route refused before erasing
+ * (400, 403, 429) or the cascade rolled back ("failed"). "partial": the data
+ * is gone, the sign-in is not. A 401 proves nothing: a deleted account
+ * answers 401.
+ */
+function erasureOutcome(code: number | null, status: unknown): ErasureOutcome {
+  if (code === null) return "unconfirmed";
+  if (code >= 200 && code < 300) return "deleted";
+  if ([400, 403, 429].includes(code)) return "refused";
+  // Only the route's own 500 carries a status worth reading; a gateway's
+  // error page does not.
+  if (code !== 500) return "unconfirmed";
+  if (status === "failed") return "refused";
+  if (status === "partial") return "partial";
+  return "unconfirmed";
+}
+
+/** Drops this browser's session; the account may no longer exist. */
+async function signOutHere() {
+  try {
+    await createClient().auth.signOut();
+  } catch {
+    /* nothing to keep: the session is being left either way */
+  }
+}
+
 export default function PrivacySettingsPage() {
   const [consents, setConsents] = useState<Record<ConsentType, boolean>>({
     data_sharing: false,
@@ -62,12 +93,15 @@ export default function PrivacySettingsPage() {
     ai_processing: false,
   });
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [pending, setPending] = useState<ConsentType | null>(null);
+  // One entry per consent type being saved: a type's switch stays disabled
+  // until its own request ends, so its saves reach the ledger in order.
+  const [pending, setPending] = useState<ReadonlySet<ConsentType>>(new Set());
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [deletionUnconfirmed, setDeletionUnconfirmed] = useState(false);
 
   const loadConsents = useCallback(async () => {
     setLoadState("loading");
@@ -103,7 +137,7 @@ export default function PrivacySettingsPage() {
 
   const toggleConsent = async (type: ConsentType) => {
     const granted = !consents[type];
-    setPending(type);
+    setPending((prev) => new Set(prev).add(type));
     setNotice(null);
     setConsents((prev) => ({ ...prev, [type]: granted }));
     try {
@@ -122,7 +156,11 @@ export default function PrivacySettingsPage() {
         text: "We couldn't save that preference. Please try again.",
       });
     } finally {
-      setPending(null);
+      setPending((prev) => {
+        const next = new Set(prev);
+        next.delete(type);
+        return next;
+      });
     }
   };
 
@@ -156,32 +194,54 @@ export default function PrivacySettingsPage() {
   };
 
   const deleteAccount = async () => {
-    if (deleteConfirm !== "DELETE") return;
     setDeleting(true);
     setNotice(null);
-    try {
-      const res = await fetch("/api/privacy/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: "DELETE" }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const res = await fetch("/api/privacy/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: "DELETE" }),
+    }).catch(() => null);
+    const body =
+      res && !res.ok ? ((await res.json().catch(() => null)) as { status?: unknown } | null) : null;
+    const outcome = erasureOutcome(res?.status ?? null, body?.status);
+    if (outcome === "deleted") {
       // The account is gone; drop this browser's session too so it stops
       // trying to refresh tokens for a deleted user.
-      try {
-        await createClient().auth.signOut();
-      } catch {
-        /* the redirect below still leaves the app */
-      }
+      await signOutHere();
       window.location.href = "/?account=deleted";
-    } catch {
-      setDeleting(false);
-      setNotice({
-        kind: "error",
-        text: "Your account could not be deleted. Nothing was removed — please try again or contact support.",
-      });
+      return;
     }
+    setDeleting(false);
+    if (outcome === "unconfirmed") {
+      // A retry from here could meet the 401 of an account it already
+      // deleted and call that a refusal: sign out, and let signing in tell.
+      await signOutHere();
+      setDeletionUnconfirmed(true);
+      return;
+    }
+    setNotice({
+      kind: "error",
+      text:
+        outcome === "partial"
+          ? "Your data was deleted, but your sign-in couldn't be closed. Select Permanently delete again to finish, or contact support."
+          : "Your account was not deleted, and nothing was removed. Please try again, or contact support if this keeps happening.",
+    });
   };
+
+  if (deletionUnconfirmed) {
+    return (
+      <div role="alert" className="rounded-lg border border-red-200 dark:border-red-800 p-4">
+        <p className="text-gray-900 dark:text-white mb-3">
+          We couldn&apos;t confirm whether your account was deleted, so you&apos;ve been
+          signed out. Sign in again to check: if you still can, your account wasn&apos;t
+          deleted, and you can delete it from Privacy settings.
+        </p>
+        <a href="/auth/login" className="font-medium text-emerald-700 dark:text-emerald-400 underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -255,7 +315,7 @@ export default function PrivacySettingsPage() {
                       aria-checked={on}
                       aria-labelledby={labelId}
                       aria-describedby={descId}
-                      disabled={pending === opt.type}
+                      disabled={pending.has(opt.type)}
                       onClick={() => void toggleConsent(opt.type)}
                       className={`relative shrink-0 w-12 h-7 rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60 ${on ? "bg-emerald-600" : "bg-gray-300 dark:bg-slate-600"}`}
                     >

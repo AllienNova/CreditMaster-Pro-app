@@ -21,6 +21,7 @@ const mockResolveRoleFromDb = jest.fn();
 const mockDeleteUserData = jest.fn();
 const mockCheck = jest.fn();
 const mockWriteAuditLog = jest.fn();
+const mockWriteErasureOutcome = jest.fn();
 
 jest.mock("@/lib/auth/jwt-validation", () => ({
   jwtValidation: {
@@ -39,6 +40,7 @@ jest.mock("@/lib/security/redis-rate-limiting", () => ({
 }));
 jest.mock("../../_lib/audit", () => ({
   writeAuditLog: (...args: unknown[]) => mockWriteAuditLog(...args),
+  writeErasureOutcome: (...args: unknown[]) => mockWriteErasureOutcome(...args),
   getClientIp: jest.fn(() => "unknown"),
 }));
 
@@ -71,6 +73,7 @@ describe("POST /api/privacy/delete", () => {
     mockCheck.mockResolvedValue(undefined);
     mockDeleteUserData.mockResolvedValue(completedResult);
     mockWriteAuditLog.mockResolvedValue(undefined);
+    mockWriteErasureOutcome.mockResolvedValue(undefined);
   });
 
   describe("negative-auth", () => {
@@ -174,19 +177,61 @@ describe("POST /api/privacy/delete", () => {
     const body = await res.json();
 
     expect(res.status).toBe(500);
-    expect(body.success).toBe(false);
-    expect(body).not.toHaveProperty("success", true);
-    expect(body.detail).toContain("Cascade delete failed");
+    expect(body).toEqual({ success: false, error: "Account erasure failed", status: "failed" });
   });
 
-  it("honest failure: an unexpected throw from the service is never reported as success", async () => {
+  // The answer used to carry the service's error text as `detail`: internal
+  // database and auth messages, sent to the browser. They stay in the audit log.
+  it("keeps the reason for a failure in the audit log, not in the answer", async () => {
+    mockDeleteUserData.mockResolvedValue({
+      userId: mockUser.id,
+      requestDate: new Date(),
+      status: "failed",
+      error: "Cascade delete failed: DB constraint violation",
+    });
+
+    const body = await (await POST(createMockRequest({ confirm: "DELETE" }))).json();
+
+    expect(JSON.stringify(body)).not.toContain("constraint");
+    expect(mockWriteErasureOutcome).toHaveBeenCalledWith({
+      subjectId: mockUser.id,
+      action: "gdpr_erasure_api_failed",
+      details: { status: "failed", error: "Cascade delete failed: DB constraint violation" },
+    });
+  });
+
+  // The cascade commits before the sign-in is deleted: when that second step
+  // fails, the data is gone and the caller must not be told nothing was erased.
+  it("says the erasure is incomplete when the data is erased but the sign-in is not", async () => {
+    mockDeleteUserData.mockResolvedValue({
+      userId: mockUser.id,
+      requestDate: new Date(),
+      status: "partial",
+      error: "Auth user delete failed: upstream timeout",
+    });
+
+    const res = await POST(createMockRequest({ confirm: "DELETE" }));
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      success: false,
+      error: "Account erasure incomplete",
+      status: "partial",
+    });
+  });
+
+  it("honest failure: an unexpected throw is never reported as success, nor as nothing erased", async () => {
     mockDeleteUserData.mockRejectedValue(new Error("network timeout"));
 
     const res = await POST(createMockRequest({ confirm: "DELETE" }));
     const body = await res.json();
 
     expect(res.status).toBe(500);
-    expect(body.success).toBe(false);
+    expect(body).toEqual({
+      success: false,
+      error: "Account erasure outcome unknown",
+      status: "unknown",
+    });
   });
 
   it("logs the request before calling the service, and a completed outcome after", async () => {
@@ -198,12 +243,51 @@ describe("POST /api/privacy/delete", () => {
         action: "gdpr_erasure_api_requested",
       }),
     );
+    expect(mockWriteErasureOutcome).toHaveBeenCalledWith({
+      subjectId: mockUser.id,
+      action: "gdpr_erasure_api_completed",
+    });
+  });
+
+  // audit_logs.user_id references profiles(id): once the cascade has run, a
+  // row naming the subject there is refused, and was, on every erasure. Only
+  // the request, written while the profile exists, names them in user_id.
+  it("never names the subject in user_id after the erasure ran", async () => {
+    await POST(createMockRequest({ confirm: "DELETE" }));
+
+    expect(mockWriteAuditLog).toHaveBeenCalledTimes(1);
     expect(mockWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: mockUser.id,
-        action: "gdpr_erasure_api_completed",
-      }),
+      expect.objectContaining({ action: "gdpr_erasure_api_requested" }),
     );
+  });
+
+  it("records an incomplete erasure as an outcome, with its reason", async () => {
+    mockDeleteUserData.mockResolvedValue({
+      userId: mockUser.id,
+      requestDate: new Date(),
+      status: "partial",
+      error: "Auth user delete failed: upstream timeout",
+    });
+
+    await POST(createMockRequest({ confirm: "DELETE" }));
+
+    expect(mockWriteErasureOutcome).toHaveBeenCalledWith({
+      subjectId: mockUser.id,
+      action: "gdpr_erasure_api_failed",
+      details: { status: "partial", error: "Auth user delete failed: upstream timeout" },
+    });
+  });
+
+  it("records a throw as an outcome, with its reason", async () => {
+    mockDeleteUserData.mockRejectedValue(new Error("network timeout"));
+
+    await POST(createMockRequest({ confirm: "DELETE" }));
+
+    expect(mockWriteErasureOutcome).toHaveBeenCalledWith({
+      subjectId: mockUser.id,
+      action: "gdpr_erasure_api_failed",
+      details: { error: "network timeout" },
+    });
   });
 
   it("logs a failed outcome when the service reports status=failed", async () => {
@@ -216,9 +300,9 @@ describe("POST /api/privacy/delete", () => {
 
     await POST(createMockRequest({ confirm: "DELETE" }));
 
-    expect(mockWriteAuditLog).toHaveBeenCalledWith(
+    expect(mockWriteErasureOutcome).toHaveBeenCalledWith(
       expect.objectContaining({
-        userId: mockUser.id,
+        subjectId: mockUser.id,
         action: "gdpr_erasure_api_failed",
       }),
     );
