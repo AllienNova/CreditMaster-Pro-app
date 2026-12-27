@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { withPermission } from "@/lib/auth/api-guard";
+import { getServiceRoleClient } from "@/lib/supabase/service-role";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 import type { CreditReportItem } from "@/lib/credit-repair/ai-dispute-analyzer";
 import {
@@ -42,21 +42,22 @@ export const GET = withPermission(
   "financial:read",
   async (_request: NextRequest, user: AuthedUser) => {
     try {
-      const supabase = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      );
+      // Service role: every query below is scoped by user_id, which is
+      // load-bearing (see service-role.ts).
+      const supabase = getServiceRoleClient();
 
       const [actionsResult, scoresResult, accountsResult] = await Promise.all([
         supabase
           .from("credit_builder_actions")
           .select(ACTION_COLUMNS)
           .eq("user_id", user.id),
+        // One row per bureau per report (Q4): progress is measured per
+        // bureau, so the bureau comes with every score.
         supabase
-          .from("credit_scores")
-          .select("score, score_date")
+          .from("credit_score_history")
+          .select("bureau, score, recorded_at")
           .eq("user_id", user.id)
-          .order("score_date", { ascending: true }),
+          .order("recorded_at", { ascending: true }),
         supabase
           .from("credit_accounts")
           .select(ACCOUNT_COLUMNS)
@@ -68,7 +69,7 @@ export const GET = withPermission(
       // would be making without having read it.
       for (const [name, result] of [
         ["credit_builder_actions", actionsResult],
-        ["credit_scores", scoresResult],
+        ["credit_score_history", scoresResult],
         ["credit_accounts", accountsResult],
       ] as const) {
         if (result.error) {
@@ -76,11 +77,18 @@ export const GET = withPermission(
         }
       }
 
+      // A reading with no time cannot be placed before or after another.
       const scores: ScorePoint[] = (
-        (scoresResult.data ?? []) as { score: number; score_date: string }[]
-      )
-        .filter((row) => typeof row.score === "number")
-        .map((row) => ({ score: row.score, date: row.score_date }));
+        (scoresResult.data ?? []) as {
+          bureau: string | null;
+          score: number | null;
+          recorded_at: string | null;
+        }[]
+      ).flatMap((row) =>
+        typeof row.score === "number" && row.bureau && row.recorded_at
+          ? [{ bureau: row.bureau, score: row.score, date: row.recorded_at }]
+          : [],
+      );
 
       const items = ((accountsResult.data ?? []) as unknown as AccountJoinRow[])
         .map((row) => {
@@ -94,7 +102,7 @@ export const GET = withPermission(
       const meta = {
         dataSourcesUsed: [
           "credit_builder_actions",
-          "credit_scores",
+          "credit_score_history",
           "credit_accounts",
         ],
         actionsRead: actions.length,

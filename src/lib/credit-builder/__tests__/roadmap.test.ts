@@ -14,6 +14,7 @@ import {
   computeRoadmapScore,
   daysBetween,
   emptyRoadmap,
+  scoreProgress,
   toCategory,
   toDifficulty,
   type BuilderActionRow,
@@ -36,9 +37,15 @@ function action(over: Partial<BuilderActionRow> = {}): BuilderActionRow {
 }
 
 const SCORES: ScorePoint[] = [
-  { score: 640, date: "2026-01-01T00:00:00.000Z" },
-  { score: 668, date: "2026-04-01T00:00:00.000Z" },
+  { bureau: "experian", score: 640, date: "2026-01-01T00:00:00.000Z" },
+  { bureau: "experian", score: 668, date: "2026-04-01T00:00:00.000Z" },
 ];
+
+const at = (bureau: string, score: number, day: string): ScorePoint => ({
+  bureau,
+  score,
+  date: `${day}T00:00:00.000Z`,
+});
 
 /** A maxed revolving card: 4,000 of 5,000. */
 function revolving(over: Partial<CreditReportItem> = {}): CreditReportItem {
@@ -132,10 +139,7 @@ describe("buildRoadmap", () => {
   it("does not call a falling score on track", () => {
     const roadmap = buildRoadmap({
       actions: [action()],
-      scores: [
-        { score: 700, date: "2026-01-01T00:00:00.000Z" },
-        { score: 660, date: "2026-04-01T00:00:00.000Z" },
-      ],
+      scores: [at("experian", 700, "2026-01-01"), at("experian", 660, "2026-04-01")],
       items: [],
     });
 
@@ -154,6 +158,26 @@ describe("buildRoadmap", () => {
     });
 
     expect(roadmap.progressMetrics.targetScore).toBe(668 + 20);
+  });
+
+  // Milestone targets used to add every action's points, completed ones too,
+  // so a milestone could sit above the roadmap's own target.
+  it("sets milestone targets from outstanding points, ending at the roadmap's target", () => {
+    const roadmap = buildRoadmap({
+      actions: [
+        action({ id: "a-1", category: "payment_history", points_impact: 20, completed: true }),
+        action({ id: "a-2", category: "payment_history", points_impact: 10, completed: false }),
+        action({ id: "a-3", category: "credit_mix", points_impact: 8, completed: false }),
+      ],
+      scores: SCORES,
+      items: [],
+    });
+
+    expect(roadmap.milestones.map((m) => [m.id, m.targetScore])).toEqual([
+      ["milestone-payment_history", 668 + 10],
+      ["milestone-credit_mix", 668 + 10 + 8],
+    ]);
+    expect(roadmap.milestones.at(-1)?.targetScore).toBe(roadmap.progressMetrics.targetScore);
   });
 
   it("ranks actions by their recorded point value", () => {
@@ -321,5 +345,76 @@ describe("buildRoadmap", () => {
 
     expect(roadmap.strategyRecommendations).toHaveLength(1);
     expect(roadmap.strategyRecommendations[0].expectedImpact).toBe(32);
+  });
+});
+
+// credit_score_history holds one row per bureau per report. Progress used to
+// take the oldest and newest rows overall, which can be different bureaus.
+describe("scoreProgress", () => {
+  it("compares each bureau with itself, never with another", () => {
+    // Every bureau rises 10; overall, the oldest row is Experian's 700 and the
+    // newest Equifax's 660, which read as a 40-point fall.
+    const progress = scoreProgress([
+      at("experian", 700, "2026-01-01"),
+      at("equifax", 650, "2026-01-02"),
+      at("transunion", 680, "2026-01-03"),
+      at("transunion", 690, "2026-04-01"),
+      at("experian", 710, "2026-04-02"),
+      at("equifax", 660, "2026-04-03"),
+    ]);
+
+    expect(progress).toEqual({ startingScore: 677, currentScore: 687, daysElapsed: 92 });
+  });
+
+  it("orders each bureau's readings itself, whatever order they arrive in", () => {
+    const progress = scoreProgress([
+      at("experian", 720, "2026-04-01"),
+      at("experian", 700, "2026-01-01"),
+    ]);
+
+    expect(progress?.startingScore).toBe(700);
+    expect(progress?.currentScore).toBe(720);
+  });
+
+  it("counts a bureau with one reading as unchanged", () => {
+    const progress = scoreProgress([
+      at("experian", 700, "2026-01-01"),
+      at("experian", 720, "2026-04-01"),
+      at("equifax", 650, "2026-02-01"),
+    ]);
+
+    expect(progress).toEqual({ startingScore: 675, currentScore: 685, daysElapsed: 90 });
+  });
+
+  it("skips a reading whose date cannot be read", () => {
+    const progress = scoreProgress([
+      at("experian", 700, "2026-01-01"),
+      { bureau: "equifax", score: 500, date: "not a date" },
+    ]);
+
+    expect(progress).toEqual({ startingScore: 700, currentScore: 700, daysElapsed: 0 });
+  });
+
+  it("has nothing to say with no reading", () => {
+    expect(scoreProgress([])).toBeNull();
+    expect(scoreProgress([{ bureau: "experian", score: 700, date: "" }])).toBeNull();
+  });
+
+  it("is what the roadmap reports", () => {
+    const scores = [
+      at("experian", 700, "2026-01-01"),
+      at("equifax", 650, "2026-01-02"),
+      at("experian", 710, "2026-04-02"),
+      at("equifax", 660, "2026-04-03"),
+    ];
+    const { progressMetrics } = buildRoadmap({ actions: [action()], scores, items: [] });
+
+    expect(progressMetrics).toMatchObject({
+      startingScore: 675,
+      currentScore: 685,
+      pointsGained: 10,
+      daysElapsed: 92,
+      onTrack: true,
+    });
   });
 });

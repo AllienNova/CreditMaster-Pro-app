@@ -19,14 +19,22 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 jest.mock("@/lib/auth/rbac");
 
 const mockActions = jest.fn();
+const mockScoresEq = jest.fn();
 const mockScores = jest.fn();
 const mockAccounts = jest.fn();
-jest.mock("@supabase/supabase-js", () => ({
-  createClient: () => ({
+const mockTables: string[] = [];
+jest.mock("@/lib/supabase/service-role", () => ({
+  getServiceRoleClient: () => ({
     from: (table: string) => {
-      if (table === "credit_scores") {
+      mockTables.push(table);
+      if (table === "credit_score_history") {
         return {
-          select: () => ({ eq: () => ({ order: mockScores }) }),
+          select: () => ({
+            eq: (...args: unknown[]) => {
+              mockScoresEq(...args);
+              return { order: mockScores };
+            },
+          }),
         };
       }
       const eq = table === "credit_builder_actions" ? mockActions : mockAccounts;
@@ -81,6 +89,7 @@ function request() {
 describe("GET /api/financial/credit-builder/ai-roadmap", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockTables.length = 0;
     mockResolveRoleFromDb.mockResolvedValue("premium");
     (rbac.hasPermission as jest.Mock).mockReturnValue(true);
     (jwtValidation.validateFromHeaders as jest.Mock).mockResolvedValue({
@@ -111,7 +120,16 @@ describe("GET /api/financial/credit-builder/ai-roadmap", () => {
     await GET(request());
 
     expect(mockActions).toHaveBeenCalledWith("user_id", mockUser.id);
+    expect(mockScoresEq).toHaveBeenCalledWith("user_id", mockUser.id);
     expect(mockAccounts).toHaveBeenCalledWith("user_id", mockUser.id);
+  });
+
+  // Q4: one row per bureau per report, so progress can be measured per bureau.
+  it("reads scores from credit_score_history, with their bureau", async () => {
+    await GET(request());
+
+    expect(mockTables).toContain("credit_score_history");
+    expect(mockTables).not.toContain("credit_scores");
   });
 
   it("returns an empty roadmap — not an invented one — with nothing on file", async () => {
@@ -143,8 +161,10 @@ describe("GET /api/financial/credit-builder/ai-roadmap", () => {
     });
     mockScores.mockResolvedValue({
       data: [
-        { score: 640, score_date: "2026-01-01" },
-        { score: 668, score_date: "2026-04-01" },
+        { bureau: "experian", score: 640, recorded_at: "2026-01-01T00:00:00Z" },
+        { bureau: "equifax", score: 600, recorded_at: "2026-02-01T00:00:00Z" },
+        { bureau: "experian", score: 668, recorded_at: "2026-04-01T00:00:00Z" },
+        { bureau: "equifax", score: 610, recorded_at: "2026-04-02T00:00:00Z" },
       ],
       error: null,
     });
@@ -152,8 +172,10 @@ describe("GET /api/financial/credit-builder/ai-roadmap", () => {
 
     const body = await (await GET(request())).json();
 
-    expect(body.data.progressMetrics.startingScore).toBe(640);
-    expect(body.data.progressMetrics.currentScore).toBe(668);
+    // Experian 640 -> 668 and Equifax 600 -> 610, each against itself.
+    expect(body.data.progressMetrics.startingScore).toBe(620);
+    expect(body.data.progressMetrics.currentScore).toBe(639);
+    expect(body.data.progressMetrics.pointsGained).toBe(19);
     expect(body.data.milestones.length).toBeGreaterThan(0);
     expect(body._meta.scoreOnFile).toBe(true);
     expect(body._meta.actionsRead).toBe(2);
@@ -162,7 +184,7 @@ describe("GET /api/financial/credit-builder/ai-roadmap", () => {
   it("names no creditor the caller does not have", async () => {
     mockActions.mockResolvedValue({ data: [actionRow()], error: null });
     mockScores.mockResolvedValue({
-      data: [{ score: 650, score_date: "2026-01-01" }],
+      data: [{ bureau: "experian", score: 650, recorded_at: "2026-01-01T00:00:00Z" }],
       error: null,
     });
     mockAccounts.mockResolvedValue({ data: [maxedCardRow], error: null });
@@ -174,7 +196,7 @@ describe("GET /api/financial/credit-builder/ai-roadmap", () => {
 
   it("drops an account whose report carries no recognisable bureau", async () => {
     mockScores.mockResolvedValue({
-      data: [{ score: 650, score_date: "2026-01-01" }],
+      data: [{ bureau: "experian", score: 650, recorded_at: "2026-01-01T00:00:00Z" }],
       error: null,
     });
     mockAccounts.mockResolvedValue({
@@ -185,6 +207,22 @@ describe("GET /api/financial/credit-builder/ai-roadmap", () => {
     const body = await (await GET(request())).json();
 
     expect(body._meta.accountsRead).toBe(0);
+  });
+
+  it("leaves out a reading with no time or bureau, which cannot be placed", async () => {
+    mockActions.mockResolvedValue({ data: [actionRow()], error: null });
+    mockScores.mockResolvedValue({
+      data: [
+        { bureau: "experian", score: 650, recorded_at: null },
+        { bureau: null, score: 640, recorded_at: "2026-01-01T00:00:00Z" },
+      ],
+      error: null,
+    });
+
+    const body = await (await GET(request())).json();
+
+    expect(body._meta.scoreOnFile).toBe(false);
+    expect(body.data.milestones).toEqual([]);
   });
 
   it("fails loudly when the actions query fails", async () => {

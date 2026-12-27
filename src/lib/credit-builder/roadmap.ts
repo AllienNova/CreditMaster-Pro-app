@@ -14,9 +14,10 @@
  *
  * - Actions are the caller's own `credit_builder_actions` rows. `impact` is
  *   that row's `points_impact`; nothing here estimates one.
- * - `progressMetrics` comes from the caller's `credit_scores` history: the
- *   oldest recorded score is the start, the newest is current, and the elapsed
- *   days are the real interval between them.
+ * - `progressMetrics` comes from the caller's `credit_score_history`, one row
+ *   per bureau per report. Each bureau's first reading is compared with its own
+ *   latest, never with another bureau's (`scoreProgress`), and the figures are
+ *   the mean over the bureaus on file.
  * - The utilization milestone is arithmetic on real balances and limits, using
  *   the same `summariseUtilization` the repair strategy uses, so the two
  *   screens cannot disagree about the caller's utilization.
@@ -62,15 +63,16 @@ export interface BuilderActionRow {
   created_at: string;
 }
 
-/** A row of `public.credit_scores`, newest last. */
+/** A row of `public.credit_score_history`: one bureau's score at one time. */
 export interface ScorePoint {
+  bureau: string;
   score: number;
   date: string;
 }
 
 export interface RoadmapInput {
   actions: BuilderActionRow[];
-  /** Oldest first. Empty when the caller has no score on file. */
+  /** Any order, any bureaus. Empty when the caller has no score on file. */
   scores: ScorePoint[];
   items: CreditReportItem[];
 }
@@ -292,7 +294,12 @@ function buildMilestones(
 
   for (const [category, group] of ordered) {
     const points = group.reduce((sum, a) => sum + a.impact, 0);
-    cumulative += points;
+    // Only what is still to do: a completed action's points are already in
+    // the current score, and counting them again put every milestone above
+    // the roadmap's own target.
+    cumulative += group
+      .filter((a) => !a.completed)
+      .reduce((sum, a) => sum + a.impact, 0);
     const done = group.filter((a) => a.completed).length;
 
     milestones[milestones.length] = {
@@ -352,16 +359,62 @@ export function emptyRoadmap(): CreditRoadmap {
   };
 }
 
+export interface ScoreProgress {
+  startingScore: number;
+  currentScore: number;
+  daysElapsed: number;
+}
+
+/**
+ * Where the caller's score started and where it is now.
+ *
+ * Each bureau's first reading is compared with its own latest. The oldest and
+ * newest rows overall can belong to different bureaus, which report different
+ * scores for the same person: a 10-point rise at every bureau could read as a
+ * 50-point fall. A bureau with one reading counts as unchanged. The figures
+ * are the mean, over the bureaus on file, of each one's first and latest
+ * score; the gain is their difference, so the three numbers agree on screen.
+ * `null` when there is no reading at all.
+ */
+export function scoreProgress(scores: ScorePoint[]): ScoreProgress | null {
+  const byBureau = new Map<string, ScorePoint[]>();
+  for (const point of scores) {
+    if (!Number.isFinite(Date.parse(point.date))) continue;
+    const readings = byBureau.get(point.bureau) ?? [];
+    readings[readings.length] = point;
+    byBureau.set(point.bureau, readings);
+  }
+  if (byBureau.size === 0) return null;
+
+  let starts = 0;
+  let latest = 0;
+  let firstDate = "";
+  let lastDate = "";
+  for (const readings of byBureau.values()) {
+    const ordered = [...readings].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+    const first = ordered[0];
+    const last = ordered[ordered.length - 1];
+    starts += first.score;
+    latest += last.score;
+    if (!firstDate || Date.parse(first.date) < Date.parse(firstDate)) firstDate = first.date;
+    if (!lastDate || Date.parse(last.date) > Date.parse(lastDate)) lastDate = last.date;
+  }
+
+  return {
+    startingScore: Math.round(starts / byBureau.size),
+    currentScore: Math.round(latest / byBureau.size),
+    daysElapsed: daysBetween(firstDate, lastDate),
+  };
+}
+
 export function buildRoadmap(input: RoadmapInput): CreditRoadmap {
   const { actions, scores, items } = input;
 
   // Every milestone is "reach N points". With no baseline, N is a number
   // invented to look like a plan.
-  if (scores.length === 0) return emptyRoadmap();
-
-  const startingScore = scores[0].score;
-  const currentScore = scores[scores.length - 1].score;
-  const daysElapsed = daysBetween(scores[0].date, scores[scores.length - 1].date);
+  const progress = scoreProgress(scores);
+  if (!progress) return emptyRoadmap();
+  const { startingScore, currentScore, daysElapsed } = progress;
 
   const recorded = actions.map(toActionItem);
   const snapshot = summariseUtilization(items);
