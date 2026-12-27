@@ -217,6 +217,11 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/components/credit-repair/GoodwillLetterGenerator.tsx: reasons": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "The seven hardship reasons offered in the letter form's select. Options the user picks from, not a claim about the caller."
+    },
     "src/components/brand/registry.ts: BRAND_ASSETS": {
       "classification": "catalogue",
       "offline": true,

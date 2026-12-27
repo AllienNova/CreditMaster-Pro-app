@@ -71,18 +71,6 @@ class DisputeService {
         }
       }
 
-      // Scan inquiries
-      for (const inquiry of creditReport.inquiries || []) {
-        // Check if inquiry might be unauthorized
-        if (this.isPotentiallyUnauthorized(inquiry)) {
-          inaccuracies.push({
-            inquiry,
-            issues: ["potentially_unauthorized"],
-            type: "inquiry",
-          });
-        }
-      }
-
       // Scan public records
       for (const record of creditReport.public_records || []) {
         // Check if record is outdated or incorrect
@@ -347,13 +335,6 @@ Sincerely,
     // Add more checks...
 
     return issues;
-  }
-
-  private isPotentiallyUnauthorized(inquiry: CreditInquirySnapshot): boolean {
-    void inquiry;
-    // Logic to determine if inquiry might be unauthorized
-    // For now, return false (would need more sophisticated logic)
-    return false;
   }
 
   private identifyRecordIssues(record: CreditPublicRecordSnapshot): string[] {

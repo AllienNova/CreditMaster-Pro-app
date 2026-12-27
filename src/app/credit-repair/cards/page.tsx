@@ -105,7 +105,7 @@ export default function CardsPage() {
                 Credit Repair
               </Link>
               <Link
-                href="/credit-repair/disputes"
+                href="/disputes"
                 className="text-sm font-medium text-gray-700 dark:text-slate-200 hover:text-blue-600 transition-colors"
               >
                 Disputes
@@ -337,7 +337,7 @@ export default function CardsPage() {
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Link
-              href="/credit-repair/disputes"
+              href="/disputes"
               className="bg-white dark:bg-slate-800 rounded-lg shadow-md p-4 hover:shadow-lg transition-shadow"
             >
               <div className="flex items-center space-x-3">

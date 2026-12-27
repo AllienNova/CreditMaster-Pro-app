@@ -146,7 +146,7 @@ export default function CreditRepairPage() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Link
-              href="/credit-repair/disputes"
+              href="/disputes"
               className="bg-white dark:bg-slate-800 rounded-lg shadow-md p-6 hover:shadow-lg transition-shadow border-2 border-transparent hover:border-red-500"
             >
               <div className="text-3xl mb-3"></div>

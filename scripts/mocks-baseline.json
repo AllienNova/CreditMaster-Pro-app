@@ -15,7 +15,7 @@
     ],
     "LOW \u2014 invents nothing, returns empty": [
       "affiliate matchers (credit-card, insurance, loan) \u2014 return [] pending the MoneyLion product catalogue.",
-      "credit-repair-service, dispute-service, spending-analyzer, servicer-intelligence-engine, alpaca-broker orderbook \u2014 return [] / false.",
+      "credit-repair-service, spending-analyzer, servicer-intelligence-engine, alpaca-broker orderbook \u2014 return [] / false.",
       "An empty result is an honest degraded state, not a lie. It is still a feature that does not work."
     ]
   },
@@ -48,7 +48,6 @@
     "src/lib/credit-repair/credit-repair-service.ts:596",
     "src/lib/credit-repair/credit-repair-service.ts:604",
     "src/lib/credit-repair/credit-repair-service.ts:612",
-    "src/lib/credit-repair/dispute-service.ts:411",
     "src/lib/trading/brokers/alpaca-broker.ts:538"
   ],
   "randomInModules": {
