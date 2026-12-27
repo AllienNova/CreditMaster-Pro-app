@@ -29,6 +29,15 @@ import { parseOrderInput } from "@/lib/trading/orders/order-input";
 import { readPreTradeFacts } from "@/lib/trading/orders/pre-trade-facts";
 import { runAllGates } from "@/lib/trading/compliance/gate-runner";
 
+/**
+ * Cancels an order that has not been submitted. A submitted one is being
+ * filled, and calling it cancelled would be untrue a moment later.
+ */
+async function cancelPending(order: Order): Promise<boolean> {
+  if (order.status !== "pending") return false;
+  return getOrderManager().cancelOrder(order.id, NO_BROKER);
+}
+
 /** Orders here never reached a broker, so cancelling one must not call one. */
 const refuseBroker = async (): Promise<never> => {
   throw new Error("No broker is connected to this route");
@@ -119,20 +128,22 @@ async function submitPaperOrder(
 
   const engine = getPaperTradingEngine();
   const orderManager = getOrderManager();
+  const account = await engine.getAccount(userId).catch((err: unknown) => {
+    pending.status = "pending";
+    throw err;
+  });
+  // Checked again here: the price, equity and day trades may have moved since
+  // the order was created.
+  const refusal = account
+    ? await checkCompliance(engine, account, pending)
+    : noPaperAccount();
+  if (!account || refusal) {
+    pending.status = "pending";
+    return refusal ?? noPaperAccount();
+  }
+
   let filled: Order;
   try {
-    const account = await engine.getAccount(userId);
-    if (!account) {
-      pending.status = "pending";
-      return noPaperAccount();
-    }
-    // Checked again here: the price, equity and day trades may have moved
-    // since the order was created.
-    const blocked = await checkCompliance(engine, account, pending);
-    if (blocked) {
-      pending.status = "pending";
-      return blocked;
-    }
     filled = await engine.placeOrder(account.id, {
       symbol: pending.symbol,
       side: pending.side,
@@ -406,7 +417,7 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         const isPaper = brokerConn ? Boolean(brokerConn.paper_trading) : true;
 
         if (isPaper) {
-          return submitPaperOrder(user.id, pendingOrder);
+          return await submitPaperOrder(user.id, pendingOrder);
         }
 
         // Live orders need the user's own broker account (ADR-0026, ADR-0034).
@@ -471,7 +482,7 @@ export const DELETE = withAuth(
       // "Cancel all" is scoped to the caller's own open orders only.
       const openOrders = orderManager.getOpenOrders().filter(ownsOrder);
       const results = await Promise.allSettled(
-        openOrders.map((o) => orderManager.cancelOrder(o.id, NO_BROKER)),
+        openOrders.map(cancelPending),
       );
       const orderCount = results.filter(
         (r) => r.status === "fulfilled" && r.value,
@@ -503,7 +514,7 @@ export const DELETE = withAuth(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    if (!(await orderManager.cancelOrder(orderId, NO_BROKER))) {
+    if (!(await cancelPending(order))) {
       return NextResponse.json(
         { success: false, error: "This order can no longer be cancelled" },
         { status: 409 },

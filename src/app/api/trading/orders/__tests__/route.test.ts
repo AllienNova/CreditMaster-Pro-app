@@ -452,6 +452,27 @@ describe("R-SEC-03 – submit fills the caller's own account, once", () => {
     expect(orderA.status).toBe("pending");
   });
 
+  it("cannot be cancelled while it is being filled", async () => {
+    let finish: (o: unknown) => void = () => {};
+    mockEngine.placeOrder.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const submitting = submit();
+    while (mockEngine.placeOrder.mock.calls.length === 0) await new Promise((r) => setTimeout(r, 0));
+    const cancel = await DELETE(
+      createMockRequest("http://localhost:3000/api/trading/orders?id=order-A", "DELETE"),
+    );
+    finish({ id: "p1", status: "filled" });
+    expect(cancel.status).toBe(409);
+    expect(mockCancelOrder).not.toHaveBeenCalled();
+    expect((await submitting).status).toBe(200);
+  });
+
+  it("leaves the order pending when the account cannot be read", async () => {
+    mockEngine.getAccount.mockRejectedValue(new Error("db down"));
+    expect((await submit()).status).toBe(500);
+    expect(orderA.status).toBe("pending");
+    expect(mockHandleOrderUpdate).not.toHaveBeenCalled();
+  });
+
   it("marks a refused order rejected", async () => {
     mockEngine.placeOrder.mockRejectedValue(new Error("Insufficient buying power"));
     const res = await submit();

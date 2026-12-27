@@ -91,7 +91,8 @@ export async function readPreTradeFacts(
   order: OrderRequest,
 ): Promise<PreTradeFacts> {
   const now = new Date();
-  const since = new Date(now.getTime() - LOOKBACK_DAYS * DAY_MS);
+  // One day more than the scan, so the oldest session is read whole.
+  const since = new Date(now.getTime() - (LOOKBACK_DAYS + 1) * DAY_MS);
   const [price, trades] = await Promise.all([
     readSizingPrice(order),
     engine.getTrades(account.id, since, undefined, MAX_TRADES_READ),
