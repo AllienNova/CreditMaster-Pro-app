@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
 const configPath = process.env.LOCAL_CSP_CONFIG_PATH || new URL('../../next.config.js', import.meta.url);
 const source = readFileSync(configPath, 'utf8');
+// next.config.js is CommonJS and requires project files; resolve them from the
+// repository's config, as Next does, whichever copy of the config is under test.
+const configRequire = createRequire(new URL('../../next.config.js', import.meta.url));
 const baselineConnect = "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.stripe.com https://*.aimlapi.com https://*.alpaca.markets https://*.drivewealth.io https://*.plaid.com";
 
 async function headers(env = {}) {
-  const context = { process: { env }, URL, module: { exports: {} } };
+  const context = { process: { env }, URL, module: { exports: {} }, require: configRequire };
   vm.runInNewContext(source, context, { filename: 'next.config.js' });
   const entries = await context.module.exports.headers();
   return Object.fromEntries(entries.find((entry) => entry.source === '/:path*').headers.map(({ key, value }) => [key, value]));

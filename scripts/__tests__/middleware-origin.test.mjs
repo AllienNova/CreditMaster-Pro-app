@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
 
@@ -13,9 +14,12 @@ const configSource = readFileSync(
   process.env.MIDDLEWARE_ORIGIN_CONFIG_PATH || new URL('../../next.config.js', import.meta.url),
   'utf8',
 );
+// next.config.js is CommonJS and requires project files; resolve them from the
+// repository's config, as Next does, whichever copy of the config is under test.
+const configRequire = createRequire(new URL('../../next.config.js', import.meta.url));
 
 function loadConfig(mode) {
-  const context = { process: { env: { NODE_ENV: mode } }, URL, module: { exports: {} } };
+  const context = { process: { env: { NODE_ENV: mode } }, URL, module: { exports: {} }, require: configRequire };
   vm.runInNewContext(configSource, context, { filename: 'next.config.js' });
   return context.module.exports;
 }
