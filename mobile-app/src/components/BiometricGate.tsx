@@ -21,9 +21,18 @@ type Cover = "none" | "privacy" | "locked";
 export function BiometricGate({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const logout = useAuthStore((s) => s.logout);
+  const signingOut = useAuthStore((s) => s.isLoading);
   // Signed in: start covered until we know whether the lock is on, so no
   // account data is visible for even a frame before it engages.
   const [cover, setCover] = useState<Cover>(isAuthenticated ? "privacy" : "none");
+  // A sign-in reaches this gate already mounted (the navigator no longer
+  // unmounts during it), so cover in the render that first sees the session,
+  // exactly as a launch does; the effect below then locks or uncovers.
+  const [coveredSession, setCoveredSession] = useState(isAuthenticated);
+  if (isAuthenticated !== coveredSession) {
+    setCoveredSession(isAuthenticated);
+    if (isAuthenticated) setCover("privacy");
+  }
   const [checking, setChecking] = useState(false);
   const enabledRef = useRef(false);
   const backgroundedAt = useRef<number | null>(null);
@@ -39,6 +48,17 @@ export function BiometricGate({ children }: { children: React.ReactNode }) {
     enabledRef.current = await biometricService.isBiometricEnabled();
     return enabledRef.current;
   }, []);
+
+  // The background cover reads this flag synchronously. Turned on in
+  // settings, it stayed false until the next background, which therefore
+  // went uncovered and came back showing the account until the read.
+  useEffect(
+    () =>
+      biometricService.onEnabledChange((on) => {
+        enabledRef.current = on;
+      }),
+    [],
+  );
 
   // Launch / sign-in.
   useEffect(() => {
@@ -120,13 +140,14 @@ export function BiometricGate({ children }: { children: React.ReactNode }) {
                 disabled={checking}
                 style={styles.button}
               />
+              {/* The lock stays up until the sign-out is done: lowering it
+                  first showed the account to whoever held the phone, for as
+                  long as the request took. */}
               <Button
-                title="Sign out"
+                title={signingOut ? "Signing out…" : "Sign out"}
                 variant="ghost"
-                onPress={() => {
-                  setCover("none");
-                  void logout();
-                }}
+                onPress={() => void logout()}
+                disabled={signingOut}
                 style={styles.button}
               />
             </>

@@ -50,6 +50,15 @@ export interface BiometricCapabilities {
 class BiometricService {
   private isInitialized = false;
   private capabilities: BiometricCapabilities | null = null;
+  private enabledListeners = new Set<(enabled: boolean) => void>();
+
+  /** Calls `listener` with each new value setBiometricEnabled saves. Returns the unsubscribe. */
+  onEnabledChange(listener: (enabled: boolean) => void): () => void {
+    this.enabledListeners.add(listener);
+    return () => {
+      this.enabledListeners.delete(listener);
+    };
+  }
 
   /**
    * Initialize biometric service and check capabilities
@@ -183,6 +192,7 @@ class BiometricService {
       }
 
       await SecureStore.setItemAsync(BIOMETRIC_ENABLED_KEY, String(enabled));
+      this.enabledListeners.forEach((listener) => listener(enabled));
 
       if (this.capabilities) {
         await SecureStore.setItemAsync(

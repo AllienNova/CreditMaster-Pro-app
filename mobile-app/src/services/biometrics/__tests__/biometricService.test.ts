@@ -183,6 +183,33 @@ describe("BiometricService — SecureStore migration", () => {
 
       expect(result).toBe(false);
     });
+
+    // The app lock covers the app as it leaves for the background from a
+    // cached copy of this setting: it must learn of each change as it is saved.
+    it("tells its listeners each value it saves, until they unsubscribe", async () => {
+      (SecureStore.setItemAsync as jest.Mock).mockResolvedValue(undefined);
+      const heard: boolean[] = [];
+      const unsubscribe = service.onEnabledChange((on: boolean) => heard.push(on));
+
+      await service.setBiometricEnabled(true);
+      await service.setBiometricEnabled(false);
+      unsubscribe();
+      await service.setBiometricEnabled(true);
+
+      expect(heard).toEqual([true, false]);
+    });
+
+    it("tells its listeners nothing when the value was not saved", async () => {
+      const heard: boolean[] = [];
+      const unsubscribe = service.onEnabledChange((on: boolean) => heard.push(on));
+      (LocalAuthentication.authenticateAsync as jest.Mock).mockResolvedValue({ success: false, error: "user_cancel" });
+      await service.setBiometricEnabled(true);
+      (SecureStore.setItemAsync as jest.Mock).mockRejectedValue(new Error("write failed"));
+      await service.setBiometricEnabled(false);
+      unsubscribe();
+
+      expect(heard).toEqual([]);
+    });
   });
 
   // ------- storage key normalisation -------

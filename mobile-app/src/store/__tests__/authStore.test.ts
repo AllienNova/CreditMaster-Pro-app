@@ -3,6 +3,11 @@
  */
 
 import { act } from "@testing-library/react-native";
+import {
+  AuthApiError,
+  AuthRetryableFetchError,
+  AuthSessionMissingError,
+} from "@supabase/supabase-js";
 import { useAuthStore } from "../authStore";
 
 // Mock Supabase services
@@ -47,6 +52,132 @@ describe("Auth Store", () => {
       expect(state.user).toBeNull();
       expect(state.isAuthenticated).toBe(false);
       expect(state.error).toBeNull();
+    });
+
+    // The root draws nothing until this is set, so a fresh store must not
+    // claim the launch has already looked for a saved session.
+    it("has not checked for a saved session before the launch does", () => {
+      jest.isolateModules(() => {
+        const { useAuthStore: fresh } = require("../authStore");
+        expect(fresh.getState().sessionCheck).toBe("checking");
+      });
+    });
+  });
+
+  describe("the launch's session check", () => {
+    const check = () => useAuthStore.getState();
+    const launch = () =>
+      act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+    beforeEach(() => {
+      useAuthStore.setState({ sessionCheck: "checking", isLoading: true });
+    });
+
+    it.each([
+      ["finds no session", { user: null, error: null }],
+      ["is told there is no session", { user: null, error: new AuthSessionMissingError() }],
+      ["is refused by the server", { user: null, error: new AuthApiError("invalid JWT", 401, "bad_jwt") }],
+      ["finds the account gone", { user: null, error: new AuthApiError("User not found", 404, "user_not_found") }],
+    ])("is ready, signed out, when it %s", async (_when, answer) => {
+      getCurrentUser.mockResolvedValueOnce(answer);
+
+      await launch();
+
+      expect(check()).toMatchObject({
+        sessionCheck: "ready",
+        user: null,
+        isAuthenticated: false,
+        isLoading: false,
+        error: null,
+      });
+    });
+
+    it.each([
+      ["the network is down", { user: null, error: new AuthRetryableFetchError("Network request failed", 0) }],
+      ["a gateway answers 503", { user: null, error: new AuthRetryableFetchError("Service Unavailable", 503) }],
+      ["the server fails", { user: null, error: new AuthApiError("Internal error", 500, undefined) }],
+    ])("fails, rather than calling it signed out, when %s", async (_when, answer) => {
+      getCurrentUser.mockResolvedValueOnce(answer);
+
+      await launch();
+
+      expect(check()).toMatchObject({
+        sessionCheck: "failed",
+        user: null,
+        isAuthenticated: false,
+        isLoading: false,
+        error: answer.error.message,
+      });
+    });
+
+    it("fails when the read throws", async () => {
+      getCurrentUser.mockRejectedValueOnce(new Error("network down"));
+
+      await launch();
+
+      expect(check()).toMatchObject({
+        sessionCheck: "failed",
+        user: null,
+        isAuthenticated: false,
+        isLoading: false,
+        error: "network down",
+      });
+    });
+
+    describe("with no answer", () => {
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
+
+      it("fails at the deadline instead of holding the splash for ever, and ignores a late answer", async () => {
+        let answer: (value: unknown) => void = () => undefined;
+        getCurrentUser.mockReturnValueOnce(new Promise((done) => { answer = done; }));
+
+        let launched: Promise<void> = Promise.resolve();
+        act(() => { launched = useAuthStore.getState().initialize(); });
+        await act(async () => {
+          jest.advanceTimersByTime(14_999);
+        });
+        expect(check().sessionCheck).toBe("checking");
+        await act(async () => {
+          jest.advanceTimersByTime(1);
+          await launched;
+        });
+        expect(check()).toMatchObject({ sessionCheck: "failed", isLoading: false });
+
+        await act(async () => {
+          answer({ user: null, error: null });
+        });
+        expect(check().sessionCheck).toBe("failed");
+      });
+    });
+
+    it("is ready once a retry gets an answer", async () => {
+      getCurrentUser.mockResolvedValueOnce({ user: null, error: new AuthRetryableFetchError("offline", 0) });
+      await launch();
+      getCurrentUser.mockResolvedValueOnce({ user: null, error: null });
+
+      await launch();
+
+      expect(check()).toMatchObject({ sessionCheck: "ready", error: null, isLoading: false });
+    });
+
+    it("keeps the newer check's answer when an older one answers last", async () => {
+      let older: (value: unknown) => void = () => undefined;
+      getCurrentUser
+        .mockReturnValueOnce(new Promise((done) => { older = done; }))
+        .mockResolvedValueOnce({ user: null, error: null });
+      let first: Promise<void> = Promise.resolve();
+      act(() => { first = useAuthStore.getState().initialize(); });
+      await launch();
+
+      await act(async () => {
+        older({ user: null, error: new AuthRetryableFetchError("offline", 0) });
+        await first;
+      });
+
+      expect(check().sessionCheck).toBe("ready");
     });
   });
 
@@ -108,6 +239,7 @@ describe("Auth Store", () => {
       const state = useAuthStore.getState();
       expect(state.error).toBe("Auth error");
       expect(state.isAuthenticated).toBe(false);
+      expect(state.sessionCheck).toBe("failed");
     });
 
     // FND-064 regression: __DEV__ auth bypass must not exist.

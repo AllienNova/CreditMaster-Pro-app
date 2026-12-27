@@ -114,6 +114,7 @@ function hrefOf(): string | undefined {
 function setAuth(over: Partial<ReturnType<typeof useAuthStore.getState>>) {
   useAuthStore.setState({
     user: null,
+    sessionCheck: "ready",
     isLoading: false,
     isAuthenticated: false,
     error: null,
@@ -132,9 +133,16 @@ const SOME_USER = {
 };
 
 describe("root index routing", () => {
-  it("holds the splash while auth is still loading", () => {
-    setAuth({ isLoading: true });
+  it("holds the splash until the launch has checked for a saved session", () => {
+    setAuth({ sessionCheck: "checking" });
     expect(render(<Index />).toJSON()).toBeNull();
+  });
+
+  // isLoading is a request in flight (sign-in, sign-up, a code), not the
+  // launch: blanking on it is what kept every sign-in on the login screen.
+  it("still routes while an auth request is in flight", () => {
+    setAuth({ isLoading: true, user: null });
+    expect(hrefOf()).toBe("/onboarding");
   });
 
   it("sends a signed-out visitor to the welcome carousel", () => {

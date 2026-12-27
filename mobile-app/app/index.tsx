@@ -6,7 +6,7 @@ import { useAuthStore } from "../src/store/authStore";
  *
  * | State                        | Destination           |
  * |------------------------------|-----------------------|
- * | loading                      | null (splash holds)   |
+ * | session check not ready      | null (splash holds)   |
  * | signed out                   | /onboarding (welcome) |
  * | signed in, wizard incomplete | /onboarding/profile   |
  * | signed in, wizard complete   | /(tabs)               |
@@ -32,10 +32,11 @@ import { useAuthStore } from "../src/store/authStore";
  * destination themselves; three copies of this decision is how it drifted.
  */
 export default function Index() {
-  const { user, isLoading, onboardingCompleted } = useAuthStore();
+  const { user, sessionCheck, onboardingCompleted } = useAuthStore();
 
-  // While loading, return null (splash screen still visible)
-  if (isLoading) {
+  // Until the launch knows about a saved session (the root shows the splash,
+  // or its retry screen when it could not tell).
+  if (sessionCheck !== "ready") {
     return null;
   }
 
