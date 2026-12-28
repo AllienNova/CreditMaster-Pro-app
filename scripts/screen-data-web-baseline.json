@@ -102,11 +102,6 @@
       "offline": true,
       "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
-    "src/app/dashboard/chat/page.tsx: messages": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "A single opening greeting from the assistant listing what it can help with, seeded into the transcript. An opening line, not a fabricated conversation history; the file makes a real request for every subsequent turn. Same verdict as mobile's INITIAL_MESSAGES."
-    },
     "src/app/features/page.tsx: areas": {
       "classification": "catalogue",
       "offline": true,

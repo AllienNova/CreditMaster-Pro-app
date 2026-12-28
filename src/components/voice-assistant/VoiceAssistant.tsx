@@ -67,8 +67,6 @@ declare global {
   }
 }
 
-const SYSTEM_PROMPT = `You are Fynvita's AI financial assistant. You help users with credit health, budgeting, saving, investing, debt management, and financial planning. Keep responses concise (2-3 sentences for voice) and actionable. If a question is outside finance, politely redirect to financial topics.`;
-
 async function sendToChat(
   messages: Array<{ role: string; content: string }>,
 ): Promise<string> {
@@ -76,10 +74,8 @@ async function sendToChat(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "openai/gpt-4o-mini",
-      messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
-      temperature: 0.7,
-      max_tokens: 300,
+      messages,
+      spoken: true,
     }),
   });
 

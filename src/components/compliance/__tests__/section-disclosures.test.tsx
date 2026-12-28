@@ -6,7 +6,7 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import AiStrategiesLayout from "@/app/ai-strategies/layout";
-import ChatLayout from "@/app/dashboard/chat/layout";
+import ChatLayout from "@/app/(dashboard)/chat/layout";
 import CreditBuilderLayout from "@/app/credit-builder/layout";
 import CreditRepairLayout from "@/app/credit-repair/layout";
 import DisputesLayout from "@/app/disputes/layout";
@@ -17,7 +17,7 @@ type SectionLayout = (props: { children: React.ReactNode }) => React.ReactElemen
 
 it.each([
   ["/ai-strategies", AiStrategiesLayout, "advice"],
-  ["/dashboard/chat", ChatLayout, "advice"],
+  ["/chat", ChatLayout, "advice"],
   ["/credit-builder", CreditBuilderLayout, "croa"],
   ["/credit-repair", CreditRepairLayout, "croa"],
   ["/disputes", DisputesLayout, "croa"],

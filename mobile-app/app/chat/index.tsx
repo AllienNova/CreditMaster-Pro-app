@@ -32,10 +32,6 @@ const QUESTIONS = [
   "How do I build an emergency fund?",
 ];
 
-/** The route adds no instructions of its own, so they are sent with each request. */
-const INSTRUCTIONS =
-  "You are the AI assistant in Fynvita, a financial education app. Answer questions about budgeting, saving, debt and credit in plain, short sentences. You cannot see the user's accounts, so do not state facts about them. Never promise a credit score change, an approval or a return. For legal, tax or investment decisions, suggest a qualified professional.";
-
 /** A resend can cost credits again, so nothing is retried or queued for later. */
 const SEND_ONCE = { offlineSupport: false, retryCount: 0, timeout: 60_000 };
 
@@ -53,9 +49,7 @@ export default function ChatScreen() {
     const res = await api
       .post<{ content?: string }>(
         "/ai/chat",
-        {
-          messages: [{ role: "system", content: INSTRUCTIONS }, ...conversation],
-        },
+        { messages: conversation },
         SEND_ONCE,
       )
       .catch(() => null);

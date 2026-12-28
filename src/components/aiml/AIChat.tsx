@@ -11,13 +11,11 @@ interface Message {
 
 interface AIChatProps {
   taskType?: TaskType;
-  systemPrompt?: string;
   placeholder?: string;
 }
 
 export default function AIChat({
   taskType = TaskType.GENERAL_CHAT,
-  systemPrompt,
   placeholder = "Type your question",
 }: AIChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -49,9 +47,6 @@ export default function AIChat({
     try {
       // Prepare messages for API
       const apiMessages = [
-        ...(systemPrompt
-          ? [{ role: "system" as const, content: systemPrompt }]
-          : []),
         ...messages.map((m) => ({ role: m.role, content: m.content })),
         { role: "user" as const, content: input },
       ];

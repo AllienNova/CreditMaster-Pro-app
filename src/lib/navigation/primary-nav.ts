@@ -165,7 +165,6 @@ export const PRIMARY_NAV: readonly NavGroup[] = [
       { label: "Recommendations", href: "/recommendations" },
       { label: "AI tools", href: "/ai-tools" },
       { label: "Financial intelligence", href: "/financial-intelligence" },
-      { label: "Dashboard chat", href: "/dashboard/chat" },
       { label: "Experts", href: "/experts" },
       { label: "Planning tools", href: "/persona-features" },
       { label: "Coach recommendations", href: "/financial/coach/recommendations" },
