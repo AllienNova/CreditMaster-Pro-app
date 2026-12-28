@@ -15,6 +15,7 @@ import {
   ResponsiveContainer,
   PieLabelRenderProps,
 } from "recharts";
+import { ChartDataTable } from "./ChartDataTable";
 import { ChartLegend } from "./ChartHelpers";
 import {
   CHART_COLOR_ARRAY,
@@ -135,64 +136,73 @@ export default function PieChartComponent({
     value: item.value,
   }));
 
+  const handleLegendClick = (name: string) => {
+    const slice = data.find((item) => item.name === name);
+    if (slice) onSliceClick?.(slice);
+  };
+
   return (
-    <div
-      className={`w-full ${className}`}
-      style={{ height }}
-      role="img"
-      aria-label={accessibleDescription}
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart aria-hidden="true">
-          <Pie
-            data={data}
-            cx="50%"
-            cy="50%"
-            innerRadius={innerRadius}
-            outerRadius={outerRadius}
-            paddingAngle={2}
-            dataKey="value"
-            label={showLabels ? renderLabel : undefined}
-            labelLine={showLabels}
-            onClick={(_, index) => onSliceClick?.(data[index])}
-            onMouseEnter={(_, index) => setHoveredIndex(index)}
-            onMouseLeave={() => setHoveredIndex(null)}
-          >
-            {data.map((entry, index) => (
-              <Cell
-                key={`cell-${index}`}
-                fill={getColor(entry, index)}
-                stroke="white"
-                strokeWidth={2}
-                style={{
-                  filter:
-                    hoveredIndex === index || activeSlice === entry.name
-                      ? "brightness(1.1)"
-                      : "none",
-                  transform:
-                    hoveredIndex === index ? "scale(1.02)" : "scale(1)",
-                  transformOrigin: "center",
-                  cursor: onSliceClick ? "pointer" : "default",
-                }}
-              />
-            ))}
-          </Pie>
-          {showTooltip && <Tooltip content={<CustomTooltip />} />}
-        </PieChart>
-      </ResponsiveContainer>
+    <div className={`relative w-full ${className}`}>
+      <div style={{ height }} role="img" aria-label={accessibleDescription}>
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart accessibilityLayer={false} aria-hidden="true">
+            <Pie
+              data={data}
+              cx="50%"
+              cy="50%"
+              innerRadius={innerRadius}
+              outerRadius={outerRadius}
+              paddingAngle={2}
+              dataKey="value"
+              // The figures are in the table below; the drawing takes no focus.
+              rootTabIndex={-1}
+              label={showLabels ? renderLabel : undefined}
+              labelLine={showLabels}
+              onClick={(_, index) => onSliceClick?.(data[index])}
+              onMouseEnter={(_, index) => setHoveredIndex(index)}
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              {data.map((entry, index) => (
+                <Cell
+                  key={`cell-${index}`}
+                  fill={getColor(entry, index)}
+                  stroke="white"
+                  strokeWidth={2}
+                  style={{
+                    filter:
+                      hoveredIndex === index || activeSlice === entry.name
+                        ? "brightness(1.1)"
+                        : "none",
+                    transform:
+                      hoveredIndex === index ? "scale(1.02)" : "scale(1)",
+                    transformOrigin: "center",
+                    cursor: onSliceClick ? "pointer" : "default",
+                  }}
+                />
+              ))}
+            </Pie>
+            {showTooltip && <Tooltip content={<CustomTooltip />} />}
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
       {showLegend && (
         <div className="mt-4">
           <ChartLegend
             items={legendItems}
             showValues
             currency={currency}
-            onItemClick={(name) =>
-              onSliceClick?.(data.find((d) => d.name === name)!)
-            }
+            onItemClick={onSliceClick ? handleLegendClick : undefined}
             activeItems={activeSlice ? [activeSlice] : undefined}
           />
         </div>
       )}
+      <ChartDataTable
+        caption={accessibleDescription}
+        labelKey="name"
+        columns={[{ dataKey: "value", name: "Value" }]}
+        rows={data}
+        currency={currency}
+      />
     </div>
   );
 }

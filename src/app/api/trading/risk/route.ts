@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { getPositionManager } from "@/lib/trading/positions";
+import { createPositionManager } from "@/lib/trading/positions";
 
 // ============================================================================
 // TYPES
@@ -34,20 +34,21 @@ interface RiskMetrics {
     percent: number;
   } | null;
 
-  currentDrawdown: number;
+  currentDrawdown: number | null;
   maxDrawdown: number;
   drawdownScaleFactor: number;
 
   dailyPL: number;
-  dailyPLPercent: number;
+  dailyPLPercent: number | null;
   weeklyPL: number;
   monthlyPL: number;
 
   openPositions: number;
   correlatedGroups: string[][];
 
-  riskScore: number;
-  riskLevel: "low" | "medium" | "high" | "critical";
+  /** Null while the account's equity is unknown: the limits cannot be measured. */
+  riskScore: number | null;
+  riskLevel: "low" | "medium" | "high" | "critical" | null;
 
   canTrade: boolean;
   blockReasons: string[];
@@ -82,8 +83,8 @@ interface KillSwitchState {
 interface UserRiskRow {
   settings: RiskSettings;
   kill_switch: KillSwitchState;
-  equity: number;
-  peak_equity: number;
+  equity: number | null;
+  peak_equity: number | null;
 }
 
 // ============================================================================
@@ -103,7 +104,18 @@ const DEFAULT_RISK_SETTINGS: RiskSettings = {
 };
 
 const DEFAULT_KILL_SWITCH: KillSwitchState = { active: false };
-const DEFAULT_EQUITY = 100000;
+
+/** Order routes treat anything but an explicit `active: false` as on; so does this. */
+function normalizeKillSwitch(stored: unknown): KillSwitchState {
+  if (stored === null || stored === undefined) return DEFAULT_KILL_SWITCH;
+  const state = stored as KillSwitchState;
+  return { ...state, active: state.active !== false };
+}
+
+function positiveOrNull(value: unknown): number | null {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
 
 // ============================================================================
 // DB HELPERS
@@ -111,38 +123,48 @@ const DEFAULT_EQUITY = 100000;
 
 async function loadUserRisk(userId: string): Promise<UserRiskRow> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data } = await (supabaseAdmin as any)
+  const { data, error } = await (supabaseAdmin as any)
     .from("user_risk_settings")
     .select("settings, kill_switch, equity, peak_equity")
     .eq("user_id", userId)
-    .single();
+    .maybeSingle();
+
+  // Without this a failed read reports the kill switch as off.
+  if (error) throw new Error(`Risk settings read failed: ${error.message}`);
 
   if (!data) {
     return {
       settings: DEFAULT_RISK_SETTINGS,
       kill_switch: DEFAULT_KILL_SWITCH,
-      equity: DEFAULT_EQUITY,
-      peak_equity: DEFAULT_EQUITY,
+      equity: null,
+      peak_equity: null,
     };
   }
 
   return {
     settings: { ...DEFAULT_RISK_SETTINGS, ...(data.settings as RiskSettings) },
-    kill_switch: (data.kill_switch as KillSwitchState) ?? DEFAULT_KILL_SWITCH,
-    equity: Number(data.equity) || DEFAULT_EQUITY,
-    peak_equity: Number(data.peak_equity) || DEFAULT_EQUITY,
+    kill_switch: normalizeKillSwitch(data.kill_switch),
+    equity: positiveOrNull(data.equity),
+    peak_equity: positiveOrNull(data.peak_equity),
   };
+}
+
+function riskLevelFor(score: number): "low" | "medium" | "high" | "critical" {
+  if (score > 80) return "critical";
+  if (score > 60) return "high";
+  return score > 40 ? "medium" : "low";
 }
 
 async function saveUserRisk(userId: string, row: Partial<UserRiskRow>): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await (supabaseAdmin as any)
+  const { error } = await (supabaseAdmin as any)
     // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
     .from("user_risk_settings")
     .upsert(
       { user_id: userId, ...row, updated_at: new Date().toISOString() },
       { onConflict: "user_id" },
     );
+  if (error) throw new Error(`Risk settings save failed: ${error.message}`);
 }
 
 // ============================================================================
@@ -168,13 +190,16 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     }
 
     // Calculate risk metrics (default action or action === "metrics")
-    const positionManager = getPositionManager();
+    const positionManager = createPositionManager();
+    if (accountEquity !== null) positionManager.setAccountEquity(accountEquity);
     await positionManager.loadPositions(user.id);
 
     const summary = positionManager.getSummary();
 
     const currentDrawdown =
-      peakEquity > 0 ? (peakEquity - accountEquity) / peakEquity : 0;
+      accountEquity !== null && peakEquity !== null
+        ? (peakEquity - accountEquity) / peakEquity
+        : null;
 
     const openPositions = positionManager.getOpenPositions();
     let portfolioHeat = 0;
@@ -184,40 +209,49 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       }
     }
 
-    let riskLevel: RiskMetrics["riskLevel"] = "low";
     const heatRatio = portfolioHeat / riskSettings.maxHeat;
-    const drawdownRatio = currentDrawdown / riskSettings.maxDrawdown;
-    const exposureRatio =
-      summary.grossExposure / (accountEquity * riskSettings.maxGrossExposure);
-
-    const riskScore =
-      (heatRatio * 0.4 + drawdownRatio * 0.4 + exposureRatio * 0.2) * 100;
-
-    if (riskScore > 80) riskLevel = "critical";
-    else if (riskScore > 60) riskLevel = "high";
-    else if (riskScore > 40) riskLevel = "medium";
+    let riskScore: number | null = null;
+    let riskLevel: RiskMetrics["riskLevel"] = null;
+    if (accountEquity !== null && currentDrawdown !== null) {
+      const drawdownRatio = currentDrawdown / riskSettings.maxDrawdown;
+      const exposureRatio =
+        summary.grossExposure / (accountEquity * riskSettings.maxGrossExposure);
+      riskScore =
+        (heatRatio * 0.4 + drawdownRatio * 0.4 + exposureRatio * 0.2) * 100;
+      riskLevel = riskLevelFor(riskScore);
+    }
 
     const blockReasons: string[] = [];
     if (killSwitchState.active) {
-      blockReasons.push(`Kill switch active: ${killSwitchState.reason}`);
+      blockReasons.push(
+        killSwitchState.reason
+          ? `Kill switch active: ${killSwitchState.reason}`
+          : "Kill switch active",
+      );
     }
     if (portfolioHeat >= riskSettings.maxHeat) {
       blockReasons.push(
         `Portfolio heat (${(portfolioHeat * 100).toFixed(1)}%) exceeds limit`,
       );
     }
-    if (currentDrawdown >= riskSettings.maxDrawdown) {
+    if (
+      currentDrawdown !== null &&
+      currentDrawdown >= riskSettings.maxDrawdown
+    ) {
       blockReasons.push(
         `Drawdown (${(currentDrawdown * 100).toFixed(1)}%) exceeds limit`,
       );
     }
-    if (Math.abs(summary.dayPL) / accountEquity >= riskSettings.maxDailyLoss) {
+    if (
+      accountEquity !== null &&
+      -summary.dayPL / accountEquity >= riskSettings.maxDailyLoss
+    ) {
       blockReasons.push(`Daily loss limit reached`);
     }
 
     let drawdownScaleFactor = 1.0;
-    if (currentDrawdown > 0.05) drawdownScaleFactor = 0.5;
-    if (currentDrawdown > 0.08) drawdownScaleFactor = 0.25;
+    if (currentDrawdown !== null && currentDrawdown > 0.05) drawdownScaleFactor = 0.5;
+    if (currentDrawdown !== null && currentDrawdown > 0.08) drawdownScaleFactor = 0.25;
 
     const metrics: RiskMetrics = {
       portfolioHeat,
@@ -242,7 +276,7 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       drawdownScaleFactor,
 
       dailyPL: summary.dayPL,
-      dailyPLPercent: accountEquity > 0 ? summary.dayPL / accountEquity : 0,
+      dailyPLPercent: accountEquity !== null ? summary.dayPL / accountEquity : null,
       weeklyPL: summary.weekPL,
       monthlyPL: summary.monthPL,
 
@@ -358,12 +392,9 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
           );
         }
 
-        const newPeak = equity > current.peak_equity ? equity : current.peak_equity;
+        const newPeak = Math.max(equity, current.peak_equity ?? equity);
 
         await saveUserRisk(user.id, { equity, peak_equity: newPeak });
-
-        const positionManager = getPositionManager();
-        positionManager.setAccountEquity(equity);
 
         return NextResponse.json({
           success: true,
@@ -372,6 +403,12 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       }
 
       case "resetPeak": {
+        if (current.equity === null) {
+          return NextResponse.json(
+            { error: "Set your account equity before resetting its peak" },
+            { status: 400 },
+          );
+        }
         await saveUserRisk(user.id, { peak_equity: current.equity });
 
         return NextResponse.json({

@@ -46,6 +46,16 @@ interface BacktestResult {
   created_at: string;
 }
 
+/**
+ * As the engine saves them: total_return is dollars, max_drawdown and
+ * annualized_return are already percents, win_rate is a fraction.
+ */
+function returnPercent(result: BacktestResult): number {
+  return result.initial_capital > 0
+    ? (result.total_return / result.initial_capital) * 100
+    : 0;
+}
+
 type SortField = "created_at" | "total_return" | "sharpe_ratio" | "max_drawdown" | "win_rate" | "total_trades";
 type SortDir = "asc" | "desc";
 
@@ -56,7 +66,11 @@ type SortDir = "asc" | "desc";
 export default function BacktestResultsPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center">
+      <div
+        role="status"
+        aria-label="Loading backtest results"
+        className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center"
+      >
         <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
       </div>
     }>
@@ -108,8 +122,10 @@ function BacktestResultsContent() {
 
   // Client-side sort
   const sortedResults = [...results].sort((a, b) => {
-    const aVal = a[sortField] ?? 0;
-    const bVal = b[sortField] ?? 0;
+    const valueOf = (r: BacktestResult) =>
+      sortField === "total_return" ? returnPercent(r) : (r[sortField] ?? 0);
+    const aVal = valueOf(a);
+    const bVal = valueOf(b);
     if (typeof aVal === "string" && typeof bVal === "string") {
       return sortDir === "asc" ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
     }
@@ -167,6 +183,7 @@ function BacktestResultsContent() {
             <input
               type="text"
               placeholder="Filter by strategy name..."
+              aria-label="Filter by strategy name"
               value={strategySearch}
               onChange={(e) => setStrategySearch(e.target.value)}
               className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
@@ -177,6 +194,7 @@ function BacktestResultsContent() {
             <input
               type="text"
               placeholder="Symbol (e.g. AAPL)"
+              aria-label="Filter by symbol"
               value={symbolFilter}
               onChange={(e) => setSymbolFilter(e.target.value)}
               className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 w-40"
@@ -197,7 +215,7 @@ function BacktestResultsContent() {
 
       {/* Loading */}
       {loading && (
-        <div className="flex items-center justify-center py-16">
+        <div role="status" className="flex items-center justify-center py-16">
           <RefreshCw className="h-6 w-6 animate-spin text-purple-500" />
           <span className="ml-2 text-gray-500 dark:text-gray-400">Loading results...</span>
         </div>
@@ -205,7 +223,10 @@ function BacktestResultsContent() {
 
       {/* Error */}
       {error && (
-        <div className="mb-6 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4">
+        <div
+          role="alert"
+          className="mb-6 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4"
+        >
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-red-500" />
             <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
@@ -219,7 +240,7 @@ function BacktestResultsContent() {
           {results.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Beaker className="h-12 w-12 text-gray-300 dark:text-slate-600 mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 dark:text-white">No backtest results</h3>
+              <h2 className="text-lg font-medium text-gray-900 dark:text-white">No backtest results</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Run a backtest from the Strategy Library to see results here
               </p>
@@ -231,7 +252,12 @@ function BacktestResultsContent() {
               </Link>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              role="region"
+              aria-label="Backtest results"
+              tabIndex={0}
+            >
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 dark:bg-slate-700/50">
                   <tr>
@@ -243,7 +269,9 @@ function BacktestResultsContent() {
                     <SortHeader field="max_drawdown" label="Drawdown" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} />
                     <SortHeader field="win_rate" label="Win Rate" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} />
                     <SortHeader field="total_trades" label="Trades" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} />
-                    <th className="px-4 py-3 w-8" />
+                    <th className="px-4 py-3 w-8">
+                      <span className="sr-only">Details</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
@@ -273,14 +301,14 @@ function BacktestResultsContent() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <span className={result.total_return >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
-                            {(result.total_return * 100).toFixed(1)}%
+                            {returnPercent(result).toFixed(1)}%
                           </span>
                         </td>
                         <td className="px-4 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">
                           {result.sharpe_ratio.toFixed(2)}
                         </td>
                         <td className="px-4 py-3 text-red-600 dark:text-red-400 whitespace-nowrap">
-                          {(result.max_drawdown * 100).toFixed(1)}%
+                          {result.max_drawdown.toFixed(1)}%
                         </td>
                         <td className="px-4 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">
                           {(result.win_rate * 100).toFixed(0)}%
@@ -289,11 +317,17 @@ function BacktestResultsContent() {
                           {result.total_trades}
                         </td>
                         <td className="px-4 py-3">
-                          {expandedId === result.id ? (
-                            <ChevronUp className="h-4 w-4 text-gray-400" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4 text-gray-400" />
-                          )}
+                          <button
+                            type="button"
+                            aria-label={`Details for ${result.strategy_name}`}
+                            aria-expanded={expandedId === result.id}
+                          >
+                            {expandedId === result.id ? (
+                              <ChevronUp className="h-4 w-4 text-gray-400" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4 text-gray-400" />
+                            )}
+                          </button>
                         </td>
                       </tr>
                       {expandedId === result.id && (
@@ -327,18 +361,18 @@ function BacktestResultsContent() {
 // ============================================================================
 
 function SummaryBar({ results }: { results: BacktestResult[] }) {
-  const avgReturn = results.reduce((s, r) => s + r.total_return, 0) / results.length;
+  const avgReturn = results.reduce((s, r) => s + returnPercent(r), 0) / results.length;
   const avgSharpe = results.reduce((s, r) => s + r.sharpe_ratio, 0) / results.length;
   const avgWinRate = results.reduce((s, r) => s + r.win_rate, 0) / results.length;
-  const bestReturn = Math.max(...results.map((r) => r.total_return));
+  const bestReturn = Math.max(...results.map(returnPercent));
   const totalTrades = results.reduce((s, r) => s + r.total_trades, 0);
 
   return (
     <div className="mb-6 grid grid-cols-2 md:grid-cols-5 gap-4">
-      <MiniStat label="Avg Return" value={`${(avgReturn * 100).toFixed(1)}%`} positive={avgReturn >= 0} />
+      <MiniStat label="Avg Return" value={`${avgReturn.toFixed(1)}%`} positive={avgReturn >= 0} />
       <MiniStat label="Avg Sharpe" value={avgSharpe.toFixed(2)} />
       <MiniStat label="Avg Win Rate" value={`${(avgWinRate * 100).toFixed(0)}%`} />
-      <MiniStat label="Best Return" value={`${(bestReturn * 100).toFixed(1)}%`} positive={bestReturn >= 0} />
+      <MiniStat label="Best Return" value={`${bestReturn.toFixed(1)}%`} positive={bestReturn >= 0} />
       <MiniStat label="Total Trades" value={String(totalTrades)} />
     </div>
   );
@@ -387,13 +421,19 @@ function SortHeader({
   const active = sortField === field;
   return (
     <th
-      className="px-4 py-3 text-left font-medium text-gray-500 dark:text-gray-400 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 select-none whitespace-nowrap"
-      onClick={() => onToggle(field)}
+      className="px-4 py-3 text-left font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap"
+      aria-sort={
+        active ? (sortDir === "asc" ? "ascending" : "descending") : undefined
+      }
     >
-      <span className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => onToggle(field)}
+        className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200"
+      >
         {label}
         {active && (sortDir === "asc" ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />)}
-      </span>
+      </button>
     </th>
   );
 }
@@ -417,7 +457,7 @@ function ExpandedResultRow({ result }: { result: BacktestResult }) {
         <div>
           <p className="text-xs text-gray-500 dark:text-gray-400">Annualized Return</p>
           <p className={`text-sm font-medium ${(result.annualized_return ?? 0) >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
-            {result.annualized_return != null ? `${(result.annualized_return * 100).toFixed(1)}%` : "N/A"}
+            {result.annualized_return != null ? `${result.annualized_return.toFixed(1)}%` : "N/A"}
           </p>
         </div>
         <div>
@@ -450,10 +490,10 @@ function ExpandedResultRow({ result }: { result: BacktestResult }) {
         </div>
       </div>
 
-      {/* Equity Curve Placeholder */}
+      {/* Equity curve */}
       {result.equity_curve && Array.isArray(result.equity_curve) && result.equity_curve.length > 0 && (
         <div className="mt-4 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-4">
-          <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-2">Equity Curve</h4>
+          <h2 className="text-sm font-medium text-gray-900 dark:text-white mb-2">Equity Curve</h2>
           <div className="flex items-end gap-px h-20">
             {sampleEquityCurve(result.equity_curve).map((val, i) => {
               const max = Math.max(...sampleEquityCurve(result.equity_curve!).map(Math.abs));

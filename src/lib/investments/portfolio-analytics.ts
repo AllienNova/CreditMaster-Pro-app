@@ -1,69 +1,75 @@
 /**
  * Portfolio Analytics Service
  *
- * Implements Modern Portfolio Theory (MPT) for advanced portfolio analytics:
+ * Every figure is worked out from the caller's holdings and price history:
  * - Risk metrics (VaR, CVaR, Sharpe, Sortino, Calmar ratios)
- * - Diversification scoring across sectors, geography, asset classes
+ * - How concentrated the portfolio is, by holding and by sector
  * - Correlation matrix analysis
- * - Volatility analysis with regime detection
- * - Rebalancing recommendations
+ * - Current weights against an equal split
  * - Performance attribution
  */
 
 import {
   RiskMetrics,
-  DiversificationScore,
+  ConcentrationReport,
   CorrelationMatrix,
-  VolatilityAnalysis,
-  RebalancingRecommendation,
+  EqualWeightComparison,
   PortfolioPerformance,
   TimeHorizon,
-  RiskLevel,
   SectorType,
+  SectorTypeSchema,
   SectorExposure,
-  RebalanceReason,
-  TradeSuggestion,
 } from "./types/advanced-analytics.types";
 import { AssetType, TimeInterval } from "./types/market-data.types";
 import { marketDataService } from "./market-data-service";
-import { portfolioService } from "./portfolio-service";
+import { portfolioService, type PortfolioHolding } from "./portfolio-service";
 import { redisCache } from "@/lib/cache/redis-cache-service";
-import { createClient } from "@/lib/supabase/server";
+import {
+  InsufficientHoldingsError,
+  InsufficientPriceDataError,
+} from "./portfolio-analytics-errors";
 
-/**
- * Portfolio Analytics Service Class
- */
-/**
- * A portfolio does not hold enough positions for the requested analysis.
- *
- * NOT a server fault. A user with one holding asking for a correlation matrix
- * is in a perfectly normal state, and the route used to answer 500 "Failed to
- * calculate correlation matrix" — which says the product is broken when it is
- * the account that is empty. The route matched on error message SUBSTRINGS
- * ("not found", "no holdings", "insufficient data"); this message contained
- * none of them, so it fell through to the 500.
- *
- * Typed so the route can `instanceof` it instead of sniffing prose that any
- * reword would silently break.
- */
-export class InsufficientHoldingsError extends Error {
-  constructor(
-    readonly portfolioId: string,
-    readonly required: number,
-    readonly actual: number,
-    analysis: string,
-  ) {
-    super(
-      `Portfolio ${portfolioId} needs at least ${required} holdings for ${analysis} (has ${actual})`,
-    );
-    this.name = "InsufficientHoldingsError";
-  }
-}
+export { InsufficientHoldingsError, InsufficientPriceDataError };
+
+const TRADING_DAYS_PER_YEAR = 252;
+const TOP_FIVE = 5;
+const TOP_TEN = 10;
+
+type PricePoint = { date: Date; close: number };
 
 export class PortfolioAnalytics {
   private readonly CACHE_TTL = 1800; // 30 minutes
 
   constructor(private readonly userId: string) {}
+
+  /**
+   * The user id is part of every key. A cached report is returned before the
+   * holdings are read, so a key without it would hand one person's figures to
+   * anyone who asked for that portfolio id.
+   */
+  private cacheKey(report: string, ...parts: string[]): string {
+    return ["portfolio-analytics", report, this.userId, ...parts].join(":");
+  }
+
+  /** The caller's holdings, refused when there is nothing to divide by. */
+  private async getValuedHoldings(
+    portfolioId: string,
+  ): Promise<{ holdings: PortfolioHolding[]; totalValue: number }> {
+    const holdings = await portfolioService.getHoldings(
+      portfolioId,
+      this.userId,
+    );
+    if (holdings.length === 0) {
+      throw new Error(`Portfolio ${portfolioId} has no holdings`);
+    }
+    const totalValue = holdings.reduce((sum, h) => sum + h.currentValue, 0);
+    if (!(totalValue > 0)) {
+      throw new InsufficientPriceDataError(
+        "These holdings have no current value yet.",
+      );
+    }
+    return { holdings, totalValue };
+  }
 
   /**
    * Calculate comprehensive risk metrics using Modern Portfolio Theory
@@ -73,7 +79,7 @@ export class PortfolioAnalytics {
     timeHorizon: TimeHorizon = "1Y",
   ): Promise<RiskMetrics> {
     // Check cache first
-    const cacheKey = `risk-metrics:${portfolioId}:${timeHorizon}`;
+    const cacheKey = this.cacheKey("risk", portfolioId, timeHorizon);
     const cached = await redisCache.get<RiskMetrics>(cacheKey);
     if (cached) return cached;
 
@@ -83,10 +89,7 @@ export class PortfolioAnalytics {
       throw new Error(`Portfolio ${portfolioId} not found`);
     }
 
-    const holdings = await portfolioService.getHoldings(portfolioId, this.userId);
-    if (holdings.length === 0) {
-      throw new Error(`Portfolio ${portfolioId} has no holdings`);
-    }
+    const { holdings, totalValue } = await this.getValuedHoldings(portfolioId);
 
     const days = this.timeHorizonToDays(timeHorizon);
     const historicalData = await this.getHistoricalDataForHoldings(
@@ -114,11 +117,12 @@ export class PortfolioAnalytics {
 
     // Calculate volatility metrics
     const dailyVolatility = this.calculateStandardDeviation(portfolioReturns);
-    const annualizedVolatility = dailyVolatility * Math.sqrt(252);
+    const annualizedVolatility =
+      dailyVolatility * Math.sqrt(TRADING_DAYS_PER_YEAR);
 
-    // Risk-free rate (simplified - use 10-year Treasury rate in production)
+    // An assumption, returned in metadata so the screens can say so.
     const riskFreeRate = 0.04; // 4% annual
-    const dailyRiskFreeRate = riskFreeRate / 252;
+    const dailyRiskFreeRate = riskFreeRate / TRADING_DAYS_PER_YEAR;
 
     // Calculate downside deviation for Sortino ratio
     const downsideDeviation = this.calculateDownsideDeviation(
@@ -129,14 +133,17 @@ export class PortfolioAnalytics {
     // Calculate VaR and CVaR using Monte Carlo simulation
     const { var95, var99, cvar95, cvar99 } = await this.calculateVaRCVaR(
       portfolioReturns,
-      portfolio.totalValue,
+      totalValue,
       10000, // Monte Carlo iterations
     );
 
     // Calculate returns
     const totalReturn =
       portfolioReturns.reduce((acc, r) => acc * (1 + r), 1) - 1;
-    const annualizedReturn = Math.pow(1 + totalReturn, 252 / days) - 1;
+    const annualizedReturn = this.annualize(
+      1 + totalReturn,
+      portfolioReturns.length,
+    );
 
     // Calculate risk-adjusted return metrics — null when denominator is 0 (mathematically undefined)
     const sharpeRatio =
@@ -185,7 +192,8 @@ export class PortfolioAnalytics {
         var95,
         var99,
         confidenceLevel: 0.95,
-        timeHorizonDays: days,
+        // The simulation draws one day's return, whatever the history length.
+        timeHorizonDays: 1,
       },
       conditionalVaR: {
         cvar95,
@@ -212,6 +220,7 @@ export class PortfolioAnalytics {
         riskFreeRate,
         benchmark,
         monteCarloIterations: 10000,
+        observedDays: portfolioReturns.length,
       },
     };
 
@@ -220,148 +229,41 @@ export class PortfolioAnalytics {
   }
 
   /**
-   * Calculate diversification score across sectors, geography, and asset classes
+   * How concentrated the portfolio is. Facts only: this used to return scores
+   * out of 100 in which geography was always 65 and asset class always 50.
    */
-  async getDiversificationScore(
-    portfolioId: string,
-  ): Promise<DiversificationScore> {
-    const cacheKey = `diversification:${portfolioId}`;
-    const cached = await redisCache.get<DiversificationScore>(cacheKey);
+  async getConcentration(portfolioId: string): Promise<ConcentrationReport> {
+    const cacheKey = this.cacheKey("concentration", portfolioId);
+    const cached = await redisCache.get<ConcentrationReport>(cacheKey);
     if (cached) return cached;
 
-    const holdings = await portfolioService.getHoldings(portfolioId, this.userId);
-    if (holdings.length === 0) {
-      throw new Error(`Portfolio ${portfolioId} has no holdings`);
-    }
-
-    const totalValue = holdings.reduce((sum, h) => sum + h.currentValue, 0);
-
-    // Calculate sector diversification
-    const sectorExposures = await this.getSectorExposure(portfolioId);
-    const numberOfSectors = sectorExposures.length;
-
-    // Calculate Herfindahl-Hirschman Index for sector concentration
-    const herfindahlIndex = sectorExposures.reduce((sum, s) => {
-      const weight = s.allocation / 100;
-      return sum + weight * weight;
-    }, 0);
-
-    const maxSectorAllocation = Math.max(
-      ...sectorExposures.map((s) => s.allocation),
+    const { holdings, totalValue } = await this.getValuedHoldings(portfolioId);
+    const share = (value: number) => (value / totalValue) * 100;
+    const ranked = [...holdings].sort(
+      (a, b) => b.currentValue - a.currentValue,
     );
+    const shareOfTop = (count: number) =>
+      share(ranked.slice(0, count).reduce((sum, h) => sum + h.currentValue, 0));
 
-    // Sector diversification score (0-100)
-    // Higher score = better diversification
-    const sectorScore = Math.min(
-      100,
-      (numberOfSectors / 11) * 100 * (1 - herfindahlIndex),
-    );
+    const sectors = this.groupBySector(holdings, totalValue);
+    const known = sectors.filter((s) => s.sector !== SectorType.UNCLASSIFIED);
 
-    // Geographic diversification (simplified)
-    const geographicScore = await this.calculateGeographicDiversification(
-      holdings,
-      totalValue,
-    );
-
-    // Asset class diversification (simplified)
-    const assetClassSet = new Set<string>();
-    for (const h of holdings) {
-      assetClassSet.add((h.assetClass as string | undefined) || "stock");
-    }
-    const numberOfAssetClasses = assetClassSet.size;
-    const assetClassScore = 50;
-
-    // Overall diversification score (weighted average)
-    const overallScore =
-      sectorScore * 0.4 + geographicScore * 0.3 + assetClassScore * 0.3;
-
-    // Concentration risk
-    const top5Holdings = holdings
-      .sort((a, b) => b.currentValue - a.currentValue)
-      .slice(0, 5);
-
-    const top5Concentration =
-      (top5Holdings.reduce((sum, h) => sum + h.currentValue, 0) / totalValue) *
-      100;
-    const top10Concentration =
-      (holdings
-        .sort((a, b) => b.currentValue - a.currentValue)
-        .slice(0, 10)
-        .reduce((sum, h) => sum + h.currentValue, 0) /
-        totalValue) *
-      100;
-
-    // Geographic breakdown
-    const countrySet = new Set<string>();
-    for (const h of holdings) {
-      countrySet.add(
-        h.country && h.country.length > 0 ? h.country.toUpperCase() : "US",
-      );
-    }
-    const numberOfCountries = countrySet.size;
-
-    const domesticValue = holdings
-      .filter(
-        (h) => !h.country || h.country === "" || h.country.toUpperCase() === "US",
-      )
-      .reduce((sum, h) => sum + h.currentValue, 0);
-    const domesticAllocation =
-      totalValue > 0 ? (domesticValue / totalValue) * 100 : 100;
-    const internationalAllocation = 100 - domesticAllocation;
-
-    const assetClassList = Array.from(assetClassSet).map((cls) => ({
-      assetClass: cls as "stock",
-      allocation:
-        (holdings
-          .filter(
-            (h) => ((h.assetClass as string | undefined) || "stock") === cls,
-          )
-          .reduce((sum, h) => sum + h.currentValue, 0) /
-          totalValue) *
-        100,
-    }));
-
-    const diversificationScore: DiversificationScore = {
+    const report: ConcentrationReport = {
       portfolioId,
       calculatedAt: new Date(),
-      overallScore,
-      sectorDiversification: {
-        score: sectorScore,
-        numberOfSectors,
-        herfindahlIndex,
-        maxSectorAllocation,
-        sectorExposures,
+      numberOfHoldings: holdings.length,
+      largestHolding: {
+        symbol: ranked[0].symbol,
+        allocation: share(ranked[0].currentValue),
       },
-      geographicDiversification: {
-        score: geographicScore,
-        numberOfCountries,
-        domesticAllocation,
-        internationalAllocation,
-        regions: [],
-      },
-      assetClassDiversification: {
-        score: assetClassScore,
-        numberOfAssetClasses,
-        assetClasses: assetClassList,
-      },
-      concentrationRisk: {
-        topHoldingAllocation: maxSectorAllocation,
-        top5Allocation: top5Concentration,
-        top10Allocation: top10Concentration,
-        numberOfHoldings: holdings.length,
-      },
-      recommendations: [
-        overallScore < 50
-          ? "Consider diversifying across more sectors"
-          : "Good diversification",
-        top5Concentration > 50
-          ? "Top 5 holdings represent significant concentration risk"
-          : "Concentration risk is manageable",
-      ],
+      top5Allocation: shareOfTop(TOP_FIVE),
+      top10Allocation: shareOfTop(TOP_TEN),
+      numberOfSectors: known.length,
+      sectors,
     };
 
-    await redisCache.set(cacheKey, diversificationScore, this.CACHE_TTL);
-    return diversificationScore;
+    await redisCache.set(cacheKey, report, this.CACHE_TTL);
+    return report;
   }
 
   /**
@@ -371,7 +273,7 @@ export class PortfolioAnalytics {
     portfolioId: string,
     timeHorizon: TimeHorizon = "1Y",
   ): Promise<CorrelationMatrix> {
-    const cacheKey = `correlation:${portfolioId}:${timeHorizon}`;
+    const cacheKey = this.cacheKey("correlation", portfolioId, timeHorizon);
     const cached = await redisCache.get<CorrelationMatrix>(cacheKey);
     if (cached) return cached;
 
@@ -414,8 +316,10 @@ export class PortfolioAnalytics {
       for (let j = i + 1; j < symbols.length; j++) {
         const symbol1 = symbols[i];
         const symbol2 = symbols[j];
-        const returns1 = returnsMap.get(symbol1)!;
-        const returns2 = returnsMap.get(symbol2)!;
+        const [returns1, returns2] = this.alignToLatest(
+          returnsMap.get(symbol1) ?? [],
+          returnsMap.get(symbol2) ?? [],
+        );
 
         const correlation = this.calculateCorrelation(returns1, returns2);
         const covariance = this.calculateCovariance(returns1, returns2);
@@ -433,7 +337,13 @@ export class PortfolioAnalytics {
         correlation: c.correlation,
       }));
 
-    // Calculate average correlation
+    if (correlations.length === 0) {
+      throw new InsufficientPriceDataError(
+        "There is not enough price history to compare these holdings.",
+      );
+    }
+
+    // Average strength: the sign is dropped, so opposites do not cancel out
     const avgCorrelation =
       correlations.reduce((sum, c) => sum + Math.abs(c.correlation), 0) /
       correlations.length;
@@ -459,259 +369,72 @@ export class PortfolioAnalytics {
     return correlationMatrix;
   }
 
-  /**
-   * Get sector exposure analysis
-   */
+  /** Get sector exposure, largest first. */
   async getSectorExposure(portfolioId: string): Promise<SectorExposure[]> {
-    const holdings = await portfolioService.getHoldings(portfolioId, this.userId);
-    const totalValue = holdings.reduce((sum, h) => sum + h.currentValue, 0);
+    const { holdings, totalValue } = await this.getValuedHoldings(portfolioId);
+    return this.groupBySector(holdings, totalValue);
+  }
 
-    const sectorMap = new Map<
-      SectorType,
-      { value: number; holdings: Array<{ symbol: string; allocation: number }> }
-    >();
-
+  private groupBySector(
+    holdings: PortfolioHolding[],
+    totalValue: number,
+  ): SectorExposure[] {
+    const groups = new Map<SectorType, PortfolioHolding[]>();
     for (const holding of holdings) {
-      const sector = await this.getSectorForSymbol(holding.symbol);
-      const allocation = (holding.currentValue / totalValue) * 100;
-
-      if (!sectorMap.has(sector)) {
-        sectorMap.set(sector, { value: 0, holdings: [] });
-      }
-
-      const sectorData = sectorMap.get(sector)!;
-      sectorData.value += holding.currentValue;
-      sectorData.holdings.push({ symbol: holding.symbol, allocation });
+      const sector = this.getSector(holding);
+      groups.set(sector, [...(groups.get(sector) ?? []), holding]);
     }
 
-    return Array.from(sectorMap.entries()).map(([sector, data]) => ({
-      sector,
-      allocation: (data.value / totalValue) * 100,
-      value: data.value,
-      riskWeight: 1 / sectorMap.size,
-      holdings: data.holdings,
-    }));
+    return Array.from(groups, ([sector, members]) => {
+      const value = members.reduce((sum, h) => sum + h.currentValue, 0);
+      return {
+        sector,
+        allocation: (value / totalValue) * 100,
+        value,
+        holdings: members.map((h) => ({
+          symbol: h.symbol,
+          allocation: (h.currentValue / totalValue) * 100,
+        })),
+      };
+    }).sort((a, b) => b.value - a.value);
   }
 
   /**
-   * Get volatility analysis
+   * Each holding's share against an equal split. A comparison, not advice: it
+   * used to be presented as Modern Portfolio Theory with buy and sell orders,
+   * a fixed 15% "expected improvement", and the size of the trades as a cost.
    */
-  async getVolatilityAnalysis(
+  async compareToEqualWeights(
     portfolioId: string,
-    timeHorizon: TimeHorizon = "1Y",
-  ): Promise<VolatilityAnalysis> {
-    const cacheKey = `volatility:${portfolioId}:${timeHorizon}`;
-    const cached = await redisCache.get<VolatilityAnalysis>(cacheKey);
+  ): Promise<EqualWeightComparison> {
+    const cacheKey = this.cacheKey("equal-weights", portfolioId);
+    const cached = await redisCache.get<EqualWeightComparison>(cacheKey);
     if (cached) return cached;
 
-    const holdings = await portfolioService.getHoldings(portfolioId, this.userId);
-    const days = this.timeHorizonToDays(timeHorizon);
-    const historicalData = await this.getHistoricalDataForHoldings(
-      holdings,
-      days,
-    );
+    const { holdings, totalValue } = await this.getValuedHoldings(portfolioId);
+    const equalAllocation = 100 / holdings.length;
 
-    const portfolioReturns = this.calculatePortfolioReturns(
-      holdings,
-      historicalData,
-    );
-
-    // Calculate historical volatility at different frequencies
-    const dailyVol = this.calculateStandardDeviation(portfolioReturns);
-    const weeklyVol = dailyVol * Math.sqrt(5);
-    const monthlyVol = dailyVol * Math.sqrt(21);
-    const annualizedVol = dailyVol * Math.sqrt(252);
-
-    // Calculate rolling volatility (30-day windows)
-    const rollingVolatility: Array<{ date: Date; volatility: number }> = [];
-    const windowSize = 30;
-
-    for (let i = windowSize; i < portfolioReturns.length; i++) {
-      const window = portfolioReturns.slice(i - windowSize, i);
-      const vol = this.calculateStandardDeviation(window);
-      rollingVolatility.push({
-        date: new Date(
-          Date.now() - (portfolioReturns.length - i) * 24 * 60 * 60 * 1000,
-        ),
-        volatility: vol,
-      });
-    }
-
-    // Determine volatility regime
-    const avgVol = this.calculateMean(
-      rollingVolatility.map((r) => r.volatility),
-    );
-    const stdVol = this.calculateStandardDeviation(
-      rollingVolatility.map((r) => r.volatility),
-    );
-
-    const lowThreshold = avgVol - stdVol;
-    const normalThreshold = avgVol;
-    const highThreshold = avgVol + stdVol;
-
-    let currentRegime: "low" | "normal" | "high" | "extreme";
-    if (dailyVol < lowThreshold) currentRegime = "low";
-    else if (dailyVol < normalThreshold) currentRegime = "normal";
-    else if (dailyVol < highThreshold) currentRegime = "high";
-    else currentRegime = "extreme";
-
-    const volatilityAnalysis: VolatilityAnalysis = {
-      portfolioId,
-      timeHorizon,
-      calculatedAt: new Date(),
-      historicalVolatility: {
-        daily: dailyVol,
-        weekly: weeklyVol,
-        monthly: monthlyVol,
-        annualized: annualizedVol,
-      },
-      volatilityClustering: {
-        garchEffect: true, // Simplified
-        persistenceParameter: 0.85,
-        meanReversion: 0.15,
-      },
-      rollingVolatility,
-      currentRegime,
-      regimeThresholds: {
-        low: lowThreshold,
-        normal: normalThreshold,
-        high: highThreshold,
-      },
-    };
-
-    await redisCache.set(cacheKey, volatilityAnalysis, this.CACHE_TTL);
-    return volatilityAnalysis;
-  }
-
-  /**
-   * Suggest portfolio rebalancing using Modern Portfolio Theory
-   */
-  async suggestRebalancing(
-    portfolioId: string,
-    targetRiskLevel: RiskLevel = RiskLevel.MODERATE,
-  ): Promise<RebalancingRecommendation> {
-    const cacheKey = `rebalance:${portfolioId}:${targetRiskLevel}`;
-    const cached = await redisCache.get<RebalancingRecommendation>(cacheKey);
-    if (cached) return cached;
-
-    const holdings = await portfolioService.getHoldings(portfolioId, this.userId);
-    const portfolio = await portfolioService.getPortfolio(portfolioId, this.userId);
-
-    if (!portfolio) {
-      throw new Error(`Portfolio ${portfolioId} not found`);
-    }
-
-    const totalValue = portfolio.totalValue;
-
-    // Current allocations
-    const currentAllocation = holdings.map((h) => ({
-      symbol: h.symbol,
-      allocation: (h.currentValue / totalValue) * 100,
-      value: h.currentValue,
-    }));
-
-    // Calculate optimal allocations using MPT
-    const targetAllocation = await this.calculateOptimalAllocation(
-      holdings,
-      targetRiskLevel,
-    );
-
-    // Generate trade suggestions
-    const trades: TradeSuggestion[] = [];
-    const reasons: RebalanceReason[] = [];
-    let maxDrift = 0;
-    let totalDrift = 0;
-    const driftedHoldings: string[] = [];
-
-    for (const holding of holdings) {
-      const currentAlloc = (holding.currentValue / totalValue) * 100;
-      const targetAlloc =
-        targetAllocation.find((t) => t.symbol === holding.symbol)?.allocation ||
-        0;
-      const drift = Math.abs(currentAlloc - targetAlloc);
-
-      if (drift > maxDrift) maxDrift = drift;
-      totalDrift += drift;
-
-      if (drift > 5) {
-        // 5% drift threshold
-        driftedHoldings.push(holding.symbol);
-        if (!reasons.includes(RebalanceReason.DRIFT_THRESHOLD)) {
-          reasons.push(RebalanceReason.DRIFT_THRESHOLD);
-        }
-      }
-
-      const currentPrice = holding.currentPrice;
-      const currentShares = holding.shares;
-      const targetValue = (targetAlloc / 100) * totalValue;
-      const targetShares = targetValue / currentPrice;
-      const sharesToTrade = targetShares - currentShares;
-
-      let action: "buy" | "sell" | "hold";
-      let priority: "high" | "medium" | "low";
-
-      if (Math.abs(sharesToTrade) < 1) {
-        action = "hold";
-        priority = "low";
-      } else if (sharesToTrade > 0) {
-        action = "buy";
-        priority = drift > 10 ? "high" : drift > 5 ? "medium" : "low";
-      } else {
-        action = "sell";
-        priority = drift > 10 ? "high" : drift > 5 ? "medium" : "low";
-      }
-
-      trades.push({
-        symbol: holding.symbol,
-        action,
-        currentAllocation: currentAlloc,
-        targetAllocation: targetAlloc,
-        currentShares,
-        targetShares,
-        sharesToTrade,
-        estimatedCost: Math.abs(sharesToTrade) * currentPrice,
-        priority,
-        reason: `Rebalance from ${currentAlloc.toFixed(1)}% to ${targetAlloc.toFixed(1)}%`,
-      });
-    }
-
-    const totalTradingCost = trades.reduce(
-      (sum, t) => sum + t.estimatedCost,
-      0,
-    );
-    const averageDrift = totalDrift / holdings.length;
-
-    const recommendation: RebalancingRecommendation = {
+    const comparison: EqualWeightComparison = {
       portfolioId,
       calculatedAt: new Date(),
-      targetRiskLevel,
-      currentAllocation,
-      targetAllocation,
-      trades,
-      totalTradingCost,
-      expectedImprovement: {
-        sharpeRatio: 0.15, // Simplified
-        expectedReturn: 0.02,
-        volatilityReduction: 0.01,
-      },
-      reasons,
-      driftAnalysis: {
-        maxDrift,
-        averageDrift,
-        driftedHoldings,
-      },
-      recommendations: [
-        `Rebalance ${driftedHoldings.length} holdings that have drifted more than 5%`,
-        `Estimated trading cost: $${totalTradingCost.toFixed(2)}`,
-      ],
-      metadata: {
-        optimizationMethod: "Modern Portfolio Theory",
-        constraints: ["No short selling", "Minimum position size: 1%"],
-      },
+      totalValue,
+      equalAllocation,
+      holdings: holdings
+        .map((h) => {
+          const allocation = (h.currentValue / totalValue) * 100;
+          return {
+            symbol: h.symbol,
+            value: h.currentValue,
+            allocation,
+            difference: allocation - equalAllocation,
+            differenceValue: h.currentValue - totalValue / holdings.length,
+          };
+        })
+        .sort((a, b) => b.value - a.value),
     };
 
-    await redisCache.set(cacheKey, recommendation, this.CACHE_TTL);
-    return recommendation;
+    await redisCache.set(cacheKey, comparison, this.CACHE_TTL);
+    return comparison;
   }
 
   /**
@@ -722,11 +445,16 @@ export class PortfolioAnalytics {
     benchmark?: string,
     timeHorizon: TimeHorizon = "1Y",
   ): Promise<PortfolioPerformance> {
-    const cacheKey = `performance:${portfolioId}:${benchmark || "none"}:${timeHorizon}`;
+    const cacheKey = this.cacheKey(
+      "performance",
+      portfolioId,
+      benchmark || "none",
+      timeHorizon,
+    );
     const cached = await redisCache.get<PortfolioPerformance>(cacheKey);
     if (cached) return cached;
 
-    const holdings = await portfolioService.getHoldings(portfolioId, this.userId);
+    const { holdings, totalValue } = await this.getValuedHoldings(portfolioId);
     const days = this.timeHorizonToDays(timeHorizon);
     const historicalData = await this.getHistoricalDataForHoldings(
       holdings,
@@ -754,7 +482,8 @@ export class PortfolioAnalytics {
     }
 
     const totalReturn = (cumulative - 1) * 100;
-    const annualizedReturn = (Math.pow(cumulative, 252 / days) - 1) * 100;
+    const annualizedReturn =
+      this.annualize(cumulative, portfolioReturns.length) * 100;
 
     // Calculate risk-adjusted returns
     const riskMetrics = await this.calculateRiskMetrics(
@@ -782,7 +511,7 @@ export class PortfolioAnalytics {
 
       const benchmarkTotalReturn = (benchmarkCumulative - 1) * 100;
       const benchmarkAnnualizedReturn =
-        (Math.pow(benchmarkCumulative, 252 / days) - 1) * 100;
+        this.annualize(benchmarkCumulative, benchmarkReturns.length) * 100;
 
       benchmarkData = {
         symbol: benchmark,
@@ -797,29 +526,31 @@ export class PortfolioAnalytics {
       };
     }
 
-    // Performance attribution
-    const sectorExposures = await this.getSectorExposure(portfolioId);
-    const sectorContribution = sectorExposures.map((s) => ({
-      sector: s.sector,
-      contribution: s.allocation * 0.1, // Simplified
-    }));
-
     // Top contributors and detractors
-    const holdingReturns = await Promise.all(
-      holdings.map(async (h) => {
-        const data = historicalData.get(h.symbol);
-        if (!data || data.length < 2)
-          return { symbol: h.symbol, contribution: 0 };
+    const holdingReturns = holdings.map((h) => {
+      const prices = historicalData.get(h.symbol) ?? [];
+      const start = prices[0]?.close;
+      const end = prices[prices.length - 1]?.close;
+      if (!start || end === undefined) {
+        return { symbol: h.symbol, contribution: 0 };
+      }
+      const holdingReturn = ((end - start) / start) * 100;
+      return {
+        symbol: h.symbol,
+        contribution: holdingReturn * (h.currentValue / totalValue),
+      };
+    });
 
-        const startPrice = data[0].close;
-        const endPrice = data[data.length - 1].close;
-        const holdingReturn = ((endPrice - startPrice) / startPrice) * 100;
-        const contribution =
-          holdingReturn *
-          (h.currentValue /
-            holdings.reduce((sum, hh) => sum + hh.currentValue, 0));
-
-        return { symbol: h.symbol, contribution };
+    const contributionOf = new Map(
+      holdingReturns.map((h) => [h.symbol, h.contribution]),
+    );
+    const sectorContribution = this.groupBySector(holdings, totalValue).map(
+      (s) => ({
+        sector: s.sector,
+        contribution: s.holdings.reduce(
+          (sum, h) => sum + (contributionOf.get(h.symbol) ?? 0),
+          0,
+        ),
       }),
     );
 
@@ -868,7 +599,7 @@ export class PortfolioAnalytics {
       metadata: {
         startDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000),
         endDate: new Date(),
-        tradingDays: days,
+        tradingDays: portfolioReturns.length,
       },
     };
 
@@ -883,26 +614,42 @@ export class PortfolioAnalytics {
   /**
    * Convert time horizon to number of days
    */
+  /** Calendar days, which is what the price providers take. */
   private timeHorizonToDays(timeHorizon: TimeHorizon): number {
     const map: Record<TimeHorizon, number> = {
       "1M": 30,
-      "3M": 90,
-      "6M": 180,
-      "1Y": 252,
-      "3Y": 756,
-      "5Y": 1260,
+      "3M": 91,
+      "6M": 182,
+      "1Y": 365,
+      "3Y": 1095,
+      "5Y": 1825,
     };
     return map[timeHorizon];
+  }
+
+  /** Yearly rate for a growth factor earned over `days` trading days. */
+  private annualize(growth: number, days: number): number {
+    return Math.pow(growth, TRADING_DAYS_PER_YEAR / days) - 1;
+  }
+
+  /**
+   * Trims two daily series to their shared most recent stretch. Histories can
+   * start on different days but end on the same one, so matching from the
+   * front would compare different dates.
+   */
+  private alignToLatest(a: number[], b: number[]): [number[], number[]] {
+    const length = Math.min(a.length, b.length);
+    return [a.slice(a.length - length), b.slice(b.length - length)];
   }
 
   /**
    * Get historical data for all holdings
    */
   private async getHistoricalDataForHoldings(
-    holdings: any[],
+    holdings: PortfolioHolding[],
     days: number,
-  ): Promise<Map<string, Array<{ date: Date; close: number }>>> {
-    const dataMap = new Map();
+  ): Promise<Map<string, PricePoint[]>> {
+    const dataMap = new Map<string, PricePoint[]>();
 
     for (const holding of holdings) {
       try {
@@ -930,8 +677,8 @@ export class PortfolioAnalytics {
    * Calculate portfolio returns from holdings and historical data
    */
   private calculatePortfolioReturns(
-    holdings: any[],
-    historicalData: Map<string, Array<{ date: Date; close: number }>>,
+    holdings: PortfolioHolding[],
+    historicalData: Map<string, PricePoint[]>,
   ): number[] {
     if (holdings.length === 0) {
       throw new Error("Cannot calculate portfolio returns without holdings");
@@ -940,8 +687,8 @@ export class PortfolioAnalytics {
     const holdingHistories = holdings.map((holding) => {
       const data = historicalData.get(holding.symbol);
       if (!data || data.length < 2) {
-        throw new Error(
-          `Insufficient historical data for portfolio returns: ${holding.symbol} requires at least two price observations`,
+        throw new InsufficientPriceDataError(
+          `There is not enough price history for ${holding.symbol}.`,
         );
       }
       return data;
@@ -953,13 +700,17 @@ export class PortfolioAnalytics {
     const minLength = Math.min(
       ...holdingHistories.map((data) => data.length),
     );
+    // Keep the most recent stretch every holding has, so rows share a date.
+    const aligned = holdingHistories.map((data) =>
+      data.slice(data.length - minLength),
+    );
     const portfolioReturns: number[] = [];
 
     for (let i = 1; i < minLength; i++) {
       let portfolioReturn = 0;
 
       for (let j = 0; j < holdings.length; j++) {
-        const data = holdingHistories[j];
+        const data = aligned[j];
 
         const prevPrice = data[i - 1].close;
         const currPrice = data[i].close;
@@ -1051,15 +802,19 @@ export class PortfolioAnalytics {
     const var95Index = Math.floor(iterations * 0.05);
     const var99Index = Math.floor(iterations * 0.01);
 
-    const var95 = Math.abs(simulatedReturns[var95Index] * portfolioValue);
-    const var99 = Math.abs(simulatedReturns[var99Index] * portfolioValue);
+    // A tail that is still a gain is no loss, not a loss of the same size.
+    const loss = (dailyReturn: number) =>
+      Math.max(0, -dailyReturn * portfolioValue);
+
+    const var95 = loss(simulatedReturns[var95Index]);
+    const var99 = loss(simulatedReturns[var99Index]);
 
     // Calculate CVaR (average of losses beyond VaR)
     const lossesBelow95 = simulatedReturns.slice(0, var95Index);
     const lossesBelow99 = simulatedReturns.slice(0, var99Index);
 
-    const cvar95 = Math.abs(this.calculateMean(lossesBelow95) * portfolioValue);
-    const cvar99 = Math.abs(this.calculateMean(lossesBelow99) * portfolioValue);
+    const cvar95 = loss(this.calculateMean(lossesBelow95));
+    const cvar99 = loss(this.calculateMean(lossesBelow99));
 
     return { var95, var99, cvar95, cvar99 };
   }
@@ -1072,12 +827,10 @@ export class PortfolioAnalytics {
     benchmarkReturns: number[],
     riskFreeRate: number,
   ): { beta: number | null; alpha: number | null; rSquared: number | null } {
-    const minLength = Math.min(
-      portfolioReturns.length,
-      benchmarkReturns.length,
+    const [portReturns, benchReturns] = this.alignToLatest(
+      portfolioReturns,
+      benchmarkReturns,
     );
-    const portReturns = portfolioReturns.slice(0, minLength);
-    const benchReturns = benchmarkReturns.slice(0, minLength);
 
     const covariance = this.calculateCovariance(portReturns, benchReturns);
     const benchmarkVariance = Math.pow(
@@ -1140,13 +893,11 @@ export class PortfolioAnalytics {
     portfolioReturns: number[],
     benchmarkReturns: number[],
   ): number {
-    const minLength = Math.min(
-      portfolioReturns.length,
-      benchmarkReturns.length,
+    const [own, benchmark] = this.alignToLatest(
+      portfolioReturns,
+      benchmarkReturns,
     );
-    const differences = portfolioReturns
-      .slice(0, minLength)
-      .map((r, i) => r - benchmarkReturns[i]);
+    const differences = own.map((r, i) => r - benchmark[i]);
     return this.calculateStandardDeviation(differences) * Math.sqrt(252); // Annualize
   }
 
@@ -1185,40 +936,15 @@ export class PortfolioAnalytics {
   }
 
   /**
-   * Calculate optimal allocation using Modern Portfolio Theory
-   * Simplified implementation - in production, use optimization library
+   * The sector saved with the holding, else a short list of large companies.
+   * Anything else is unclassified. It used to be counted as technology.
    */
-  private async calculateOptimalAllocation(
-    holdings: any[],
-    targetRiskLevel: RiskLevel,
-  ): Promise<Array<{ symbol: string; allocation: number; value: number }>> {
-    // Risk level to target volatility mapping
-    const targetVolatilityMap: Record<RiskLevel, number> = {
-      [RiskLevel.CONSERVATIVE]: 0.08, // 8% annual volatility
-      [RiskLevel.MODERATE]: 0.12, // 12% annual volatility
-      [RiskLevel.AGGRESSIVE]: 0.18, // 18% annual volatility
-      [RiskLevel.VERY_AGGRESSIVE]: 0.25, // 25% annual volatility
-    };
+  private getSector(holding: PortfolioHolding): SectorType {
+    const saved = SectorTypeSchema.safeParse(
+      holding.sector?.trim().toLowerCase().replace(/[\s-]+/g, "_"),
+    );
+    if (saved.success) return saved.data;
 
-    const targetVolatility = targetVolatilityMap[targetRiskLevel];
-
-    // Simplified equal-weight allocation with adjustments
-    // In production, use quadratic programming for true MPT optimization
-    const baseAllocation = 100 / holdings.length;
-
-    return holdings.map((h) => ({
-      symbol: h.symbol,
-      allocation: baseAllocation,
-      value:
-        (baseAllocation / 100) *
-        holdings.reduce((sum, hh) => sum + hh.currentValue, 0),
-    }));
-  }
-
-  /**
-   * Get sector for a symbol (simplified - in production, use market data API)
-   */
-  private async getSectorForSymbol(symbol: string): Promise<SectorType> {
     const sectorMap: Record<string, SectorType> = {
       // Technology
       AAPL: SectorType.TECHNOLOGY,
@@ -1297,17 +1023,6 @@ export class PortfolioAnalytics {
       SO: SectorType.UTILITIES,
     };
 
-    return sectorMap[symbol] ?? SectorType.TECHNOLOGY;
-  }
-
-  /**
-   * Calculate geographic diversification score (0-100).
-   * Simplified implementation.
-   */
-  private async calculateGeographicDiversification(
-    _holdings: any[],
-    _totalValue: number,
-  ): Promise<number> {
-    return 65;
+    return sectorMap[holding.symbol] ?? SectorType.UNCLASSIFIED;
   }
 }

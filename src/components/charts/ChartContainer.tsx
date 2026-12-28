@@ -8,10 +8,11 @@
  */
 
 import { ReactNode } from "react";
-import { ResponsiveContainer } from "recharts";
 
 export interface ChartContainerProps {
   title?: string;
+  /** Heading level of the title: 2 when it sits directly under the page h1. */
+  titleLevel?: 2 | 3;
   subtitle?: string;
   children: ReactNode;
   height?: number | string;
@@ -28,6 +29,7 @@ export interface ChartContainerProps {
 
 export default function ChartContainer({
   title,
+  titleLevel = 3,
   subtitle,
   children,
   height = 300,
@@ -39,6 +41,8 @@ export default function ChartContainer({
   ariaLabel,
   ariaDescription,
 }: ChartContainerProps) {
+  const Title: "h2" | "h3" = `h${titleLevel}`;
+
   // Generate unique ID for accessibility
   const chartId = title
     ? `chart-${title.toLowerCase().replace(/\s+/g, "-")}`
@@ -99,9 +103,9 @@ export default function ChartContainer({
       >
         {title && (
           <div className="mb-4">
-            <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
+            <Title className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
               {title}
-            </h3>
+            </Title>
           </div>
         )}
         <div
@@ -148,12 +152,12 @@ export default function ChartContainer({
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4 mb-4">
           <div>
             {title && (
-              <h3
+              <Title
                 id={`${chartId}-title`}
                 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white"
               >
                 {title}
-              </h3>
+              </Title>
             )}
             {subtitle && (
               <p className="text-xs sm:text-sm text-gray-600 dark:text-slate-400 mt-1">
@@ -177,13 +181,14 @@ export default function ChartContainer({
 
       {ariaLabel && !ariaDescription && <p className="sr-only">{ariaLabel}</p>}
 
+      {/* Each chart sizes itself. A ResponsiveContainer here would put the
+          chart, its legend and any message in a zero-width box. */}
       <div
-        style={{ height: typeof height === "number" ? `${height}px` : height }}
-        aria-label={ariaLabel || `${title || "Chart"} visualization`}
+        style={{
+          minHeight: typeof height === "number" ? `${height}px` : height,
+        }}
       >
-        <ResponsiveContainer width="100%" height="100%">
-          {children as React.ReactElement}
-        </ResponsiveContainer>
+        {children}
       </div>
 
       {footer && (

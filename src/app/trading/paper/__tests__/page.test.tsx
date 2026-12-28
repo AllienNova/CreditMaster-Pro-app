@@ -231,7 +231,7 @@ function installHandler(opts: HandlerOpts = {}) {
       }
       return jsonResponse({
         success: true,
-        data: opts.performance ?? PERFORMANCE,
+        data: "performance" in opts ? opts.performance : PERFORMANCE,
       });
     }
     // Account (generic prefix — checked last).
@@ -449,6 +449,14 @@ describe("Paper Trading Page — real /api/trading/paper wiring", () => {
     expect(screen.getAllByText(/-\$1,500\.00/).length).toBeGreaterThan(0);
     // Null profit factor renders as an em-dash rather than a fabricated number.
     expect(screen.getByText("—")).toBeInTheDocument();
+  });
+
+  it("says a missing performance record is not available, not $0", async () => {
+    installHandler({ performance: null });
+    render(<PaperTradingPage />);
+    expect(
+      (await screen.findAllByText("Not available")).length,
+    ).toBeGreaterThan(0);
   });
 
   it("surfaces an error when the account load fails, then retries", async () => {

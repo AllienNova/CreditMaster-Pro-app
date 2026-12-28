@@ -698,9 +698,7 @@ export class PositionManager {
   }
 
   // The DB error is logged then rethrown (not swallowed): loadPositions()
-  // hydrates this process-lifetime singleton's in-memory Map from the DB at
-  // the start of every request (positions/route.ts calls it before serving
-  // GET/POST) — a serverless cold start always begins with an empty Map, so
+  // hydrates a new manager's empty Map at the start of every request, so
   // a failed load must not be indistinguishable from "this user has zero
   // positions." The route's own try/catch converts the rethrow into a typed
   // 500 rather than a false "you have no positions" 200.
@@ -796,15 +794,10 @@ export interface ReconciliationCorrection {
 // FACTORY
 // ============================================================================
 
-let positionManagerInstance: PositionManager | null = null;
-
-export function getPositionManager(
-  config?: Partial<PositionManagerConfig>,
-): PositionManager {
-  positionManagerInstance ??= new PositionManager(config);
-  return positionManagerInstance;
-}
-
+/**
+ * One manager per request. A shared one would hold every user's positions and
+ * hand them to whoever asked next.
+ */
 export function createPositionManager(
   config?: Partial<PositionManagerConfig>,
 ): PositionManager {

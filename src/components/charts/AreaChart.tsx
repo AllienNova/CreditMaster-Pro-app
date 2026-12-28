@@ -17,6 +17,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { ChartDataTable } from "./ChartDataTable";
 import { ChartTooltip } from "./ChartHelpers";
 import {
   CHART_COLORS,
@@ -108,82 +109,88 @@ export default function AreaChartComponent({
   ];
 
   return (
-    <div
-      className={`w-full ${className}`}
-      style={{ height }}
-      role="img"
-      aria-label={accessibleDescription}
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart
-          data={data}
-          margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
-          aria-hidden="true"
-        >
-          <defs>
+    <div className={`relative w-full ${className}`}>
+      <div style={{ height }} role="img" aria-label={accessibleDescription}>
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart
+            data={data}
+            margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
+            accessibilityLayer={false}
+            aria-hidden="true"
+          >
+            <defs>
+              {areas.map((area, index) => {
+                const color =
+                  area.color || defaultColors[index % defaultColors.length];
+                const gradientId =
+                  area.gradientId || `gradient-${area.dataKey}`;
+                return (
+                  <linearGradient
+                    key={gradientId}
+                    id={gradientId}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop offset="5%" stopColor={color} stopOpacity={0.8} />
+                    <stop offset="95%" stopColor={color} stopOpacity={0.1} />
+                  </linearGradient>
+                );
+              })}
+            </defs>
+            {showGrid && (
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#E5E7EB"
+                className="dark:stroke-gray-600"
+              />
+            )}
+            <XAxis
+              dataKey={xAxisKey}
+              tick={{ fontSize: 11, fill: "currentColor" }}
+              tickLine={{ stroke: "currentColor", opacity: 0.3 }}
+              axisLine={{ stroke: "currentColor", opacity: 0.3 }}
+              className="text-gray-500 dark:text-slate-400"
+            />
+            <YAxis
+              tick={{ fontSize: 11, fill: "currentColor" }}
+              tickLine={{ stroke: "currentColor", opacity: 0.3 }}
+              axisLine={{ stroke: "currentColor", opacity: 0.3 }}
+              className="text-gray-500 dark:text-slate-400"
+              tickFormatter={formatAxis}
+            />
+            {showTooltip && <Tooltip content={<CustomTooltip />} />}
+            {showLegend && <Legend wrapperStyle={{ paddingTop: 20 }} />}
             {areas.map((area, index) => {
               const color =
                 area.color || defaultColors[index % defaultColors.length];
               const gradientId = area.gradientId || `gradient-${area.dataKey}`;
               return (
-                <linearGradient
-                  key={gradientId}
-                  id={gradientId}
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="5%" stopColor={color} stopOpacity={0.8} />
-                  <stop offset="95%" stopColor={color} stopOpacity={0.1} />
-                </linearGradient>
+                <Area
+                  key={area.dataKey}
+                  type="monotone"
+                  dataKey={area.dataKey}
+                  name={area.name}
+                  stroke={color}
+                  strokeWidth={area.strokeWidth || 2}
+                  fillOpacity={1}
+                  fill={`url(#${gradientId})`}
+                  stackId={stacked || area.stacked ? "stack" : undefined}
+                  animationDuration={animationDuration}
+                />
               );
             })}
-          </defs>
-          {showGrid && (
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="#E5E7EB"
-              className="dark:stroke-gray-600"
-            />
-          )}
-          <XAxis
-            dataKey={xAxisKey}
-            tick={{ fontSize: 11, fill: "currentColor" }}
-            tickLine={{ stroke: "currentColor", opacity: 0.3 }}
-            axisLine={{ stroke: "currentColor", opacity: 0.3 }}
-            className="text-gray-500 dark:text-slate-400"
-          />
-          <YAxis
-            tick={{ fontSize: 11, fill: "currentColor" }}
-            tickLine={{ stroke: "currentColor", opacity: 0.3 }}
-            axisLine={{ stroke: "currentColor", opacity: 0.3 }}
-            className="text-gray-500 dark:text-slate-400"
-            tickFormatter={formatAxis}
-          />
-          {showTooltip && <Tooltip content={<CustomTooltip />} />}
-          {showLegend && <Legend wrapperStyle={{ paddingTop: 20 }} />}
-          {areas.map((area, index) => {
-            const color =
-              area.color || defaultColors[index % defaultColors.length];
-            const gradientId = area.gradientId || `gradient-${area.dataKey}`;
-            return (
-              <Area
-                key={area.dataKey}
-                type="monotone"
-                dataKey={area.dataKey}
-                name={area.name}
-                stroke={color}
-                strokeWidth={area.strokeWidth || 2}
-                fillOpacity={1}
-                fill={`url(#${gradientId})`}
-                stackId={stacked || area.stacked ? "stack" : undefined}
-                animationDuration={animationDuration}
-              />
-            );
-          })}
-        </AreaChart>
-      </ResponsiveContainer>
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <ChartDataTable
+        caption={accessibleDescription}
+        labelKey={xAxisKey}
+        columns={areas}
+        rows={data}
+        currency={currency}
+      />
     </div>
   );
 }

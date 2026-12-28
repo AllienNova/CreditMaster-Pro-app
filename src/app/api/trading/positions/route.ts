@@ -3,17 +3,27 @@
  *
  * Handles position management operations:
  * - GET: Retrieve positions and summary
- * - POST: Close/modify positions
+ * - POST: Close positions
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import {
-  getPositionManager,
+  createPositionManager,
   PositionFilter,
   PositionStatus,
   PositionSide,
 } from "@/lib/trading/positions";
+
+const closeInput = z.object({
+  positionId: z.string().min(1),
+  closePrice: z.number().positive().finite().optional(),
+  closeQuantity: z.number().positive().finite().optional(),
+  reason: z
+    .enum(["stop_loss", "take_profit", "manual", "signal", "liquidation"])
+    .default("manual"),
+});
 
 // ============================================================================
 // GET - Retrieve Positions
@@ -24,7 +34,7 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     const searchParams = request.nextUrl.searchParams;
     const action = searchParams.get("action");
 
-    const positionManager = getPositionManager();
+    const positionManager = createPositionManager();
 
     // Load user's positions
     await positionManager.loadPositions(user.id);
@@ -143,19 +153,19 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     const body = await request.json();
     const { action } = body;
 
-    const positionManager = getPositionManager();
+    const positionManager = createPositionManager();
     await positionManager.loadPositions(user.id);
 
     switch (action) {
       case "close": {
-        const { positionId, closePrice, closeQuantity, reason } = body;
-
-        if (!positionId) {
+        const parsed = closeInput.safeParse(body);
+        if (!parsed.success) {
           return NextResponse.json(
-            { error: "positionId required" },
+            { error: "A position and a valid price and quantity are required" },
             { status: 400 },
           );
         }
+        const { positionId, closePrice, closeQuantity, reason } = parsed.data;
 
         const position = positionManager.getPosition(positionId);
         if (!position) {
@@ -165,77 +175,26 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
           );
         }
 
-        const price = closePrice || position.currentPrice;
+        if (closeQuantity !== undefined && closeQuantity > position.quantity) {
+          return NextResponse.json(
+            { error: "You cannot close more than you hold" },
+            { status: 400 },
+          );
+        }
+
+        const price = closePrice ?? position.currentPrice;
 
         const result = await positionManager.closePosition({
           positionId,
           closePrice: price,
           closeQuantity,
           timestamp: new Date(),
-          reason: reason || "manual",
+          reason,
         });
 
         return NextResponse.json({
           success: true,
           data: result,
-        });
-      }
-
-      case "updatePrice": {
-        const { symbol, price } = body;
-
-        if (!symbol || !price) {
-          return NextResponse.json(
-            { error: "symbol and price required" },
-            { status: 400 },
-          );
-        }
-
-        positionManager.updatePrice(symbol, price);
-
-        const position = positionManager.getPositionBySymbol(symbol);
-
-        return NextResponse.json({
-          success: true,
-          data: position,
-        });
-      }
-
-      case "updatePrices": {
-        const { prices } = body;
-
-        if (!prices || typeof prices !== "object") {
-          return NextResponse.json(
-            { error: "prices object required" },
-            { status: 400 },
-          );
-        }
-
-        positionManager.updatePrices(prices);
-
-        const summary = positionManager.getSummary();
-
-        return NextResponse.json({
-          success: true,
-          data: { summary },
-        });
-      }
-
-      case "setEquity": {
-        const { equity } = body;
-
-        if (typeof equity !== "number") {
-          return NextResponse.json(
-            { error: "equity number required" },
-            { status: 400 },
-          );
-        }
-
-        positionManager.setAccountEquity(equity);
-
-        return NextResponse.json({
-          success: true,
-          data: { equity },
         });
       }
 

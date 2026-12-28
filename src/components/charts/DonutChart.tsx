@@ -8,6 +8,7 @@
  */
 
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { ChartDataTable } from "./ChartDataTable";
 import { ChartLegend } from "./ChartHelpers";
 import {
   CHART_COLOR_ARRAY,
@@ -117,66 +118,70 @@ export default function DonutChartComponent({
         : total.toLocaleString();
 
   return (
-    <div
-      className={`w-full ${className}`}
-      style={{ height }}
-      role="img"
-      aria-label={accessibleDescription}
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart aria-hidden="true">
-          <Pie
-            data={data}
-            cx="50%"
-            cy="50%"
-            innerRadius={innerRadius}
-            outerRadius={outerRadius}
-            paddingAngle={2}
-            dataKey="value"
-            onClick={(_, index) => onSliceClick?.(data[index])}
-            onMouseEnter={(_, index) => setHoveredIndex(index)}
-            onMouseLeave={() => setHoveredIndex(null)}
-          >
-            {data.map((entry, index) => (
-              <Cell
-                key={`cell-${index}`}
-                fill={getColor(entry, index)}
-                stroke="white"
-                strokeWidth={2}
-                style={{
-                  filter: hoveredIndex === index ? "brightness(1.1)" : "none",
-                  cursor: onSliceClick ? "pointer" : "default",
-                }}
-              />
-            ))}
-          </Pie>
-          {showTooltip && <Tooltip content={<CustomTooltip />} />}
-          {/* Center text */}
-          <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle">
-            <tspan
-              x="50%"
-              dy="-0.5em"
-              className="text-2xl font-bold fill-gray-900 dark:fill-white"
+    <div className={`relative w-full ${className}`}>
+      <div style={{ height }} role="img" aria-label={accessibleDescription}>
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart accessibilityLayer={false} aria-hidden="true">
+            <Pie
+              data={data}
+              cx="50%"
+              cy="50%"
+              innerRadius={innerRadius}
+              outerRadius={outerRadius}
+              paddingAngle={2}
+              dataKey="value"
+              onClick={(_, index) => onSliceClick?.(data[index])}
+              onMouseEnter={(_, index) => setHoveredIndex(index)}
+              onMouseLeave={() => setHoveredIndex(null)}
             >
-              {displayCenterValue}
-            </tspan>
-            {centerLabel && (
+              {data.map((entry, index) => (
+                <Cell
+                  key={`cell-${index}`}
+                  fill={getColor(entry, index)}
+                  stroke="white"
+                  strokeWidth={2}
+                  style={{
+                    filter: hoveredIndex === index ? "brightness(1.1)" : "none",
+                    cursor: onSliceClick ? "pointer" : "default",
+                  }}
+                />
+              ))}
+            </Pie>
+            {showTooltip && <Tooltip content={<CustomTooltip />} />}
+            {/* Center text */}
+            <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle">
               <tspan
                 x="50%"
-                dy="1.5em"
-                className="text-sm fill-gray-500 dark:fill-gray-400"
+                dy="-0.5em"
+                className="text-2xl font-bold fill-gray-900 dark:fill-white"
               >
-                {centerLabel}
+                {displayCenterValue}
               </tspan>
-            )}
-          </text>
-        </PieChart>
-      </ResponsiveContainer>
+              {centerLabel && (
+                <tspan
+                  x="50%"
+                  dy="1.5em"
+                  className="text-sm fill-gray-500 dark:fill-gray-400"
+                >
+                  {centerLabel}
+                </tspan>
+              )}
+            </text>
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
       {showLegend && (
         <div className="mt-4">
           <ChartLegend items={legendItems} showValues currency={currency} />
         </div>
       )}
+      <ChartDataTable
+        caption={accessibleDescription}
+        labelKey="name"
+        columns={[{ dataKey: "value", name: "Value" }]}
+        rows={data}
+        currency={currency}
+      />
     </div>
   );
 }

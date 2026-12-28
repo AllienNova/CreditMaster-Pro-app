@@ -68,23 +68,22 @@ describe("authenticated – /api/investments/analytics/rebalance", () => {
   });
 
   it("GET instantiates PortfolioAnalytics with user.id and returns 200 on success", async () => {
-    const fakeRecommendations = { trades: [], expectedImpact: {} };
-    const mockSuggestRebalancing = jest
+    const fakeComparison = { equalAllocation: 50, holdings: [] };
+    const mockCompare = jest
       .fn()
-      .mockResolvedValue(fakeRecommendations);
+      .mockResolvedValue(fakeComparison);
     const { PortfolioAnalytics } = getPortfolioAnalyticsMock();
     PortfolioAnalytics.mockImplementation(() => ({
-      suggestRebalancing: mockSuggestRebalancing,
+      compareToEqualWeights: mockCompare,
     }));
 
-    // Include targetRiskLevel so the optional enum param is defined (not null)
-    const url = `http://localhost:3000/api/investments/analytics/rebalance?portfolioId=${VALID_UUID}&targetRiskLevel=moderate`;
+    const url = `http://localhost:3000/api/investments/analytics/rebalance?portfolioId=${VALID_UUID}`;
     const res = await GET(createMockRequest(url));
 
     expect(res.status).toBe(200);
     const body = await res.json() as { success: boolean; data: unknown };
     expect(body.success).toBe(true);
-    expect(body.data).toEqual(fakeRecommendations);
+    expect(body.data).toEqual(fakeComparison);
     expect(PortfolioAnalytics).toHaveBeenCalledWith(AUTH_USER.id);
   });
 
@@ -93,5 +92,16 @@ describe("authenticated – /api/investments/analytics/rebalance", () => {
     const url = "http://localhost:3000/api/investments/analytics/rebalance";
     const res = await GET(createMockRequest(url));
     expect(res.status).toBe(400);
+  });
+
+  it("GET answers 500 without repeating the failure", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    getPortfolioAnalyticsMock().PortfolioAnalytics.mockImplementation(() => ({
+      compareToEqualWeights: jest.fn().mockRejectedValue(new Error("db password")),
+    }));
+    const url = `http://localhost:3000/api/investments/analytics/rebalance?portfolioId=${VALID_UUID}`;
+    const res = await GET(createMockRequest(url));
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("db password");
   });
 });

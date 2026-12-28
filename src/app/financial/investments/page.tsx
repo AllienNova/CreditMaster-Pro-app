@@ -35,7 +35,7 @@ export default function InvestmentsPage() {
             Investment Portfolio
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-300">
-            Track your investment portfolio and performance
+            Balances of your linked investment accounts
           </p>
         </div>
 

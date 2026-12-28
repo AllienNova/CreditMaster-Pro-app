@@ -320,6 +320,10 @@ describe("SentimentAgent", () => {
 
     it("returns failure when API key is missing", async () => {
       delete process.env.AIML_API_KEY;
+      // The developer's own shell may hold these; with one set the agent uses the model router.
+      for (const key of ["GEMINI", "GOOGLE", "OPENAI", "ANTHROPIC", "DEEPSEEK", "MISTRAL"]) {
+        delete process.env[`${key}_API_KEY`];
+      }
       const agent = createSentimentAgent({ maxRetries: 0 });
       const result = await agent.execute(makeContext());
       expect(result.success).toBe(false);

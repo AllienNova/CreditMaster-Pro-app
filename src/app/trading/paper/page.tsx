@@ -550,9 +550,9 @@ export default function PaperTradingPage() {
           <div className="flex items-center gap-3">
             <AlertTriangle className="w-6 h-6 text-amber-600 dark:text-amber-400" />
             <div>
-              <h2 className="font-semibold text-amber-800 dark:text-amber-200">
+              <p className="font-semibold text-amber-800 dark:text-amber-200">
                 Paper Trading Mode
-              </h2>
+              </p>
               <p className="text-sm text-amber-700 dark:text-amber-300">
                 This is a simulated trading environment. No real money is at
                 risk. Practice strategies and learn without financial
@@ -582,19 +582,22 @@ export default function PaperTradingPage() {
         ) : !signedIn ? (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center shadow-sm">
             <Wallet className="w-12 h-12 text-gray-400 dark:text-slate-500 mx-auto mb-4" />
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Sign in to access paper trading
-            </h2>
+            </h1>
             <p className="text-gray-500 dark:text-slate-400">
               Your simulated account is tied to your Fynvita login.
             </p>
           </div>
         ) : error ? (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center shadow-sm">
+          <div
+            role="alert"
+            className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center shadow-sm"
+          >
             <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Couldn&apos;t load paper trading
-            </h2>
+            </h1>
             <p className="text-gray-500 dark:text-slate-400 mb-4">{error}</p>
             <button
               onClick={loadData}
@@ -606,12 +609,12 @@ export default function PaperTradingPage() {
         ) : !account ? (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center shadow-sm">
             <LineChart className="w-12 h-12 text-blue-500 mx-auto mb-4" />
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Start Paper Trading
-            </h2>
+            </h1>
             <p className="text-gray-500 dark:text-slate-400 mb-6">
-              Create a simulated account with $100,000 in virtual cash to
-              practice trading risk-free.
+              Create a simulated account with $100,000 in virtual cash. No real
+              money is used, and practice results do not predict real ones.
             </p>
             <button
               onClick={handleCreateAccount}
@@ -743,8 +746,9 @@ export default function PaperTradingPage() {
                           : "text-red-600"
                       }`}
                     >
-                      {formatCurrency(performance?.netPL ?? 0)} (
-                      {formatPercent(performance?.netPLPercent ?? 0)})
+                      {performance
+                        ? `${formatCurrency(performance.netPL)} (${formatPercent(performance.netPLPercent)})`
+                        : "Not available"}
                     </p>
                   </div>
                 </div>
@@ -773,6 +777,7 @@ export default function PaperTradingPage() {
                     <button
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                      aria-pressed={activeTab === tab.id}
                       className={`flex items-center gap-2 px-6 py-4 font-medium transition-colors border-b-2 ${activeTab === tab.id ? "border-blue-500 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-slate-200 dark:hover:text-gray-300"}`}
                     >
                       <tab.icon className="w-4 h-4" />
@@ -794,9 +799,9 @@ export default function PaperTradingPage() {
                     {positions.length === 0 ? (
                       <div className="text-center py-12">
                         <Target className="w-12 h-12 text-gray-400 dark:text-slate-500 mx-auto mb-4" />
-                        <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                        <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
                           No Open Positions
-                        </h3>
+                        </h2>
                         <p className="text-gray-500 dark:text-slate-400 mb-4">
                           Place your first paper trade to get started
                         </p>
@@ -808,7 +813,12 @@ export default function PaperTradingPage() {
                         </button>
                       </div>
                     ) : (
-                      <div className="overflow-x-auto">
+                      <div
+                        className="overflow-x-auto"
+                        role="region"
+                        aria-label="Paper positions"
+                        tabIndex={0}
+                      >
                         <table className="w-full">
                           <thead>
                             <tr className="text-left text-sm text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-slate-700">
@@ -889,9 +899,9 @@ export default function PaperTradingPage() {
                     {openOrders.length === 0 ? (
                       <div className="text-center py-12">
                         <Clock className="w-12 h-12 text-gray-400 dark:text-slate-500 mx-auto mb-4" />
-                        <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                        <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
                           No Open Orders
-                        </h3>
+                        </h2>
                         <p className="text-gray-500 dark:text-slate-400">
                           You don&apos;t have any pending orders
                         </p>
@@ -946,15 +956,20 @@ export default function PaperTradingPage() {
                     {trades.length === 0 ? (
                       <div className="text-center py-12">
                         <History className="w-12 h-12 text-gray-400 dark:text-slate-500 mx-auto mb-4" />
-                        <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                        <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
                           Trade History
-                        </h3>
+                        </h2>
                         <p className="text-gray-500 dark:text-slate-400">
                           Your executed trades will appear here
                         </p>
                       </div>
                     ) : (
-                      <div className="overflow-x-auto">
+                      <div
+                        className="overflow-x-auto"
+                        role="region"
+                        aria-label="Paper trade history"
+                        tabIndex={0}
+                      >
                         <table className="w-full">
                           <thead>
                             <tr className="text-left text-sm text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-slate-700">
@@ -1022,33 +1037,33 @@ export default function PaperTradingPage() {
             {/* Performance Summary */}
             {performance && (
               <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-6 text-white">
-                  <h3 className="font-semibold mb-4 flex items-center gap-2">
-                    <Activity className="w-5 h-5" />
+                <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm">
+                  <h2 className="font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                    <Activity className="w-5 h-5 text-gray-500 dark:text-slate-400" />
                     Performance Summary
-                  </h3>
+                  </h2>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <p className="text-blue-200 text-sm">Total P&L</p>
-                      <p className="text-2xl font-bold">
+                      <p className="text-sm text-gray-500 dark:text-slate-400">Total P&L</p>
+                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
                         {formatCurrency(performance.netPL)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-blue-200 text-sm">Return</p>
-                      <p className="text-2xl font-bold">
+                      <p className="text-sm text-gray-500 dark:text-slate-400">Return</p>
+                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
                         {formatPercent(performance.netPLPercent)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-blue-200 text-sm">Win Rate</p>
-                      <p className="text-xl font-bold">
+                      <p className="text-sm text-gray-500 dark:text-slate-400">Win Rate</p>
+                      <p className="text-xl font-bold text-gray-900 dark:text-white">
                         {performance.winRate.toFixed(0)}%
                       </p>
                     </div>
                     <div>
-                      <p className="text-blue-200 text-sm">Total Trades</p>
-                      <p className="text-xl font-bold">
+                      <p className="text-sm text-gray-500 dark:text-slate-400">Total Trades</p>
+                      <p className="text-xl font-bold text-gray-900 dark:text-white">
                         {performance.totalTrades}
                       </p>
                     </div>
@@ -1056,10 +1071,10 @@ export default function PaperTradingPage() {
                 </div>
 
                 <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm lg:col-span-2">
-                  <h3 className="font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                  <h2 className="font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
                     <BarChart3 className="w-5 h-5 text-gray-500 dark:text-slate-400" />
                     Quick Stats
-                  </h3>
+                  </h2>
                   <div className="grid grid-cols-3 gap-6">
                     <div>
                       <p className="text-sm text-gray-500 dark:text-slate-400">
@@ -1133,7 +1148,10 @@ export default function PaperTradingPage() {
                 className="space-y-4"
               >
                 {orderError && (
-                  <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">
+                  <div
+                    role="alert"
+                    className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400"
+                  >
                     {orderError}
                   </div>
                 )}
@@ -1171,6 +1189,7 @@ export default function PaperTradingPage() {
                       onClick={() =>
                         setOrderForm({ ...orderForm, side: "buy" })
                       }
+                      aria-pressed={orderForm.side === "buy"}
                       className={`py-2 rounded-lg font-medium transition-colors ${
                         orderForm.side === "buy"
                           ? "bg-green-600 text-white"
@@ -1184,6 +1203,7 @@ export default function PaperTradingPage() {
                       onClick={() =>
                         setOrderForm({ ...orderForm, side: "sell" })
                       }
+                      aria-pressed={orderForm.side === "sell"}
                       className={`py-2 rounded-lg font-medium transition-colors ${
                         orderForm.side === "sell"
                           ? "bg-red-600 text-white"
@@ -1209,6 +1229,7 @@ export default function PaperTradingPage() {
                           limitPrice: undefined,
                         })
                       }
+                      aria-pressed={orderForm.type === "market"}
                       className={`py-2 rounded-lg font-medium transition-colors ${
                         orderForm.type === "market"
                           ? "bg-blue-600 text-white"
@@ -1222,6 +1243,7 @@ export default function PaperTradingPage() {
                       onClick={() =>
                         setOrderForm({ ...orderForm, type: "limit" })
                       }
+                      aria-pressed={orderForm.type === "limit"}
                       className={`py-2 rounded-lg font-medium transition-colors ${
                         orderForm.type === "limit"
                           ? "bg-blue-600 text-white"

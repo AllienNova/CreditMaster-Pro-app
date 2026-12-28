@@ -2,7 +2,7 @@
  * Advanced Portfolio Analytics Type Definitions
  *
  * Phase 5.2.1: Type definitions for Modern Portfolio Theory implementation
- * Includes risk metrics, diversification scoring, correlation analysis, and rebalancing
+ * Risk metrics, concentration, correlation and equal-weight comparison
  */
 
 import { z } from "zod";
@@ -10,16 +10,6 @@ import { z } from "zod";
 // ============================================================================
 // ENUMS
 // ============================================================================
-
-/**
- * Risk tolerance levels for portfolio optimization
- */
-export enum RiskLevel {
-  CONSERVATIVE = "conservative",
-  MODERATE = "moderate",
-  AGGRESSIVE = "aggressive",
-  VERY_AGGRESSIVE = "very_aggressive",
-}
 
 /**
  * GICS Sector Classification (11 sectors)
@@ -36,16 +26,8 @@ export enum SectorType {
   REAL_ESTATE = "real_estate",
   UTILITIES = "utilities",
   COMMUNICATION_SERVICES = "communication_services",
-}
-
-/**
- * Reasons for portfolio rebalancing
- */
-export enum RebalanceReason {
-  DRIFT_THRESHOLD = "drift_threshold",
-  RISK_ADJUSTMENT = "risk_adjustment",
-  OPPORTUNITY = "opportunity",
-  CORRELATION_CHANGE = "correlation_change",
+  /** No sector is known for the holding, such as a broad index fund. */
+  UNCLASSIFIED = "unclassified",
 }
 
 /**
@@ -57,9 +39,7 @@ export type TimeHorizon = "1M" | "3M" | "6M" | "1Y" | "3Y" | "5Y";
 // ZOD SCHEMAS
 // ============================================================================
 
-export const RiskLevelSchema = z.nativeEnum(RiskLevel);
 export const SectorTypeSchema = z.nativeEnum(SectorType);
-export const RebalanceReasonSchema = z.nativeEnum(RebalanceReason);
 export const TimeHorizonSchema = z.enum(["1M", "3M", "6M", "1Y", "3Y", "5Y"]);
 
 // ============================================================================
@@ -74,7 +54,7 @@ export const RiskMetricsSchema = z.object({
   timeHorizon: TimeHorizonSchema,
   calculatedAt: z.date(),
 
-  // Value at Risk metrics
+  // Value at Risk: dollars that could be lost in one day
   valueAtRisk: z.object({
     var95: z.number(), // 95% confidence VaR
     var99: z.number(), // 99% confidence VaR
@@ -119,6 +99,8 @@ export const RiskMetricsSchema = z.object({
     riskFreeRate: z.number(),
     benchmark: z.string().optional(),
     monteCarloIterations: z.number().default(10000),
+    /** Daily returns the figures were worked out from. */
+    observedDays: z.number().nonnegative(),
   }),
 });
 
@@ -135,7 +117,6 @@ export const SectorExposureSchema = z.object({
   sector: SectorTypeSchema,
   allocation: z.number().min(0).max(100), // Percentage
   value: z.number().nonnegative(),
-  riskWeight: z.number().min(0).max(1), // Risk contribution
   holdings: z.array(
     z.object({
       symbol: z.string(),
@@ -146,70 +127,23 @@ export const SectorExposureSchema = z.object({
 
 export type SectorExposure = z.infer<typeof SectorExposureSchema>;
 
-/**
- * Diversification score across multiple dimensions
- */
-export const DiversificationScoreSchema = z.object({
+/** How much of a portfolio sits in few holdings or few sectors. */
+export const ConcentrationReportSchema = z.object({
   portfolioId: z.string().uuid(),
   calculatedAt: z.date(),
-
-  // Overall diversification score (0-100)
-  overallScore: z.number().min(0).max(100),
-
-  // Sector diversification
-  sectorDiversification: z.object({
-    score: z.number().min(0).max(100),
-    numberOfSectors: z.number().nonnegative(),
-    herfindahlIndex: z.number().min(0).max(1), // Concentration measure
-    maxSectorAllocation: z.number().min(0).max(100),
-    sectorExposures: z.array(SectorExposureSchema),
+  numberOfHoldings: z.number().positive(),
+  largestHolding: z.object({
+    symbol: z.string(),
+    allocation: z.number().min(0).max(100),
   }),
-
-  // Geographic diversification
-  geographicDiversification: z.object({
-    score: z.number().min(0).max(100),
-    numberOfCountries: z.number().nonnegative(),
-    domesticAllocation: z.number().min(0).max(100),
-    internationalAllocation: z.number().min(0).max(100),
-    regions: z.array(
-      z.object({
-        region: z.string(),
-        allocation: z.number().min(0).max(100),
-      }),
-    ),
-  }),
-
-  // Asset class diversification
-  assetClassDiversification: z.object({
-    score: z.number().min(0).max(100),
-    numberOfAssetClasses: z.number().nonnegative(),
-    assetClasses: z.array(
-      z.object({
-        assetClass: z.enum([
-          "stock",
-          "etf",
-          "crypto",
-          "option",
-          "bond",
-          "commodity",
-        ]),
-        allocation: z.number().min(0).max(100),
-      }),
-    ),
-  }),
-
-  // Concentration risk
-  concentrationRisk: z.object({
-    topHoldingAllocation: z.number().min(0).max(100),
-    top5Allocation: z.number().min(0).max(100),
-    top10Allocation: z.number().min(0).max(100),
-    numberOfHoldings: z.number().nonnegative(),
-  }),
-
-  recommendations: z.array(z.string()),
+  top5Allocation: z.number().min(0).max(100),
+  top10Allocation: z.number().min(0).max(100),
+  /** Known sectors only; unclassified holdings are listed in `sectors`. */
+  numberOfSectors: z.number().nonnegative(),
+  sectors: z.array(SectorExposureSchema),
 });
 
-export type DiversificationScore = z.infer<typeof DiversificationScoreSchema>;
+export type ConcentrationReport = z.infer<typeof ConcentrationReportSchema>;
 
 // ============================================================================
 // CORRELATION ANALYSIS
@@ -258,140 +192,28 @@ export const CorrelationMatrixSchema = z.object({
 
 export type CorrelationMatrix = z.infer<typeof CorrelationMatrixSchema>;
 
-// ============================================================================
-// VOLATILITY ANALYSIS
-// ============================================================================
-
-/**
- * Volatility analysis and clustering metrics
- */
-export const VolatilityAnalysisSchema = z.object({
-  portfolioId: z.string().uuid(),
-  timeHorizon: TimeHorizonSchema,
-  calculatedAt: z.date(),
-
-  // Historical volatility
-  historicalVolatility: z.object({
-    daily: z.number().nonnegative(),
-    weekly: z.number().nonnegative(),
-    monthly: z.number().nonnegative(),
-    annualized: z.number().nonnegative(),
-  }),
-
-  // Implied volatility (if options data available)
-  impliedVolatility: z
-    .object({
-      average: z.number().nonnegative(),
-      vix: z.number().nonnegative().optional(), // Market volatility index
-    })
-    .optional(),
-
-  // Volatility clustering metrics
-  volatilityClustering: z.object({
-    garchEffect: z.boolean(), // Presence of GARCH effects
-    persistenceParameter: z.number().min(0).max(1),
-    meanReversion: z.number(),
-  }),
-
-  // Rolling volatility
-  rollingVolatility: z.array(
-    z.object({
-      date: z.date(),
-      volatility: z.number().nonnegative(),
-    }),
-  ),
-
-  // Volatility regime
-  currentRegime: z.enum(["low", "normal", "high", "extreme"]),
-  regimeThresholds: z.object({
-    low: z.number(),
-    normal: z.number(),
-    high: z.number(),
-  }),
-});
-
-export type VolatilityAnalysis = z.infer<typeof VolatilityAnalysisSchema>;
-
-// ============================================================================
-// REBALANCING RECOMMENDATIONS
+// EQUAL WEIGHT COMPARISON
 // ============================================================================
 
-/**
- * Trade suggestion for rebalancing
- */
-export const TradeSuggestionSchema = z.object({
-  symbol: z.string(),
-  action: z.enum(["buy", "sell", "hold"]),
-  currentAllocation: z.number().min(0).max(100),
-  targetAllocation: z.number().min(0).max(100),
-  currentShares: z.number().nonnegative(),
-  targetShares: z.number().nonnegative(),
-  sharesToTrade: z.number(), // Positive for buy, negative for sell
-  estimatedCost: z.number(),
-  priority: z.enum(["high", "medium", "low"]),
-  reason: z.string(),
-});
-
-export type TradeSuggestion = z.infer<typeof TradeSuggestionSchema>;
-
-/**
- * Rebalancing recommendation with trade suggestions
- */
-export const RebalancingRecommendationSchema = z.object({
+/** Each holding's share of the portfolio against an equal split. */
+export const EqualWeightComparisonSchema = z.object({
   portfolioId: z.string().uuid(),
   calculatedAt: z.date(),
-  targetRiskLevel: RiskLevelSchema,
-
-  // Current vs optimal allocations
-  currentAllocation: z.array(
+  totalValue: z.number().positive(),
+  equalAllocation: z.number().min(0).max(100),
+  holdings: z.array(
     z.object({
       symbol: z.string(),
-      allocation: z.number().min(0).max(100),
       value: z.number().nonnegative(),
+      allocation: z.number().min(0).max(100),
+      /** Percentage points above (or, if negative, below) an equal share. */
+      difference: z.number(),
+      differenceValue: z.number(),
     }),
   ),
-
-  targetAllocation: z.array(
-    z.object({
-      symbol: z.string(),
-      allocation: z.number().min(0).max(100),
-      value: z.number().nonnegative(),
-    }),
-  ),
-
-  // Trade suggestions
-  trades: z.array(TradeSuggestionSchema),
-
-  // Rebalancing metrics
-  totalTradingCost: z.number().nonnegative(),
-  expectedImprovement: z.object({
-    sharpeRatio: z.number(),
-    expectedReturn: z.number(),
-    volatilityReduction: z.number(),
-  }),
-
-  // Reasons for rebalancing
-  reasons: z.array(RebalanceReasonSchema),
-
-  // Drift analysis
-  driftAnalysis: z.object({
-    maxDrift: z.number().nonnegative(), // Maximum allocation drift
-    averageDrift: z.number().nonnegative(),
-    driftedHoldings: z.array(z.string()),
-  }),
-
-  // Recommendations
-  recommendations: z.array(z.string()),
-
-  metadata: z.object({
-    optimizationMethod: z.string(), // 'MPT', 'Black-Litterman', etc.
-    constraints: z.array(z.string()),
-  }),
 });
 
-export type RebalancingRecommendation = z.infer<
-  typeof RebalancingRecommendationSchema
->;
+export type EqualWeightComparison = z.infer<typeof EqualWeightComparisonSchema>;
 
 // ============================================================================
 // PORTFOLIO PERFORMANCE

@@ -15,10 +15,8 @@
  * no API source and are replaced with real stat fields the endpoint exposes
  * (best strategy, expectancy per trade, average holding time).
  *
- * NOTE: the "Log Trade" modal is left as the pre-existing (non-functional)
- * placeholder — the write path needs form inputs for the several required
- * `TradeEntry` fields (positionSize, tags, followedPlan) and a migration for
- * the drifted `trading_journal` table, so it is out of scope for this de-mock.
+ * There is no "Log Trade" control: the write path needs a migration for the
+ * drifted `trading_journal` table, so a form here could not save anything.
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -27,12 +25,8 @@ import {
   BookOpen,
   TrendingUp,
   TrendingDown,
-  Plus,
   Filter,
-  Download,
   Brain,
-  ChevronRight,
-  X,
   AlertTriangle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -175,7 +169,7 @@ function authedFetch(
 }
 
 const formatCurrency = (amount: number) => {
-  const sign = amount >= 0 ? "+" : "";
+  const sign = amount >= 0 ? "+" : "-";
   return `${sign}$${Math.abs(amount).toFixed(2)}`;
 };
 
@@ -189,7 +183,6 @@ export default function TradingJournalPage() {
   const [loading, setLoading] = useState(true);
   const [signedIn, setSignedIn] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showNewTradeModal, setShowNewTradeModal] = useState(false);
   const [filterOutcome, setFilterOutcome] = useState<TradeOutcome | "all">(
     "all",
   );
@@ -261,23 +254,10 @@ export default function TradingJournalPage() {
               </h1>
             </div>
             <p className="text-gray-600 dark:text-slate-400">
-              Track, analyze, and improve your trading performance
+              Your logged trades and how they turned out
             </p>
           </div>
 
-          <div className="flex items-center gap-3 mt-4 sm:mt-0">
-            <button className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors">
-              <Download className="w-4 h-4" />
-              Export
-            </button>
-            <button
-              onClick={() => setShowNewTradeModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              Log Trade
-            </button>
-          </div>
         </div>
 
         {loading ? (
@@ -307,7 +287,10 @@ export default function TradingJournalPage() {
             </p>
           </div>
         ) : error ? (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center shadow-sm">
+          <div
+            role="alert"
+            className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center shadow-sm"
+          >
             <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Couldn&apos;t load your journal
@@ -328,13 +311,15 @@ export default function TradingJournalPage() {
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl p-4 text-white"
+                  className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm"
                 >
-                  <p className="text-green-100 text-sm">Total P/L</p>
-                  <p className="text-2xl font-bold">
+                  <p className="text-sm text-gray-500 dark:text-slate-400">
+                    Total P/L
+                  </p>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
                     {formatCurrency(stats.totalPL)}
                   </p>
-                  <p className="text-green-200 text-sm mt-1">
+                  <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
                     {stats.totalTrades} trades
                   </p>
                 </motion.div>
@@ -444,6 +429,7 @@ export default function TradingJournalPage() {
                     <button
                       key={outcome}
                       onClick={() => setFilterOutcome(outcome)}
+                      aria-pressed={filterOutcome === outcome}
                       className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${filterOutcome === outcome ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
                     >
                       {outcome === "all"
@@ -459,28 +445,25 @@ export default function TradingJournalPage() {
             {filteredTrades.length === 0 ? (
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-12 text-center">
                 <BookOpen className="w-12 h-12 text-gray-400 dark:text-slate-500 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
                   {trades.length === 0
                     ? "No trades logged yet"
                     : "No trades match this filter"}
-                </h3>
-                <p className="text-gray-500 dark:text-slate-400 mb-4">
+                </h2>
+                <p className="text-gray-500 dark:text-slate-400">
                   {trades.length === 0
-                    ? "Log your first trade to start tracking your performance."
+                    ? "Adding trades by hand is not available yet. Trades saved to your journal will appear here."
                     : "Try a different outcome filter."}
                 </p>
-                {trades.length === 0 && (
-                  <button
-                    onClick={() => setShowNewTradeModal(true)}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
-                  >
-                    Log Trade
-                  </button>
-                )}
               </div>
             ) : (
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm overflow-hidden">
-                <div className="overflow-x-auto">
+                <div
+                  className="overflow-x-auto"
+                  role="region"
+                  aria-label="Logged trades"
+                  tabIndex={0}
+                >
                   <table className="w-full">
                     <thead>
                       <tr className="bg-gray-50 dark:bg-slate-700/50 text-left text-sm text-gray-500 dark:text-slate-400">
@@ -491,7 +474,6 @@ export default function TradingJournalPage() {
                         <th className="px-6 py-4 font-medium">Exit</th>
                         <th className="px-6 py-4 font-medium">P/L</th>
                         <th className="px-6 py-4 font-medium">Strategy</th>
-                        <th className="px-6 py-4 font-medium"></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -552,11 +534,6 @@ export default function TradingJournalPage() {
                               </span>
                             )}
                           </td>
-                          <td className="px-6 py-4">
-                            <button className="text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-200">
-                              <ChevronRight className="w-5 h-5" />
-                            </button>
-                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -567,114 +544,6 @@ export default function TradingJournalPage() {
           </>
         )}
 
-        {/* New Trade Modal (pre-existing placeholder — write path not yet wired) */}
-        {showNewTradeModal && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-md w-full p-6"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Log New Trade
-                </h2>
-                <button
-                  onClick={() => setShowNewTradeModal(false)}
-                  className="text-gray-400 hover:text-gray-600 dark:text-slate-300"
-                  aria-label="Close modal"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Symbol
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="AAPL"
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Direction
-                    </label>
-                    <select className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white">
-                      <option value="long">Long</option>
-                      <option value="short">Short</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Entry Price
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="0.00"
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Quantity
-                    </label>
-                    <input
-                      type="number"
-                      placeholder="0"
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                    Strategy
-                  </label>
-                  <select className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white">
-                    <option value="">Select strategy...</option>
-                    <option value="breakout">Breakout</option>
-                    <option value="trend">Trend Follow</option>
-                    <option value="momentum">Momentum</option>
-                    <option value="mean_reversion">Mean Reversion</option>
-                    <option value="scalp">Scalp</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                    Entry Reason
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Why did you enter this trade?"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white resize-none"
-                  />
-                </div>
-
-                <div className="flex gap-3 pt-4">
-                  <button
-                    onClick={() => setShowNewTradeModal(false)}
-                    className="flex-1 px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-slate-700"
-                  >
-                    Cancel
-                  </button>
-                  <button className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700">
-                    Log Trade
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
       </div>
     </div>
   );

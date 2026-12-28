@@ -23,6 +23,8 @@ import {
   type ChartType,
   type Timeframe,
 } from "./TradingChart";
+import { LoadError } from "@/components/financial/LoadStates";
+import { fetchJson } from "@/components/financial/useLoad";
 import type { OHLCV } from "@/lib/trading/charts/technical-indicators";
 
 // ============================================================================
@@ -57,7 +59,6 @@ const TIMEFRAMES: { value: Timeframe; label: string; shortLabel: string }[] = [
   { value: "5m", label: "5 Minutes", shortLabel: "5m" },
   { value: "15m", label: "15 Minutes", shortLabel: "15m" },
   { value: "1h", label: "1 Hour", shortLabel: "1H" },
-  { value: "4h", label: "4 Hours", shortLabel: "4H" },
   { value: "1d", label: "1 Day", shortLabel: "1D" },
   { value: "1w", label: "1 Week", shortLabel: "1W" },
   { value: "1M", label: "1 Month", shortLabel: "1M" },
@@ -80,53 +81,39 @@ const INDICATOR_OPTIONS = [
 ];
 
 // ============================================================================
-// MOCK DATA (Replace with real market data service)
+// PRICE HISTORY
 // ============================================================================
 
-function generateMockData(
-  symbol: string,
-  timeframe: Timeframe,
-  bars: number = 200,
-): OHLCV[] {
-  const data: OHLCV[] = [];
-  const now = Date.now();
-  const intervalMs = getIntervalMs(timeframe);
+/** Query for each timeframe the history route can serve. It has no 4-hour bar. */
+const HISTORY_QUERY: Partial<
+  Record<Timeframe, { interval: string; days: number }>
+> = {
+  "1m": { interval: "1MIN", days: 1 },
+  "5m": { interval: "5MIN", days: 5 },
+  "15m": { interval: "15MIN", days: 10 },
+  "1h": { interval: "1HOUR", days: 30 },
+  "1d": { interval: "1DAY", days: 300 },
+  "1w": { interval: "1WEEK", days: 1095 },
+  "1M": { interval: "1MONTH", days: 1825 },
+};
 
-  let price = symbol.includes("BTC")
-    ? 45000
-    : symbol.includes("ETH")
-      ? 2500
-      : 150;
-  const volatility = price * 0.02;
-
-  for (let i = bars - 1; i >= 0; i--) {
-    const timestamp = now - i * intervalMs;
-    const change = (Math.random() - 0.5) * volatility;
-    const open = price;
-    const close = price + change;
-    const high = Math.max(open, close) + Math.random() * volatility * 0.5;
-    const low = Math.min(open, close) - Math.random() * volatility * 0.5;
-    const volume = Math.floor(Math.random() * 1000000) + 100000;
-
-    data.push({ timestamp, open, high, low, close, volume });
-    price = close;
-  }
-
-  return data;
+interface HistoryResponse {
+  data?: { data?: (Omit<OHLCV, "timestamp"> & { timestamp: string })[] };
 }
 
-function getIntervalMs(timeframe: Timeframe): number {
-  const intervals: Record<Timeframe, number> = {
-    "1m": 60000,
-    "5m": 300000,
-    "15m": 900000,
-    "1h": 3600000,
-    "4h": 14400000,
-    "1d": 86400000,
-    "1w": 604800000,
-    "1M": 2592000000,
-  };
-  return intervals[timeframe];
+async function loadHistory(
+  symbol: string,
+  timeframe: Timeframe,
+): Promise<OHLCV[]> {
+  const query = HISTORY_QUERY[timeframe];
+  if (!query) throw new Error(`No price history for ${timeframe}`);
+  const body = await fetchJson<HistoryResponse>(
+    `/api/investments/historical/${encodeURIComponent(symbol)}?interval=${query.interval}&limit=${query.days}`,
+  );
+  return (body.data?.data ?? []).map((bar) => ({
+    ...bar,
+    timestamp: new Date(bar.timestamp).getTime(),
+  }));
 }
 
 // ============================================================================
@@ -147,6 +134,8 @@ export function TradingChartContainer({
   const [chartType, setChartType] = useState<ChartType>("candlestick");
   const [data, setData] = useState<OHLCV[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [crosshairInfo, setCrosshairInfo] = useState<CrosshairInfo | null>(
     null,
   );
@@ -169,13 +158,29 @@ export function TradingChartContainer({
 
   // Fetch data when symbol or timeframe changes
   useEffect(() => {
+    let current = true;
     setLoading(true);
-    // In production, fetch from market data service
-    const mockData = generateMockData(symbol, timeframe, 300);
-    setData(mockData);
-    setLoading(false);
+    setFailed(false);
+    setData([]);
+    loadHistory(symbol, timeframe)
+      .then((bars) => {
+        if (current) setData(bars);
+      })
+      .catch((error: unknown) => {
+        console.error(`Failed to load prices for ${symbol}:`, error);
+        if (current) setFailed(true);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [symbol, timeframe, attempt]);
+
+  useEffect(() => {
     onSymbolChange?.(symbol);
-  }, [symbol, timeframe, onSymbolChange]);
+  }, [symbol, onSymbolChange]);
 
   // Toggle indicator
   const toggleIndicator = useCallback(
@@ -254,6 +259,7 @@ export function TradingChartContainer({
                     setSymbolSearch(e.target.value.toUpperCase())
                   }
                   placeholder="Search symbol..."
+                  aria-label="Search symbol"
                   className="w-full px-3 py-2 bg-gray-700 text-white border-b border-gray-600 rounded-t-lg focus:outline-none"
                   autoFocus
                 />
@@ -266,8 +272,6 @@ export function TradingChartContainer({
                     "TSLA",
                     "NVDA",
                     "META",
-                    "BTC-USD",
-                    "ETH-USD",
                   ]
                     .filter((s) => s.includes(symbolSearch))
                     .map((s) => (
@@ -378,6 +382,8 @@ export function TradingChartContainer({
                     : "text-gray-400 dark:text-slate-500 hover:text-white hover:bg-gray-700"
                 }`}
                 title={ct.label}
+                aria-label={ct.label}
+                aria-pressed={chartType === ct.value}
               >
                 <Icon name={ct.icon} className="w-4 h-4" />
               </button>
@@ -450,7 +456,10 @@ export function TradingChartContainer({
       {/* Chart */}
       <div className="relative">
         {loading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80 z-10">
+          <div
+            role="status"
+            className="absolute inset-0 flex items-center justify-center bg-gray-900/80 z-10"
+          >
             <div className="flex items-center gap-3">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
               <span className="text-gray-400 dark:text-slate-500">
@@ -458,6 +467,16 @@ export function TradingChartContainer({
               </span>
             </div>
           </div>
+        )}
+
+        {failed && (
+          <LoadError
+            message={`We could not load prices for ${symbol}.`}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        )}
+        {!loading && !failed && data.length === 0 && (
+          <p className="p-6 text-gray-300">No prices found for {symbol}.</p>
         )}
 
         <TradingChart
@@ -474,7 +493,8 @@ export function TradingChartContainer({
         />
       </div>
 
-      {/* Quick Trade Panel */}
+      {/* Quick trade: only with a handler and a real price to send it */}
+      {onTradeExecute && currentPriceInfo && (
       <div className="flex items-center justify-between px-4 py-3 bg-gray-800 border-t border-gray-700">
         <div className="flex items-center gap-2 text-sm text-gray-400 dark:text-slate-500">
           <span>Quick Trade:</span>
@@ -483,6 +503,7 @@ export function TradingChartContainer({
           <input
             type="number"
             placeholder="Qty"
+            aria-label="Quantity"
             className="w-20 px-2 py-1.5 text-sm bg-gray-700 text-white rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
             defaultValue={100}
           />
@@ -514,6 +535,7 @@ export function TradingChartContainer({
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }

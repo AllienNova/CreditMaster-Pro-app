@@ -5,12 +5,11 @@ import { motion } from "framer-motion";
 import {
   DollarSign,
   Calendar,
-  PieChart,
-  Download,
   RefreshCw,
   AlertCircle,
   Loader2,
 } from "lucide-react";
+import { toCalendarDate } from "@/components/financial/calendarDate";
 
 type DividendFrequency =
   | "monthly"
@@ -47,7 +46,7 @@ const formatCurrency = (amount: number) => {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return "N/A";
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  return toCalendarDate(dateStr).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -67,10 +66,6 @@ export default function DividendTrackingPage() {
   const [data, setData] = useState<DividendData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "holdings" | "calendar"
-  >("holdings");
-
   const fetchDividends = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -105,7 +100,10 @@ export default function DividendTrackingPage() {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-center py-24">
+          <div
+            role="status"
+            className="flex items-center justify-center py-24"
+          >
             <Loader2 className="w-8 h-8 text-green-600 animate-spin" />
             <span className="ml-3 text-gray-600 dark:text-slate-400">
               Loading dividend data...
@@ -120,11 +118,14 @@ export default function DividendTrackingPage() {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-center justify-center py-24">
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center py-24"
+          >
             <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Failed to load dividends
-            </h2>
+            </h1>
             <p className="text-gray-500 dark:text-slate-400 mb-4">{error}</p>
             <button
               onClick={fetchDividends}
@@ -187,10 +188,6 @@ export default function DividendTrackingPage() {
           </div>
 
           <div className="flex items-center gap-3 mt-4 sm:mt-0">
-            <button className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors">
-              <Download className="w-4 h-4" />
-              Export
-            </button>
             <button
               onClick={fetchDividends}
               className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors"
@@ -206,13 +203,15 @@ export default function DividendTrackingPage() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl p-4 text-white"
+            className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm"
           >
-            <p className="text-green-100 text-sm">Annual Income</p>
-            <p className="text-2xl font-bold">
+            <p className="text-sm text-gray-500 dark:text-slate-400">
+              Annual Income
+            </p>
+            <p className="text-2xl font-bold text-gray-900 dark:text-white">
               {formatCurrency(data.totalAnnualIncome)}
             </p>
-            <p className="text-green-200 text-sm mt-1">
+            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
               {formatCurrency(monthlyIncome)}/month
             </p>
           </motion.div>
@@ -289,29 +288,16 @@ export default function DividendTrackingPage() {
           </div>
         )}
 
-        {/* Tabs */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm">
-          <div className="border-b border-gray-200 dark:border-slate-700">
-            <div className="flex">
-              {[
-                { id: "holdings" as const, label: "Holdings", icon: PieChart },
-                { id: "calendar" as const, label: "Calendar", icon: Calendar },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-6 py-4 font-medium transition-colors border-b-2 ${activeTab === tab.id ? "border-green-500 text-green-600" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-slate-200 dark:hover:text-gray-300"}`}
-                >
-                  <tab.icon className="w-4 h-4" />
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-6">
-            {activeTab === "holdings" && (
-              <div className="overflow-x-auto">
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Holdings
+          </h2>
+          <div
+            className="overflow-x-auto"
+            role="region"
+            aria-label="Dividend holdings"
+            tabIndex={0}
+          >
                 <table className="w-full">
                   <thead>
                     <tr className="text-left text-sm text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-slate-700">
@@ -373,20 +359,6 @@ export default function DividendTrackingPage() {
                     </tr>
                   </tfoot>
                 </table>
-              </div>
-            )}
-
-            {activeTab === "calendar" && (
-              <div className="text-center py-12">
-                <Calendar className="w-12 h-12 text-gray-400 dark:text-slate-500 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                  Dividend Calendar
-                </h3>
-                <p className="text-gray-500 dark:text-slate-400">
-                  View your dividend payment schedule in calendar format
-                </p>
-              </div>
-            )}
           </div>
         </div>
       </div>

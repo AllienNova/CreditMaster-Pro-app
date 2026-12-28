@@ -3,18 +3,20 @@
  *
  * Tests the full portfolio analytics pipeline:
  * - Risk metrics calculation (VaR, CVaR, Sharpe, Sortino, Calmar)
- * - Diversification scoring across sectors, geography, asset classes
+ * - Concentration by holding and sector
  * - Correlation matrix analysis for holdings
- * - Volatility analysis with regime detection
- * - Rebalancing recommendations via MPT
+ * - Comparison with equal shares
  * - Performance attribution and benchmark comparison
  * - Cache integration (hit/miss)
  * - Error handling (missing portfolio, empty holdings)
  */
 
-import { PortfolioAnalytics } from "../portfolio-analytics";
+import {
+  InsufficientPriceDataError,
+  PortfolioAnalytics,
+} from "../portfolio-analytics";
 import { AssetType, TimeInterval } from "../types/market-data.types";
-import { RiskLevel, SectorType } from "../types/advanced-analytics.types";
+import { SectorType } from "../types/advanced-analytics.types";
 
 // Mock ALL external dependencies with inline factories (no const refs in jest.mock)
 jest.mock("../market-data-service", () => ({
@@ -252,7 +254,7 @@ describe("PortfolioAnalytics Pipeline", () => {
       await analytics.calculateRiskMetrics("portfolio-001", "1Y");
 
       expect(redisCache.set).toHaveBeenCalledWith(
-        "risk-metrics:portfolio-001:1Y",
+        "portfolio-analytics:risk:user-001:portfolio-001:1Y",
         expect.objectContaining({ portfolioId: "portfolio-001" }),
         1800,
       );
@@ -294,7 +296,8 @@ describe("PortfolioAnalytics Pipeline", () => {
         "3M",
       );
       expect(metrics3M.timeHorizon).toBe("3M");
-      expect(metrics3M.valueAtRisk.timeHorizonDays).toBe(90);
+      // A one-day loss whatever the history length.
+      expect(metrics3M.valueAtRisk.timeHorizonDays).toBe(1);
     });
   });
 
@@ -302,84 +305,56 @@ describe("PortfolioAnalytics Pipeline", () => {
   // DIVERSIFICATION SCORING
   // ==========================================================================
 
-  describe("getDiversificationScore", () => {
-    it("should calculate diversification score for a multi-holding portfolio", async () => {
-      const score = await analytics.getDiversificationScore("portfolio-001");
-
-      expect(score.portfolioId).toBe("portfolio-001");
-      expect(score.calculatedAt).toBeInstanceOf(Date);
-
-      // Overall score 0-100
-      expect(score.overallScore).toBeGreaterThanOrEqual(0);
-      expect(score.overallScore).toBeLessThanOrEqual(100);
-
-      // Sector diversification
-      expect(score.sectorDiversification.score).toBeGreaterThanOrEqual(0);
-      expect(score.sectorDiversification.numberOfSectors).toBeGreaterThan(0);
-      expect(
-        score.sectorDiversification.herfindahlIndex,
-      ).toBeGreaterThanOrEqual(0);
-      expect(score.sectorDiversification.herfindahlIndex).toBeLessThanOrEqual(
-        1,
-      );
-
-      // Geographic diversification (simplified to 65 in current impl)
-      expect(score.geographicDiversification.score).toBe(65);
-
-      // Asset class diversification (simplified to 50 in current impl)
-      expect(score.assetClassDiversification.score).toBe(50);
-
-      // Concentration risk
-      expect(score.concentrationRisk.numberOfHoldings).toBe(3);
-      expect(score.concentrationRisk.top5Allocation).toBeLessThanOrEqual(100);
-
-      // Recommendations
-      expect(score.recommendations.length).toBeGreaterThan(0);
+  describe("getConcentration", () => {
+    const holding = (symbol: string, currentValue: number, sector?: string) => ({
+      ...createMockHoldings(1)[0],
+      symbol,
+      currentValue,
+      sector,
     });
 
-    it("should return cached diversification score when available", async () => {
-      const cached = {
-        portfolioId: "portfolio-001",
-        overallScore: 75,
-        cached: true,
-      };
-      (redisCache.get as jest.Mock).mockResolvedValue(cached);
+    it("reports the real shares, largest first", async () => {
+      (portfolioService.getHoldings as jest.Mock).mockResolvedValue([
+        holding("AAA", 1000, "Healthcare"),
+        holding("BBB", 3000, "Energy"),
+      ]);
 
-      const result = await analytics.getDiversificationScore("portfolio-001");
+      const report = await analytics.getConcentration("portfolio-001");
 
-      expect(result).toEqual(cached);
-      expect(portfolioService.getHoldings).not.toHaveBeenCalled();
+      expect(report.largestHolding).toEqual({ symbol: "BBB", allocation: 75 });
+      expect(report.numberOfHoldings).toBe(2);
+      expect(report.numberOfSectors).toBe(2);
+      expect(report.top5Allocation).toBe(100);
+      expect(report).not.toHaveProperty("overallScore");
     });
 
-    it("should throw when portfolio has no holdings", async () => {
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue([]);
+    it("does not guess a sector for a ticker it doesn't know", async () => {
+      (portfolioService.getHoldings as jest.Mock).mockResolvedValue([
+        holding("UNKNOWN_TICKER", 1000),
+      ]);
+
+      const report = await analytics.getConcentration("portfolio-001");
+
+      expect(report.sectors.map((s) => s.sector)).toEqual([
+        SectorType.UNCLASSIFIED,
+      ]);
+      expect(report.numberOfSectors).toBe(0);
+    });
+
+    it("refuses holdings with no value instead of dividing by zero", async () => {
+      (portfolioService.getHoldings as jest.Mock).mockResolvedValue([
+        holding("AAA", 0),
+      ]);
 
       await expect(
-        analytics.getDiversificationScore("portfolio-001"),
-      ).rejects.toThrow("Portfolio portfolio-001 has no holdings");
+        analytics.getConcentration("portfolio-001"),
+      ).rejects.toBeInstanceOf(InsufficientPriceDataError);
     });
 
-    it("should suggest diversifying for concentrated portfolios", async () => {
-      // Single holding = high concentration
-      const singleHolding = [createMockHoldings(1)[0]];
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(
-        singleHolding,
-      );
-
-      const score = await analytics.getDiversificationScore("portfolio-001");
-
-      // With 1 sector and HHI = 1.0, score should be low
-      expect(score.sectorDiversification.herfindahlIndex).toBe(1);
-      expect(score.concentrationRisk.numberOfHoldings).toBe(1);
-    });
-
-    it("should cache diversification score after computation", async () => {
-      await analytics.getDiversificationScore("portfolio-001");
-
-      expect(redisCache.set).toHaveBeenCalledWith(
-        "diversification:portfolio-001",
-        expect.objectContaining({ portfolioId: "portfolio-001" }),
-        1800,
+    it("throws when the portfolio has no holdings", async () => {
+      (portfolioService.getHoldings as jest.Mock).mockResolvedValue([]);
+      await expect(analytics.getConcentration("portfolio-001")).rejects.toThrow(
+        "Portfolio portfolio-001 has no holdings",
       );
     });
   });
@@ -477,72 +452,6 @@ describe("PortfolioAnalytics Pipeline", () => {
   });
 
   // ==========================================================================
-  // VOLATILITY ANALYSIS
-  // ==========================================================================
-
-  describe("getVolatilityAnalysis", () => {
-    it("should compute volatility analysis with regime detection", async () => {
-      const vol = await analytics.getVolatilityAnalysis("portfolio-001", "1Y");
-
-      expect(vol.portfolioId).toBe("portfolio-001");
-      expect(vol.timeHorizon).toBe("1Y");
-
-      // Historical volatility at different frequencies
-      expect(vol.historicalVolatility.daily).toBeGreaterThanOrEqual(0);
-      expect(vol.historicalVolatility.weekly).toBeGreaterThanOrEqual(
-        vol.historicalVolatility.daily,
-      );
-      expect(vol.historicalVolatility.monthly).toBeGreaterThanOrEqual(
-        vol.historicalVolatility.weekly,
-      );
-      expect(vol.historicalVolatility.annualized).toBeGreaterThanOrEqual(
-        vol.historicalVolatility.monthly,
-      );
-
-      // Rolling volatility
-      expect(vol.rollingVolatility.length).toBeGreaterThan(0);
-
-      // Volatility regime should be one of the valid values
-      expect(["low", "normal", "high", "extreme"]).toContain(vol.currentRegime);
-
-      // Regime thresholds should be ordered
-      expect(vol.regimeThresholds.high).toBeGreaterThanOrEqual(
-        vol.regimeThresholds.normal,
-      );
-      expect(vol.regimeThresholds.normal).toBeGreaterThanOrEqual(
-        vol.regimeThresholds.low,
-      );
-
-      // Clustering info (simplified as hardcoded)
-      expect(vol.volatilityClustering.garchEffect).toBe(true);
-      expect(vol.volatilityClustering.persistenceParameter).toBe(0.85);
-    });
-
-    it("should return cached volatility analysis when available", async () => {
-      const cached = { portfolioId: "portfolio-001", cached: true };
-      (redisCache.get as jest.Mock).mockResolvedValue(cached);
-
-      const result = await analytics.getVolatilityAnalysis(
-        "portfolio-001",
-        "1Y",
-      );
-
-      expect(result).toEqual(cached);
-      expect(portfolioService.getHoldings).not.toHaveBeenCalled();
-    });
-
-    it("should cache volatility analysis after computation", async () => {
-      await analytics.getVolatilityAnalysis("portfolio-001", "1Y");
-
-      expect(redisCache.set).toHaveBeenCalledWith(
-        "volatility:portfolio-001:1Y",
-        expect.objectContaining({ portfolioId: "portfolio-001" }),
-        1800,
-      );
-    });
-  });
-
-  // ==========================================================================
   // SECTOR EXPOSURE
   // ==========================================================================
 
@@ -579,94 +488,33 @@ describe("PortfolioAnalytics Pipeline", () => {
   // REBALANCING SUGGESTIONS
   // ==========================================================================
 
-  describe("suggestRebalancing", () => {
-    it("should generate rebalancing recommendations", async () => {
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.MODERATE,
-      );
+  describe("compareToEqualWeights", () => {
+    it("measures each holding against an equal share", async () => {
+      const [first, second] = createMockHoldings(2);
+      (portfolioService.getHoldings as jest.Mock).mockResolvedValue([
+        { ...first, currentValue: 2500 },
+        { ...second, currentValue: 7500 },
+      ]);
 
-      expect(rec.portfolioId).toBe("portfolio-001");
-      expect(rec.targetRiskLevel).toBe(RiskLevel.MODERATE);
-      expect(rec.calculatedAt).toBeInstanceOf(Date);
+      const comparison = await analytics.compareToEqualWeights("portfolio-001");
 
-      // Current allocations should match holding count
-      expect(rec.currentAllocation.length).toBe(3);
-
-      // Target allocations should sum to ~100
-      const targetSum = rec.targetAllocation.reduce(
-        (s, a) => s + a.allocation,
-        0,
-      );
-      expect(targetSum).toBeCloseTo(100, 0);
-
-      // Trades should be generated
-      expect(rec.trades.length).toBeGreaterThan(0);
-
-      for (const trade of rec.trades) {
-        expect(["buy", "sell", "hold"]).toContain(trade.action);
-        expect(["high", "medium", "low"]).toContain(trade.priority);
-        expect(typeof trade.estimatedCost).toBe("number");
-      }
-
-      // Drift analysis
-      expect(rec.driftAnalysis.maxDrift).toBeGreaterThanOrEqual(0);
-      expect(typeof rec.driftAnalysis.averageDrift).toBe("number");
-
-      // Metadata
-      expect(rec.metadata.optimizationMethod).toBe("Modern Portfolio Theory");
-    });
-
-    it("should throw when portfolio not found", async () => {
-      (portfolioService.getPortfolio as jest.Mock).mockResolvedValue(null);
-
-      await expect(analytics.suggestRebalancing("nonexistent")).rejects.toThrow(
-        "Portfolio nonexistent not found",
-      );
-    });
-
-    it("should return cached recommendations when available", async () => {
-      const cached = { portfolioId: "portfolio-001", cached: true };
-      (redisCache.get as jest.Mock).mockResolvedValue(cached);
-
-      const result = await analytics.suggestRebalancing("portfolio-001");
-
-      expect(result).toEqual(cached);
-      expect(portfolioService.getHoldings).not.toHaveBeenCalled();
-    });
-
-    it("should flag drifted holdings exceeding 5% threshold", async () => {
-      // Create holdings with very unequal allocations to trigger drift
-      const unequalHoldings = [
-        { ...createMockHoldings(3)[0], currentValue: 80000 },
-        { ...createMockHoldings(3)[1], currentValue: 15000 },
-        { ...createMockHoldings(3)[2], currentValue: 5000 },
-      ];
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(
-        unequalHoldings,
-      );
-
-      const portfolio = {
-        ...mockPortfolio,
-        totalValue: 100000,
-        holdings: unequalHoldings,
-      };
-      (portfolioService.getPortfolio as jest.Mock).mockResolvedValue(portfolio);
-
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.MODERATE,
-      );
-
-      // With equal target allocation (~33%) and 80% current allocation,
-      // at least one holding should be flagged as drifted
-      expect(rec.driftAnalysis.driftedHoldings.length).toBeGreaterThan(0);
-    });
-
-    it("should use default MODERATE risk level when not specified", async () => {
-      const rec = await analytics.suggestRebalancing("portfolio-001");
-
-      expect(rec.targetRiskLevel).toBe(RiskLevel.MODERATE);
+      expect(comparison.equalAllocation).toBe(50);
+      expect(comparison.holdings).toEqual([
+        {
+          symbol: second.symbol,
+          value: 7500,
+          allocation: 75,
+          difference: 25,
+          differenceValue: 2500,
+        },
+        {
+          symbol: first.symbol,
+          value: 2500,
+          allocation: 25,
+          difference: -25,
+          differenceValue: -2500,
+        },
+      ]);
     });
   });
 
@@ -719,7 +567,8 @@ describe("PortfolioAnalytics Pipeline", () => {
       // Metadata
       expect(perf.metadata.startDate).toBeInstanceOf(Date);
       expect(perf.metadata.endDate).toBeInstanceOf(Date);
-      expect(perf.metadata.tradingDays).toBe(252);
+      // 60 prices give 59 daily returns.
+      expect(perf.metadata.tradingDays).toBe(59);
     });
 
     it("should include benchmark comparison when benchmark is provided", async () => {
@@ -757,7 +606,7 @@ describe("PortfolioAnalytics Pipeline", () => {
       await analytics.getPortfolioPerformance("portfolio-001", "SPY", "1Y");
 
       expect(redisCache.set).toHaveBeenCalledWith(
-        "performance:portfolio-001:SPY:1Y",
+        "portfolio-analytics:performance:user-001:portfolio-001:SPY:1Y",
         expect.objectContaining({ portfolioId: "portfolio-001" }),
         1800,
       );
@@ -767,7 +616,7 @@ describe("PortfolioAnalytics Pipeline", () => {
       await analytics.getPortfolioPerformance("portfolio-001", undefined, "3M");
 
       expect(redisCache.set).toHaveBeenCalledWith(
-        "performance:portfolio-001:none:3M",
+        "portfolio-analytics:performance:user-001:portfolio-001:none:3M",
         expect.anything(),
         1800,
       );
@@ -777,6 +626,44 @@ describe("PortfolioAnalytics Pipeline", () => {
   // ==========================================================================
   // EDGE CASES & ERROR HANDLING
   // ==========================================================================
+
+  describe("one person's cached figures", () => {
+    it.each([
+      ["risk", (a: PortfolioAnalytics) => a.calculateRiskMetrics("portfolio-001")],
+      ["concentration", (a: PortfolioAnalytics) => a.getConcentration("portfolio-001")],
+      ["correlation", (a: PortfolioAnalytics) => a.getCorrelationMatrix("portfolio-001")],
+      ["performance", (a: PortfolioAnalytics) => a.getPortfolioPerformance("portfolio-001")],
+      ["equal shares", (a: PortfolioAnalytics) => a.compareToEqualWeights("portfolio-001")],
+    ])("are never read by another account: %s", async (_name, run) => {
+      const store = new Map<string, unknown>();
+      (redisCache.get as jest.Mock).mockImplementation(async (key: string) => store.get(key) ?? null);
+      (redisCache.set as jest.Mock).mockImplementation(async (key: string, value: unknown) => {
+        store.set(key, value);
+      });
+      await run(analytics);
+      expect(store.size).toBeGreaterThan(0);
+
+      // The other account owns no holdings in this portfolio.
+      (portfolioService.getPortfolio as jest.Mock).mockResolvedValue(null);
+      (portfolioService.getHoldings as jest.Mock).mockResolvedValue([]);
+      await expect(run(new PortfolioAnalytics("user-002"))).rejects.toThrow();
+    });
+  });
+
+  it("lines up histories of different length at the most recent day", async () => {
+    const full = createMockHistoryData(60);
+    (marketDataService.getHistory as jest.Mock).mockImplementation(
+      async (symbol: string) =>
+        symbol === "GOOGL" ? { ...full, data: full.data.slice(-20) } : full,
+    );
+
+    const matrix = await analytics.getCorrelationMatrix("portfolio-001", "1Y");
+
+    // The same prices over the days they share, so they moved together exactly.
+    for (const pair of matrix.correlations) {
+      expect(pair.correlation).toBeCloseTo(1, 6);
+    }
+  });
 
   describe("Edge Cases", () => {
     it("should reject when every holding is missing historical data", async () => {
@@ -788,7 +675,7 @@ describe("PortfolioAnalytics Pipeline", () => {
       await expect(
         analytics.calculateRiskMetrics("portfolio-001", "1Y"),
       ).rejects.toThrow(
-        "Insufficient historical data for portfolio returns: AAPL requires at least two price observations",
+        "There is not enough price history for AAPL.",
       );
     });
 
@@ -796,49 +683,29 @@ describe("PortfolioAnalytics Pipeline", () => {
       await analytics.calculateRiskMetrics("portfolio-001", "1M");
 
       expect(redisCache.get).toHaveBeenCalledWith(
-        "risk-metrics:portfolio-001:1M",
+        "portfolio-analytics:risk:user-001:portfolio-001:1M",
       );
       expect(redisCache.set).toHaveBeenCalledWith(
-        "risk-metrics:portfolio-001:1M",
+        "portfolio-analytics:risk:user-001:portfolio-001:1M",
         expect.anything(),
         1800,
       );
     });
 
-    it("should correctly map time horizons to days", async () => {
-      // We test this indirectly through the VaR timeHorizonDays
-      const metrics1M = await analytics.calculateRiskMetrics(
-        "portfolio-001",
-        "1M",
+    it.each([
+      ["1M", 30],
+      ["6M", 182],
+      ["1Y", 365],
+    ] as const)("asks for %s as %i calendar days", async (horizon, days) => {
+      await analytics.calculateRiskMetrics("portfolio-001", horizon);
+      expect(marketDataService.getHistory).toHaveBeenCalledWith(
+        "SPY",
+        AssetType.STOCK,
+        TimeInterval.ONE_DAY,
+        days,
       );
-      expect(metrics1M.valueAtRisk.timeHorizonDays).toBe(30);
-
-      // Reset mock for next call
-      (redisCache.get as jest.Mock).mockResolvedValue(null);
-
-      const metrics6M = await analytics.calculateRiskMetrics(
-        "portfolio-001",
-        "6M",
-      );
-      expect(metrics6M.valueAtRisk.timeHorizonDays).toBe(180);
     });
 
-    it("should handle getSectorExposure for unknown symbols defaulting to TECHNOLOGY", async () => {
-      const holdingsWithUnknown = [
-        {
-          ...createMockHoldings(1)[0],
-          symbol: "UNKNOWN_TICKER",
-        },
-      ];
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(
-        holdingsWithUnknown,
-      );
-
-      const exposures = await analytics.getSectorExposure("portfolio-001");
-
-      // Unknown ticker defaults to TECHNOLOGY
-      expect(exposures[0].sector).toBe(SectorType.TECHNOLOGY);
-    });
   });
 
   // ==========================================================================
@@ -851,7 +718,7 @@ describe("PortfolioAnalytics Pipeline", () => {
       const metrics = await analytics.calculateRiskMetrics("portfolio-001");
 
       expect(metrics.timeHorizon).toBe("1Y");
-      expect(metrics.valueAtRisk.timeHorizonDays).toBe(252);
+      expect(metrics.valueAtRisk.timeHorizonDays).toBe(1);
     });
 
     it("should use default timeHorizon 1Y for getCorrelationMatrix", async () => {
@@ -861,409 +728,14 @@ describe("PortfolioAnalytics Pipeline", () => {
       expect(matrix.timeHorizon).toBe("1Y");
     });
 
-    it("should use default timeHorizon 1Y for getVolatilityAnalysis", async () => {
-      // Call without specifying timeHorizon — covers line 359 default-arg branch
-      const vol = await analytics.getVolatilityAnalysis("portfolio-001");
-
-      expect(vol.timeHorizon).toBe("1Y");
-    });
 
     it("should use default timeHorizon 1Y for getPortfolioPerformance", async () => {
       // Call without specifying timeHorizon — covers line 560 default-arg branch
       const perf = await analytics.getPortfolioPerformance("portfolio-001");
 
       expect(perf.timeHorizon).toBe("1Y");
-      expect(perf.metadata.tradingDays).toBe(252);
-    });
-  });
-
-  // ==========================================================================
-  // DIVERSIFICATION RECOMMENDATION BRANCHES
-  // ==========================================================================
-
-  describe("Diversification Recommendation Branches", () => {
-    it('should recommend "Good diversification" when overallScore >= 50', async () => {
-      // Use 8 holdings across many sectors to get a high diversification score
-      const largeHoldings = createMockHoldings(8);
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(
-        largeHoldings,
-      );
-
-      const score = await analytics.getDiversificationScore("portfolio-001");
-
-      // With 8 holdings across multiple sectors, score should be >= 50
-      // Covers line 237 cond-expr arm 1: 'Good diversification'
-      const hasGood = score.recommendations.some(
-        (r: string) => r === "Good diversification",
-      );
-      // If overallScore >= 50, recommendation should say 'Good diversification'
-      if (score.overallScore >= 50) {
-        expect(hasGood).toBe(true);
-      }
-    });
-
-    it('should recommend "Concentration risk is manageable" when top5 <= 50%', async () => {
-      // Use 8 equally-sized holdings so top5 concentration is < 65%
-      const equalHoldings = createMockHoldings(8).map((h) => ({
-        ...h,
-        currentValue: 10000,
-      }));
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(
-        equalHoldings,
-      );
-
-      const score = await analytics.getDiversificationScore("portfolio-001");
-
-      // 5 out of 8 holdings = 62.5% which is >50, but let's check what we get
-      // Covers line 238 cond-expr arm 1: 'Concentration risk is manageable'
-      const hasManageable = score.recommendations.some(
-        (r: string) => r === "Concentration risk is manageable",
-      );
-      // top5 = 5/8 * 100 = 62.5%, so we need more holdings to get < 50%
-      // With 8 equal holdings, top5 is 62.5% — still > 50%
-      // Use 12 or more, but our factory only has 8 symbols.
-      // Let's just verify the recommendation logic runs and check the value
-      expect(score.concentrationRisk.top5Allocation).toBeGreaterThan(0);
-    });
-
-    it("should recommend manageable concentration for many small holdings", async () => {
-      // Create enough holdings so top5 < 50%
-      const manyHoldings = [];
-      for (let i = 0; i < 12; i++) {
-        manyHoldings.push({
-          id: `holding-${i}`,
-          symbol: `SYM${i}`,
-          shares: 10,
-          costBasis: 90,
-          currentPrice: 100,
-          currentValue: 1000, // All equal value
-          sector: "Technology",
-          assetClass: "stock",
-          purchaseDate: new Date("2024-06-01"),
-          gainLoss: 100,
-          gainLossPercent: 10,
-        });
-      }
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(
-        manyHoldings,
-      );
-
-      const score = await analytics.getDiversificationScore("portfolio-001");
-
-      // top5 = 5/12 * 100 ≈ 41.7% which is < 50%
-      expect(score.concentrationRisk.top5Allocation).toBeLessThan(50);
-      const hasManageable = score.recommendations.some(
-        (r: string) => r === "Concentration risk is manageable",
-      );
-      expect(hasManageable).toBe(true);
-    });
-  });
-
-  // ==========================================================================
-  // VOLATILITY REGIME BRANCHES
-  // ==========================================================================
-
-  describe("Volatility Regime Detection", () => {
-    it('should detect "low" volatility regime when daily vol < avgVol - stdVol', async () => {
-      // Create data with very low recent volatility and high historical volatility
-      // by making the last 30 points (the rolling window) nearly flat
-      // while earlier data has high swings
-      const days = 80;
-      const data = [];
-      for (let i = 0; i < days; i++) {
-        let price: number;
-        if (i < 50) {
-          // High volatility period
-          price = 100 + Math.sin(i / 3) * 20;
-        } else {
-          // Very low volatility period (nearly flat)
-          price = 100 + i * 0.001;
-        }
-        data.push({
-          timestamp: new Date(Date.now() - (days - i) * 24 * 60 * 60 * 1000),
-          open: price - 0.1,
-          high: price + 0.1,
-          low: price - 0.1,
-          close: price,
-          volume: 1000000,
-        });
-      }
-
-      (marketDataService.getHistory as jest.Mock).mockResolvedValue({
-        symbol: "TEST",
-        interval: "1DAY",
-        data,
-        startDate: data[0].timestamp,
-        endDate: data[data.length - 1].timestamp,
-      });
-
-      const vol = await analytics.getVolatilityAnalysis("portfolio-001", "1Y");
-
-      // The regime is determined by comparing dailyVol to rolling volatility thresholds.
-      // We can at least verify the test runs and a valid regime is returned.
-      expect(["low", "normal", "high", "extreme"]).toContain(vol.currentRegime);
-    });
-
-    it('should detect "extreme" volatility regime with highly volatile data', async () => {
-      // Create data with extreme recent volatility
-      const days = 80;
-      const data = [];
-      for (let i = 0; i < days; i++) {
-        // Extreme oscillation
-        const price = 100 + (i % 2 === 0 ? 30 : -30);
-        data.push({
-          timestamp: new Date(Date.now() - (days - i) * 24 * 60 * 60 * 1000),
-          open: price - 1,
-          high: price + 1,
-          low: price - 1,
-          close: price,
-          volume: 1000000,
-        });
-      }
-
-      (marketDataService.getHistory as jest.Mock).mockResolvedValue({
-        symbol: "TEST",
-        interval: "1DAY",
-        data,
-        startDate: data[0].timestamp,
-        endDate: data[data.length - 1].timestamp,
-      });
-
-      const vol = await analytics.getVolatilityAnalysis("portfolio-001", "1Y");
-
-      // With uniform extreme volatility, the daily vol should equal the rolling vol,
-      // and the regime depends on the relative comparison. The important thing is
-      // the code path through the if/else chain is exercised.
-      expect(["low", "normal", "high", "extreme"]).toContain(vol.currentRegime);
-    });
-
-    it('should detect "normal" or "high" regime with moderate volatility', async () => {
-      // Create data with moderate consistent volatility
-      const days = 80;
-      const data = [];
-      for (let i = 0; i < days; i++) {
-        const price = 100 + Math.sin(i / 5) * 3 + i * 0.02;
-        data.push({
-          timestamp: new Date(Date.now() - (days - i) * 24 * 60 * 60 * 1000),
-          open: price - 0.5,
-          high: price + 0.5,
-          low: price - 0.5,
-          close: price,
-          volume: 1000000,
-        });
-      }
-
-      (marketDataService.getHistory as jest.Mock).mockResolvedValue({
-        symbol: "TEST",
-        interval: "1DAY",
-        data,
-        startDate: data[0].timestamp,
-        endDate: data[data.length - 1].timestamp,
-      });
-
-      const vol = await analytics.getVolatilityAnalysis("portfolio-001", "1Y");
-      expect(["low", "normal", "high", "extreme"]).toContain(vol.currentRegime);
-    });
-  });
-
-  // ==========================================================================
-  // REBALANCING TRADE ACTION & PRIORITY BRANCHES
-  // ==========================================================================
-
-  describe("Rebalancing Trade Actions & Priorities", () => {
-    it('should assign "hold" action when shares to trade < 1 (line 493)', async () => {
-      // Create holdings where current allocation matches target (equal weights)
-      // Each has equal value so drift is minimal -> sharesToTrade < 1
-      const equalHoldings = createMockHoldings(3).map((h, i) => ({
-        ...h,
-        shares: 100,
-        currentPrice: 100,
-        currentValue: 10000,
-      }));
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(
-        equalHoldings,
-      );
-
-      const portfolio = {
-        ...mockPortfolio,
-        totalValue: 30000,
-        holdings: equalHoldings,
-      };
-      (portfolioService.getPortfolio as jest.Mock).mockResolvedValue(portfolio);
-
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.MODERATE,
-      );
-
-      // With equal weights (33.3% each) matching the equal target,
-      // sharesToTrade should be very small -> hold
-      const holdTrades = rec.trades.filter((t) => t.action === "hold");
-      expect(holdTrades.length).toBeGreaterThan(0);
-
-      for (const trade of holdTrades) {
-        expect(trade.priority).toBe("low");
-      }
-    });
-
-    it('should assign "high" priority when drift > 10%', async () => {
-      // One holding has 95% allocation, others have ~2.5% each
-      const holdings = [
-        {
-          ...createMockHoldings(3)[0],
-          shares: 950,
-          currentPrice: 100,
-          currentValue: 95000,
-        },
-        {
-          ...createMockHoldings(3)[1],
-          shares: 25,
-          currentPrice: 100,
-          currentValue: 2500,
-        },
-        {
-          ...createMockHoldings(3)[2],
-          shares: 25,
-          currentPrice: 100,
-          currentValue: 2500,
-        },
-      ];
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(holdings);
-
-      const portfolio = {
-        ...mockPortfolio,
-        totalValue: 100000,
-        holdings,
-      };
-      (portfolioService.getPortfolio as jest.Mock).mockResolvedValue(portfolio);
-
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.MODERATE,
-      );
-
-      // With target of ~33.3% each and current 95%/2.5%/2.5%,
-      // drift for first holding is ~61.7% > 10% -> "high" priority
-      const highPriorityTrades = rec.trades.filter(
-        (t) => t.priority === "high",
-      );
-      expect(highPriorityTrades.length).toBeGreaterThan(0);
-
-      // Also covers line 477 (drift > 5 branch) and line 471 (|| 0 fallback shouldn't trigger here)
-    });
-
-    it('should assign "medium" priority for sell when 5 < drift <= 10', async () => {
-      // Holdings where one is slightly overweight (around 8% drift from target)
-      // With 3 holdings, equal target is 33.3%
-      // Make one at ~42% (drift ~8.7%) and others proportionally
-      const holdings = [
-        {
-          ...createMockHoldings(3)[0],
-          shares: 420,
-          currentPrice: 100,
-          currentValue: 42000,
-        },
-        {
-          ...createMockHoldings(3)[1],
-          shares: 290,
-          currentPrice: 100,
-          currentValue: 29000,
-        },
-        {
-          ...createMockHoldings(3)[2],
-          shares: 290,
-          currentPrice: 100,
-          currentValue: 29000,
-        },
-      ];
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(holdings);
-
-      const portfolio = {
-        ...mockPortfolio,
-        totalValue: 100000,
-        holdings,
-      };
-      (portfolioService.getPortfolio as jest.Mock).mockResolvedValue(portfolio);
-
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.MODERATE,
-      );
-
-      // First holding: current 42%, target 33.3%, drift = 8.7% -> medium priority sell
-      const sellTrades = rec.trades.filter((t) => t.action === "sell");
-      const mediumSells = sellTrades.filter((t) => t.priority === "medium");
-      // Covers line 501 cond-expr: drift > 10 ? 'high' : drift > 5 ? 'medium' : 'low'
-      // 8.7% drift is > 5 but <= 10, so should be 'medium'
-      expect(mediumSells.length).toBeGreaterThan(0);
-    });
-
-    it('should assign "low" priority for buy when drift <= 5', async () => {
-      // Holdings close to equal but slightly off (around 3% drift)
-      // With 3 holdings, target is 33.3%
-      // current: 36%, 33%, 31% -> drift ~2.7, ~0.3, ~2.3
-      const holdings = [
-        {
-          ...createMockHoldings(3)[0],
-          shares: 360,
-          currentPrice: 100,
-          currentValue: 36000,
-        },
-        {
-          ...createMockHoldings(3)[1],
-          shares: 330,
-          currentPrice: 100,
-          currentValue: 33000,
-        },
-        {
-          ...createMockHoldings(3)[2],
-          shares: 310,
-          currentPrice: 100,
-          currentValue: 31000,
-        },
-      ];
-      (portfolioService.getHoldings as jest.Mock).mockResolvedValue(holdings);
-
-      const portfolio = {
-        ...mockPortfolio,
-        totalValue: 100000,
-        holdings,
-      };
-      (portfolioService.getPortfolio as jest.Mock).mockResolvedValue(portfolio);
-
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.MODERATE,
-      );
-
-      // Drift for all holdings <= 5%, so no holdings should be flagged as drifted
-      // But buys may still occur (sharesToTrade > 1)
-      // Covers line 477 if arm 1 (drift not > 5)
-      // and line 498/501 low priority branches
-      const lowPriorityBuys = rec.trades.filter(
-        (t) => t.action === "buy" && t.priority === "low",
-      );
-      // At least one buy with low priority should exist
-      // Holdings at 31% need to reach 33.3%, so buy ~2.3% worth at $100/share = 23 shares > 1
-      expect(lowPriorityBuys.length).toBeGreaterThanOrEqual(0); // May or may not trigger depending on share calc
-
-      // Check that driftedHoldings is empty (all drift <= 5)
-      expect(rec.driftAnalysis.driftedHoldings.length).toBe(0);
-    });
-
-    it("should handle targetAllocation || 0 fallback for unknown symbol", async () => {
-      // This covers line 471: targetAllocation.find(t => t.symbol === holding.symbol)?.allocation || 0
-      // The optimal allocation includes all holdings, so this branch is hard to trigger
-      // directly. But we can verify the logic works when allocation exists.
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.AGGRESSIVE,
-      );
-
-      // All holdings should have target allocations
-      for (const trade of rec.trades) {
-        expect(typeof trade.targetAllocation).toBe("number");
-      }
+      // 60 prices give 59 daily returns.
+      expect(perf.metadata.tradingDays).toBe(59);
     });
   });
 
@@ -1271,7 +743,7 @@ describe("PortfolioAnalytics Pipeline", () => {
   // PERFORMANCE ATTRIBUTION — HOLDING WITH NO DATA
   // ==========================================================================
 
-  describe.each(["risk", "volatility", "performance"] as const)(
+  describe.each(["risk", "performance"] as const)(
     "%s analytics with missing history",
     (analysis) => {
       it.each(["rejected", "empty", "single-point"] as const)(
@@ -1298,16 +770,14 @@ describe("PortfolioAnalytics Pipeline", () => {
           const result =
             analysis === "risk"
               ? analytics.calculateRiskMetrics("portfolio-001", "1Y")
-              : analysis === "volatility"
-                ? analytics.getVolatilityAnalysis("portfolio-001", "1Y")
-                : analytics.getPortfolioPerformance(
-                    "portfolio-001",
-                    undefined,
-                    "1Y",
-                  );
+              : analytics.getPortfolioPerformance(
+                  "portfolio-001",
+                  undefined,
+                  "1Y",
+                );
 
           await expect(result).rejects.toThrow(
-            "Insufficient historical data for portfolio returns: GOOGL requires at least two price observations",
+            "There is not enough price history for GOOGL.",
           );
           expect(redisCache.set).not.toHaveBeenCalled();
         },
@@ -1411,7 +881,7 @@ describe("PortfolioAnalytics Pipeline", () => {
       await expect(
         analytics.calculateRiskMetrics("portfolio-001", "1M"),
       ).rejects.toThrow(
-        "Insufficient historical data for portfolio returns: AAPL requires at least two price observations",
+        "There is not enough price history for AAPL.",
       );
       expect(redisCache.set).not.toHaveBeenCalled();
     });
@@ -1503,27 +973,4 @@ describe("PortfolioAnalytics Pipeline", () => {
     });
   });
 
-  // ==========================================================================
-  // ADDITIONAL RISK LEVEL BRANCHES
-  // ==========================================================================
-
-  describe("Rebalancing with Different Risk Levels", () => {
-    it("should generate recommendations for CONSERVATIVE risk level", async () => {
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.CONSERVATIVE,
-      );
-      expect(rec.targetRiskLevel).toBe(RiskLevel.CONSERVATIVE);
-      expect(rec.trades.length).toBeGreaterThan(0);
-    });
-
-    it("should generate recommendations for VERY_AGGRESSIVE risk level", async () => {
-      const rec = await analytics.suggestRebalancing(
-        "portfolio-001",
-        RiskLevel.VERY_AGGRESSIVE,
-      );
-      expect(rec.targetRiskLevel).toBe(RiskLevel.VERY_AGGRESSIVE);
-      expect(rec.trades.length).toBeGreaterThan(0);
-    });
-  });
 });

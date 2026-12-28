@@ -307,11 +307,14 @@ describe("Trading Journal Page — real /api/trading/journal wiring", () => {
     await waitFor(() =>
       expect(screen.getByText("No trades logged yet")).toBeInTheDocument(),
     );
-    // Empty-state CTA opens the log-trade modal (header + CTA both read
-    // "Log Trade"; the CTA is the last one).
-    const logButtons = screen.getAllByRole("button", { name: "Log Trade" });
-    fireEvent.click(logButtons[logButtons.length - 1]);
-    expect(screen.getByText("Log New Trade")).toBeInTheDocument();
+    // The form behind "Log Trade" saved nothing, so neither may come back
+    // without a working save.
+    expect(
+      screen.queryByRole("button", { name: /log trade/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Adding trades by hand is not available yet/),
+    ).toBeInTheDocument();
   });
 
   it("guards R:R and shows honest fallbacks when there is no data", async () => {
@@ -370,18 +373,14 @@ describe("Trading Journal Page — real /api/trading/journal wiring", () => {
     );
   });
 
-  it("opens and closes the log-trade modal", async () => {
+  it("shows losses with a minus sign and offers no dead controls", async () => {
     installHandler();
-
     render(<TradingJournalPage />);
-    await waitFor(() => expect(screen.getByText("ACME")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("HOOLI")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: /log trade/i }));
-    expect(screen.getByText("Log New Trade")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /close modal/i }));
-    await waitFor(() =>
-      expect(screen.queryByText("Log New Trade")).not.toBeInTheDocument(),
-    );
+    expect(screen.getByText("-$60.00")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /export|log trade/i }),
+    ).not.toBeInTheDocument();
   });
 });

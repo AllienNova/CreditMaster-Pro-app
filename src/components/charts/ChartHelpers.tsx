@@ -131,30 +131,42 @@ export function ChartLegend({
 
   return (
     <div className={layoutClass}>
-      {items.map((item, index) => (
-        <button
-          key={index}
-          type="button"
-          onClick={() => onItemClick?.(item.name)}
-          disabled={!onItemClick}
-          className={`
-            flex items-center gap-2 text-sm transition-opacity
-            ${!isActive(item.name) ? "opacity-40" : "opacity-100"}
-            ${onItemClick ? "cursor-pointer hover:opacity-80" : "cursor-default"}
-          `}
-        >
-          <span
-            className="w-3 h-3 rounded-full flex-shrink-0"
-            style={{ backgroundColor: item.color }}
-          />
-          <span className="text-gray-600 dark:text-slate-400">{item.name}</span>
-          {showValues && item.value !== undefined && (
-            <span className="font-medium text-gray-900 dark:text-white">
-              {formatValue(item.value)}
+      {items.map((item, index) => {
+        const itemClass = `flex items-center gap-2 text-sm transition-opacity ${
+          isActive(item.name) ? "opacity-100" : "opacity-40"
+        }`;
+        const content = (
+          <>
+            <span
+              className="w-3 h-3 rounded-full flex-shrink-0"
+              style={{ backgroundColor: item.color }}
+            />
+            <span className="text-gray-600 dark:text-slate-400">
+              {item.name}
             </span>
-          )}
-        </button>
-      ))}
+            {showValues && item.value !== undefined && (
+              <span className="font-medium text-gray-900 dark:text-white">
+                {formatValue(item.value)}
+              </span>
+            )}
+          </>
+        );
+
+        return onItemClick ? (
+          <button
+            key={index}
+            type="button"
+            onClick={() => onItemClick(item.name)}
+            className={`${itemClass} cursor-pointer hover:opacity-80`}
+          >
+            {content}
+          </button>
+        ) : (
+          <span key={index} className={itemClass}>
+            {content}
+          </span>
+        );
+      })}
     </div>
   );
 }

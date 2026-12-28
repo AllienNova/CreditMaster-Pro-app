@@ -131,7 +131,10 @@ export default function AddHoldingPage() {
 
         {/* Error Alert */}
         {error && (
-          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-600 dark:text-red-400">
+          <div
+            role="alert"
+            className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-600 dark:text-red-400"
+          >
             {error}
           </div>
         )}
@@ -145,10 +148,11 @@ export default function AddHoldingPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                <label htmlFor="holding-symbol" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
                   Symbol *
                 </label>
                 <input
+                  id="holding-symbol"
                   type="text"
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value.toUpperCase())}
@@ -159,10 +163,11 @@ export default function AddHoldingPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                <label htmlFor="holding-name" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
                   Company/Asset Name
                 </label>
                 <input
+                  id="holding-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -184,6 +189,7 @@ export default function AddHoldingPage() {
                   key={type.value}
                   type="button"
                   onClick={() => setAssetType(type.value)}
+                  aria-pressed={assetType === type.value}
                   className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${assetType === type.value ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
                 >
                   {type.label}
@@ -200,10 +206,11 @@ export default function AddHoldingPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                <label htmlFor="holding-shares" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
                   Number of Shares *
                 </label>
                 <input
+                  id="holding-shares"
                   type="number"
                   step="any"
                   value={shares}
@@ -215,7 +222,7 @@ export default function AddHoldingPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                <label htmlFor="holding-cost" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
                   Cost per Share *
                 </label>
                 <div className="relative">
@@ -223,6 +230,7 @@ export default function AddHoldingPage() {
                     $
                   </span>
                   <input
+                    id="holding-cost"
                     type="number"
                     step="0.01"
                     value={costBasis}
@@ -236,16 +244,25 @@ export default function AddHoldingPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+              <label htmlFor="holding-date" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
                 Purchase Date
               </label>
               <input
+                id="holding-date"
                 type="date"
+                aria-describedby="holding-date-hint"
                 value={purchaseDate}
                 onChange={(e) => setPurchaseDate(e.target.value)}
                 className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
               />
             </div>
+
+            <p
+              id="holding-date-hint"
+              className="mt-1 text-sm text-gray-500 dark:text-slate-400"
+            >
+              If you leave this blank, today&apos;s date is saved.
+            </p>
 
             {/* Total Preview */}
             {totalInvestment && (
@@ -266,6 +283,7 @@ export default function AddHoldingPage() {
               Notes (Optional)
             </h2>
             <textarea
+              aria-label="Notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Add any notes about this investment..."

@@ -10,6 +10,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { logger } from "@/lib/monitoring/logger";
 import type {
   AgentType,
   AIProvider,
@@ -258,9 +259,12 @@ export abstract class TradingAgent<T extends BaseAgentDecision> {
           costUsd: tokenCount * 0.000002,
         };
       } catch (routerErr) {
-        throw new Error(
-          `AIML_API_KEY not configured (${routerErr instanceof Error ? routerErr.message : "direct provider fallback failed"})`,
+        // The caller returns this message to the client, so the provider's own text is only logged.
+        logger.error(
+          "Trading agent model router failed",
+          routerErr instanceof Error ? routerErr : new Error(String(routerErr)),
         );
+        throw new Error("The analysis model is unavailable");
       }
     }
 

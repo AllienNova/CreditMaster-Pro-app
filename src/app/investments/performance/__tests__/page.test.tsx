@@ -123,4 +123,30 @@ describe("Portfolio performance page", () => {
       screen.queryByRole("heading", { name: "Error Loading Performance" }),
     ).not.toBeInTheDocument();
   });
+
+  it("shows alpha only when the server computed one", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => history });
+    const { unmount } = render(<PerformancePage />);
+    expect(
+      await screen.findByText(
+        "Needs a benchmark series, which is not tracked yet",
+      ),
+    ).toBeInTheDocument();
+    // The first point has no earlier day, so it is not a daily return.
+    expect(screen.getByText("Positive or flat days: 1")).toBeInTheDocument();
+    unmount();
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...history,
+        data: { ...history.data, alpha: 2 },
+      }),
+    });
+    render(<PerformancePage />);
+    expect(
+      await screen.findByText("Excess return over benchmark"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Needs a benchmark/)).not.toBeInTheDocument();
+  });
 });

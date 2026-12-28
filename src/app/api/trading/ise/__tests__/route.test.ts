@@ -16,9 +16,13 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRoleFromDb(...args),
 }));
+const mockForceAdd = jest.fn((..._args: unknown[]) => true);
 jest.mock("@/lib/trading", () => ({
   createRankingService: jest.fn(() => ({})),
-  createRotationService: jest.fn(() => ({})),
+  createRotationService: jest.fn(() => ({
+    forceAdd: (...args: unknown[]) => mockForceAdd(...args),
+    getActiveSymbols: () => ["AAPL"],
+  })),
   createISERiskGating: jest.fn(() => ({})),
 }));
 
@@ -52,5 +56,33 @@ describe("negative-auth – /api/trading/ise", () => {
       createMockRequest("http://localhost:3000/api/trading/ise", "POST"),
     );
     expect(res.status).toBe(401);
+  });
+});
+
+describe("changing the shared selection settings", () => {
+  const add = () =>
+    POST({
+      ...createMockRequest("http://localhost:3000/api/trading/ise", "POST"),
+      json: async () => ({ action: "forceAdd", symbol: "AAPL" }),
+    } as unknown as NextRequest);
+
+  beforeEach(() => {
+    mockForceAdd.mockClear().mockReturnValue(true);
+    mockValidateFromHeaders.mockResolvedValue({
+      valid: true,
+      user: { id: "u-1", email: "u@example.test", aal: "aal2" },
+    });
+  });
+
+  it.each(["user", "premium"])("refuses a %s", async (role) => {
+    mockResolveRoleFromDb.mockResolvedValue(role);
+    expect((await add()).status).toBe(403);
+    expect(mockForceAdd).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin", async () => {
+    mockResolveRoleFromDb.mockResolvedValue("admin");
+    expect((await add()).status).toBe(200);
+    expect(mockForceAdd).toHaveBeenCalled();
   });
 });

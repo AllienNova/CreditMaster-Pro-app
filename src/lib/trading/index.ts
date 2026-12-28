@@ -207,7 +207,6 @@ export type {
 // Position Management
 export {
   PositionManager,
-  getPositionManager,
   createPositionManager,
   DEFAULT_POSITION_MANAGER_CONFIG,
 } from "./positions";

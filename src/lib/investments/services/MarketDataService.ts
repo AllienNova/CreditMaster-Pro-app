@@ -135,7 +135,6 @@ export class MarketDataService {
     );
 
     return history.data
-      .slice(0, limit)
       .map((bar) => ({
         timestamp:
           bar.timestamp instanceof Date
@@ -147,7 +146,8 @@ export class MarketDataService {
         close: bar.close,
         volume: bar.volume,
       }))
-      .sort((a, b) => a.timestamp - b.timestamp);
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(-limit);
   }
 
   // ============================================================================

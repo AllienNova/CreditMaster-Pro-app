@@ -24,6 +24,7 @@
  * plainly that monitoring is not running yet.
  */
 
+import { Trash2, X } from "lucide-react";
 import React, { useState, useEffect, useCallback } from "react";
 
 // ============================================================================
@@ -293,9 +294,11 @@ export function AlertsPanel({
         </h2>
         <button
           onClick={onClose}
-          title="Close alerts"
-          className="text-gray-400 dark:text-slate-500 hover:text-white transition-colors"
-        ></button>
+          aria-label="Close alerts"
+          className="text-gray-300 hover:text-white transition-colors"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
 
       {/*
@@ -471,7 +474,9 @@ function AlertCard({ alert, onDelete, onToggle }: AlertCardProps) {
             onClick={onDelete}
             className="text-gray-400 dark:text-slate-500 hover:text-red-400 transition-colors"
             aria-label={`Delete alert for ${alert.symbol}`}
-          ></button>
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       </div>
 

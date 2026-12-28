@@ -342,7 +342,6 @@ export class AIStockAnalystService {
       );
 
       const data: OHLCV[] = history.data
-        .slice(0, periods)
         .map((bar) => ({
           date: bar.timestamp instanceof Date ? bar.timestamp : new Date(bar.timestamp),
           open: bar.open,
@@ -352,7 +351,8 @@ export class AIStockAnalystService {
           volume: bar.volume,
           adjustedClose: bar.adjustedClose ?? bar.close,
         }))
-        .sort((a, b) => a.date.getTime() - b.date.getTime());
+        .sort((a, b) => a.date.getTime() - b.date.getTime())
+        .slice(-periods);
 
       if (data.length === 0) {
         throw new Error("Empty history from market data service");

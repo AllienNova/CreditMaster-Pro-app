@@ -135,6 +135,7 @@ export function RiskHeatmap({
       {/* Heatmap Grid */}
       <div
         className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4"
+        role="list"
         data-testid="heatmap-grid"
       >
         {sortedPositions.map((position) => {
@@ -146,7 +147,7 @@ export function RiskHeatmap({
               className={`relative rounded-lg p-3 ${getRiskColor(position.percentRisk)} transition-all duration-300 cursor-default`}
               style={{ opacity }}
               title={`${position.symbol}: ${formatPercent(position.percentRisk)} risk`}
-              role="gridcell"
+              role="listitem"
               aria-label={`${position.symbol} risk: ${formatPercent(position.percentRisk)}`}
               data-testid={`heatmap-cell-${position.symbol}`}
             >

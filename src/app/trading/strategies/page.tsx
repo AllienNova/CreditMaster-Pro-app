@@ -62,6 +62,12 @@ const RISK_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
   high: { bg: "bg-red-100 dark:bg-red-900/30", text: "text-red-700 dark:text-red-300", dot: "bg-red-500" },
 };
 
+const UNRATED_RISK = {
+  bg: "bg-gray-100 dark:bg-slate-700",
+  text: "text-gray-600 dark:text-gray-300",
+  dot: "bg-gray-400",
+};
+
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   momentum: <TrendingUp className="h-4 w-4" />,
   mean_reversion: <RefreshCw className="h-4 w-4" />,
@@ -115,7 +121,11 @@ export default function StrategyLibraryPage() {
       }
 
       setStrategies(data);
-      setTotalCount(body.count ?? data.length);
+      // The server counts before the risk filter above, so its total would be
+      // too high whenever that filter is on.
+      setTotalCount(
+        riskFilter === "all" ? (body.count ?? data.length) : data.length,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -169,6 +179,7 @@ export default function StrategyLibraryPage() {
             <input
               type="text"
               placeholder="Search strategies..."
+              aria-label="Search strategies"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -179,6 +190,7 @@ export default function StrategyLibraryPage() {
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-gray-400" />
             <select
+              aria-label="Category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
               className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -191,6 +203,7 @@ export default function StrategyLibraryPage() {
 
           {/* Risk Filter */}
           <select
+            aria-label="Risk level"
             value={riskFilter}
             onChange={(e) => setRiskFilter(e.target.value as RiskFilter)}
             className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -216,7 +229,7 @@ export default function StrategyLibraryPage() {
 
       {/* Stats Bar */}
       <div className="mb-6 flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
-        <span>{totalCount} strategies found</span>
+        {!loading && !error && <span>{totalCount} strategies found</span>}
         {strategies.filter((s) => s.is_system).length > 0 && (
           <span className="flex items-center gap-1">
             <Star className="h-3 w-3 text-amber-500" />
@@ -227,7 +240,7 @@ export default function StrategyLibraryPage() {
 
       {/* Loading */}
       {loading && (
-        <div className="flex items-center justify-center py-16">
+        <div role="status" className="flex items-center justify-center py-16">
           <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
           <span className="ml-2 text-gray-500 dark:text-gray-400">Loading strategies...</span>
         </div>
@@ -235,7 +248,10 @@ export default function StrategyLibraryPage() {
 
       {/* Error */}
       {error && (
-        <div className="mb-6 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4">
+        <div
+          role="alert"
+          className="mb-6 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4"
+        >
           <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
           <button
             onClick={fetchStrategies}
@@ -256,7 +272,7 @@ export default function StrategyLibraryPage() {
           {strategies.length === 0 && (
             <div className="col-span-full flex flex-col items-center justify-center py-16 text-center">
               <BarChart className="h-12 w-12 text-gray-300 dark:text-slate-600 mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 dark:text-white">No strategies found</h3>
+              <h2 className="text-lg font-medium text-gray-900 dark:text-white">No strategies found</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Try adjusting your filters or search terms
               </p>
@@ -273,9 +289,9 @@ export default function StrategyLibraryPage() {
 // ============================================================================
 
 function StrategyCard({ strategy }: { strategy: Strategy }) {
-  const riskLevel = ((strategy.risk_params as Record<string, unknown>)?.riskLevel as string) || "medium";
-  const timeframe = ((strategy.risk_params as Record<string, unknown>)?.timeframe as string) || "swing";
-  const riskStyle = RISK_COLORS[riskLevel] || RISK_COLORS.medium;
+  const riskLevel = ((strategy.risk_params as Record<string, unknown>)?.riskLevel as string) || null;
+  const timeframe = ((strategy.risk_params as Record<string, unknown>)?.timeframe as string) || null;
+  const riskStyle = (riskLevel && RISK_COLORS[riskLevel]) || UNRATED_RISK;
   const categoryIcon = CATEGORY_ICONS[strategy.category] || <BarChart className="h-4 w-4" />;
 
   return (
@@ -290,9 +306,9 @@ function StrategyCard({ strategy }: { strategy: Strategy }) {
             {categoryIcon}
           </div>
           <div>
-            <h3 className="font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+            <h2 className="font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
               {strategy.name}
-            </h3>
+            </h2>
             <span className="text-xs text-gray-500 dark:text-gray-400 capitalize">
               {strategy.category.replace(/_/g, " ")}
             </span>
@@ -317,12 +333,14 @@ function StrategyCard({ strategy }: { strategy: Strategy }) {
       <div className="flex flex-wrap gap-2 mb-3">
         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${riskStyle.bg} ${riskStyle.text}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${riskStyle.dot}`} />
-          {riskLevel} risk
+          {riskLevel ? `${riskLevel} risk` : "Risk not rated"}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
-          <Clock className="h-3 w-3" />
-          {timeframe.replace(/_/g, " ")}
-        </span>
+        {timeframe && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
+            <Clock className="h-3 w-3" />
+            {timeframe.replace(/_/g, " ")}
+          </span>
+        )}
       </div>
 
       {/* Footer */}

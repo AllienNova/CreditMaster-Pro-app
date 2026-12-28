@@ -1,16 +1,16 @@
 /**
- * Portfolio Rebalancing Recommendations API
+ * Equal-share Comparison API
  *
- * Phase 5.2.3: Portfolio Analytics API Endpoints
- * Endpoint for generating intelligent rebalancing recommendations using Modern Portfolio Theory
+ * How far each holding is from an equal share. A comparison, not advice: no
+ * target risk level is taken and no trades are suggested.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { PortfolioAnalytics } from "@/lib/investments/portfolio-analytics";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
-import { RiskLevel } from "@/lib/investments/types/advanced-analytics.types";
 import { z } from "zod";
 import { rateLimit } from "@/lib/security/redis-rate-limiting";
+import { analyticsErrorResponse } from "../error-response";
 
 // Rate limiter: 100 requests per hour per user
 const limiter = rateLimit({
@@ -21,19 +21,17 @@ const limiter = rateLimit({
 // Request validation schema
 const RebalanceQuerySchema = z.object({
   portfolioId: z.string().uuid("Invalid portfolio ID format"),
-  targetRiskLevel: z.nativeEnum(RiskLevel).optional(),
 });
 
 /**
  * GET /api/investments/analytics/rebalance
- * Generate rebalancing recommendations for a portfolio
+ * Compare each holding with an equal share of the portfolio
  *
  * Query Parameters:
  * - portfolioId: string (UUID) - Portfolio ID (required)
- * - targetRiskLevel: 'conservative' | 'moderate' | 'aggressive' | 'very_aggressive' - Target risk level (optional)
  *
  * Returns:
- * - RebalancingRecommendation object with trade suggestions, expected impact, and reasons
+ * - EqualWeightComparison: share, difference and dollar difference by holding
  */
 export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
@@ -50,14 +48,10 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     // Parse and validate query parameters
     const searchParams = request.nextUrl.searchParams;
     const portfolioId = searchParams.get("portfolioId");
-    const targetRiskLevel = searchParams.get(
-      "targetRiskLevel",
-    ) as RiskLevel | null;
 
     // Validate parameters
     const validationResult = RebalanceQuerySchema.safeParse({
       portfolioId,
-      targetRiskLevel,
     });
 
     if (!validationResult.success) {
@@ -70,46 +64,18 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       );
     }
 
-    const {
-      portfolioId: validPortfolioId,
-      targetRiskLevel: validTargetRiskLevel,
-    } = validationResult.data;
+    const { portfolioId: validPortfolioId } = validationResult.data;
 
-    // Generate rebalancing recommendations
     const portfolioAnalytics = new PortfolioAnalytics(user.id);
-    const recommendations = await portfolioAnalytics.suggestRebalancing(
-      validPortfolioId,
-      validTargetRiskLevel,
-    );
+    const comparison =
+      await portfolioAnalytics.compareToEqualWeights(validPortfolioId);
 
     return NextResponse.json({
       success: true,
-      data: recommendations,
+      data: comparison,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("Error generating rebalancing recommendations:", error);
-
-    // Handle specific error types
-    if (error instanceof Error) {
-      if (
-        error.message.includes("not found") ||
-        error.message.includes("no holdings")
-      ) {
-        return NextResponse.json({ error: error.message }, { status: 404 });
-      }
-
-      if (error.message.includes("insufficient data")) {
-        return NextResponse.json(
-          { error: "Insufficient data for rebalancing analysis" },
-          { status: 400 },
-        );
-      }
-    }
-
-    return NextResponse.json(
-      { error: "Failed to generate rebalancing recommendations" },
-      { status: 500 },
-    );
+    return analyticsErrorResponse(error, "Failed to compare with equal shares");
   }
 });

@@ -68,11 +68,11 @@ describe("authenticated – /api/investments/analytics/diversification", () => {
   });
 
   it("GET instantiates PortfolioAnalytics with user.id and returns 200 on success", async () => {
-    const fakeScore = { overallScore: 75, sectorDiversification: {} };
-    const mockGetDiversificationScore = jest.fn().mockResolvedValue(fakeScore);
+    const fakeReport = { numberOfHoldings: 2, sectors: [] };
+    const mockGetConcentration = jest.fn().mockResolvedValue(fakeReport);
     const { PortfolioAnalytics } = getPortfolioAnalyticsMock();
     PortfolioAnalytics.mockImplementation(() => ({
-      getDiversificationScore: mockGetDiversificationScore,
+      getConcentration: mockGetConcentration,
     }));
 
     const url = `http://localhost:3000/api/investments/analytics/diversification?portfolioId=${VALID_UUID}`;
@@ -81,7 +81,7 @@ describe("authenticated – /api/investments/analytics/diversification", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as { success: boolean; data: unknown };
     expect(body.success).toBe(true);
-    expect(body.data).toEqual(fakeScore);
+    expect(body.data).toEqual(fakeReport);
     expect(PortfolioAnalytics).toHaveBeenCalledWith(AUTH_USER.id);
   });
 
@@ -90,5 +90,16 @@ describe("authenticated – /api/investments/analytics/diversification", () => {
     const url = "http://localhost:3000/api/investments/analytics/diversification";
     const res = await GET(createMockRequest(url));
     expect(res.status).toBe(400);
+  });
+
+  it("GET answers 500 without repeating the failure", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    getPortfolioAnalyticsMock().PortfolioAnalytics.mockImplementation(() => ({
+      getConcentration: jest.fn().mockRejectedValue(new Error("db password")),
+    }));
+    const url = `http://localhost:3000/api/investments/analytics/diversification?portfolioId=${VALID_UUID}`;
+    const res = await GET(createMockRequest(url));
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("db password");
   });
 });

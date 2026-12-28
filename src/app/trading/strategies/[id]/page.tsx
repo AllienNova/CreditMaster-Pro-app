@@ -54,6 +54,21 @@ const RISK_COLORS: Record<string, { bg: string; text: string; border: string }> 
   high: { bg: "bg-red-50 dark:bg-red-900/20", text: "text-red-700 dark:text-red-300", border: "border-red-200 dark:border-red-800" },
 };
 
+const UNRATED_RISK = {
+  bg: "bg-white dark:bg-slate-800",
+  text: "text-gray-700 dark:text-gray-300",
+  border: "border-gray-200 dark:border-slate-700",
+};
+
+const NOT_AVAILABLE = "N/A";
+
+/** Backtest ratios are stored as fractions; a missing one is not zero. */
+function formatRatioPercent(value: unknown, digits: number): string {
+  return typeof value === "number"
+    ? `${(value * 100).toFixed(digits)}%`
+    : NOT_AVAILABLE;
+}
+
 // ============================================================================
 // STRATEGY DETAIL PAGE
 // ============================================================================
@@ -108,7 +123,10 @@ export default function StrategyDetailPage() {
   // Loading
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center">
+      <div
+        role="status"
+        className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center"
+      >
         <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
         <span className="ml-2 text-gray-500 dark:text-gray-400">Loading strategy...</span>
       </div>
@@ -119,8 +137,14 @@ export default function StrategyDetailPage() {
   if (error || !strategy) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-8">
-        <div className="mx-auto max-w-2xl rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-6 text-center">
+        <div
+          role="alert"
+          className="mx-auto max-w-2xl rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-6 text-center"
+        >
           <AlertTriangle className="mx-auto h-8 w-8 text-red-500 mb-3" />
+          <h1 className="mb-1 text-lg font-semibold text-gray-900 dark:text-white">
+            Strategy unavailable
+          </h1>
           <p className="text-red-700 dark:text-red-300">{error || "Strategy not found"}</p>
           <Link
             href="/trading/strategies"
@@ -133,11 +157,11 @@ export default function StrategyDetailPage() {
     );
   }
 
-  const riskLevel = (strategy.risk_params?.riskLevel as string) || "medium";
-  const timeframe = (strategy.risk_params?.timeframe as string) || "swing";
+  const riskLevel = (strategy.risk_params?.riskLevel as string) || null;
+  const timeframe = (strategy.risk_params?.timeframe as string) || null;
   const indicators = (strategy.risk_params?.indicators as string[]) || [];
   const idealConditions = (strategy.risk_params?.idealConditions as string[]) || [];
-  const riskStyle = RISK_COLORS[riskLevel] || RISK_COLORS.medium;
+  const riskStyle = (riskLevel && RISK_COLORS[riskLevel]) || UNRATED_RISK;
   const isOwned = !strategy.is_system && strategy.user_id;
 
   const entryRules = (strategy.config?.entryRules as Record<string, unknown>[]) || [];
@@ -195,6 +219,7 @@ export default function StrategyDetailPage() {
                 <>
                   <button
                     onClick={() => setShowDeleteConfirm(true)}
+                    aria-label="Delete strategy"
                     className="flex items-center gap-2 rounded-lg border border-red-300 dark:border-red-700 px-3 py-2 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                   >
                     <Trash className="h-4 w-4" />
@@ -273,14 +298,14 @@ export default function StrategyDetailPage() {
                 <DollarSign className="h-5 w-5 text-blue-500" />
                 Position Management
               </h2>
-              <div className="grid grid-cols-2 gap-4">
+              <dl className="grid grid-cols-2 gap-4">
                 <InfoItem label="Position Sizing" value={String(strategy.config?.positionSizing || "N/A")} />
                 <InfoItem label="Position Value" value={strategy.config?.positionValue ? `${strategy.config.positionValue}%` : "N/A"} />
                 <InfoItem label="Stop Loss" value={strategy.config?.stopLoss ? `${strategy.config.stopLoss}%` : "None"} />
                 <InfoItem label="Take Profit" value={strategy.config?.takeProfit ? `${strategy.config.takeProfit}%` : "None"} />
                 <InfoItem label="Trailing Stop" value={strategy.config?.trailingStop ? `${(strategy.config.trailingStop as Record<string, unknown>)?.percent || 0}%` : "None"} />
                 <InfoItem label="Trading Hours" value={strategy.config?.tradingHours ? `${(strategy.config.tradingHours as Record<string, unknown>)?.start}–${(strategy.config.tradingHours as Record<string, unknown>)?.end}` : "All"} />
-              </div>
+              </dl>
             </div>
 
             {/* Backtest Results */}
@@ -293,8 +318,12 @@ export default function StrategyDetailPage() {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <StatCard
                     label="Total Return"
-                    value={`${((strategy.backtest_results.totalReturn as number) * 100).toFixed(1)}%`}
-                    positive={(strategy.backtest_results.totalReturn as number) >= 0}
+                    value={formatRatioPercent(strategy.backtest_results.totalReturn, 1)}
+                    positive={
+                      typeof strategy.backtest_results.totalReturn === "number"
+                        ? strategy.backtest_results.totalReturn >= 0
+                        : undefined
+                    }
                   />
                   <StatCard
                     label="Sharpe Ratio"
@@ -302,12 +331,16 @@ export default function StrategyDetailPage() {
                   />
                   <StatCard
                     label="Max Drawdown"
-                    value={`${((strategy.backtest_results.maxDrawdown as number) * 100).toFixed(1)}%`}
-                    positive={false}
+                    value={formatRatioPercent(strategy.backtest_results.maxDrawdown, 1)}
+                    positive={
+                      typeof strategy.backtest_results.maxDrawdown === "number"
+                        ? false
+                        : undefined
+                    }
                   />
                   <StatCard
                     label="Win Rate"
-                    value={`${((strategy.backtest_results.winRate as number) * 100).toFixed(0)}%`}
+                    value={formatRatioPercent(strategy.backtest_results.winRate, 0)}
                   />
                 </div>
                 {strategy.degradation_factor != null && (
@@ -324,15 +357,15 @@ export default function StrategyDetailPage() {
           <div className="space-y-6">
             {/* Risk & Metadata */}
             <div className={`rounded-xl border p-5 ${riskStyle.bg} ${riskStyle.border}`}>
-              <h3 className={`mb-3 font-semibold ${riskStyle.text}`}>Risk Profile</h3>
+              <h2 className={`mb-3 font-semibold ${riskStyle.text}`}>Risk Profile</h2>
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
                   <span className={riskStyle.text}>Risk Level</span>
-                  <span className={`font-medium capitalize ${riskStyle.text}`}>{riskLevel}</span>
+                  <span className={`font-medium capitalize ${riskStyle.text}`}>{riskLevel ?? "Not set"}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className={riskStyle.text}>Timeframe</span>
-                  <span className={`font-medium capitalize ${riskStyle.text}`}>{timeframe.replace(/_/g, " ")}</span>
+                  <span className={`font-medium capitalize ${riskStyle.text}`}>{timeframe?.replace(/_/g, " ") ?? "Not set"}</span>
                 </div>
               </div>
             </div>
@@ -340,10 +373,10 @@ export default function StrategyDetailPage() {
             {/* Indicators */}
             {indicators.length > 0 && (
               <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
-                <h3 className="mb-3 font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                <h2 className="mb-3 font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                   <Tag className="h-4 w-4" />
                   Indicators
-                </h3>
+                </h2>
                 <div className="flex flex-wrap gap-2">
                   {indicators.map((ind) => (
                     <span key={ind} className="rounded-full bg-blue-50 dark:bg-blue-900/20 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
@@ -357,10 +390,10 @@ export default function StrategyDetailPage() {
             {/* Ideal Conditions */}
             {idealConditions.length > 0 && (
               <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
-                <h3 className="mb-3 font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                <h2 className="mb-3 font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                   <Zap className="h-4 w-4" />
                   Ideal Conditions
-                </h3>
+                </h2>
                 <div className="flex flex-wrap gap-2">
                   {idealConditions.map((cond) => (
                     <span key={cond} className="rounded-full bg-purple-50 dark:bg-purple-900/20 px-2.5 py-0.5 text-xs font-medium text-purple-700 dark:text-purple-300 capitalize">
@@ -373,7 +406,7 @@ export default function StrategyDetailPage() {
 
             {/* Info Card */}
             <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
-              <h3 className="mb-3 font-semibold text-gray-900 dark:text-white">Details</h3>
+              <h2 className="mb-3 font-semibold text-gray-900 dark:text-white">Details</h2>
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-gray-500 dark:text-gray-400">Slug</dt>

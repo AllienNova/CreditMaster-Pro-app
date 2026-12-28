@@ -156,21 +156,25 @@ function SignalFilters({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Symbol Filter */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+          <label
+            htmlFor="signal-symbol-filter"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2"
+          >
             Symbols
           </label>
           <div className="flex gap-2 mb-2">
             <input
+              id="signal-symbol-filter"
               type="text"
               value={symbolInput}
               onChange={(e) => setSymbolInput(e.target.value.toUpperCase())}
               onKeyPress={(e) => e.key === "Enter" && handleAddSymbol()}
               placeholder="e.g., AAPL"
-              className="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
+              className="min-w-0 flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
             />
             <button
               onClick={handleAddSymbol}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700"
+              className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700"
             >
               Add
             </button>
@@ -184,6 +188,7 @@ function SignalFilters({
                 {symbol}
                 <button
                   onClick={() => handleRemoveSymbol(symbol)}
+                  aria-label={`Remove ${symbol}`}
                   className="hover:text-blue-900"
                 >
                   ×
@@ -195,17 +200,17 @@ function SignalFilters({
 
         {/* Signal Type Filter */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+          <p className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
             Signal Type
-          </label>
+          </p>
           <div className="space-y-2">
             {Object.values(SignalType).map((type) => (
-              <label key={type} className="flex items-center">
+              <label key={type} className="flex min-h-6 items-center">
                 <input
                   type="checkbox"
                   checked={selectedTypes.includes(type)}
                   onChange={() => toggleType(type)}
-                  className="mr-2"
+                  className="mr-2 h-6 w-6 shrink-0 accent-emerald-600"
                 />
                 <span className="text-sm text-gray-700 dark:text-slate-300 capitalize">
                   {type.replace("_", " ")}
@@ -217,17 +222,17 @@ function SignalFilters({
 
         {/* Status Filter */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+          <p className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
             Status
-          </label>
+          </p>
           <div className="space-y-2">
             {Object.values(SignalStatus).map((status) => (
-              <label key={status} className="flex items-center">
+              <label key={status} className="flex min-h-6 items-center">
                 <input
                   type="checkbox"
                   checked={selectedStatuses.includes(status)}
                   onChange={() => toggleStatus(status)}
-                  className="mr-2"
+                  className="mr-2 h-6 w-6 shrink-0 accent-emerald-600"
                 />
                 <span className="text-sm text-gray-700 dark:text-slate-300 capitalize">
                   {status}
@@ -240,10 +245,14 @@ function SignalFilters({
         {/* Confidence & Timeframe */}
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+            <label
+              htmlFor="signal-min-confidence"
+              className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2"
+            >
               Min Confidence: {(minConfidence * 100).toFixed(0)}%
             </label>
             <input
+              id="signal-min-confidence"
               type="range"
               min="0"
               max="1"
@@ -254,10 +263,14 @@ function SignalFilters({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+            <label
+              htmlFor="signal-timeframe"
+              className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2"
+            >
               Timeframe
             </label>
             <select
+              id="signal-timeframe"
               value={timeframe}
               onChange={(e) => onTimeframeChange(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
@@ -380,23 +393,25 @@ export default function TradingSignalsPage() {
         <div className="mb-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">
+              <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
                 Trading Signals
               </h1>
               <p className="mt-2 text-gray-600 dark:text-slate-400">
-                AI-powered trading signals with real-time analysis
+                Computer-generated signals. They can be wrong and are not
+                advice.
               </p>
             </div>
             <div className="flex items-center gap-4">
               <button
                 onClick={() => setAutoRefresh(!autoRefresh)}
+                aria-pressed={autoRefresh}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   autoRefresh
                     ? "bg-green-100 text-green-700"
                     : "bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-300"
                 }`}
               >
-                {autoRefresh ? "Auto-refresh ON" : "⏸️ Auto-refresh OFF"}
+                {autoRefresh ? "Auto-refresh on" : "Auto-refresh off"}
               </button>
               <GenerateSignalButton onGenerated={fetchSignals} />
             </div>
@@ -404,7 +419,10 @@ export default function TradingSignalsPage() {
         </div>
 
         {/* Performance Stats */}
-        {performance && <PerformanceStats performance={performance} />}
+        {/* With no signals every rate is 0%, which reads as a poor record. */}
+        {performance && performance.totalSignals > 0 && (
+          <PerformanceStats performance={performance} />
+        )}
 
         {/* Filters */}
         <SignalFilters
@@ -449,7 +467,7 @@ function SignalsList({ signals, onRefresh }: SignalsListProps) {
         </p>
         <button
           onClick={onRefresh}
-          className="mt-4 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          className="mt-4 px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
         >
           Refresh
         </button>
@@ -461,7 +479,7 @@ function SignalsList({ signals, onRefresh }: SignalsListProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-          Active Signals ({signals.length})
+          Signals ({signals.length})
         </h2>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -512,10 +530,9 @@ function SignalCard({ signal }: SignalCardProps) {
     }
   };
 
-  const priceChange = signal.currentPrice - signal.entryPrice!;
   const priceChangePercent = signal.entryPrice
-    ? (priceChange / signal.entryPrice) * 100
-    : 0;
+    ? ((signal.currentPrice - signal.entryPrice) / signal.entryPrice) * 100
+    : null;
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow hover:shadow-lg transition-shadow p-6">
@@ -547,12 +564,12 @@ function SignalCard({ signal }: SignalCardProps) {
           <p className="text-2xl font-bold text-gray-900 dark:text-white">
             ${signal.currentPrice.toFixed(2)}
           </p>
-          {signal.entryPrice && (
+          {priceChangePercent !== null && (
             <p
-              className={`text-sm font-medium ${priceChange >= 0 ? "text-green-600" : "text-red-600"}`}
+              className={`text-sm font-medium ${priceChangePercent >= 0 ? "text-green-600" : "text-red-600"}`}
             >
-              {priceChange >= 0 ? "+" : ""}
-              {priceChangePercent.toFixed(2)}%
+              {priceChangePercent >= 0 ? "+" : ""}
+              {priceChangePercent.toFixed(2)}% since entry
             </p>
           )}
         </div>
@@ -565,7 +582,7 @@ function SignalCard({ signal }: SignalCardProps) {
             Entry
           </p>
           <p className="text-sm font-semibold text-gray-900 dark:text-white">
-            ${signal.entryPrice?.toFixed(2) || signal.currentPrice.toFixed(2)}
+            {signal.entryPrice ? `$${signal.entryPrice.toFixed(2)}` : "Not set"}
           </p>
         </div>
         <div>
@@ -595,7 +612,7 @@ function SignalCard({ signal }: SignalCardProps) {
           <div className="flex items-center gap-2">
             <div className="flex-1 bg-gray-200 dark:bg-slate-600 rounded-full h-2">
               <div
-                className="bg-blue-600 h-2 rounded-full"
+                className="bg-emerald-600 h-2 rounded-full"
                 style={{ width: `${signal.confidence * 100}%` }}
               />
             </div>
@@ -655,6 +672,7 @@ interface GenerateSignalButtonProps {
 function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [symbol, setSymbol] = useState("");
   const [assetType, setAssetType] = useState<
     "stock" | "etf" | "crypto" | "option"
@@ -670,6 +688,7 @@ function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
     if (!symbol) return;
 
     setLoading(true);
+    setError(null);
     try {
       const response = await fetch("/api/investments/signals/generate", {
         method: "POST",
@@ -690,7 +709,9 @@ function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
       setSymbol("");
       onGenerated();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to generate signal");
+      setError(
+        err instanceof Error ? err.message : "Failed to generate signal",
+      );
     } finally {
       setLoading(false);
     }
@@ -708,24 +729,45 @@ function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
     <>
       <button
         onClick={() => setIsOpen(true)}
-        className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
+        className="px-6 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
       >
         + Generate Signal
       </button>
 
       {isOpen && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xl p-6 max-w-md w-full mx-4">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="generate-signal-title"
+            className="bg-white dark:bg-slate-800 rounded-lg shadow-xl p-6 max-w-md w-full mx-4"
+          >
+            <h2
+              id="generate-signal-title"
+              className="text-xl font-bold text-gray-900 dark:text-white mb-4"
+            >
               Generate Trading Signal
             </h2>
 
+            {error && (
+              <p
+                role="alert"
+                className="mb-4 text-sm text-red-600 dark:text-red-400"
+              >
+                {error}
+              </p>
+            )}
+
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                <label
+                  htmlFor="generate-symbol"
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2"
+                >
                   Symbol
                 </label>
                 <input
+                  id="generate-symbol"
                   type="text"
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value.toUpperCase())}
@@ -735,12 +777,18 @@ function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                <label
+                  htmlFor="generate-asset-type"
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2"
+                >
                   Asset Type
                 </label>
                 <select
+                  id="generate-asset-type"
                   value={assetType}
-                  onChange={(e) => setAssetType(e.target.value as any)}
+                  onChange={(e) =>
+                    setAssetType(e.target.value as typeof assetType)
+                  }
                   className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
                 >
                   <option value="stock">Stock</option>
@@ -751,17 +799,17 @@ function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                <p className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
                   Analysis Types
-                </label>
+                </p>
                 <div className="space-y-2">
                   {Object.values(AnalysisType).map((type) => (
-                    <label key={type} className="flex items-center">
+                    <label key={type} className="flex min-h-6 items-center">
                       <input
                         type="checkbox"
                         checked={analysisTypes.includes(type)}
                         onChange={() => toggleAnalysisType(type)}
-                        className="mr-2"
+                        className="mr-2 h-6 w-6 shrink-0 accent-emerald-600"
                       />
                       <span className="text-sm text-gray-700 dark:text-slate-300 capitalize">
                         {type.replace("_", " ")}
@@ -782,7 +830,7 @@ function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
               <button
                 onClick={handleGenerate}
                 disabled={loading || !symbol}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? "Generating..." : "Generate"}
               </button>
@@ -800,9 +848,12 @@ function GenerateSignalButton({ onGenerated }: GenerateSignalButtonProps) {
 
 function LoadingState() {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-12">
+    <div
+      role="status"
+      className="bg-white dark:bg-slate-800 rounded-lg shadow p-12"
+    >
       <div className="flex flex-col items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mb-4"></div>
         <p className="text-gray-500 dark:text-slate-400">Loading signals...</p>
       </div>
     </div>
@@ -816,16 +867,18 @@ interface ErrorStateProps {
 
 function ErrorState({ message, onRetry }: ErrorStateProps) {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-12">
+    <div
+      role="alert"
+      className="bg-white dark:bg-slate-800 rounded-lg shadow p-12"
+    >
       <div className="flex flex-col items-center justify-center">
-        <div className="text-red-500 text-5xl mb-4"></div>
         <p className="text-gray-900 dark:text-white font-semibold mb-2">
           Error Loading Signals
         </p>
         <p className="text-gray-500 dark:text-slate-400 mb-4">{message}</p>
         <button
           onClick={onRetry}
-          className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
         >
           Try Again
         </button>

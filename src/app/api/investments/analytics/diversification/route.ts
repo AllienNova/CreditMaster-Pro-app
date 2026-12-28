@@ -1,8 +1,7 @@
 /**
- * Portfolio Diversification Score API
+ * Portfolio Concentration API
  *
- * Phase 5.2.3: Portfolio Analytics API Endpoints
- * Endpoint for calculating diversification scores across sectors, geography, and asset classes
+ * How much of a portfolio sits in its largest holdings and in each sector
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -10,6 +9,7 @@ import { PortfolioAnalytics } from "@/lib/investments/portfolio-analytics";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { z } from "zod";
 import { rateLimit } from "@/lib/security/redis-rate-limiting";
+import { analyticsErrorResponse } from "../error-response";
 
 // Rate limiter: 100 requests per hour per user
 const limiter = rateLimit({
@@ -24,13 +24,13 @@ const DiversificationQuerySchema = z.object({
 
 /**
  * GET /api/investments/analytics/diversification
- * Calculate diversification score for a portfolio
+ * Holding and sector concentration for a portfolio
  *
  * Query Parameters:
  * - portfolioId: string (UUID) - Portfolio ID (required)
  *
  * Returns:
- * - DiversificationScore object with sector, geographic, and asset class diversification metrics
+ * - ConcentrationReport: largest, top-5 and top-10 shares, and value by sector
  */
 export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
@@ -65,32 +65,16 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
     const { portfolioId: validPortfolioId } = validationResult.data;
 
-    // Calculate diversification score
     const portfolioAnalytics = new PortfolioAnalytics(user.id);
-    const diversificationScore =
-      await portfolioAnalytics.getDiversificationScore(validPortfolioId);
+    const concentration =
+      await portfolioAnalytics.getConcentration(validPortfolioId);
 
     return NextResponse.json({
       success: true,
-      data: diversificationScore,
+      data: concentration,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("Error calculating diversification score:", error);
-
-    // Handle specific error types
-    if (error instanceof Error) {
-      if (
-        error.message.includes("not found") ||
-        error.message.includes("no holdings")
-      ) {
-        return NextResponse.json({ error: error.message }, { status: 404 });
-      }
-    }
-
-    return NextResponse.json(
-      { error: "Failed to calculate diversification score" },
-      { status: 500 },
-    );
+    return analyticsErrorResponse(error, "Failed to calculate concentration");
   }
 });

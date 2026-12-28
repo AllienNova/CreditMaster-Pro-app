@@ -141,7 +141,7 @@ export default function WatchlistPage() {
       return;
     }
 
-    // Add with placeholder data
+    // The row shows a loading state until its real quote arrives.
     const newItem: WatchlistItem = {
       symbol: normalizedSymbol,
       name: normalizedSymbol,
@@ -166,7 +166,7 @@ export default function WatchlistPage() {
     }
   };
 
-  // Get stock name (would come from API in production)
+  // Display names for a few common symbols; others show the symbol itself.
   const getStockName = (symbol: string): string => {
     const names: Record<string, string> = {
       AAPL: "Apple Inc.",
@@ -367,11 +367,12 @@ export default function WatchlistPage() {
               <div className="relative transform overflow-hidden rounded-lg bg-white dark:bg-slate-800 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md">
                 <div className="px-6 py-5">
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
                       Add to Watchlist
-                    </h3>
+                    </h2>
                     <button
                       onClick={() => setIsAddModalOpen(false)}
+                      aria-label="Close"
                       className="text-gray-400 hover:text-gray-500 dark:text-slate-400"
                     >
                       <svg
@@ -395,7 +396,10 @@ export default function WatchlistPage() {
                   </p>
 
                   {error && (
-                    <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">
+                    <div
+                      role="alert"
+                      className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400"
+                    >
                       {error}
                     </div>
                   )}
@@ -408,6 +412,7 @@ export default function WatchlistPage() {
                       e.key === "Enter" && handleAddSymbol(newSymbol)
                     }
                     placeholder="Enter symbol (e.g., AAPL)"
+                    aria-label="Stock symbol"
                     className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                     autoFocus
                   />

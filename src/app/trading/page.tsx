@@ -10,15 +10,14 @@ import {
   ShieldCheckIcon as Shield,
   BoltIcon as Zap,
   ArrowPathIcon as RefreshCw,
-  Cog6ToothIcon as Settings,
-  BellIcon as Bell,
   PlusIcon as Plus,
-  XMarkIcon as X,
   ClockIcon as Clock,
   CurrencyDollarIcon as DollarSign,
   ArrowUpRightIcon as ArrowUpRight,
   ArrowDownRightIcon as ArrowDownRight,
 } from "@heroicons/react/24/outline";
+import OrderEntryModal from "@/components/trading/order/OrderEntryModal";
+import { formatUsd } from "@/components/financial/LoadStates";
 
 // ============================================================================
 // TYPES
@@ -62,10 +61,11 @@ interface RiskMetrics {
   portfolioHeat: number;
   maxHeat: number;
   heatUtilization: number;
-  currentDrawdown: number;
+  currentDrawdown: number | null;
   dailyPL: number;
-  dailyPLPercent: number;
-  riskLevel: "low" | "medium" | "high" | "critical";
+  dailyPLPercent: number | null;
+  /** Null while no account equity is on file. */
+  riskLevel: "low" | "medium" | "high" | "critical" | null;
   canTrade: boolean;
   blockReasons: string[];
   killSwitch: { active: boolean; reason?: string };
@@ -75,13 +75,36 @@ interface RiskMetrics {
 // TRADING DASHBOARD PAGE
 // ============================================================================
 
+type Section = "positions" | "orders" | "signals" | "risk";
+
+const SECTION_NAMES: Record<Section, string> = {
+  positions: "positions",
+  orders: "orders",
+  signals: "signals",
+  risk: "risk figures",
+};
+
+const NOT_LOADED = "--";
+
+/** The payload's `data`, or null when the request failed in any way. */
+async function readData<T>(url: string): Promise<T | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const body = (await response.json()) as { data?: T };
+    return body.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export default function TradingDashboardPage() {
   const [positions, setPositions] = useState<Position[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [signals, setSignals] = useState<Signal[]>([]);
   const [riskMetrics, setRiskMetrics] = useState<RiskMetrics | null>(null);
-  const [selectedSymbol, setSelectedSymbol] = useState<string>("AAPL");
   const [isLoading, setIsLoading] = useState(true);
+  const [failed, setFailed] = useState<Section[]>([]);
   const [showOrderEntry, setShowOrderEntry] = useState(false);
   const [activeTab, setActiveTab] = useState<
     "positions" | "orders" | "signals"
@@ -89,39 +112,26 @@ export default function TradingDashboardPage() {
 
   // Fetch data
   const fetchData = useCallback(async () => {
-    try {
-      const [posRes, ordRes, sigRes, riskRes] = await Promise.all([
-        fetch("/api/trading/positions"),
-        fetch("/api/trading/orders"),
-        fetch("/api/trading/signals?action=active"),
-        fetch("/api/trading/risk?action=metrics"),
-      ]);
+    const [posData, ordData, sigData, riskData] = await Promise.all([
+      readData<{ openPositions?: Position[] }>("/api/trading/positions"),
+      readData<{ openOrders?: Order[] }>("/api/trading/orders"),
+      readData<{ signals?: Signal[] }>("/api/trading/signals?action=active"),
+      readData<RiskMetrics>("/api/trading/risk?action=metrics"),
+    ]);
 
-      if (posRes.ok) {
-        const posData = await posRes.json();
-        setPositions(posData.data?.openPositions || []);
-      }
-
-      if (ordRes.ok) {
-        const ordData = await ordRes.json();
-        setOrders(ordData.data?.openOrders || []);
-      }
-
-      if (sigRes.ok) {
-        const sigData = await sigRes.json();
-        setSignals(sigData.data?.signals || []);
-      }
-
-      if (riskRes.ok) {
-        const riskData = await riskRes.json();
-        setRiskMetrics(riskData.data);
-      }
-    } catch (_error) {
-      // TradingDashboard error: Failed to fetch trading data
-      void _error;
-    } finally {
-      setIsLoading(false);
-    }
+    // A failed section is cleared, not kept: a stale balance on a trading
+    // screen reads as the current one.
+    setPositions(posData?.openPositions ?? []);
+    setOrders(ordData?.openOrders ?? []);
+    setSignals(sigData?.signals ?? []);
+    setRiskMetrics(riskData);
+    setFailed([
+      ...(posData ? [] : (["positions"] as const)),
+      ...(ordData ? [] : (["orders"] as const)),
+      ...(sigData ? [] : (["signals"] as const)),
+      ...(riskData ? [] : (["risk"] as const)),
+    ]);
+    setIsLoading(false);
   }, []);
 
   useEffect(() => {
@@ -136,11 +146,15 @@ export default function TradingDashboardPage() {
     0,
   );
   const totalMarketValue = positions.reduce((sum, p) => sum + p.marketValue, 0);
+  const isKnown = (section: Section) =>
+    !isLoading && !failed.includes(section);
+  const countOf = (section: Section, count: number) =>
+    isKnown(section) ? count : NOT_LOADED;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 px-4 sm:px-6 py-4">
+      <div className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 px-4 sm:px-6 py-4">
         {/* "Trading Dashboard · Live" plus the action buttons overflow a 390px
             phone by 30px in one row. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
@@ -148,9 +162,6 @@ export default function TradingDashboardPage() {
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
               Trading Dashboard
             </h1>
-            <span className="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-sm font-medium rounded-full">
-              Live
-            </span>
           </div>
 
           <div className="flex items-center gap-3">
@@ -164,30 +175,29 @@ export default function TradingDashboardPage() {
                 className={`w-5 h-5 text-gray-600 dark:text-slate-400 ${isLoading ? "animate-spin" : ""}`}
               />
             </button>
-            <button
-              className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors relative"
-              aria-label="Notifications"
-              title="Notifications"
-            >
-              <Bell className="w-5 h-5 text-gray-600 dark:text-slate-400" />
-              {signals.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
-                  {signals.length}
-                </span>
-              )}
-            </button>
-            <button
-              className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-              aria-label="Settings"
-              title="Settings"
-            >
-              <Settings className="w-5 h-5 text-gray-600 dark:text-slate-400" />
-            </button>
           </div>
         </div>
-      </header>
+      </div>
 
       <div className="p-6">
+        {failed.length > 0 && (
+          <div
+            role="alert"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20"
+          >
+            <p className="text-sm text-red-700 dark:text-red-400">
+              We could not load your{" "}
+              {failed.map((section) => SECTION_NAMES[section]).join(", ")}.
+            </p>
+            <button
+              onClick={fetchData}
+              className="text-sm font-medium text-red-700 underline dark:text-red-400"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
         {/* Risk Banner */}
         {riskMetrics && !riskMetrics.canTrade && (
           <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
@@ -211,18 +221,15 @@ export default function TradingDashboardPage() {
           <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-gray-200 dark:border-slate-700">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm text-gray-500 dark:text-slate-400">
-                Portfolio Value
+                Open Position Value
               </span>
               <DollarSign className="w-5 h-5 text-blue-500" />
             </div>
             <p className="text-2xl font-bold text-gray-900 dark:text-white">
-              $
-              {totalMarketValue.toLocaleString("en-US", {
-                minimumFractionDigits: 2,
-              })}
+              {isKnown("positions") ? formatUsd(totalMarketValue) : NOT_LOADED}
             </p>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-              {positions.length} positions
+              {countOf("positions", positions.length)} positions
             </p>
           </div>
 
@@ -239,12 +246,11 @@ export default function TradingDashboardPage() {
               )}
             </div>
             <p
-              className={`text-2xl font-bold ${totalUnrealizedPL >= 0 ? "text-green-600" : "text-red-600"}`}
+              className={`text-2xl font-bold ${isKnown("positions") ? (totalUnrealizedPL >= 0 ? "text-green-600" : "text-red-600") : "text-gray-900 dark:text-white"}`}
             >
-              {totalUnrealizedPL >= 0 ? "+" : ""}$
-              {totalUnrealizedPL.toLocaleString("en-US", {
-                minimumFractionDigits: 2,
-              })}
+              {isKnown("positions")
+                ? `${totalUnrealizedPL >= 0 ? "+" : ""}${formatUsd(totalUnrealizedPL)}`
+                : NOT_LOADED}
             </p>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
               Today&apos;s P&L:{" "}
@@ -268,7 +274,9 @@ export default function TradingDashboardPage() {
                       ? "text-orange-500"
                       : riskMetrics?.riskLevel === "medium"
                         ? "text-yellow-500"
-                        : "text-green-500"
+                        : riskMetrics?.riskLevel === "low"
+                          ? "text-green-500"
+                          : "text-gray-500 dark:text-slate-400"
                 }`}
               />
             </div>
@@ -305,10 +313,14 @@ export default function TradingDashboardPage() {
               <Zap className="w-5 h-5 text-blue-500" />
             </div>
             <p className="text-2xl font-bold text-gray-900 dark:text-white">
-              {signals.length}
+              {countOf("signals", signals.length)}
             </p>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-              {signals.filter((s) => s.confidence > 0.8).length} high confidence
+              {countOf(
+                "signals",
+                signals.filter((s) => s.confidence > 0.8).length,
+              )}{" "}
+              scored above 80%
             </p>
           </div>
         </StaggerList>
@@ -323,21 +335,24 @@ export default function TradingDashboardPage() {
                 <div className="flex">
                   <button
                     onClick={() => setActiveTab("positions")}
+                    aria-pressed={activeTab === "positions"}
                     className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "positions" ? "border-blue-500 text-blue-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
                   >
-                    Positions ({positions.length})
+                    Positions ({countOf("positions", positions.length)})
                   </button>
                   <button
                     onClick={() => setActiveTab("orders")}
+                    aria-pressed={activeTab === "orders"}
                     className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "orders" ? "border-blue-500 text-blue-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
                   >
-                    Orders ({orders.length})
+                    Orders ({countOf("orders", orders.length)})
                   </button>
                   <button
                     onClick={() => setActiveTab("signals")}
+                    aria-pressed={activeTab === "signals"}
                     className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "signals" ? "border-blue-500 text-blue-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
                   >
-                    Signals ({signals.length})
+                    Signals ({countOf("signals", signals.length)})
                   </button>
                 </div>
                 <button
@@ -351,92 +366,66 @@ export default function TradingDashboardPage() {
 
               {/* Tab Content */}
               <div className="p-4">
-                {activeTab === "positions" && (
-                  <PositionsTable positions={positions} />
+                {isKnown(activeTab) ? (
+                  <>
+                    {activeTab === "positions" && (
+                      <PositionsTable positions={positions} />
+                    )}
+                    {activeTab === "orders" && <OrdersTable orders={orders} />}
+                    {activeTab === "signals" && (
+                      <SignalsTable signals={signals} />
+                    )}
+                  </>
+                ) : (
+                  <p
+                    role="status"
+                    className="py-12 text-center text-sm text-gray-500 dark:text-slate-400"
+                  >
+                    {isLoading
+                      ? `Loading ${SECTION_NAMES[activeTab]}`
+                      : `Your ${SECTION_NAMES[activeTab]} could not be loaded.`}
+                  </p>
                 )}
-                {activeTab === "orders" && <OrdersTable orders={orders} />}
-                {activeTab === "signals" && <SignalsTable signals={signals} />}
               </div>
             </div>
           </FadeIn>
 
-          {/* Right Column - Risk & Quick Actions */}
+          {/* Right Column - Risk & top signal */}
           <FadeIn direction="right" delay={0.1} className="space-y-6">
             {/* Risk Monitor */}
             <ScrollReveal>
-              <RiskMonitor metrics={riskMetrics} />
+              <RiskMonitor
+                metrics={riskMetrics}
+                failed={failed.includes("risk")}
+              />
             </ScrollReveal>
-
-            {/* Quick Actions */}
-            <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-gray-200 dark:border-slate-700">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-                Quick Actions
-              </h2>
-              <div className="space-y-3">
-                <button
-                  aria-label="Close all positions"
-                  title="Close all positions"
-                  className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-slate-700 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-lg transition-colors"
-                >
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-300">
-                    Close All Positions
-                  </span>
-                  <X className="w-4 h-4 text-gray-500 dark:text-slate-400" aria-hidden="true" />
-                </button>
-                <button
-                  aria-label="Cancel all orders"
-                  title="Cancel all orders"
-                  className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-slate-700 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-lg transition-colors"
-                >
-                  <span className="text-sm font-medium text-gray-700 dark:text-slate-300">
-                    Cancel All Orders
-                  </span>
-                  <X className="w-4 h-4 text-gray-500 dark:text-slate-400" aria-hidden="true" />
-                </button>
-                <button
-                  aria-label="Activate kill switch"
-                  title="Activate kill switch"
-                  className="w-full flex items-center justify-between px-4 py-3 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                >
-                  <span className="text-sm font-medium text-red-700 dark:text-red-400">
-                    Activate Kill Switch
-                  </span>
-                  <AlertTriangle className="w-4 h-4 text-red-500" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
 
             {/* Top Signal */}
             {signals.length > 0 && (
-              <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-5 text-white">
+              <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-gray-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-3">
-                  <Zap className="w-5 h-5" />
-                  <span className="text-sm font-medium opacity-90">
-                    Top Signal
-                  </span>
+                  <Zap className="w-5 h-5 text-blue-500" aria-hidden="true" />
+                  <h2 className="text-sm font-medium text-gray-700 dark:text-slate-300">
+                    Highest Confidence Signal
+                  </h2>
                 </div>
-                <p className="text-2xl font-bold">{signals[0].symbol}</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                  {signals[0].symbol}
+                </p>
                 <div className="flex items-center gap-2 mt-2">
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-medium ${
                       signals[0].side === "long"
-                        ? "bg-green-500/30"
-                        : "bg-red-500/30"
+                        ? "bg-green-100 text-green-700"
+                        : "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400"
                     }`}
                   >
                     {signals[0].side.toUpperCase()}
                   </span>
-                  <span className="text-sm opacity-90">
+                  <span className="text-sm text-gray-500 dark:text-slate-400">
                     {(signals[0].confidence * 100).toFixed(0)}% confidence
                   </span>
                 </div>
-                <button
-                  aria-label="Execute trade"
-                  title="Execute trade"
-                  className="w-full mt-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg text-sm font-medium transition-colors"
-                >
-                  Execute Trade
-                </button>
               </div>
             )}
           </FadeIn>
@@ -446,9 +435,8 @@ export default function TradingDashboardPage() {
       {/* Order Entry Modal */}
       {showOrderEntry && (
         <OrderEntryModal
-          symbol={selectedSymbol}
           onClose={() => setShowOrderEntry(false)}
-          onSubmit={fetchData}
+          onCreated={fetchData}
         />
       )}
     </div>
@@ -473,7 +461,12 @@ function PositionsTable({ positions }: { positions: Position[] }) {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div
+      className="overflow-x-auto"
+      role="region"
+      aria-label="Open positions"
+      tabIndex={0}
+    >
       <table className="w-full">
         <thead>
           <tr className="text-left text-sm text-gray-500 dark:text-slate-400">
@@ -483,7 +476,6 @@ function PositionsTable({ positions }: { positions: Position[] }) {
             <th className="pb-3 font-medium text-right">Entry</th>
             <th className="pb-3 font-medium text-right">Current</th>
             <th className="pb-3 font-medium text-right">P&L</th>
-            <th className="pb-3 font-medium text-right">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -523,15 +515,6 @@ function PositionsTable({ positions }: { positions: Position[] }) {
                   {(position.unrealizedPLPercent * 100).toFixed(2)}%)
                 </span>
               </td>
-              <td className="py-3 text-right">
-                <button
-                  aria-label={`Close ${position.symbol} position`}
-                  title={`Close ${position.symbol} position`}
-                  className="px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
-                >
-                  Close
-                </button>
-              </td>
             </tr>
           ))}
         </tbody>
@@ -551,7 +534,12 @@ function OrdersTable({ orders }: { orders: Order[] }) {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div
+      className="overflow-x-auto"
+      role="region"
+      aria-label="Open orders"
+      tabIndex={0}
+    >
       <table className="w-full">
         <thead>
           <tr className="text-left text-sm text-gray-500 dark:text-slate-400">
@@ -561,7 +549,6 @@ function OrdersTable({ orders }: { orders: Order[] }) {
             <th className="pb-3 font-medium text-right">Qty</th>
             <th className="pb-3 font-medium text-right">Price</th>
             <th className="pb-3 font-medium">Status</th>
-            <th className="pb-3 font-medium text-right">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -592,15 +579,6 @@ function OrdersTable({ orders }: { orders: Order[] }) {
                 <span className="px-2 py-0.5 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 rounded text-xs font-medium capitalize">
                   {order.status}
                 </span>
-              </td>
-              <td className="py-3 text-right">
-                <button
-                  aria-label={`Cancel ${order.symbol} order`}
-                  title={`Cancel ${order.symbol} order`}
-                  className="px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
-                >
-                  Cancel
-                </button>
               </td>
             </tr>
           ))}
@@ -670,13 +648,6 @@ function SignalsTable({ signals }: { signals: Signal[] }) {
                 Confidence
               </div>
             </div>
-            <button
-              aria-label={`Trade ${signal.symbol}`}
-              title={`Trade ${signal.symbol}`}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              Trade
-            </button>
           </div>
         </div>
       ))}
@@ -684,18 +655,34 @@ function SignalsTable({ signals }: { signals: Signal[] }) {
   );
 }
 
-function RiskMonitor({ metrics }: { metrics: RiskMetrics | null }) {
+function RiskMonitor({
+  metrics,
+  failed,
+}: {
+  metrics: RiskMetrics | null;
+  failed: boolean;
+}) {
   if (!metrics) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-gray-200 dark:border-slate-700">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Risk Monitor
         </h2>
-        <div className="animate-pulse space-y-4">
-          <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-3/4" />
-          <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2" />
-          <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-2/3" />
-        </div>
+        {failed ? (
+          <p className="text-sm text-gray-500 dark:text-slate-400">
+            Your risk figures could not be loaded.
+          </p>
+        ) : (
+          <div
+            role="status"
+            aria-label="Loading risk figures"
+            className="animate-pulse space-y-4"
+          >
+            <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-3/4" />
+            <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2" />
+            <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-2/3" />
+          </div>
+        )}
       </div>
     );
   }
@@ -713,12 +700,21 @@ function RiskMonitor({ metrics }: { metrics: RiskMetrics | null }) {
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
           Risk Monitor
         </h2>
-        <span
-          className={`px-3 py-1 rounded-full text-xs font-semibold ${riskColor[metrics.riskLevel]}`}
-        >
-          {metrics.riskLevel.toUpperCase()}
-        </span>
+        {metrics.riskLevel && (
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-semibold ${riskColor[metrics.riskLevel]}`}
+          >
+            {metrics.riskLevel.toUpperCase()}
+          </span>
+        )}
       </div>
+
+      {metrics.riskLevel === null && (
+        <p className="mb-4 text-sm text-gray-600 dark:text-slate-300">
+          We have no account equity on file, so your risk level, drawdown and
+          daily loss limit are not being measured.
+        </p>
+      )}
 
       <div className="space-y-4">
         {/* Portfolio Heat */}
@@ -756,9 +752,11 @@ function RiskMonitor({ metrics }: { metrics: RiskMetrics | null }) {
               Current Drawdown
             </span>
             <span
-              className={`font-medium ${metrics.currentDrawdown > 0.05 ? "text-red-600" : "text-gray-900 dark:text-white"}`}
+              className={`font-medium ${(metrics.currentDrawdown ?? 0) > 0.05 ? "text-red-600" : "text-gray-900 dark:text-white"}`}
             >
-              {(metrics.currentDrawdown * 100).toFixed(2)}%
+              {metrics.currentDrawdown === null
+                ? "Not measured"
+                : `${(metrics.currentDrawdown * 100).toFixed(2)}%`}
             </span>
           </div>
         </div>
@@ -770,9 +768,9 @@ function RiskMonitor({ metrics }: { metrics: RiskMetrics | null }) {
             <span
               className={`font-medium ${metrics.dailyPL >= 0 ? "text-green-600" : "text-red-600"}`}
             >
-              {metrics.dailyPL >= 0 ? "+" : ""}${metrics.dailyPL.toFixed(2)} (
-              {metrics.dailyPLPercent >= 0 ? "+" : ""}
-              {(metrics.dailyPLPercent * 100).toFixed(2)}%)
+              {metrics.dailyPL >= 0 ? "+" : ""}${metrics.dailyPL.toFixed(2)}
+              {metrics.dailyPLPercent !== null &&
+                ` (${metrics.dailyPLPercent >= 0 ? "+" : ""}${(metrics.dailyPLPercent * 100).toFixed(2)}%)`}
             </span>
           </div>
         </div>
@@ -791,239 +789,6 @@ function RiskMonitor({ metrics }: { metrics: RiskMetrics | null }) {
             )}
           </div>
         )}
-      </div>
-    </div>
-  );
-}
-
-function OrderEntryModal({
-  symbol,
-  onClose,
-  onSubmit,
-}: {
-  symbol: string;
-  onClose: () => void;
-  onSubmit: () => void;
-}) {
-  const [orderSymbol, setOrderSymbol] = useState(symbol);
-  const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [orderType, setOrderType] = useState<"market" | "limit">("limit");
-  const [quantity, setQuantity] = useState("");
-  const [price, setPrice] = useState("");
-  const [stopLoss, setStopLoss] = useState("");
-  const [takeProfit, setTakeProfit] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-
-    try {
-      const response = await fetch("/api/trading/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "create",
-          symbol: orderSymbol,
-          side,
-          type: orderType,
-          quantity: Number.parseFloat(quantity),
-          limitPrice:
-            orderType === "limit" ? Number.parseFloat(price) : undefined,
-          stopLossPrice: stopLoss ? Number.parseFloat(stopLoss) : undefined,
-          takeProfitPrice: takeProfit
-            ? Number.parseFloat(takeProfit)
-            : undefined,
-          timeInForce: "day",
-        }),
-      });
-
-      if (response.ok) {
-        onSubmit();
-        onClose();
-      }
-    } catch (_error) {
-      // OrderEntryModal error: Failed to create order
-      void _error;
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-md mx-4 overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-            New Order
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label="Close order entry modal"
-            title="Close"
-            className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg"
-          >
-            <X className="w-5 h-5 text-gray-500 dark:text-slate-400" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          {/* Symbol */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-              Symbol
-            </label>
-            <input
-              type="text"
-              value={orderSymbol}
-              onChange={(e) => setOrderSymbol(e.target.value.toUpperCase())}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="AAPL"
-              required
-            />
-          </div>
-
-          {/* Side */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-              Side
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setSide("buy")}
-                className={`py-2 rounded-lg font-medium transition-colors ${
-                  side === "buy"
-                    ? "bg-green-600 text-white"
-                    : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300"
-                }`}
-              >
-                Buy
-              </button>
-              <button
-                type="button"
-                onClick={() => setSide("sell")}
-                className={`py-2 rounded-lg font-medium transition-colors ${
-                  side === "sell"
-                    ? "bg-red-600 text-white"
-                    : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300"
-                }`}
-              >
-                Sell
-              </button>
-            </div>
-          </div>
-
-          {/* Order Type */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-              Order Type
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setOrderType("market")}
-                className={`py-2 rounded-lg font-medium transition-colors ${
-                  orderType === "market"
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300"
-                }`}
-              >
-                Market
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrderType("limit")}
-                className={`py-2 rounded-lg font-medium transition-colors ${
-                  orderType === "limit"
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300"
-                }`}
-              >
-                Limit
-              </button>
-            </div>
-          </div>
-
-          {/* Quantity */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-              Quantity
-            </label>
-            <input
-              type="number"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="100"
-              min="1"
-              required
-            />
-          </div>
-
-          {/* Price (for limit orders) */}
-          {orderType === "limit" && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                Limit Price
-              </label>
-              <input
-                type="number"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="150.00"
-                step="0.01"
-                required
-              />
-            </div>
-          )}
-
-          {/* Stop Loss */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-              Stop Loss (optional)
-            </label>
-            <input
-              type="number"
-              value={stopLoss}
-              onChange={(e) => setStopLoss(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="145.00"
-              step="0.01"
-            />
-          </div>
-
-          {/* Take Profit */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-              Take Profit (optional)
-            </label>
-            <input
-              type="number"
-              value={takeProfit}
-              onChange={(e) => setTakeProfit(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="160.00"
-              step="0.01"
-            />
-          </div>
-
-          {/* Submit */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className={`w-full py-3 rounded-lg font-semibold text-white transition-colors ${
-              side === "buy"
-                ? "bg-green-600 hover:bg-green-700"
-                : "bg-red-600 hover:bg-red-700"
-            } disabled:opacity-50 disabled:cursor-not-allowed`}
-          >
-            {isSubmitting
-              ? "Submitting..."
-              : `${side === "buy" ? "Buy" : "Sell"} ${orderSymbol}`}
-          </button>
-        </form>
       </div>
     </div>
   );

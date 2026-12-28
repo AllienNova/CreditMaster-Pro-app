@@ -174,8 +174,8 @@ function rowToSignal(row: Record<string, unknown>): TradingSignal {
     source: (row.source as TradingSignal["source"]) ?? "fused",
     type: (row.signal_type as TradingSignal["type"]) ?? "entry",
     side: (row.action as TradingSignal["side"]) ?? "long",
-    strength: Number(row.confidence) || 0.7,
-    confidence: Number(row.confidence) || 0.7,
+    strength: Number(row.confidence),
+    confidence: Number(row.confidence),
     entryPrice: row.entry_price != null ? Number(row.entry_price) : undefined,
     stopLoss: row.stop_loss != null ? Number(row.stop_loss) : undefined,
     targets: row.target_price != null ? [Number(row.target_price)] : undefined,
@@ -256,7 +256,8 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
         .order("confidence", { ascending: false })
         .limit(filter.limit || 20);
 
-      const { data: rows } = await activeQuery;
+      const { data: rows, error } = await activeQuery;
+      if (error) throw error;
       const signals = ((rows as Record<string, unknown>[]) ?? []).map(rowToSignal);
 
       return NextResponse.json({
@@ -268,12 +269,13 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     // Get signal summary
     if (action === "summary") {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: allRows } = await (supabaseAdmin as any)
+      const { data: allRows, error } = await (supabaseAdmin as any)
         .from("trading_signals_v2")
         .select("*")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(500);
+      if (error) throw error;
 
       const allSignals = ((allRows as Record<string, unknown>[]) ?? []).map(rowToSignal);
       const activeSignals = allSignals.filter((s) => s.status === "active");
@@ -305,7 +307,8 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     }
 
     // Default: return filtered signals
-    const { data: rows } = await query;
+    const { data: rows, error } = await query;
+    if (error) throw error;
     const signals = ((rows as Record<string, unknown>[]) ?? []).map(rowToSignal);
 
     return NextResponse.json({
@@ -560,6 +563,13 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
             { status: 400 },
           );
         }
+        const confidence = Number(body.confidence);
+        if (!(confidence > 0 && confidence <= 1)) {
+          return NextResponse.json(
+            { error: "confidence must be a number from 0 to 1" },
+            { status: 400 },
+          );
+        }
 
         // mock-audit: not-user-data — id nonce, not a reported value
         const signalId = `SIG-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
@@ -570,10 +580,10 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
           symbol: body.symbol,
           signal_type: body.type || "entry",
           action: body.side,
-          confidence: body.confidence ?? 0.7,
+          confidence,
           source: body.source || "fused",
           source_details: {
-            strength: body.strength ?? 0.7,
+            strength: body.strength ?? confidence,
             rationale: body.rationale,
           },
           entry_price: body.entryPrice ?? null,
@@ -624,17 +634,18 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data: updated } = await (supabaseAdmin as any)
+        const { data: updated, error } = await (supabaseAdmin as any)
           .from("trading_signals_v2")
           .update({ status: "cancelled" })
           .eq("id", signalId)
           .eq("user_id", user.id)
           .select()
           .single();
+        if (error) throw error;
 
         return NextResponse.json({
           success: true,
-          data: rowToSignal((updated ?? existing) as Record<string, unknown>),
+          data: rowToSignal(updated as Record<string, unknown>),
         });
       }
 
@@ -658,17 +669,18 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data: updated } = await (supabaseAdmin as any)
+        const { data: updated, error } = await (supabaseAdmin as any)
           .from("trading_signals_v2")
           .update({ status: "triggered", executed_at: new Date().toISOString() })
           .eq("id", signalId)
           .eq("user_id", user.id)
           .select()
           .single();
+        if (error) throw error;
 
         return NextResponse.json({
           success: true,
-          data: rowToSignal((updated ?? existing) as Record<string, unknown>),
+          data: rowToSignal(updated as Record<string, unknown>),
         });
       }
 
@@ -676,13 +688,14 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         const now = new Date().toISOString();
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { count } = await (supabaseAdmin as any)
+        const { count, error } = await (supabaseAdmin as any)
           .from("trading_signals_v2")
           .update({ status: "expired" })
           .eq("user_id", user.id)
           .eq("status", "active")
           .lt("expires_at", now)
           .not("expires_at", "is", null);
+        if (error) throw error;
 
         return NextResponse.json({
           success: true,

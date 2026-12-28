@@ -6,6 +6,7 @@
  * Real-time watchlist with mini charts, signals, and quick actions
  */
 
+import { X } from "lucide-react";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { MiniChart } from "../charts/MiniChart";
 
@@ -333,8 +334,10 @@ function WatchlistRow({
                 onRemove?.(item.symbol);
               }}
               className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 text-white rounded"
-              title="Remove"
-            ></button>
+              aria-label={`Remove ${item.symbol}`}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </>
         ) : (
           item.alerts &&

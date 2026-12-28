@@ -218,6 +218,43 @@ describe("UnifiedMarketDataService", () => {
       expect(mockPolygon.getAggregates).toHaveBeenCalled();
     });
 
+    // Both providers list the latest day first. Passed on unsorted, every
+    // return downstream was computed backwards: a rise read as a fall.
+    it.each(["Polygon", "AlphaVantage"])(
+      "returns %s history oldest first",
+      async (provider) => {
+        const bar = (day: string, close: number) => ({
+          timestamp: new Date(day),
+          open: close,
+          high: close,
+          low: close,
+          close,
+          volume: 1,
+        });
+        const newestFirst = {
+          symbol: "AAPL",
+          interval: TimeInterval.ONE_DAY,
+          data: [bar("2024-01-03", 120), bar("2024-01-02", 110), bar("2024-01-01", 100)],
+          startDate: new Date("2024-01-01"),
+          endDate: new Date("2024-01-03"),
+        };
+        mockPolygon.getAggregates =
+          provider === "Polygon"
+            ? jest.fn().mockResolvedValue(newestFirst)
+            : jest.fn().mockRejectedValue(new Error("down"));
+        mockAlphaVantage.getHistory = jest.fn().mockResolvedValue(newestFirst);
+
+        const history = await service.getHistory(
+          "AAPL",
+          AssetType.STOCK,
+          TimeInterval.ONE_DAY,
+          30,
+        );
+
+        expect(history.data.map((d) => d.close)).toEqual([100, 110, 120]);
+      },
+    );
+
     it("should get crypto history from CoinGecko", async () => {
       const mockHistory = [
         { timestamp: new Date("2024-01-01"), price: 45000 },

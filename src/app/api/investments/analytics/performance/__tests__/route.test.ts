@@ -93,4 +93,15 @@ describe("authenticated – /api/investments/analytics/performance", () => {
     const res = await GET(createMockRequest(url));
     expect(res.status).toBe(400);
   });
+
+  it("GET answers 500 without repeating the failure", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    getPortfolioAnalyticsMock().PortfolioAnalytics.mockImplementation(() => ({
+      getPortfolioPerformance: jest.fn().mockRejectedValue(new Error("db password")),
+    }));
+    const url = `http://localhost:3000/api/investments/analytics/performance?portfolioId=${VALID_UUID}`;
+    const res = await GET(createMockRequest(url));
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("db password");
+  });
 });

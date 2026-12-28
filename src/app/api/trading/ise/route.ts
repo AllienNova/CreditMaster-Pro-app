@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
+import { withAuth, withRole, type AuthedUser } from "@/lib/auth/api-guard";
 import {
   createRankingService,
   createRotationService,
@@ -84,9 +84,10 @@ export const GET = withAuth(async (request: NextRequest, _user: AuthedUser) => {
 
 /**
  * POST /api/trading/ise
- * Trigger ranking, rotation, or manual overrides
+ * Rotation settings and manual overrides. These are shared by every user of
+ * the process, so only an admin may change them.
  */
-export const POST = withAuth(async (request: NextRequest, _user: AuthedUser) => {
+export const POST = withRole("admin", async (request: NextRequest, _user: AuthedUser) => {
   try {
     const body = await request.json();
     const { action } = body;

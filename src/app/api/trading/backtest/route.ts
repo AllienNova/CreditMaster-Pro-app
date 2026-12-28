@@ -429,7 +429,8 @@ async function handleWalkForward(
         result.outOfSampleResults.length
       : 0,
     max_drawdown: result.outOfSampleResults.length > 0
-      ? Math.min(...result.outOfSampleResults.map((r) => r.maxDrawdown))
+      ? // The worst window: drawdown is a positive percent.
+        Math.max(...result.outOfSampleResults.map((r) => r.maxDrawdown))
       : 0,
     win_rate: result.outOfSampleResults.length > 0
       ? result.outOfSampleResults.reduce((s, r) => s + r.winRate, 0) /
@@ -500,7 +501,6 @@ async function fetchMarketData(
 
     // Map from StockHistory (OHLCVData with Date timestamps) to backtest OHLCV
     const data: OHLCV[] = history.data
-      .slice(0, days)
       .map((bar) => ({
         timestamp: bar.timestamp instanceof Date
           ? bar.timestamp.getTime()
@@ -511,7 +511,8 @@ async function fetchMarketData(
         close: bar.close,
         volume: bar.volume,
       }))
-      .sort((a, b) => a.timestamp - b.timestamp);
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(-days);
 
     if (data.length === 0) {
       throw new Error("Empty history returned from market data service");

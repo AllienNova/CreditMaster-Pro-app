@@ -17,6 +17,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { ChartDataTable } from "./ChartDataTable";
 import { ChartTooltip } from "./ChartHelpers";
 import {
   CHART_COLOR_ARRAY,
@@ -114,83 +115,88 @@ export default function StackedBarChartComponent({
   };
 
   return (
-    <div
-      className={`w-full ${className}`}
-      style={{ height }}
-      role="img"
-      aria-label={accessibleDescription}
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={data}
-          layout={horizontal ? "vertical" : "horizontal"}
-          margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-          aria-hidden="true"
-        >
-          {showGrid && (
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="#E5E7EB"
-              className="dark:stroke-gray-600"
-            />
-          )}
-          {horizontal ? (
-            <>
-              <XAxis
-                type="number"
-                tick={{ fontSize: 11, fill: "currentColor" }}
-                tickLine={{ stroke: "currentColor", opacity: 0.3 }}
-                axisLine={{ stroke: "currentColor", opacity: 0.3 }}
-                className="text-gray-500 dark:text-slate-400"
-                tickFormatter={formatAxis}
+    <div className={`relative w-full ${className}`}>
+      <div style={{ height }} role="img" aria-label={accessibleDescription}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={data}
+            layout={horizontal ? "vertical" : "horizontal"}
+            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+            accessibilityLayer={false}
+            aria-hidden="true"
+          >
+            {showGrid && (
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#E5E7EB"
+                className="dark:stroke-gray-600"
               />
-              <YAxis
-                type="category"
-                dataKey={xAxisKey}
-                tick={{ fontSize: 11, fill: "currentColor" }}
-                tickLine={{ stroke: "currentColor", opacity: 0.3 }}
-                axisLine={{ stroke: "currentColor", opacity: 0.3 }}
-                className="text-gray-500 dark:text-slate-400"
-                width={100}
+            )}
+            {horizontal ? (
+              <>
+                <XAxis
+                  type="number"
+                  tick={{ fontSize: 11, fill: "currentColor" }}
+                  tickLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  axisLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  className="text-gray-500 dark:text-slate-400"
+                  tickFormatter={formatAxis}
+                />
+                <YAxis
+                  type="category"
+                  dataKey={xAxisKey}
+                  tick={{ fontSize: 11, fill: "currentColor" }}
+                  tickLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  axisLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  className="text-gray-500 dark:text-slate-400"
+                  width={100}
+                />
+              </>
+            ) : (
+              <>
+                <XAxis
+                  dataKey={xAxisKey}
+                  tick={{ fontSize: 11, fill: "currentColor" }}
+                  tickLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  axisLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  className="text-gray-500 dark:text-slate-400"
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "currentColor" }}
+                  tickLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  axisLine={{ stroke: "currentColor", opacity: 0.3 }}
+                  className="text-gray-500 dark:text-slate-400"
+                  tickFormatter={formatAxis}
+                />
+              </>
+            )}
+            {showTooltip && <Tooltip content={<CustomTooltip />} />}
+            {showLegend && <Legend wrapperStyle={{ paddingTop: 20 }} />}
+            {stacks.map((stack, index) => (
+              <Bar
+                key={stack.dataKey}
+                dataKey={stack.dataKey}
+                name={stack.name}
+                stackId={stack.stackId || "stack"}
+                fill={
+                  stack.color ||
+                  CHART_COLOR_ARRAY[index % CHART_COLOR_ARRAY.length]
+                }
+                barSize={barSize}
+                radius={index === stacks.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                animationDuration={animationDuration}
               />
-            </>
-          ) : (
-            <>
-              <XAxis
-                dataKey={xAxisKey}
-                tick={{ fontSize: 11, fill: "currentColor" }}
-                tickLine={{ stroke: "currentColor", opacity: 0.3 }}
-                axisLine={{ stroke: "currentColor", opacity: 0.3 }}
-                className="text-gray-500 dark:text-slate-400"
-              />
-              <YAxis
-                tick={{ fontSize: 11, fill: "currentColor" }}
-                tickLine={{ stroke: "currentColor", opacity: 0.3 }}
-                axisLine={{ stroke: "currentColor", opacity: 0.3 }}
-                className="text-gray-500 dark:text-slate-400"
-                tickFormatter={formatAxis}
-              />
-            </>
-          )}
-          {showTooltip && <Tooltip content={<CustomTooltip />} />}
-          {showLegend && <Legend wrapperStyle={{ paddingTop: 20 }} />}
-          {stacks.map((stack, index) => (
-            <Bar
-              key={stack.dataKey}
-              dataKey={stack.dataKey}
-              name={stack.name}
-              stackId={stack.stackId || "stack"}
-              fill={
-                stack.color ||
-                CHART_COLOR_ARRAY[index % CHART_COLOR_ARRAY.length]
-              }
-              barSize={barSize}
-              radius={index === stacks.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
-              animationDuration={animationDuration}
-            />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <ChartDataTable
+        caption={accessibleDescription}
+        labelKey={xAxisKey}
+        columns={stacks}
+        rows={data}
+        currency={currency}
+      />
     </div>
   );
 }

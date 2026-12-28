@@ -59,7 +59,7 @@ export default function HeatmapComponent({
   // Generate accessible description
   const accessibleDescription =
     ariaLabel ||
-    `Heatmap with ${xLabels.length} columns and ${yLabels.length} rows showing data intensity. Use Tab to navigate cells.`;
+    `Heatmap with ${xLabels.length} columns and ${yLabels.length} rows`;
 
   // Create a map for quick value lookup
   const valueMap = useMemo(() => {
@@ -92,97 +92,120 @@ export default function HeatmapComponent({
 
   const formatValue = (value: number): string => {
     if (currency) return formatCurrency(value);
-    return formatNumber(value);
+    // formatNumber drops decimals, which would turn a ratio of 0.83 into 1.
+    return Number.isInteger(value) ? formatNumber(value) : value.toFixed(2);
   };
 
-  // Get text color based on background
-  const getTextColor = (bgColor: string): string => {
-    const rgb = hexToRgb(bgColor);
-    if (!rgb) return "#000000";
-    const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
-    return luminance > 0.5 ? "#374151" : "#FFFFFF";
+  const renderCell = (xLabel: string, yLabel: string) => {
+    const value = valueMap.get(`${xLabel}-${yLabel}`);
+    const size = { width: cellSize, height: cellSize, minWidth: cellSize };
+
+    if (value === undefined) {
+      return (
+        <div
+          className="rounded border border-dashed border-gray-300 dark:border-slate-600"
+          style={size}
+          title={`${xLabel}, ${yLabel}: No data`}
+        >
+          <span className="sr-only">No data</span>
+        </div>
+      );
+    }
+
+    const backgroundColor = getColor(value);
+    const title = `${xLabel}, ${yLabel}: ${formatValue(value)}`;
+    const text = (
+      <span
+        className={
+          showValues
+            ? `font-medium ${currency ? "text-[10px]" : "text-xs"}`
+            : "sr-only"
+        }
+        style={{ color: readableTextColor(backgroundColor) }}
+      >
+        {formatValue(value)}
+      </span>
+    );
+    const cellClass = "flex items-center justify-center rounded";
+
+    return onCellClick ? (
+      <button
+        type="button"
+        onClick={() => onCellClick({ x: xLabel, y: yLabel, value })}
+        className={`${cellClass} transition-all hover:ring-2 hover:ring-blue-400 focus:ring-2 focus:ring-blue-500 focus:outline-none`}
+        style={{ ...size, backgroundColor }}
+        aria-label={title}
+        title={title}
+      >
+        {text}
+      </button>
+    ) : (
+      <div
+        className={cellClass}
+        style={{ ...size, backgroundColor }}
+        title={title}
+      >
+        {text}
+      </div>
+    );
   };
 
   return (
     <div
       className={`w-full overflow-x-auto ${className}`}
       style={{ minHeight: height }}
-      role="grid"
+      role="region"
       aria-label={accessibleDescription}
+      tabIndex={0}
     >
       <div className="inline-block min-w-full">
-        {/* X-axis labels at top */}
-        <div className="flex" style={{ paddingLeft: cellSize + 8 }}>
-          {xLabels.map((label) => (
-            <div
-              key={label}
-              className="text-xs text-gray-500 dark:text-slate-400 text-center font-medium"
-              style={{ width: cellSize, minWidth: cellSize }}
-            >
-              {label}
-            </div>
-          ))}
-        </div>
-
-        {/* Grid rows */}
-        <div className="space-y-1 mt-1">
-          {yLabels.map((yLabel) => (
-            <div key={yLabel} className="flex items-center gap-2">
-              {/* Y-axis label */}
-              <div
-                className="text-xs text-gray-500 dark:text-slate-400 text-right font-medium"
-                style={{ width: cellSize, minWidth: cellSize }}
-              >
-                {yLabel}
-              </div>
-
-              {/* Cells */}
-              {xLabels.map((xLabel) => {
-                const value = valueMap.get(`${xLabel}-${yLabel}`) ?? 0;
-                const bgColor = getColor(value);
-                const textColor = getTextColor(bgColor);
-                const point = { x: xLabel, y: yLabel, value };
-
-                return (
-                  <button
-                    key={`${xLabel}-${yLabel}`}
-                    type="button"
-                    onClick={() => onCellClick?.(point)}
-                    disabled={!onCellClick}
-                    className="rounded transition-all hover:ring-2 hover:ring-blue-400 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    style={{
-                      width: cellSize,
-                      height: cellSize,
-                      minWidth: cellSize,
-                      backgroundColor: bgColor,
-                      cursor: onCellClick ? "pointer" : "default",
-                    }}
-                    title={`${xLabel}, ${yLabel}: ${formatValue(value)}`}
-                  >
-                    {showValues && (
-                      <span
-                        className="text-[10px] font-medium"
-                        style={{ color: textColor }}
-                      >
-                        {formatNumber(value)}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
+        <table className="border-separate border-spacing-1">
+          <caption className="sr-only">{accessibleDescription}</caption>
+          <thead>
+            <tr>
+              <td style={{ minWidth: cellSize }} />
+              {xLabels.map((label) => (
+                <th
+                  key={label}
+                  scope="col"
+                  className="text-xs text-gray-500 dark:text-slate-400 text-center font-medium"
+                  style={{ width: cellSize, minWidth: cellSize }}
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {yLabels.map((yLabel) => (
+              <tr key={yLabel}>
+                <th
+                  scope="row"
+                  className="text-xs text-gray-500 dark:text-slate-400 text-right font-medium pr-1"
+                >
+                  {yLabel}
+                </th>
+                {xLabels.map((xLabel) => (
+                  <td key={xLabel} className="p-0">
+                    {renderCell(xLabel, yLabel)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
 
         {/* Legend */}
-        <div className="flex items-center justify-center gap-2 mt-4">
-          <span className="text-xs text-gray-500">Low</span>
+        <div className="flex items-center gap-2 mt-4">
+          <span className="text-xs text-gray-600 dark:text-slate-400">Low</span>
           <div className="flex h-3 w-32 rounded overflow-hidden">
             <div className="flex-1" style={{ backgroundColor: colors.low }} />
             <div className="flex-1" style={{ backgroundColor: colors.mid }} />
             <div className="flex-1" style={{ backgroundColor: colors.high }} />
           </div>
-          <span className="text-xs text-gray-500">High</span>
+          <span className="text-xs text-gray-600 dark:text-slate-400">
+            High
+          </span>
         </div>
       </div>
     </div>
@@ -190,6 +213,28 @@ export default function HeatmapComponent({
 }
 
 // Helper functions
+
+/** WCAG relative luminance of an sRGB colour. */
+function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }) {
+  const [red, green, blue] = [r, g, b].map((channel) => {
+    const share = channel / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** Luminance at which black and white text contrast equally (4.58:1). */
+const EQUAL_CONTRAST_LUMINANCE = 0.179;
+
+/** Black or white, whichever contrasts more. Always at least 4.5:1. */
+function readableTextColor(background: string): string {
+  const rgb = hexToRgb(background);
+  if (!rgb) return "#000000";
+  return relativeLuminance(rgb) > EQUAL_CONTRAST_LUMINANCE
+    ? "#000000"
+    : "#FFFFFF";
+}
+
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
   return result

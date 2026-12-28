@@ -311,7 +311,7 @@ describe("RiskHeatmap", () => {
     );
   });
 
-  it("has accessible gridcell labels on heatmap cells", () => {
+  it("lists each position with an accessible label", () => {
     render(
       <RiskHeatmap
         positions={mockPositions}
@@ -319,6 +319,7 @@ describe("RiskHeatmap", () => {
       />,
     );
     const aaplCell = screen.getByTestId("heatmap-cell-AAPL");
+    expect(screen.getByRole("list")).toContainElement(aaplCell);
     expect(aaplCell).toHaveAttribute(
       "aria-label",
       "AAPL risk: 0.50%",

@@ -76,7 +76,6 @@ import {
 import {
   PositionManager,
   createPositionManager,
-  getPositionManager,
 } from "../positions/position-manager";
 import { OrderRequest, Fill, Order, OrderStatus } from "../orders/order-types";
 import { getServiceRoleClient as _getServiceRoleClient } from "@/lib/supabase/service-role";
@@ -2196,11 +2195,6 @@ describe("OrderManager Integration Tests", () => {
       expect(om1).toBe(om2);
     });
 
-    it("should return singleton from getPositionManager", () => {
-      const pm1 = getPositionManager();
-      const pm2 = getPositionManager();
-      expect(pm1).toBe(pm2);
-    });
   });
 
   // ==========================================================================

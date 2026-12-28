@@ -1,73 +1,155 @@
-/**
- * RTL tests for RiskGauge — covers the null-guard JSX branches added by INV-3
- * (sharpeRatio, beta, alpha nullable display).
- */
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import React from "react";
-import { render, screen } from "@testing-library/react";
-import { RiskGauge } from "../risk-gauge";
-import type { RiskMetrics } from "@/lib/investments/types/advanced-analytics.types";
+jest.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 
-// Base mock that satisfies the RiskMetrics shape
-const BASE_METRICS: RiskMetrics = {
-  portfolioId: "550e8400-e29b-41d4-a716-446655440000",
-  timeHorizon: "1Y",
-  calculatedAt: new Date("2026-01-01"),
-  valueAtRisk: { var95: 0.05, var99: 0.08, confidenceLevel: 0.95, timeHorizonDays: 30 },
-  conditionalVaR: { cvar95: 0.07, cvar99: 0.10, expectedShortfall: 0.09 },
-  sharpeRatio: 1.5,
-  sortinoRatio: 1.8,
-  calmarRatio: 0.9,
+import PortfolioAnalyticsPage from "../page";
+
+type Answer = { status?: number; body: unknown };
+
+const risk = {
+  valueAtRisk: { var95: 412.4 },
+  conditionalVaR: { cvar95: 580 },
+  maxDrawdown: 0.123,
+  volatility: { annualized: 0.182 },
   beta: 1.1,
-  alpha: 0.03,
-  rSquared: 0.85,
-  volatility: { daily: 0.01, annualized: 0.15, downside: 0.008 },
-  maxDrawdown: 0.12,
-  currentDrawdown: 0.05,
-  averageDrawdown: 0.08,
-  trackingError: 0.04,
-  informationRatio: 0.6,
-  metadata: { riskFreeRate: 0.05, benchmark: "SPY", monteCarloIterations: 10000 },
+  sharpeRatio: 0.75,
+  metadata: { riskFreeRate: 0.04, benchmark: "SPY", observedDays: 98 },
 };
+const sector = (name: string, allocation: number) => ({ sector: name, allocation, value: 1, holdings: [] });
 
-describe("RiskGauge – null-safe display branches (INV-3)", () => {
-  it("renders numeric values when sharpeRatio, beta, and alpha are non-null", () => {
-    render(<RiskGauge riskMetrics={BASE_METRICS} />);
+let answers: Record<string, Answer>;
+const originalFetch = global.fetch;
 
-    // sharpeRatio non-null: shows formatted value (1.50)
-    expect(screen.getByText("1.50")).toBeInTheDocument();
-    // beta non-null: shows formatted value (1.10)
-    expect(screen.getByText("1.10")).toBeInTheDocument();
-    // alpha non-null and positive: shows formatted percentage
-    expect(screen.getByText("3.00%")).toBeInTheDocument();
-  });
+beforeEach(() => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  answers = {
+    "portfolio/default": { body: { portfolioId: "p1" } },
+    "analytics/risk": { body: { data: risk } },
+    "analytics/diversification": {
+      body: {
+        data: {
+          numberOfHoldings: 2,
+          largestHolding: { symbol: "AAA", allocation: 75 },
+          top5Allocation: 100,
+          numberOfSectors: 1,
+          sectors: [sector("real_estate", 75), sector("unclassified", 25)],
+        },
+      },
+    },
+    "analytics/correlation": {
+      body: {
+        data: {
+          correlations: [{ symbol1: "AAA", symbol2: "BBB", correlation: 0.83 }],
+          highlyCorrelatedPairs: [{ symbol1: "AAA", symbol2: "BBB", correlation: 0.83 }],
+        },
+      },
+    },
+    "analytics/rebalance": {
+      body: {
+        data: {
+          equalAllocation: 50,
+          holdings: [
+            { symbol: "AAA", value: 7500, allocation: 75, differenceValue: 2500 },
+            { symbol: "BBB", value: 2500, allocation: 25, differenceValue: -2500 },
+          ],
+        },
+      },
+    },
+  };
+  global.fetch = jest.fn(async (url: string) => {
+    const key = Object.keys(answers).find((name) => url.includes(name)) ?? "";
+    const { status = 200, body } = answers[key];
+    return { ok: status < 400, status, json: async () => body };
+  }) as unknown as typeof fetch;
+});
+afterEach(() => {
+  global.fetch = originalFetch;
+});
 
-  it("renders em-dash placeholders when sharpeRatio, beta, and alpha are null", () => {
-    const nullMetrics: RiskMetrics = {
-      ...BASE_METRICS,
-      sharpeRatio: null,
-      beta: null,
-      alpha: null,
-    };
-    render(<RiskGauge riskMetrics={nullMetrics} />);
+const urls = () => (global.fetch as jest.Mock).mock.calls.map(([url]) => url as string);
 
-    // All three null-guard ternaries should produce '—'
-    const dashes = screen.getAllByText("—");
-    expect(dashes.length).toBeGreaterThanOrEqual(3);
+it("shows dollar losses as dollars and names the history behind them", async () => {
+  render(<PortfolioAnalyticsPage />);
+  expect(await screen.findByText("$412")).toBeInTheDocument();
+  expect(screen.getByText("12.3%")).toBeInTheDocument();
+  expect(screen.getByText("18.2%")).toBeInTheDocument();
+  expect(screen.getByText(/98 days of past prices/)).toBeInTheDocument();
+  expect(screen.getByText(/assumed 4% safe rate/)).toBeInTheDocument();
+  expect(screen.queryByText(/risk level|recommend/i)).toBeNull();
+});
 
-    // Risk level indicator should show N/A (null sharpe)
-    expect(screen.getByText("N/A")).toBeInTheDocument();
-  });
+it("says when a ratio cannot be worked out", async () => {
+  answers["analytics/risk"].body = { data: { ...risk, beta: null, sharpeRatio: null } };
+  render(<PortfolioAnalyticsPage />);
+  expect(await screen.findAllByText("Not available")).toHaveLength(2);
+});
 
-  it("shows red class for negative alpha", () => {
-    const negativeAlpha: RiskMetrics = {
-      ...BASE_METRICS,
-      alpha: -0.02,
-    };
-    const { container } = render(<RiskGauge riskMetrics={negativeAlpha} />);
-    // alpha value element should have the red class
-    const alphaEl = screen.getByText("-2.00%");
-    expect(alphaEl).toBeInTheDocument();
-    expect(alphaEl.className).toContain("text-red-600");
-  });
+it("fills both halves of the correlation matrix with the real ratios", async () => {
+  render(<PortfolioAnalyticsPage />);
+  const matrix = await screen.findByRole("region", { name: /Correlation between/ });
+  const cells = within(matrix)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
+  expect(cells).toEqual([["1", "0.83"], ["0.83", "1"]]);
+});
+
+it("compares with equal shares without suggesting a trade", async () => {
+  render(<PortfolioAnalyticsPage />);
+  expect(await screen.findByText("$2,500 above")).toBeInTheDocument();
+  expect(screen.getByText("$2,500 below")).toBeInTheDocument();
+  expect(screen.queryByText(/\bbuy\b|\bsell\b/i)).toBeNull();
+});
+
+it("labels sectors, including holdings with none known", async () => {
+  render(<PortfolioAnalyticsPage />);
+  expect(await screen.findByText("Real estate")).toBeInTheDocument();
+  expect(screen.getByText("Sector not known")).toBeInTheDocument();
+});
+
+it("keeps the other sections when one cannot answer or fails", async () => {
+  answers["analytics/correlation"] = { status: 422, body: { reason: "insufficient_holdings" } };
+  answers["analytics/risk"] = { status: 500, body: {} };
+  render(<PortfolioAnalyticsPage />);
+  expect(await screen.findByText(/needs at least two/)).toBeInTheDocument();
+  expect(await screen.findByText("$2,500 above")).toBeInTheDocument();
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Risk could not be loaded.");
+
+  answers["analytics/risk"] = { body: { data: risk } };
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("$412")).toBeInTheDocument();
+});
+
+it("explains missing prices rather than offering a retry", async () => {
+  const missing = { status: 422, body: { reason: "insufficient_prices" } };
+  answers["analytics/risk"] = missing;
+  answers["analytics/diversification"] = missing;
+  render(<PortfolioAnalyticsPage />);
+  await waitFor(() => expect(screen.getAllByText(/enough price history/)).toHaveLength(2));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("asks for the chosen period", async () => {
+  render(<PortfolioAnalyticsPage />);
+  fireEvent.change(await screen.findByLabelText("Price history"), { target: { value: "3M" } });
+  await screen.findByText("$412");
+  expect(urls().filter((url) => url.includes("timeHorizon=3M"))).toHaveLength(2);
+});
+
+it.each([
+  ["no portfolio", "portfolio/default", { body: { portfolioId: null } }],
+  ["an empty portfolio", "analytics/diversification", { status: 404, body: {} }],
+])("offers to add a holding for %s and asks for nothing else", async (_name, key, answer) => {
+  answers[key] = answer;
+  render(<PortfolioAnalyticsPage />);
+  expect(await screen.findByRole("link", { name: "Add a holding" })).toHaveAttribute("href", "/investments/add-holding");
+  expect(urls().some((url) => url.includes("analytics/risk"))).toBe(false);
+});
+
+it("does not call a failed lookup an empty portfolio", async () => {
+  answers["portfolio/default"] = { status: 500, body: {} };
+  render(<PortfolioAnalyticsPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your portfolio could not be loaded.");
+  expect(screen.queryByText("No holdings yet")).toBeNull();
 });

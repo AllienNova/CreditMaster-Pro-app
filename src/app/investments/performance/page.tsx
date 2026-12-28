@@ -162,7 +162,10 @@ export default function PerformancePage() {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-12 text-center">
+          <div
+            role="alert"
+            className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-12 text-center"
+          >
             <svg
               className="w-16 h-16 mx-auto text-red-400 mb-4"
               fill="none"
@@ -176,9 +179,9 @@ export default function PerformancePage() {
                 d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Error Loading Performance
-            </h3>
+            </h1>
             <p className="text-gray-500 dark:text-slate-400 mb-4">{error}</p>
             <button
               onClick={() => void fetchPerformance(selectedPeriod)}
@@ -203,7 +206,7 @@ export default function PerformancePage() {
                 Portfolio Performance
               </h1>
               <p className="mt-2 text-gray-600 dark:text-slate-400">
-                Historical returns, benchmarks, and performance analytics
+                How your recorded portfolio values have changed
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -242,7 +245,7 @@ export default function PerformancePage() {
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   selectedPeriod === period.id
                     ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm"
-                    : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
+                    : "text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white"
                 }`}
               >
                 {period.label}
@@ -256,7 +259,9 @@ export default function PerformancePage() {
             {/* Performance Chart (Visual representation) */}
             <PerformanceChart
               data={performanceData}
-              showBenchmark={showBenchmark}
+              showBenchmark={
+                showBenchmark && performanceData.benchmarkReturn !== undefined
+              }
               period={selectedPeriod}
             />
 
@@ -467,9 +472,9 @@ function PerformanceChart({
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-6">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
           Portfolio Value ({period})
-        </h3>
+        </h2>
         <div className="flex items-center gap-4 text-sm">
           <span className="flex items-center gap-2">
             <span className="w-3 h-0.5 bg-emerald-500 inline-block" />
@@ -597,9 +602,9 @@ function PerformanceChart({
 function DrawdownAnalysis({ data }: { data: PerformanceData }) {
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-6">
-      <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
         Drawdown Analysis
-      </h3>
+      </h2>
 
       <div className="space-y-6">
         {/* Max Drawdown */}
@@ -694,7 +699,7 @@ function RiskMetricsCard({ data }: { data: PerformanceData }) {
         data.alpha === undefined
           ? "Needs a benchmark series, which is not tracked yet"
           : "Excess return over benchmark",
-      good: (data.alpha ?? 0) > 0,
+      good: data.alpha === undefined ? null : data.alpha > 0,
     },
     {
       label: "Win Rate",
@@ -712,9 +717,9 @@ function RiskMetricsCard({ data }: { data: PerformanceData }) {
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-6">
-      <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
         Risk Metrics
-      </h3>
+      </h2>
       <div className="space-y-4">
         {metrics.map((metric) => (
           <div
@@ -732,16 +737,22 @@ function RiskMetricsCard({ data }: { data: PerformanceData }) {
             <div className="flex items-center gap-2">
               <span
                 className={`text-lg font-bold ${
-                  metric.good ? "text-green-600" : "text-red-600"
+                  metric.good === null
+                    ? "text-gray-500 dark:text-slate-400"
+                    : metric.good
+                      ? "text-green-600"
+                      : "text-red-600"
                 }`}
               >
                 {metric.value}
               </span>
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  metric.good ? "bg-green-500" : "bg-red-500"
-                }`}
-              />
+              {metric.good !== null && (
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    metric.good ? "bg-green-500" : "bg-red-500"
+                  }`}
+                />
+              )}
             </div>
           </div>
         ))}
@@ -759,10 +770,15 @@ function PeriodReturnsTable({ returns }: { returns: PeriodReturn[] }) {
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-6 mt-6">
-      <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
         Period Returns Comparison
-      </h3>
-      <div className="overflow-x-auto">
+      </h2>
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label="Period returns"
+        tabIndex={0}
+      >
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-200 dark:border-slate-700">
@@ -824,11 +840,12 @@ function PeriodReturnsTable({ returns }: { returns: PeriodReturn[] }) {
 // ============================================================================
 
 function DailyReturnsDistribution({ points }: { points: PerformancePoint[] }) {
-  if (points.length === 0) return null;
+  // The first point has no day before it, so it has no daily return.
+  const returns = points.slice(1).map((p) => p.dayReturn);
+  if (returns.length === 0) return null;
 
   // Build histogram buckets
   const bucketSize = 0.5;
-  const returns = points.map((p) => p.dayReturn);
   const minReturn = Math.floor(Math.min(...returns));
   const maxReturn = Math.ceil(Math.max(...returns));
   const buckets: Array<{ range: string; count: number; isPositive: boolean }> =
@@ -847,9 +864,9 @@ function DailyReturnsDistribution({ points }: { points: PerformancePoint[] }) {
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-6 mt-6">
-      <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
         Daily Returns Distribution
-      </h3>
+      </h2>
       <div className="flex items-end gap-0.5 h-40">
         {buckets.map((bucket, idx) => (
           <div
@@ -879,7 +896,7 @@ function DailyReturnsDistribution({ points }: { points: PerformancePoint[] }) {
       <div className="flex items-center justify-center gap-6 mt-4 text-xs text-gray-500 dark:text-slate-400">
         <span className="flex items-center gap-1">
           <span className="w-3 h-3 bg-emerald-500 rounded" />
-          Positive days: {returns.filter((r) => r >= 0).length}
+          Positive or flat days: {returns.filter((r) => r >= 0).length}
         </span>
         <span className="flex items-center gap-1">
           <span className="w-3 h-3 bg-red-500 rounded" />

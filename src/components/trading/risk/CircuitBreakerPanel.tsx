@@ -223,7 +223,7 @@ export function CircuitBreakerPanel({
       )}
 
       {/* Breaker List */}
-      <div className="space-y-2" data-testid="breaker-list">
+      <div className="space-y-2" role="list" data-testid="breaker-list">
         {breakers.map((breaker) => {
           const config = STATUS_CONFIG[breaker.status];
           return (

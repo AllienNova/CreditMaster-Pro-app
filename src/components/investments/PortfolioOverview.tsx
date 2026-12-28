@@ -1,466 +1,322 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/hooks/useAuth";
 import {
   PieChartComponent,
   AreaChartComponent,
   ChartContainer,
 } from "@/components/charts";
-import { EmptyState } from "@/components/ui/EmptyState";
-import type {
-  Portfolio,
-  Holding,
-} from "@/lib/investments/types/portfolio.types";
+import {
+  ACTION_CLASS,
+  EmptyPanel,
+  LoadError,
+  LoadingPanel,
+} from "@/components/financial/LoadStates";
+import { fetchJson, useLoad } from "@/components/financial/useLoad";
+import type { Portfolio } from "@/lib/investments/types/portfolio.types";
 import { CHART_COLORS } from "@/lib/design-tokens/chart-colors";
+import { FigureCard } from "./FigureCard";
+import { HoldingsTable } from "./HoldingsTable";
+import {
+  isFigure,
+  money,
+  signedMoney,
+  signedPercent,
+  summarizeHoldings,
+  type HoldingSummary,
+} from "./holdingFigures";
 
-type DateRange = "1M" | "3M" | "6M" | "1Y" | "ALL";
+// The API reads two years of prices for "ALL", so the button says two years.
+const DATE_RANGES = [
+  { value: "1M", label: "1M" },
+  { value: "3M", label: "3M" },
+  { value: "6M", label: "6M" },
+  { value: "1Y", label: "1Y" },
+  { value: "ALL", label: "2Y" },
+] as const;
+
+type DateRange = (typeof DATE_RANGES)[number]["value"];
+
+const SECONDARY_ACTION =
+  "px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors";
+const CHART_MESSAGE = "text-sm text-gray-600 dark:text-slate-300";
+
+interface PortfolioResponse {
+  success: boolean;
+  data?: Portfolio;
+}
+
+async function loadPortfolio(range: DateRange): Promise<Portfolio> {
+  const result = await fetchJson<PortfolioResponse>(
+    `/api/investments/portfolio?period=${range}`,
+  );
+  if (!result.success || !result.data) {
+    throw new Error("The portfolio response had no data");
+  }
+  return result.data;
+}
 
 export default function PortfolioOverview() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
-  const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<DateRange>("1M");
+  const load = useCallback(() => loadPortfolio(dateRange), [dateRange]);
+  const { data: portfolio, loading, failed, reload } = useLoad(load);
 
-  const fetchPortfolio = useCallback(async () => {
-    if (!user) return;
-    try {
-      setLoading(true);
-      const response = await fetch(
-        `/api/investments/portfolio?period=${dateRange}`,
-      );
-      if (!response.ok) throw new Error("Failed to fetch portfolio");
-      const result = await response.json();
-      if (result.success) {
-        setPortfolio(result.data);
-        setError(null);
-      } else {
-        throw new Error(result.error || "Failed to fetch portfolio");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load portfolio");
-    } finally {
-      setLoading(false);
-    }
-  }, [user, dateRange]);
-
-  useEffect(() => {
-    if (!authLoading && user) {
-      void fetchPortfolio();
-    }
-  }, [authLoading, user, fetchPortfolio]);
-
-  const formatCurrency = (amount: number): string => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const formatPercent = (value: number): string => {
-    const sign = value >= 0 ? "+" : "";
-    return `${sign}${value.toFixed(2)}%`;
-  };
-
-  if (loading) {
-    return <PortfolioSkeleton />;
-  }
-
-  if (error) {
+  if (failed) {
     return (
-      <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6">
-        <h3 className="text-red-800 dark:text-red-200 font-medium">Error</h3>
-        <p className="text-red-600 dark:text-red-400 mt-1">{error}</p>
-        <button
-          type="button"
-          onClick={() => void fetchPortfolio()}
-          className="mt-4 px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
-        >
-          Retry
-        </button>
-      </div>
+      <LoadError
+        message="We could not load your portfolio."
+        onRetry={() => void reload()}
+      />
     );
   }
 
-  if (!portfolio) {
+  if (!portfolio) return <LoadingPanel label="Loading your portfolio" />;
+
+  if (portfolio.holdings.length === 0) {
     return (
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
-        <EmptyState
-          type="no-investments"
-          title="No portfolio data"
-          description="Start building your investment portfolio by adding your first holding"
-          primaryAction={{
-            label: "Add Your First Holding",
-            onClick: () => router.push("/investments/holdings"),
-          }}
-        />
-      </div>
+      <EmptyPanel title="No holdings yet">
+        <p className="text-gray-600 dark:text-slate-300 mb-4">
+          Add what you own to see its value and how it is split.
+        </p>
+        <button
+          type="button"
+          onClick={() => router.push("/investments/holdings")}
+          className={ACTION_CLASS}
+        >
+          Add holding
+        </button>
+      </EmptyPanel>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SummaryCard
-          title="Total Value"
-          value={formatCurrency(portfolio.totalValue)}
-          subValue={`${formatCurrency(portfolio.totalGainLoss)} (${formatPercent(portfolio.totalGainLossPercent)})`}
-          isPositive={portfolio.totalGainLoss >= 0}
-          icon=""
-        />
-        <SummaryCard
-          title="Day Change"
-          value={formatCurrency(portfolio.dayChange)}
-          subValue={formatPercent(portfolio.dayChangePercent)}
-          isPositive={portfolio.dayChange >= 0}
-          icon=""
-        />
-        <SummaryCard
-          title="Total Cost"
-          value={formatCurrency(portfolio.totalCost)}
-          subValue={`${portfolio.holdings.length} holdings`}
-          icon=""
-        />
-        <SummaryCard
-          title="Total Return"
-          value={formatPercent(portfolio.totalGainLossPercent)}
-          subValue={formatCurrency(portfolio.totalGainLoss)}
-          isPositive={portfolio.totalGainLoss >= 0}
-          icon=""
-        />
-      </div>
+    <div className="space-y-6" aria-busy={loading}>
+      <PortfolioFigures
+        portfolio={portfolio}
+        summary={summarizeHoldings(portfolio.holdings)}
+      />
 
-      {/* Quick Actions */}
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
           onClick={() => router.push("/investments/holdings")}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
+          className={ACTION_CLASS}
         >
-          <span></span> Add Holding
+          Add holding
         </button>
         <button
           type="button"
-          onClick={() => router.push("/investments/analyze/AAPL")}
-          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2"
+          onClick={() => router.push("/investments/research")}
+          className={SECONDARY_ACTION}
         >
-          <span></span> Analyze Stock
+          Research a stock
         </button>
         <button
           type="button"
           onClick={() => router.push("/investments/signals")}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
+          className={SECONDARY_ACTION}
         >
-          <span></span> View Signals
+          View signals
         </button>
       </div>
 
-      {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Allocation Chart */}
-        <div data-testid="asset-allocation">
-          <ChartContainer title="Portfolio Allocation" className="h-[400px]">
-            <PieChartComponent
-              data={portfolio.allocation.map((a) => ({
-                name: a.name,
-                value: a.value,
-              }))}
-              height={320}
-              showLabels
-              showLegend
-              innerRadius={60}
-              outerRadius={100}
-              currency
-            />
-          </ChartContainer>
-        </div>
-
-        {/* Performance Chart */}
-        <div data-testid="performance-chart">
-          <ChartContainer title="Performance" className="h-[400px]">
-            <DateRangeSelector selected={dateRange} onSelect={setDateRange} />
-            <AreaChartComponent
-              data={portfolio.performanceHistory.map((p) => ({
-                label: p.date,
-                value: p.value,
-              }))}
-              areas={[
-                { dataKey: "value", name: "Portfolio Value", color: CHART_COLORS.blue },
-              ]}
-              height={280}
-              currency
-              showLegend={false}
-            />
-          </ChartContainer>
-        </div>
+        <AllocationChart portfolio={portfolio} />
+        <PerformanceChart
+          portfolio={portfolio}
+          loading={loading}
+          selected={dateRange}
+          onSelect={setDateRange}
+        />
       </div>
 
-      {/* Holdings Table */}
       <HoldingsTable
+        title="Holdings"
         holdings={portfolio.holdings}
-        onAnalyze={(symbol) => router.push(`/investments/analyze/${symbol}`)}
+        emptyMessage="No holdings yet."
+        renderActions={(holding) => (
+          <button
+            type="button"
+            onClick={() =>
+              router.push(
+                `/investments/analyze/${encodeURIComponent(holding.symbol)}`,
+              )
+            }
+            aria-label={`Analyze ${holding.symbol}`}
+            className="text-emerald-700 dark:text-emerald-400 hover:underline text-sm font-medium"
+          >
+            Analyze
+          </button>
+        )}
       />
     </div>
   );
 }
 
-// ============================================================================
-// SUB-COMPONENTS
-// ============================================================================
-
-interface SummaryCardProps {
-  title: string;
-  value: string;
-  subValue?: string;
-  isPositive?: boolean;
-  icon: string;
+function valueNote({ totalValue, atCostCount }: HoldingSummary): string {
+  if (totalValue === null) return "Some holding figures are missing";
+  if (atCostCount === 0) return "At the last saved prices";
+  const noun = atCostCount === 1 ? "holding" : "holdings";
+  return `${atCostCount} ${noun} with no saved price, valued at cost`;
 }
 
-function SummaryCard({
-  title,
-  value,
-  subValue,
-  isPositive,
-  icon,
-}: SummaryCardProps) {
-  const valueTestId =
-    title === "Total Value"
-      ? "portfolio-value"
-      : title === "Total Return"
-        ? "total-gain-loss"
-        : undefined;
+function PortfolioFigures({
+  portfolio,
+  summary,
+}: {
+  portfolio: Portfolio;
+  summary: HoldingSummary;
+}) {
+  const count = portfolio.holdings.length;
+  // The API answers zero both for a flat day and when no quote came back.
+  const dayChange = portfolio.dayChange || null;
 
   return (
-    <div
-      className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
-      data-testid="summary-card"
-    >
-      <div className="flex items-center justify-between">
-        <span className="text-2xl">{icon}</span>
-        {isPositive !== undefined && (
-          <span
-            className={`text-sm font-medium ${isPositive ? "text-green-600" : "text-red-600 dark:text-red-400"}`}
-          >
-            {isPositive ? "▲" : "▼"}
-          </span>
-        )}
-      </div>
-      <p className="text-sm text-gray-500 dark:text-slate-400 mt-2">{title}</p>
-      <p
-        className="text-2xl font-bold text-gray-900 dark:text-white mt-1"
-        data-testid={valueTestId}
-      >
-        {value}
-      </p>
-      {subValue && (
-        <p
-          className={`text-sm mt-1 ${isPositive !== undefined ? (isPositive ? "text-green-600" : "text-red-600") : "text-gray-500 dark:text-slate-400"}`}
-        >
-          {subValue}
-        </p>
-      )}
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <FigureCard
+        title="Total Value"
+        value={money(summary.totalValue)}
+        note={valueNote(summary)}
+        valueTestId="portfolio-value"
+      />
+      <FigureCard
+        title="Day Change"
+        value={dayChange ? signedMoney(dayChange) : "No change reported"}
+        note={dayChange ? signedPercent(portfolio.dayChangePercent) : undefined}
+        trend={dayChange}
+      />
+      <FigureCard
+        title="Total Cost"
+        value={money(summary.totalCost)}
+        note={`${count} ${count === 1 ? "holding" : "holdings"}`}
+      />
+      <FigureCard
+        title="Total Return"
+        value={signedPercent(summary.gainPercent)}
+        note={
+          summary.gain === null
+            ? "Needs a saved price"
+            : `${signedMoney(summary.gain)} on holdings with a saved price`
+        }
+        trend={summary.gain}
+        valueTestId="total-gain-loss"
+      />
     </div>
   );
 }
 
-interface DateRangeSelectorProps {
+function AllocationChart({ portfolio }: { portfolio: Portfolio }) {
+  const slices = portfolio.allocation
+    .filter((item) => isFigure(item.value) && item.value > 0)
+    .map((item) => ({ name: item.name, value: item.value }));
+
+  return (
+    <div data-testid="asset-allocation">
+      <ChartContainer
+        title="Asset Allocation"
+        titleLevel={2}
+        height="auto"
+        className="h-full"
+      >
+        {slices.length === 0 ? (
+          <p className={CHART_MESSAGE}>
+            The split is not available because some holding values are missing.
+          </p>
+        ) : (
+          <PieChartComponent
+            data={slices}
+            height={320}
+            showLabels
+            showLegend
+            innerRadius={60}
+            outerRadius={100}
+            currency
+            ariaLabel="Value of your holdings by asset type"
+          />
+        )}
+      </ChartContainer>
+    </div>
+  );
+}
+
+interface PerformanceChartProps {
+  portfolio: Portfolio;
+  loading: boolean;
   selected: DateRange;
   onSelect: (range: DateRange) => void;
 }
 
-function DateRangeSelector({ selected, onSelect }: DateRangeSelectorProps) {
-  const ranges: DateRange[] = ["1M", "3M", "6M", "1Y", "ALL"];
+function PerformanceChart({
+  portfolio,
+  loading,
+  selected,
+  onSelect,
+}: PerformanceChartProps) {
+  const points = portfolio.performanceHistory
+    .filter((point) => isFigure(point.value))
+    .map((point) => ({ label: point.date, value: point.value }));
+  const hasHistory = !loading && points.length > 1;
+  const message = loading
+    ? "Loading price history"
+    : "No price history is available for this period.";
+
   return (
-    <div className="flex gap-1 mb-4">
-      {ranges.map((range) => (
+    <div data-testid="performance-chart">
+      <ChartContainer
+        title="Performance"
+        titleLevel={2}
+        subtitle="What you hold now, at past prices. It leaves out purchases and sales."
+        height="auto"
+        className="h-full"
+        actions={<DateRangeSelector selected={selected} onSelect={onSelect} />}
+      >
+        {hasHistory ? (
+          <AreaChartComponent
+            data={points}
+            areas={[
+              {
+                dataKey: "value",
+                name: "Portfolio value",
+                color: CHART_COLORS.blue,
+              },
+            ]}
+            height={300}
+            currency
+            showLegend={false}
+            ariaLabel="Value of your current holdings at past prices"
+          />
+        ) : (
+          <p className={CHART_MESSAGE} role="status">
+            {message}
+          </p>
+        )}
+      </ChartContainer>
+    </div>
+  );
+}
+
+function DateRangeSelector({
+  selected,
+  onSelect,
+}: {
+  selected: DateRange;
+  onSelect: (range: DateRange) => void;
+}) {
+  return (
+    <div className="flex gap-1" role="group" aria-label="Period">
+      {DATE_RANGES.map(({ value, label }) => (
         <button
           type="button"
-          key={range}
-          onClick={() => onSelect(range)}
-          className={`px-3 py-1 text-sm rounded ${selected === range ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
+          key={value}
+          onClick={() => onSelect(value)}
+          aria-pressed={selected === value}
+          className={`px-3 py-1 text-sm rounded ${selected === value ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
         >
-          {range}
+          {label}
         </button>
       ))}
-    </div>
-  );
-}
-
-interface HoldingsTableProps {
-  holdings: Holding[];
-  onAnalyze: (symbol: string) => void;
-}
-
-function HoldingsTable({ holdings, onAnalyze }: HoldingsTableProps) {
-  const [sortField, setSortField] = useState<keyof Holding>("totalValue");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-
-  const sortedHoldings = [...holdings].sort((a, b) => {
-    const aVal = a[sortField];
-    const bVal = b[sortField];
-    if (typeof aVal === "number" && typeof bVal === "number") {
-      return sortDir === "asc" ? aVal - bVal : bVal - aVal;
-    }
-    return sortDir === "asc"
-      ? String(aVal).localeCompare(String(bVal))
-      : String(bVal).localeCompare(String(aVal));
-  });
-
-  const handleSort = (field: keyof Holding) => {
-    if (sortField === field) {
-      setSortDir(sortDir === "asc" ? "desc" : "asc");
-    } else {
-      setSortField(field);
-      setSortDir("desc");
-    }
-  };
-
-  const formatCurrency = (n: number) =>
-    new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(n);
-
-  const SortIcon = ({ field }: { field: keyof Holding }) => {
-    if (sortField !== field) return <span className="text-gray-300">↕</span>;
-    return <span>{sortDir === "asc" ? "↑" : "↓"}</span>;
-  };
-
-  return (
-    <div
-      className="bg-white dark:bg-slate-800 rounded-lg shadow overflow-hidden"
-      data-testid="holdings-list"
-    >
-      <div className="px-6 py-4 border-b border-gray-200 dark:border-slate-700">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-          Holdings ({holdings.length})
-        </h3>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full" aria-label="Holdings table">
-          <thead className="bg-gray-50 dark:bg-slate-700">
-            <tr>
-              <th
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-600"
-                onClick={() => handleSort("symbol")}
-              >
-                Symbol <SortIcon field="symbol" />
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-300 uppercase tracking-wider">
-                Name
-              </th>
-              <th
-                className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-600"
-                onClick={() => handleSort("shares")}
-              >
-                Shares <SortIcon field="shares" />
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-slate-300 uppercase tracking-wider">
-                Price
-              </th>
-              <th
-                className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-600"
-                onClick={() => handleSort("totalValue")}
-              >
-                Value <SortIcon field="totalValue" />
-              </th>
-              <th
-                className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-600"
-                onClick={() => handleSort("gainLoss")}
-              >
-                Gain/Loss <SortIcon field="gainLoss" />
-              </th>
-              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 dark:text-slate-300 uppercase tracking-wider">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {sortedHoldings.map((holding) => (
-              <tr
-                key={holding.id}
-                className="hover:bg-gray-50 dark:hover:bg-slate-700"
-              >
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className="font-medium text-gray-900 dark:text-white">
-                    {holding.symbol}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-400 max-w-[200px] truncate">
-                  {holding.name}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right text-gray-900 dark:text-white">
-                  {holding.shares.toLocaleString()}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right text-gray-900 dark:text-white">
-                  {formatCurrency(holding.currentPrice)}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-gray-900 dark:text-white">
-                  {formatCurrency(holding.totalValue)}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right">
-                  <div
-                    className={
-                      holding.gainLoss >= 0
-                        ? "text-green-600 dark:text-green-400"
-                        : "text-red-600 dark:text-red-400"
-                    }
-                  >
-                    <div>{formatCurrency(holding.gainLoss)}</div>
-                    <div className="text-sm">
-                      {holding.gainLoss >= 0 ? "+" : ""}
-                      {holding.gainLossPercent.toFixed(2)}%
-                    </div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-center">
-                  <button
-                    type="button"
-                    onClick={() => onAnalyze(holding.symbol)}
-                    className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-sm font-medium"
-                  >
-                    Analyze
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {holdings.length === 0 && (
-          <div className="text-center py-12 text-gray-500 dark:text-slate-400">
-            No holdings yet. Add your first holding to get started.
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function PortfolioSkeleton() {
-  return (
-    <div className="space-y-6 animate-pulse">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
-          >
-            <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2 mb-4" />
-            <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-3/4" />
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 h-[400px]" />
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 h-[400px]" />
-      </div>
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 h-[300px]" />
     </div>
   );
 }

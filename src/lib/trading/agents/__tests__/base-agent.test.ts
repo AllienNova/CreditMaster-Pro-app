@@ -504,6 +504,10 @@ describe("TradingAgent Base Class", () => {
   describe("Execute — Timeout", () => {
     it("throws when AIML_API_KEY is not configured", async () => {
       delete process.env.AIML_API_KEY;
+      // The developer's own shell may hold these; with one set the agent uses the model router.
+      for (const key of ["GEMINI", "GOOGLE", "OPENAI", "ANTHROPIC", "DEEPSEEK", "MISTRAL"]) {
+        delete process.env[`${key}_API_KEY`];
+      }
       const agent = new TestAgent({
         ...DEFAULT_TEST_CONFIG,
         maxRetries: 0,

@@ -1,7 +1,6 @@
 /**
  * Portfolio Performance Analysis API
  *
- * Phase 5.2.3: Portfolio Analytics API Endpoints
  * Endpoint for calculating comprehensive portfolio performance metrics
  */
 
@@ -11,6 +10,7 @@ import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { TimeHorizonSchema } from "@/lib/investments/types/advanced-analytics.types";
 import { z } from "zod";
 import { rateLimit } from "@/lib/security/redis-rate-limiting";
+import { analyticsErrorResponse } from "../error-response";
 
 // Rate limiter: 100 requests per hour per user
 const limiter = rateLimit({
@@ -92,28 +92,6 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("Error calculating portfolio performance:", error);
-
-    // Handle specific error types
-    if (error instanceof Error) {
-      if (
-        error.message.includes("not found") ||
-        error.message.includes("no holdings")
-      ) {
-        return NextResponse.json({ error: error.message }, { status: 404 });
-      }
-
-      if (error.message.includes("insufficient data")) {
-        return NextResponse.json(
-          { error: "Insufficient historical data for performance analysis" },
-          { status: 400 },
-        );
-      }
-    }
-
-    return NextResponse.json(
-      { error: "Failed to calculate portfolio performance" },
-      { status: 500 },
-    );
+    return analyticsErrorResponse(error, "Failed to calculate portfolio performance");
   }
 });

@@ -43,7 +43,7 @@ export function generateChartDescription(
   const rangeText = dataRange
     ? ` ranging from ${currency ? formatCurrency(dataRange.min) : dataRange.min} to ${currency ? formatCurrency(dataRange.max) : dataRange.max}`
     : "";
-  return `${chartType} with ${dataPoints} data points${rangeText}. Use arrow keys to navigate data points when focused.`;
+  return `${chartType} with ${dataPoints} data points${rangeText}. The values are in the table that follows.`;
 }
 
 // Primary chart color palette - matches Fynvita brand

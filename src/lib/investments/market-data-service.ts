@@ -80,6 +80,20 @@ const CACHE_TTL = {
 // UNIFIED MARKET DATA SERVICE
 // ============================================================================
 
+/**
+ * Both stock providers answer newest first. Read in that order a gain is a
+ * loss, so history leaves this service in the order it happened.
+ */
+function oldestFirst(history: StockHistory): StockHistory {
+  return {
+    ...history,
+    data: [...history.data].sort(
+      (a, b) =>
+        new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+    ),
+  };
+}
+
 export class UnifiedMarketDataService {
   private alphaVantage: AlphaVantageClient;
   private polygon: PolygonClient;
@@ -248,7 +262,9 @@ export class UnifiedMarketDataService {
     interval: TimeInterval,
     days?: number,
   ): Promise<StockHistory> {
-    const cacheKey = `history:stock:${symbol}:${interval}`;
+    // The key getHistory reads. Without the length it was written under a name
+    // nothing looked up, so every request went to the provider.
+    const cacheKey = `history:${AssetType.STOCK}:${symbol}:${interval}:${days || "default"}`;
     const errors: Error[] = [];
 
     // Try Polygon first
@@ -267,9 +283,10 @@ export class UnifiedMarketDataService {
           to,
         );
 
-        await this.cache.set(cacheKey, history, CACHE_TTL.history);
+        const ordered = oldestFirst(history);
+        await this.cache.set(cacheKey, ordered, CACHE_TTL.history);
         this.markProviderHealthy("Polygon");
-        return history;
+        return ordered;
       } catch (error) {
         errors.push(error as Error);
         this.markProviderUnhealthy("Polygon", (error as Error).message);
@@ -280,9 +297,10 @@ export class UnifiedMarketDataService {
     if (this.isProviderHealthy("AlphaVantage")) {
       try {
         const history = await this.alphaVantage.getHistory(symbol, interval);
-        await this.cache.set(cacheKey, history, CACHE_TTL.history);
+        const ordered = oldestFirst(history);
+        await this.cache.set(cacheKey, ordered, CACHE_TTL.history);
         this.markProviderHealthy("AlphaVantage");
-        return history;
+        return ordered;
       } catch (error) {
         errors.push(error as Error);
         this.markProviderUnhealthy("AlphaVantage", (error as Error).message);
