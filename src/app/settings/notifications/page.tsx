@@ -32,19 +32,60 @@ interface Preferences {
 }
 
 const CHANNELS: Array<{ key: Channel; label: string; description: string }> = [
-  { key: "emailEnabled", label: "Email", description: "Sent to your sign-in email" },
-  { key: "pushEnabled", label: "Push", description: "On devices where you allowed notifications" },
-  { key: "smsEnabled", label: "Text message", description: "To the phone number on your profile" },
+  {
+    key: "emailEnabled",
+    label: "Email",
+    description: "Sent to your sign-in email",
+  },
+  {
+    key: "pushEnabled",
+    label: "Push",
+    description: "On devices where you allowed notifications",
+  },
+  {
+    key: "smsEnabled",
+    label: "Text message",
+    description: "To the phone number on your profile",
+  },
 ];
 
 const TOPICS: Array<{ key: Topic; label: string; description: string }> = [
-  { key: "score_change", label: "Credit score changes", description: "When your score moves" },
-  { key: "dispute_update", label: "Dispute updates", description: "Status changes and bureau responses" },
-  { key: "payment_reminder", label: "Payment reminders", description: "Before bills are due" },
-  { key: "document_processed", label: "Documents", description: "When an upload finishes processing" },
-  { key: "recommendation", label: "Recommendations", description: "Personalized tips from your coach" },
-  { key: "system", label: "Account & security", description: "Sign-ins, security and billing notices" },
-  { key: "promotion", label: "Product news & offers", description: "New features and partner offers" },
+  {
+    key: "score_change",
+    label: "Credit score changes",
+    description:
+      "Needs a score on file. Fynvita cannot get one from the bureaus yet",
+  },
+  {
+    key: "dispute_update",
+    label: "Dispute updates",
+    description: "When you or we change a dispute's status",
+  },
+  {
+    key: "payment_reminder",
+    label: "Payment reminders",
+    description: "Before bills are due",
+  },
+  {
+    key: "document_processed",
+    label: "Documents",
+    description: "When an upload finishes processing",
+  },
+  {
+    key: "recommendation",
+    label: "Recommendations",
+    description: "Suggestions from your coach",
+  },
+  {
+    key: "system",
+    label: "Account & security",
+    description: "Sign-ins, security and billing notices",
+  },
+  {
+    key: "promotion",
+    label: "Product news & offers",
+    description: "New features and partner offers",
+  },
 ];
 
 function Switch({
@@ -87,9 +128,14 @@ export default function NotificationsSettingsPage() {
   const userId = user?.id ?? "guest";
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [savedJson, setSavedJson] = useState("");
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -132,14 +178,20 @@ export default function NotificationsSettingsPage() {
       setSavedJson(JSON.stringify(prefs));
       setNotice({ kind: "ok", text: "Notification preferences saved." });
     } catch {
-      setNotice({ kind: "error", text: "We couldn't save your preferences. Please try again." });
+      setNotice({
+        kind: "error",
+        text: "We couldn't save your preferences. Please try again.",
+      });
     } finally {
       setSaving(false);
     }
   };
 
   const noChannel =
-    prefs !== null && !prefs.emailEnabled && !prefs.pushEnabled && !prefs.smsEnabled;
+    prefs !== null &&
+    !prefs.emailEnabled &&
+    !prefs.pushEnabled &&
+    !prefs.smsEnabled;
 
   return (
     <div>
@@ -155,8 +207,7 @@ export default function NotificationsSettingsPage() {
           Browser push on this device
         </h3>
         <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
-          Get instant alerts in your browser even when you&apos;re not on the
-          site.
+          Get notifications in this browser when Fynvita is not open.
         </p>
         <PushNotificationToggle
           userId={userId}
@@ -173,9 +224,16 @@ export default function NotificationsSettingsPage() {
       )}
 
       {status === "error" && (
-        <div className="rounded-lg bg-red-50 dark:bg-red-900/20 p-4 text-sm text-red-700 dark:text-red-300">
+        <div
+          role="alert"
+          className="rounded-lg bg-red-50 dark:bg-red-900/20 p-4 text-sm text-red-700 dark:text-red-300"
+        >
           We couldn&apos;t load your notification preferences.{" "}
-          <button type="button" onClick={() => void load()} className="underline font-medium">
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="underline font-medium"
+          >
             Try again
           </button>
         </div>
@@ -183,23 +241,44 @@ export default function NotificationsSettingsPage() {
 
       {status === "ready" && prefs && (
         <>
-          <section aria-labelledby="channels-heading" className="pb-6 border-b border-gray-200 dark:border-slate-700">
-            <h3 id="channels-heading" className="font-semibold text-gray-900 dark:text-white mb-4">
+          <section
+            aria-labelledby="channels-heading"
+            className="pb-6 border-b border-gray-200 dark:border-slate-700"
+          >
+            <h3
+              id="channels-heading"
+              className="font-semibold text-gray-900 dark:text-white mb-4"
+            >
               Delivery channels
             </h3>
             <ul className="space-y-4">
               {CHANNELS.map((c) => (
-                <li key={c.key} className="flex items-center justify-between gap-4">
+                <li
+                  key={c.key}
+                  className="flex items-center justify-between gap-4"
+                >
                   <div>
-                    <p id={`ch-${c.key}-l`} className="font-medium text-gray-900 dark:text-white">{c.label}</p>
-                    <p id={`ch-${c.key}-d`} className="text-sm text-gray-500 dark:text-slate-400">{c.description}</p>
+                    <p
+                      id={`ch-${c.key}-l`}
+                      className="font-medium text-gray-900 dark:text-white"
+                    >
+                      {c.label}
+                    </p>
+                    <p
+                      id={`ch-${c.key}-d`}
+                      className="text-sm text-gray-500 dark:text-slate-400"
+                    >
+                      {c.description}
+                    </p>
                   </div>
                   <Switch
                     id={`ch-${c.key}`}
                     checked={prefs[c.key]}
                     labelledBy={`ch-${c.key}-l`}
                     describedBy={`ch-${c.key}-d`}
-                    onChange={() => setPrefs({ ...prefs, [c.key]: !prefs[c.key] })}
+                    onChange={() =>
+                      setPrefs({ ...prefs, [c.key]: !prefs[c.key] })
+                    }
                   />
                 </li>
               ))}
@@ -212,16 +291,35 @@ export default function NotificationsSettingsPage() {
             )}
           </section>
 
-          <section aria-labelledby="topics-heading" className="py-6 border-b border-gray-200 dark:border-slate-700">
-            <h3 id="topics-heading" className="font-semibold text-gray-900 dark:text-white mb-4">
+          <section
+            aria-labelledby="topics-heading"
+            className="py-6 border-b border-gray-200 dark:border-slate-700"
+          >
+            <h3
+              id="topics-heading"
+              className="font-semibold text-gray-900 dark:text-white mb-4"
+            >
               What to notify me about
             </h3>
             <ul className="space-y-4">
               {TOPICS.map((t) => (
-                <li key={t.key} className="flex items-center justify-between gap-4">
+                <li
+                  key={t.key}
+                  className="flex items-center justify-between gap-4"
+                >
                   <div>
-                    <p id={`tp-${t.key}-l`} className="font-medium text-gray-900 dark:text-white">{t.label}</p>
-                    <p id={`tp-${t.key}-d`} className="text-sm text-gray-500 dark:text-slate-400">{t.description}</p>
+                    <p
+                      id={`tp-${t.key}-l`}
+                      className="font-medium text-gray-900 dark:text-white"
+                    >
+                      {t.label}
+                    </p>
+                    <p
+                      id={`tp-${t.key}-d`}
+                      className="text-sm text-gray-500 dark:text-slate-400"
+                    >
+                      {t.description}
+                    </p>
                   </div>
                   <Switch
                     id={`tp-${t.key}`}
@@ -231,7 +329,10 @@ export default function NotificationsSettingsPage() {
                     onChange={() =>
                       setPrefs({
                         ...prefs,
-                        channels: { ...prefs.channels, [t.key]: !prefs.channels[t.key] },
+                        channels: {
+                          ...prefs.channels,
+                          [t.key]: !prefs.channels[t.key],
+                        },
                       })
                     }
                   />
@@ -243,10 +344,16 @@ export default function NotificationsSettingsPage() {
           <section aria-labelledby="quiet-heading" className="py-6">
             <div className="flex items-center justify-between gap-4 mb-4">
               <div>
-                <h3 id="quiet-heading" className="font-semibold text-gray-900 dark:text-white">
+                <h3
+                  id="quiet-heading"
+                  className="font-semibold text-gray-900 dark:text-white"
+                >
                   Quiet hours
                 </h3>
-                <p id="quiet-desc" className="text-sm text-gray-500 dark:text-slate-400">
+                <p
+                  id="quiet-desc"
+                  className="text-sm text-gray-500 dark:text-slate-400"
+                >
                   Pause non-urgent notifications overnight
                 </p>
               </div>
@@ -258,32 +365,50 @@ export default function NotificationsSettingsPage() {
                 onChange={() =>
                   setPrefs({
                     ...prefs,
-                    quietHours: { ...prefs.quietHours, enabled: !prefs.quietHours.enabled },
+                    quietHours: {
+                      ...prefs.quietHours,
+                      enabled: !prefs.quietHours.enabled,
+                    },
                   })
                 }
               />
             </div>
             <div className="flex flex-wrap items-center gap-4">
-              <label htmlFor="quiet-start" className="sr-only">Quiet hours start</label>
+              <label htmlFor="quiet-start" className="sr-only">
+                Quiet hours start
+              </label>
               <input
                 id="quiet-start"
                 type="time"
                 value={prefs.quietHours.start}
                 disabled={!prefs.quietHours.enabled}
                 onChange={(e) =>
-                  setPrefs({ ...prefs, quietHours: { ...prefs.quietHours, start: e.target.value } })
+                  setPrefs({
+                    ...prefs,
+                    quietHours: { ...prefs.quietHours, start: e.target.value },
+                  })
                 }
                 className="min-h-[44px] px-3 py-2 border border-gray-300 dark:border-slate-600 dark:bg-slate-800 rounded-lg disabled:opacity-50"
               />
-              <span className="text-gray-500 dark:text-slate-400" aria-hidden="true">to</span>
-              <label htmlFor="quiet-end" className="sr-only">Quiet hours end</label>
+              <span
+                className="text-gray-500 dark:text-slate-400"
+                aria-hidden="true"
+              >
+                to
+              </span>
+              <label htmlFor="quiet-end" className="sr-only">
+                Quiet hours end
+              </label>
               <input
                 id="quiet-end"
                 type="time"
                 value={prefs.quietHours.end}
                 disabled={!prefs.quietHours.enabled}
                 onChange={(e) =>
-                  setPrefs({ ...prefs, quietHours: { ...prefs.quietHours, end: e.target.value } })
+                  setPrefs({
+                    ...prefs,
+                    quietHours: { ...prefs.quietHours, end: e.target.value },
+                  })
                 }
                 className="min-h-[44px] px-3 py-2 border border-gray-300 dark:border-slate-600 dark:bg-slate-800 rounded-lg disabled:opacity-50"
               />
@@ -293,7 +418,13 @@ export default function NotificationsSettingsPage() {
           <div className="flex items-center justify-end gap-4 pt-6 border-t border-gray-200 dark:border-slate-700">
             <p aria-live="polite" className="text-sm">
               {notice && (
-                <span className={notice.kind === "ok" ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}>
+                <span
+                  className={
+                    notice.kind === "ok"
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-red-700 dark:text-red-400"
+                  }
+                >
                   {notice.text}
                 </span>
               )}

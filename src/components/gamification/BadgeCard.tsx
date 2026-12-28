@@ -6,6 +6,7 @@
  */
 
 import React from "react";
+import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
 import type { BadgeDefinition, BadgeRarity } from "@/lib/gamification";
 
@@ -45,13 +46,13 @@ const rarityStyles: Record<
   },
   legendary: {
     border: "border-yellow-400 dark:border-yellow-500",
-    bg: "bg-gradient-to-br from-yellow-50 to-amber-50 dark:from-yellow-900/20 dark:to-amber-900/20",
+    bg: "bg-yellow-50 dark:bg-yellow-900/20",
     glow: "shadow-yellow-200 dark:shadow-yellow-900/30 shadow-lg",
   },
 };
 
 const sizeConfig = {
-  sm: { card: "w-20 p-2", icon: "text-2xl", text: "text-[10px]" },
+  sm: { card: "w-full p-3", icon: "text-3xl", text: "text-xs" },
   md: { card: "w-28 p-3", icon: "text-3xl", text: "text-xs" },
   lg: { card: "w-36 p-4", icon: "text-4xl", text: "text-sm" },
 };
@@ -70,35 +71,35 @@ export function BadgeCard({
 
   return (
     <button
+      type="button"
       onClick={onClick}
       disabled={!onClick}
       className={cn(
-        "relative flex flex-col items-center rounded-xl border-2 transition-all",
+        "relative flex flex-col items-center rounded-xl border-2 transition-colors",
         sizes.card,
         rarity.border,
         rarity.bg,
-        isEarned ? rarity.glow : "opacity-60 grayscale",
-        onClick && "hover:scale-105 cursor-pointer",
+        isEarned && rarity.glow,
+        onClick && "cursor-pointer hover:border-emerald-600",
         !onClick && "cursor-default",
         className,
       )}
     >
       {/* Earned checkmark */}
       {isEarned && (
-        <div className="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
-          <span className="text-white text-xs"></span>
-        </div>
-      )}
-
-      {/* Lock icon for locked badges */}
-      {!isEarned && progress === 0 && (
-        <div className="absolute -top-1 -right-1 w-5 h-5 bg-gray-400 rounded-full flex items-center justify-center">
-          <span className="text-white text-xs"></span>
-        </div>
+        <span className="absolute -top-1 -right-1 w-5 h-5 bg-emerald-700 rounded-full flex items-center justify-center text-white">
+          <Icon name="check" className="h-3 w-3" />
+          <span className="sr-only">Earned</span>
+        </span>
       )}
 
       {/* Badge icon */}
-      <span className={cn("mb-1", sizes.icon)}>{badge.icon}</span>
+      <span
+        aria-hidden="true"
+        className={cn("mb-1", sizes.icon, !isEarned && "opacity-60 grayscale")}
+      >
+        {badge.icon}
+      </span>
 
       {/* Badge name */}
       <span
@@ -127,7 +128,7 @@ export function BadgeCard({
       </span>
 
       {/* XP reward */}
-      <span className={cn("text-gray-500 dark:text-slate-400", sizes.text)}>
+      <span className={cn("text-gray-600 dark:text-slate-300", sizes.text)}>
         +{badge.xpReward} XP
       </span>
 
@@ -136,7 +137,7 @@ export function BadgeCard({
         <div className="w-full mt-2">
           <div className="h-1 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
             <div
-              className="h-full bg-blue-500 rounded-full transition-all duration-500"
+              className="h-full bg-emerald-600 rounded-full"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -154,7 +155,7 @@ export function BadgeCard({
       {/* Earned date */}
       {isEarned && earnedDate && (
         <span
-          className={cn("text-gray-400 dark:text-slate-500 mt-1", sizes.text)}
+          className={cn("text-gray-500 dark:text-slate-400 mt-1", sizes.text)}
         >
           {new Date(earnedDate).toLocaleDateString()}
         </span>

@@ -9,15 +9,15 @@ export const metadata = {
 
 export default function NotificationsPage() {
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div>
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
         <FadeIn>
           <div className="mb-8">
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
               Notifications
             </h1>
             <p className="mt-2 text-gray-600 dark:text-slate-300">
-              Stay updated with your credit repair progress
+              Messages about your account, documents and disputes
             </p>
           </div>
         </FadeIn>
@@ -33,7 +33,11 @@ export default function NotificationsPage() {
 // Loading Skeleton
 function NotificationLoadingSkeleton() {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg shadow animate-pulse">
+    <div
+      role="status"
+      aria-label="Loading notifications"
+      className="bg-white dark:bg-slate-800 rounded-lg shadow animate-pulse"
+    >
       <div className="p-6 border-b border-gray-200 dark:border-slate-700">
         <div className="h-10 bg-gray-200 dark:bg-slate-700 rounded w-1/3"></div>
       </div>

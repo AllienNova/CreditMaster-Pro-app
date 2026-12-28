@@ -1,7 +1,9 @@
 /**
  * Gamification Badges API
  * GET /api/gamification/badges - Get user's badges
- * POST /api/gamification/badges - Award a badge
+ *
+ * There is no POST: the engine awards badges for what a user did. A route that
+ * took a badge code let anyone give themselves any badge and its XP.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -29,30 +31,13 @@ export const GET = withAuth(
       tax: 0,
     };
 
-    for (const badge of earned) {
+    for (const { badge } of earned) {
       byCategory[badge.category]++;
     }
 
     const response: BadgesResponse = {
-      earned: earned.map((b) => ({
-        id: "",
-        badgeId: b.id,
-        badge: b,
-        earnedAt: new Date().toISOString(),
-        progress: 100,
-        isPinned: false,
-        userId: user.id,
-      })),
-      inProgress: inProgress.map((b) => ({
-        id: "",
-        userId: user.id,
-        badgeId: b.id,
-        currentValue: 0,
-        targetValue: 100,
-        progressPercent: 50,
-        lastUpdated: new Date().toISOString(),
-        badge: b,
-      })),
+      earned,
+      inProgress,
       locked,
       stats: {
         totalEarned: earned.length,
@@ -71,35 +56,3 @@ export const GET = withAuth(
   }
 },
 );
-
-export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
-  try {
-    const body = await request.json();
-    const { badgeCode } = body;
-
-    if (!badgeCode) {
-      return NextResponse.json(
-        { error: "Badge code required" },
-        { status: 400 },
-      );
-    }
-
-    const engine = getGamificationEngine();
-    const result = await engine.awardBadge(user.id, badgeCode);
-
-    if (!result.success) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
-    }
-
-    return NextResponse.json({
-      success: true,
-      badge: result.badge,
-    });
-  } catch (error) {
-    console.error("Error awarding badge:", error);
-    return NextResponse.json(
-      { error: "Failed to award badge" },
-      { status: 500 },
-    );
-  }
-});

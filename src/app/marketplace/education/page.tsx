@@ -1,46 +1,26 @@
 /**
- * Education Library.
+ * Courses sold by outside providers, from
+ * GET /api/marketplace/products?category=education.
  *
- * WHAT THIS PAGE USED TO TELL EVERY READER ABOUT THEIR OWN LEARNING.
- *
- * `mockCourses` carried a `progress` field: 75, 30, 0, 100, 50. Everyone who
- * opened this page was told they were 75% through "Credit Score Fundamentals"
- * and had FINISHED "Credit Report Deep Dive" — complete with a progress bar and
- * a button reading "Continue" or "Review". Nobody had finished anything. There
- * is no enrolment table, no lesson store, no progress column anywhere in the
- * schema, and the button had no onClick: it was painted, not wired.
- *
- * `mockArticles` was the same shape one level down — five titles with excerpts,
- * read times and dates, none of which exist as content.
- *
- * WHAT WAS ACTUALLY THERE. `marketplace_products` has an `education` category
- * and a seeded row (migration 20251218000000:416):
- *
- *   Credit Mastery Course — Credit Academy — $199 one-time — 4.9 (287)
- *   features: {"modules": 12, "hours": 24, "certificate": true,
- *              "lifetime_access": true}
- *
- * GET /api/marketplace/products?category=education has served that all along.
- * So this is the fourth built-but-unreachable feature this sweep has turned up:
- * a real catalogue sitting behind five invented courses.
- *
- * WHAT IS GONE AND NOT REPLACED. The course/article surface — durations, lesson
- * counts, levels, thumbnails, progress — has no backing store, so none of it is
- * rendered from a substitute. Fynvita publishes no written guides today, and
- * the page says that plainly rather than keeping an Articles tab that could
- * only ever be empty.
- *
- * ON THE PROVIDER. `getProducts` is `select("*")` with no join
- * (marketplace-service.ts:56) and `mapToProduct` never sets `provider`, so the
- * seller's name is not available on this route. Rather than print an empty
- * byline, this page shows none — a course whose seller is blank invites the
- * reader to assume Fynvita wrote it.
+ * There is no enrolment or progress in the product, so none is shown. Ratings
+ * are not shown either: nothing computes them (see marketplace/listings).
  */
 
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
 
+import {
+  fetchListings,
+  withSeller,
+  type Listing,
+} from "@/components/marketplace/listings";
+import {
+  EmptyCard,
+  LoadError,
+  LoadingCards,
+  PageHeading,
+} from "@/components/marketplace/ui";
 import {
   PRICE_CADENCE,
   listFeatures,
@@ -53,8 +33,7 @@ interface EducationProduct {
   description: string | null;
   price: number;
   priceType: string;
-  rating: number;
-  reviewCount: number;
+  providerId: string;
   included: string[];
 }
 
@@ -66,14 +45,15 @@ function mapProduct(product: Record<string, unknown>): EducationProduct {
       typeof product.description === "string" ? product.description : null,
     price: Number(product.price ?? 0),
     priceType: String(product.priceType ?? ""),
-    rating: Number(product.rating ?? 0),
-    reviewCount: Number(product.reviewCount ?? 0),
+    providerId: String(product.providerId ?? ""),
     included: listFeatures(product.features),
   };
 }
 
 export default function EducationPage() {
-  const [courses, setCourses] = useState<EducationProduct[]>([]);
+  const [courses, setCourses] = useState<
+    (EducationProduct & { seller: Listing })[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,23 +61,19 @@ export default function EducationPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/marketplace/products?category=education");
+      const [res, sellers] = await Promise.all([
+        fetch("/api/marketplace/products?category=education"),
+        fetchListings("education"),
+      ]);
       const json = await res.json().catch(() => null);
-      if (!res.ok) {
-        setCourses([]);
-        setError(
-          "We could not load the education catalogue. Nothing here is stood in for it — try again in a moment.",
-        );
-      } else {
-        setCourses(
-          Array.isArray(json?.data)
-            ? (json.data as Record<string, unknown>[]).map(mapProduct)
-            : [],
-        );
+      if (!res.ok || !Array.isArray(json?.data)) {
+        throw new Error("Courses could not be read");
       }
+      const products = (json.data as Record<string, unknown>[]).map(mapProduct);
+      setCourses(withSeller(products, sellers));
     } catch {
       setCourses([]);
-      setError("We could not reach the education catalogue.");
+      setError("We could not load the course list. Please try again.");
     }
     setLoading(false);
   }, []);
@@ -108,43 +84,26 @@ export default function EducationPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Education Library
-        </h1>
-        <p className="text-gray-600 dark:text-slate-300">
-          Credit and financial-literacy courses offered through the marketplace
-        </p>
-      </div>
+      <PageHeading title="Courses">
+        Credit and money courses sold by outside providers. Fynvita has not
+        checked them.
+      </PageHeading>
 
       {error && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-amber-200 dark:border-amber-900/50">
-          <p className="font-medium text-gray-900 dark:text-white mb-1">
-            The catalogue is unavailable
-          </p>
-          <p className="text-sm text-gray-600 dark:text-slate-300">{error}</p>
-        </div>
+        <LoadError
+          title="The course list is unavailable"
+          message={error}
+          onRetry={load}
+        />
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-52 bg-gray-200 dark:bg-slate-700 rounded-xl"
-            />
-          ))}
-        </div>
+        <LoadingCards label="Loading courses" />
       ) : courses.length === 0 ? (
         !error && (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-8 border border-gray-200 dark:border-slate-700">
-            <p className="font-medium text-gray-900 dark:text-white mb-1">
-              No courses in the catalogue yet
-            </p>
-            <p className="text-sm text-gray-600 dark:text-slate-300">
-              When a provider lists a course it appears here.
-            </p>
-          </div>
+          <EmptyCard title="No courses are listed yet">
+            When a provider lists a course, it appears here.
+          </EmptyCard>
         )
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -156,6 +115,9 @@ export default function EducationPage() {
               <h2 className="font-semibold text-gray-900 dark:text-white">
                 {course.name}
               </h2>
+              <p className="text-sm text-gray-600 dark:text-slate-300">
+                Sold by {course.seller.name}
+              </p>
               {course.description && (
                 <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
                   {course.description}
@@ -173,11 +135,6 @@ export default function EducationPage() {
                 )}
               </div>
 
-              <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-                {course.reviewCount > 0
-                  ? `${course.rating.toFixed(1)} from ${course.reviewCount} reviews`
-                  : "No ratings yet"}
-              </p>
 
               {course.included.length > 0 && (
                 <ul className="text-sm text-gray-600 dark:text-slate-300 space-y-1 mt-4">
@@ -196,9 +153,7 @@ export default function EducationPage() {
           Fynvita guides
         </h2>
         <p className="text-sm text-gray-600 dark:text-slate-300">
-          We have not published our own written guides yet. This page lists what
-          marketplace providers offer; when we write our own, they will appear
-          here too.
+          Fynvita has not published its own guides yet.
         </p>
       </section>
     </div>

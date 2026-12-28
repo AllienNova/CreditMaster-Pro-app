@@ -1,15 +1,30 @@
-/**
- * Tradeline Marketplace
- *
- * Authorized user tradeline marketplace with search/filter,
- * tradeline cards, score impact calculator, and provider info.
- *
- * Now integrated with backend API instead of mock data.
- */
-
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+/**
+ * Authorized-user tradelines for sale.
+ *
+ * The table's `estimated_score_impact` column and the API's `valueScore` are
+ * not shown. Nobody can say in advance what an account will do to a score, and
+ * a sum of those figures was once presented as "Estimated New Score".
+ */
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  fetchListings,
+  withSeller,
+  type Listing,
+} from "@/components/marketplace/listings";
+import {
+  CARD,
+  EmptyCard,
+  HEADING,
+  INPUT,
+  LABEL,
+  LoadError,
+  LoadingCards,
+  MUTED,
+  PageHeading,
+} from "@/components/marketplace/ui";
+import { formatMonths } from "@/components/marketplace/loan-math";
 
 interface Tradeline {
   id: string;
@@ -18,472 +33,224 @@ interface Tradeline {
   ageMonths: number;
   utilization: number;
   price: number;
-  estimatedScoreImpact: number;
   bureausReporting: string[];
   available: boolean;
-  valueScore?: number;
-  // Provider info if joined
-  provider?: {
-    name: string;
-    rating: number;
-    verified: boolean;
-  };
 }
 
-interface TradelineFilters {
-  minCreditLimit?: number;
-  maxPrice?: number;
-  minAge?: number;
-  bureaus?: string[];
+type ListedTradeline = Tradeline & { seller: Listing };
+
+const SORTS = {
+  price: { label: "Lowest price", by: (a: Tradeline, b: Tradeline) => a.price - b.price },
+  age: { label: "Oldest account", by: (a: Tradeline, b: Tradeline) => b.ageMonths - a.ageMonths },
+  limit: { label: "Highest limit", by: (a: Tradeline, b: Tradeline) => b.creditLimit - a.creditLimit },
+};
+type SortKey = keyof typeof SORTS;
+
+const LIMIT_OPTIONS: [string, string][] = [
+  ["0", "Any"],
+  ["5000", "$5,000 or more"],
+  ["10000", "$10,000 or more"],
+  ["25000", "$25,000 or more"],
+];
+const AGE_OPTIONS: [string, string][] = [
+  ["0", "Any"],
+  ["24", "2 years or more"],
+  ["60", "5 years or more"],
+  ["120", "10 years or more"],
+];
+
+async function fetchTradelines(): Promise<ListedTradeline[]> {
+  const [res, sellers] = await Promise.all([
+    fetch("/api/marketplace/tradelines"),
+    fetchListings("tradeline"),
+  ]);
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success || !Array.isArray(json.data)) {
+    throw new Error("Tradelines could not be read");
+  }
+  return withSeller(json.data as Tradeline[], sellers);
 }
 
-function TradelineCard({ tradeline }: { tradeline: Tradeline }) {
-  const ageYears = Math.floor(tradeline.ageMonths / 12);
-  const ageRemaining = tradeline.ageMonths % 12;
-
+function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: [string, string][];
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
   return (
-    <div
-      className={`bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border ${tradeline.available ? "border-gray-200" : "border-gray-300 dark:border-slate-600 opacity-60"}`}
-    >
-      <div className="flex justify-between items-start mb-4">
-        <div>
-          <h3 className="font-semibold text-gray-900 dark:text-white">
-            {tradeline.provider?.name ||
-              `Provider ${tradeline.providerId.slice(0, 8)}`}
-          </h3>
-          <p className="text-sm text-gray-500 dark:text-slate-400">
-            {tradeline.bureausReporting.join(", ")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {tradeline.provider?.verified && (
-            <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">
-              Verified
-            </span>
-          )}
-          <span
-            className={`px-2 py-1 text-xs rounded-full ${tradeline.available ? "bg-green-100 text-green-800" : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300"}`}
-          >
-            {tradeline.available ? "Available" : "Sold Out"}
-          </span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4 mb-4">
-        <div>
-          <p className="text-xs text-gray-500 dark:text-slate-400">
-            Credit Limit
-          </p>
-          <p className="font-semibold text-gray-900 dark:text-white">
-            ${tradeline.creditLimit.toLocaleString()}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-gray-500 dark:text-slate-400">Age</p>
-          <p className="font-semibold text-gray-900 dark:text-white">
-            {ageYears}y {ageRemaining}m
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-gray-500 dark:text-slate-400">
-            Utilization
-          </p>
-          <p className="font-semibold text-gray-900 dark:text-white">
-            {tradeline.utilization}%
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-gray-500 dark:text-slate-400">
-            Est. Impact
-          </p>
-          <p className="font-semibold text-green-600">
-            +{tradeline.estimatedScoreImpact} pts
-          </p>
-        </div>
-      </div>
-
-      {tradeline.valueScore !== undefined && (
-        <div className="mb-4 p-2 bg-blue-50 rounded-lg">
-          <p className="text-xs text-blue-600 font-medium">
-            Value Score: {tradeline.valueScore.toFixed(1)} (higher is better)
-          </p>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between pt-4 border-t border-gray-100 dark:border-slate-700">
-        <span className="text-xl font-bold text-blue-600">
-          ${tradeline.price}
-        </span>
-        <button
-          disabled={!tradeline.available}
-          className={`px-4 py-2 rounded-lg text-sm font-medium ${tradeline.available ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-slate-400 cursor-not-allowed"}`}
-        >
-          {tradeline.available ? "View Details" : "Unavailable"}
-        </button>
-      </div>
+    <div>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={INPUT}
+      >
+        {options.map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
 
-function ScoreImpactCalculator({ tradelines }: { tradelines: Tradeline[] }) {
-  const [currentScore, setCurrentScore] = useState(650);
-  const [selectedTradelines, setSelectedTradelines] = useState<string[]>([]);
-
-  const totalImpact = tradelines
-    .filter((t) => selectedTradelines.includes(t.id))
-    .reduce((sum, t) => sum + t.estimatedScoreImpact, 0);
-
-  const toggleTradeline = (id: string) => {
-    setSelectedTradelines((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
-  };
-
+function TradelineCard({ tradeline }: { tradeline: ListedTradeline }) {
+  const facts: [string, string][] = [
+    ["Price", `$${tradeline.price.toLocaleString()}`],
+    ["Credit limit", `$${tradeline.creditLimit.toLocaleString()}`],
+    ["Account age", formatMonths(tradeline.ageMonths)],
+    ["Utilization", `${tradeline.utilization}%`],
+    ["Seller says it reports to", tradeline.bureausReporting.join(", ") || "Not stated"],
+  ];
   return (
-    <div className="bg-gradient-to-br from-blue-50 to-blue-50 rounded-xl p-6 border border-blue-100">
-      <h3 className="font-semibold text-gray-900 dark:text-white mb-4">
-        Score Impact Calculator
+    <li className={CARD}>
+      <h3 className="font-semibold text-gray-900 dark:text-white">
+        {tradeline.seller.name}
       </h3>
-      <div className="space-y-4">
-        <div>
-          <label className="text-sm text-gray-600 dark:text-slate-300">
-            Current Score
-          </label>
-          <input
-            type="number"
-            value={currentScore}
-            onChange={(e) => setCurrentScore(Number(e.target.value))}
-            className="w-full mt-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
-            min={300}
-            max={850}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label className="text-sm text-gray-600 dark:text-slate-300">
-            Select Tradelines
-          </label>
-          {tradelines
-            .filter((t) => t.available)
-            .slice(0, 5)
-            .map((t) => (
-              <label
-                key={t.id}
-                className="flex items-center gap-2 cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedTradelines.includes(t.id)}
-                  onChange={() => toggleTradeline(t.id)}
-                  className="rounded border-gray-300 dark:border-slate-600"
-                />
-                <span className="text-sm text-gray-700 dark:text-slate-200">
-                  ${t.creditLimit.toLocaleString()} (
-                  {Math.floor(t.ageMonths / 12)}y) - +{t.estimatedScoreImpact}{" "}
-                  pts
-                </span>
-              </label>
-            ))}
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-slate-800 rounded-lg">
-          <div>
-            <p className="text-sm text-gray-500 dark:text-slate-400">
-              Estimated New Score
-            </p>
-            <p className="text-3xl font-bold text-blue-600">
-              {Math.min(850, currentScore + totalImpact)}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-sm text-gray-500 dark:text-slate-400">
-              Potential Increase
-            </p>
-            <p className="text-2xl font-bold text-green-600">+{totalImpact}</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function LoadingSkeleton() {
-  return (
-    <div className="animate-pulse">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-slate-700"
-          >
-            <div className="flex justify-between items-start mb-4">
-              <div className="space-y-2">
-                <div className="h-4 w-32 bg-gray-200 dark:bg-slate-700 rounded" />
-                <div className="h-3 w-24 bg-gray-200 dark:bg-slate-700 rounded" />
-              </div>
-              <div className="h-6 w-16 bg-gray-200 dark:bg-slate-700 rounded-full" />
-            </div>
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              {[1, 2, 3, 4].map((j) => (
-                <div key={j} className="space-y-1">
-                  <div className="h-3 w-16 bg-gray-200 dark:bg-slate-700 rounded" />
-                  <div className="h-4 w-20 bg-gray-200 dark:bg-slate-700 rounded" />
-                </div>
-              ))}
-            </div>
-            <div className="flex items-center justify-between pt-4 border-t border-gray-100 dark:border-slate-700">
-              <div className="h-6 w-16 bg-gray-200 dark:bg-slate-700 rounded" />
-              <div className="h-10 w-24 bg-gray-200 dark:bg-slate-700 rounded-lg" />
-            </div>
+      {!tradeline.available && <p className={MUTED}>Sold out</p>}
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-gray-600 dark:text-slate-300">{label}</dt>
+            <dd className="font-medium text-gray-900 dark:text-white">
+              {value}
+            </dd>
           </div>
         ))}
-      </div>
-    </div>
+      </dl>
+      {tradeline.seller.website && (
+        <a
+          href={tradeline.seller.website}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Visit the seller: ${tradeline.seller.name} (opens in a new tab)`}
+          className="mt-4 inline-block text-sm font-medium text-emerald-700 underline"
+        >
+          Visit the seller
+        </a>
+      )}
+    </li>
+  );
+}
+
+function Results({ tradelines }: { tradelines: ListedTradeline[] }) {
+  const [sort, setSort] = useState<SortKey>("price");
+  const [minLimit, setMinLimit] = useState("0");
+  const [minAge, setMinAge] = useState("0");
+  const visible = useMemo(
+    () =>
+      tradelines
+        .filter(
+          (t) =>
+            t.creditLimit >= Number(minLimit) && t.ageMonths >= Number(minAge),
+        )
+        .sort(SORTS[sort].by),
+    [tradelines, minLimit, minAge, sort],
+  );
+
+  return (
+    <>
+      <section aria-labelledby="tradeline-filters" className={CARD}>
+        <h2 id="tradeline-filters" className={`mb-4 ${HEADING}`}>
+          Filters
+        </h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <SelectField label="Sort by" value={sort} onChange={(v) => setSort(v as SortKey)} options={Object.entries(SORTS).map(([key, s]) => [key, s.label])} />
+          <SelectField label="Credit limit" value={minLimit} onChange={setMinLimit} options={LIMIT_OPTIONS} />
+          <SelectField label="Account age" value={minAge} onChange={setMinAge} options={AGE_OPTIONS} />
+        </div>
+      </section>
+      <section aria-labelledby="tradeline-list">
+        <h2 id="tradeline-list" className={HEADING}>
+          Listings
+        </h2>
+        <p role="status" className={`mb-4 mt-1 ${MUTED}`}>
+          {visible.length === 0
+            ? "No tradelines match your filters"
+            : `Showing ${visible.length} tradeline${visible.length === 1 ? "" : "s"}`}
+        </p>
+        <ul className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          {visible.map((t) => (
+            <TradelineCard key={t.id} tradeline={t} />
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }
 
 export default function TradelinesPage() {
-  const [tradelines, setTradelines] = useState<Tradeline[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<TradelineFilters>({
-    minCreditLimit: 0,
-    maxPrice: 2000,
-    minAge: 0,
-  });
-  const [sortBy, setSortBy] = useState<"price" | "impact" | "age" | "value">(
-    "impact",
-  );
+  /** null while loading. */
+  const [tradelines, setTradelines] = useState<ListedTradeline[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  // Fetch tradelines from API
-  const fetchTradelines = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
+  const load = useCallback(async () => {
+    setTradelines(null);
+    setFailed(false);
     try {
-      const params = new URLSearchParams();
-      if (filters.minCreditLimit && filters.minCreditLimit > 0) {
-        params.append("minCreditLimit", filters.minCreditLimit.toString());
-      }
-      if (filters.maxPrice) {
-        params.append("maxPrice", filters.maxPrice.toString());
-      }
-      if (filters.minAge && filters.minAge > 0) {
-        params.append("minAge", filters.minAge.toString());
-      }
-      params.append("available", "true");
-
-      const response = await fetch(
-        `/api/marketplace/tradelines?${params.toString()}`,
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch tradelines");
-      }
-
-      const result = await response.json();
-
-      if (result.success && result.data) {
-        setTradelines(result.data);
-      } else {
-        setTradelines([]);
-        setError("Couldn't load tradelines. Please try again.");
-      }
-    } catch (err) {
-      console.error("Error fetching tradelines:", err);
-      setTradelines([]);
-      setError("Couldn't load tradelines. Please try again.");
-    } finally {
-      setLoading(false);
+      setTradelines(await fetchTradelines());
+    } catch {
+      setFailed(true);
     }
-  }, [filters.minCreditLimit, filters.maxPrice, filters.minAge]);
+  }, []);
 
-  // Fetch on mount and when filters change
   useEffect(() => {
-    fetchTradelines();
-  }, [fetchTradelines]);
-
-  // Sort tradelines client-side
-  const sortedTradelines = [...tradelines].sort((a, b) => {
-    switch (sortBy) {
-      case "price":
-        return a.price - b.price;
-      case "impact":
-        return b.estimatedScoreImpact - a.estimatedScoreImpact;
-      case "age":
-        return b.ageMonths - a.ageMonths;
-      case "value":
-        return (b.valueScore || 0) - (a.valueScore || 0);
-      default:
-        return 0;
-    }
-  });
+    load();
+  }, [load]);
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Tradeline Marketplace
-        </h1>
-        <p className="text-gray-600 dark:text-slate-300">
-          Authorized user tradelines to boost your credit score
-        </p>
-      </div>
+      <PageHeading title="Tradelines">
+        A tradeline here is a paid place as an authorized user on someone
+        else&apos;s credit card.
+      </PageHeading>
 
-      {error && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex items-center gap-3">
-          <svg
-            className="w-5 h-5 text-yellow-600"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-            />
-          </svg>
-          <p className="text-sm text-yellow-800">{error}</p>
-          <button
-            onClick={fetchTradelines}
-            className="ml-auto text-sm text-yellow-600 hover:text-yellow-800 font-medium"
-          >
-            Retry
-          </button>
-        </div>
+      <section aria-labelledby="tradeline-weigh" className={CARD}>
+        <h2 id="tradeline-weigh" className={HEADING}>
+          Weigh this up first
+        </h2>
+        <ul className={`mt-3 list-disc space-y-1 pl-5 ${MUTED}`}>
+          <li>
+            Nobody can tell you in advance what it would do to your score. It
+            may do nothing.
+          </li>
+          <li>
+            If the card holder pays late or runs up the balance, that may show
+            on your report too.
+          </li>
+          <li>
+            Fynvita does not sell these accounts and has not checked the
+            sellers. Think hard before giving one your Social Security
+            number.
+          </li>
+        </ul>
+      </section>
+
+      {failed ? (
+        <LoadError
+          title="Couldn't load tradelines. Please try again."
+          message="We cannot say what is on offer until the list loads."
+          onRetry={load}
+        />
+      ) : tradelines === null ? (
+        <LoadingCards label="Loading tradelines" />
+      ) : tradelines.length === 0 ? (
+        <EmptyCard title="No tradelines are listed yet">
+          When a seller joins the marketplace, its accounts appear here.
+        </EmptyCard>
+      ) : (
+        <Results tradelines={tradelines} />
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* Filters */}
-        <div className="lg:col-span-1 space-y-6">
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-slate-700">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4">
-              Filters
-            </h3>
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm text-gray-600 dark:text-slate-300">
-                  Min Credit Limit
-                </label>
-                <select
-                  value={filters.minCreditLimit || 0}
-                  onChange={(e) =>
-                    setFilters({
-                      ...filters,
-                      minCreditLimit: Number(e.target.value),
-                    })
-                  }
-                  className="w-full mt-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
-                >
-                  <option value={0}>Any</option>
-                  <option value={5000}>$5,000+</option>
-                  <option value={10000}>$10,000+</option>
-                  <option value={25000}>$25,000+</option>
-                  <option value={50000}>$50,000+</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-slate-300">
-                  Max Price: ${filters.maxPrice}
-                </label>
-                <input
-                  type="range"
-                  min={100}
-                  max={2000}
-                  step={50}
-                  value={filters.maxPrice}
-                  onChange={(e) =>
-                    setFilters({ ...filters, maxPrice: Number(e.target.value) })
-                  }
-                  className="w-full mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-slate-300">
-                  Min Age (months)
-                </label>
-                <select
-                  value={filters.minAge || 0}
-                  onChange={(e) =>
-                    setFilters({ ...filters, minAge: Number(e.target.value) })
-                  }
-                  className="w-full mt-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
-                >
-                  <option value={0}>Any</option>
-                  <option value={24}>2+ years</option>
-                  <option value={36}>3+ years</option>
-                  <option value={60}>5+ years</option>
-                  <option value={84}>7+ years</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-slate-300">
-                  Sort By
-                </label>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  className="w-full mt-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
-                >
-                  <option value="impact">Highest Impact</option>
-                  <option value="value">Best Value</option>
-                  <option value="price">Lowest Price</option>
-                  <option value="age">Oldest First</option>
-                </select>
-              </div>
-            </div>
-          </div>
-          <ScoreImpactCalculator tradelines={sortedTradelines} />
-        </div>
-
-        {/* Tradeline Grid */}
-        <div className="lg:col-span-3">
-          {loading ? (
-            <LoadingSkeleton />
-          ) : sortedTradelines.length === 0 ? (
-            <div className="bg-white dark:bg-slate-800 rounded-xl p-12 text-center border border-gray-200 dark:border-slate-700">
-              <svg
-                className="w-12 h-12 mx-auto text-gray-400 dark:text-slate-500 mb-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <p className="text-gray-600 dark:text-slate-300 mb-4">
-                No tradelines match your filters
-              </p>
-              <button
-                onClick={() =>
-                  setFilters({ minCreditLimit: 0, maxPrice: 2000, minAge: 0 })
-                }
-                className="text-blue-600 hover:text-blue-800 font-medium"
-              >
-                Clear Filters
-              </button>
-            </div>
-          ) : (
-            <>
-              <p className="text-sm text-gray-500 dark:text-slate-400 mb-4">
-                Showing {sortedTradelines.length} tradeline
-                {sortedTradelines.length !== 1 ? "s" : ""}
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {sortedTradelines.map((t) => (
-                  <TradelineCard key={t.id} tradeline={t} />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

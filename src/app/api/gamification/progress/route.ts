@@ -85,6 +85,14 @@ export const POST = withAuth(
     // Update streak (daily check-in)
     const streakInfo = await engine.updateStreak(user.id);
 
+    if (streakInfo.alreadyRecordedToday) {
+      return NextResponse.json({
+        streak: streakInfo,
+        xpEarned: 0,
+        levelUp: false,
+      });
+    }
+
     // Award daily login XP
     const xpResult = await engine.awardXp(
       user.id,

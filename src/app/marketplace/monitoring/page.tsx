@@ -1,48 +1,22 @@
 /**
- * Credit Monitoring Hub.
+ * Credit monitoring: the scores and alerts recorded on the reader's account,
+ * and monitoring services sold by outside providers.
  *
- * WHAT THIS PAGE USED TO ASSERT ABOUT THE READER'S OWN CREDIT.
- *
- * `mockScores` gave everyone the same three bureau readings — Experian 720
- * (+15), Equifax 715 (+8), TransUnion 718 (+12) — and `mockAlerts` told them
- * "New Hard Inquiry: Capital One Bank checked your credit". A hard inquiry is
- * something a person acts on: they call the bank, or they file a dispute.
- *
- * Both have had real routes all along:
- *   GET /api/credit-monitoring/scores  -> { success, data: { experian?, ... } }
- *   GET /api/credit-monitoring/alerts  -> { success, data: CreditAlert[] }
- *
- * THE SERVICE TABLE WAS A MOCK FALLBACK, not a missing fetch. The page already
- * called /api/marketplace/products?category=monitoring and, when that returned
- * nothing, quietly swapped in `mockMonitoringServices` — a comparison putting
- * Fynvita at $29.99 against competitor products. It did at least say "Showing
- * sample data", which is more honesty than most of the fabrications here had,
- * but a pricing comparison is not something to sample: it is either the real
- * catalogue or it is nothing.
- *
- * THE `change` FIGURES ARE GONE. A CreditScore carries a score and a date, not
- * a delta. Deriving one needs the history route, which is a third request this
- * page does not otherwise need; "+15" beside a score nobody differenced is
- * exactly the shape removed from /analytics earlier today.
- *
- * CORRECTION (second pass). The first version of this rewrite mapped products
- * with `features?.includes("alerts")` and `product.bureauCount`. Neither is
- * real: MarketplaceProduct.features is `Record<string, unknown>`
- * (marketplace-service.ts:23) holding a per-product jsonb object, and there is
- * no bureauCount field at all. On a real row `{}.includes` is not a function,
- * so the page threw; on any row it claimed "1 bureau" out of nothing. The
- * fixture was an array, which is why the tests went green over a crash — a
- * mock built from an assumption instead of the type it stands in for.
- *
- * What replaced it: every column maps to a field that exists, `bureaus` is
- * read as the array of bureau NAMES the seed actually stores, and each product
- * lists the features it declares. Absent means "Not stated", never "No".
+ * Each read has its own failure state, because "we could not check" and
+ * "there is nothing" are different answers. Product ratings are not shown:
+ * nothing in the product computes them (see components/marketplace/listings).
  */
 
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
 
+import {
+  fetchListings,
+  withSeller,
+  type Listing,
+} from "@/components/marketplace/listings";
+import { LoadError, PageHeading } from "@/components/marketplace/ui";
 import {
   PRICE_CADENCE,
   listFeatures,
@@ -91,8 +65,7 @@ interface MonitoringService {
   description: string | null;
   price: number;
   priceType: string;
-  rating: number;
-  reviewCount: number;
+  providerId: string;
   bureaus: string[] | null;
   included: string[];
 }
@@ -114,8 +87,7 @@ function mapProductToService(
       typeof product.description === "string" ? product.description : null,
     price: Number(product.price ?? 0),
     priceType: String(product.priceType ?? ""),
-    rating: Number(product.rating ?? 0),
-    reviewCount: Number(product.reviewCount ?? 0),
+    providerId: String(product.providerId ?? ""),
     bureaus: readBureaus(product.features),
     included: listFeatures(product.features, { omit: ["bureaus"] }),
   };
@@ -152,7 +124,11 @@ export default function CreditMonitoringPage() {
   const [alertsState, setAlertsState] = useState<
     "ok" | "not-entitled" | "failed"
   >("ok");
-  const [services, setServices] = useState<MonitoringService[]>([]);
+  const [services, setServices] = useState<
+    (MonitoringService & { seller: Listing })[]
+  >([]);
+  const [scoresFailed, setScoresFailed] = useState(false);
+  const [servicesFailed, setServicesFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -165,10 +141,12 @@ export default function CreditMonitoringPage() {
         ? await r.value.json().catch(() => null)
         : null;
 
-    const [scoresRes, alertsRes, productsRes] = await Promise.allSettled([
+    const [scoresRes, alertsRes, productsRes, sellersRes] =
+      await Promise.allSettled([
       fetch("/api/credit-monitoring/scores"),
       fetch("/api/credit-monitoring/alerts"),
       fetch("/api/marketplace/products?category=monitoring"),
+        fetchListings("monitoring"),
     ]);
     const [scoresJson, alertsJson, productsJson] = await Promise.all([
       body(scoresRes),
@@ -176,6 +154,7 @@ export default function CreditMonitoringPage() {
       body(productsRes),
     ]);
 
+    setScoresFailed(!scoresJson);
     setScores(
       (scoresJson?.data as Partial<Record<BureauKey, BureauScore>>) ?? {},
     );
@@ -191,20 +170,23 @@ export default function CreditMonitoringPage() {
     setAlerts(
       Array.isArray(alertsJson?.data) ? (alertsJson.data as CreditAlert[]) : [],
     );
-    /* No fallback. An empty catalogue shows as empty; it does not become a
-       price comparison we invented. */
-    setServices(
-      Array.isArray(productsJson?.data)
-        ? (productsJson.data as Record<string, unknown>[]).map(
-            mapProductToService,
-          )
-        : [],
-    );
+    /* No fallback. An empty catalogue shows as empty. */
+    const productRows = productsJson?.data;
+    if (Array.isArray(productRows) && sellersRes.status === "fulfilled") {
+      setServicesFailed(false);
+      setServices(
+        withSeller(
+          (productRows as Record<string, unknown>[]).map(mapProductToService),
+          sellersRes.value,
+        ),
+      );
+    } else {
+      setServicesFailed(true);
+      setServices([]);
+    }
 
     if (!scoresJson && !alertsJson && !productsJson) {
-      setError(
-        "We could not load your monitoring data. Nothing here is estimated in its place — try again in a moment.",
-      );
+      setError("We could not load anything on this page. Please try again.");
     }
     setLoading(false);
   }, []);
@@ -219,26 +201,21 @@ export default function CreditMonitoringPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Credit Monitoring
-        </h1>
-        <p className="text-gray-600 dark:text-slate-300">
-          Your scores across the bureaus, and what has changed
-        </p>
-      </div>
+      <PageHeading title="Credit monitoring">
+        Scores and alerts already on your account. Fynvita is not connected to
+        the credit bureaus, so it does not watch your reports for changes.
+      </PageHeading>
 
       {error && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-amber-200 dark:border-amber-900/50">
-          <p className="font-medium text-gray-900 dark:text-white mb-1">
-            Monitoring data is unavailable
-          </p>
-          <p className="text-sm text-gray-600 dark:text-slate-300">{error}</p>
-        </div>
+        <LoadError
+          title="Monitoring data is unavailable"
+          message={error}
+          onRetry={load}
+        />
       )}
 
       {/* Scores */}
-      <section>
+      <section aria-label="Your scores">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Your scores
         </h2>
@@ -251,10 +228,17 @@ export default function CreditMonitoringPage() {
               />
             ))}
           </div>
+        ) : scoresFailed ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-white p-6 text-sm text-gray-700 dark:border-amber-900 dark:bg-slate-800 dark:text-slate-200"
+          >
+            We could not load your scores. This does not mean you have none.
+          </p>
         ) : bureaus.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-gray-200 dark:border-slate-700">
             <p className="font-medium text-gray-900 dark:text-white mb-1">
-              No bureau has reported a score for you yet
+              No score is recorded on your account
             </p>
             <p className="text-sm text-gray-600 dark:text-slate-300">
               Once a score is recorded on your account it appears here.
@@ -275,7 +259,7 @@ export default function CreditMonitoringPage() {
                 </p>
                 <div className="h-1.5 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden mt-3">
                   <div
-                    className="h-full bg-blue-500 rounded-full"
+                    className="h-full bg-emerald-500 rounded-full"
                     style={{
                       width: `${Math.min(100, ((scores[key]?.score ?? 0) / MAX_SCORE) * 100)}%`,
                     }}
@@ -293,7 +277,7 @@ export default function CreditMonitoringPage() {
       </section>
 
       {/* Alerts */}
-      <section>
+      <section aria-label="Alerts">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Alerts
         </h2>
@@ -303,8 +287,8 @@ export default function CreditMonitoringPage() {
               Credit alerts are not included on your plan
             </p>
             <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
-              This section shows bureau alerts once credit monitoring is active
-              — it is not reporting that you have none.
+              This section shows bureau alerts once credit monitoring is active.
+              It is not reporting that you have none.
             </p>
           </div>
         ) : alertsState === "failed" ? (
@@ -314,14 +298,13 @@ export default function CreditMonitoringPage() {
           >
             <p className="text-sm text-red-800 dark:text-red-200">
               We could not load your alerts. This is not a report that you have
-              none — please try again in a moment.
+              none. Please try again in a moment.
             </p>
           </div>
         ) : alerts.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-gray-200 dark:border-slate-700">
             <p className="text-sm text-gray-600 dark:text-slate-300">
-              No alerts on your account. We will tell you here when a bureau
-              reports a change.
+              No alerts are recorded on your account.
             </p>
           </div>
         ) : (
@@ -363,25 +346,35 @@ export default function CreditMonitoringPage() {
       </section>
 
       {/* Service comparison */}
-      <section>
+      <section aria-label="Monitoring services">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Monitoring services
         </h2>
-        {services.length === 0 ? (
+        {servicesFailed && !loading ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-white p-6 text-sm text-gray-700 dark:border-amber-900 dark:bg-slate-800 dark:text-slate-200"
+          >
+            We could not load monitoring services.
+          </p>
+        ) : services.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-gray-200 dark:border-slate-700">
             <p className="text-sm text-gray-600 dark:text-slate-300">
-              We have no monitoring products to compare right now. Prices and
-              coverage are not something to show you a sample of.
+              There are no monitoring products to compare right now.
             </p>
           </div>
         ) : (
-          <div className="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 overflow-x-auto">
+          <div
+            role="region"
+            aria-label="Monitoring services compared"
+            tabIndex={0}
+            className="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 overflow-x-auto"
+          >
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500 dark:text-slate-400 border-b border-gray-100 dark:border-slate-700">
                   <th className="p-4 font-medium">Service</th>
                   <th className="p-4 font-medium">Price</th>
-                  <th className="p-4 font-medium">Rating</th>
                   <th className="p-4 font-medium">Bureaus</th>
                   <th className="p-4 font-medium">Included</th>
                 </tr>
@@ -391,6 +384,9 @@ export default function CreditMonitoringPage() {
                   <tr key={service.id} className="align-top">
                     <td className="p-4 text-gray-900 dark:text-white">
                       <span className="font-medium">{service.name}</span>
+                      <span className="block text-xs text-gray-600 dark:text-slate-300">
+                        Sold by {service.seller.name}
+                      </span>
                       {service.description && (
                         <span className="block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
                           {service.description}
@@ -403,21 +399,6 @@ export default function CreditMonitoringPage() {
                         <span className="text-xs text-gray-500 dark:text-slate-400">
                           {" "}
                           {PRICE_CADENCE[service.priceType]}
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-4 text-gray-900 dark:text-white whitespace-nowrap">
-                      {service.reviewCount > 0 ? (
-                        <>
-                          {service.rating.toFixed(1)}
-                          <span className="text-xs text-gray-500 dark:text-slate-400">
-                            {" "}
-                            ({service.reviewCount})
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-gray-500 dark:text-slate-400">
-                          No ratings yet
                         </span>
                       )}
                     </td>

@@ -161,6 +161,7 @@ export function PushNotificationToggle({
         </div>
 
         <button
+          type="button"
           onClick={handleToggle}
           disabled={isLoading}
           className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -187,6 +188,7 @@ export function PushNotificationToggle({
       {/* Feedback message */}
       {feedback && (
         <div
+          role={feedback.type === "error" ? "alert" : "status"}
           className={`mt-2 flex items-center gap-2 text-sm ${
             feedback.type === "success" ? "text-emerald-600" : "text-red-600"
           }`}

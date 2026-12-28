@@ -13,7 +13,7 @@ export const GET = withAuth(
   async (_request: NextRequest, user: AuthedUser) => {
   try {
     const engine = getGamificationEngine();
-    const { quests, progress } = await engine.getDailyQuests(user.id);
+    const { quests, progress, completedAt } = await engine.getDailyQuests(user.id);
 
     const today = quests.map((quest) => ({
       id: "",
@@ -21,7 +21,7 @@ export const GET = withAuth(
       quest,
       questDate: new Date().toISOString().split("T")[0],
       isCompleted: progress[quest.id] === 100,
-      completedAt: progress[quest.id] === 100 ? new Date().toISOString() : null,
+      completedAt: completedAt[quest.id] ?? null,
       progressValue: progress[quest.id] ?? 0,
       userId: user.id,
       questId: quest.id,

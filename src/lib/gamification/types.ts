@@ -392,6 +392,8 @@ export interface StreakInfo {
   streakBroken: boolean;
   daysUntilNextMilestone: number;
   nextMilestone: number;
+  /** True when today's check-in was recorded before this call. */
+  alreadyRecordedToday: boolean;
 }
 
 export const STREAK_MILESTONES = [7, 14, 21, 30, 60, 90, 100, 180, 365];
@@ -510,20 +512,6 @@ export interface BadgeCardProps {
   earnedDate?: string;
   progress?: number;
   onClick?: () => void;
-}
-
-export interface XpBarProps {
-  currentXp: number;
-  xpToNextLevel: number;
-  currentLevel: number;
-  levelTitle: string;
-  animated?: boolean;
-}
-
-export interface StreakDisplayProps {
-  streak: number;
-  multiplier: number;
-  size: "sm" | "md" | "lg";
 }
 
 export interface QuestCardProps {

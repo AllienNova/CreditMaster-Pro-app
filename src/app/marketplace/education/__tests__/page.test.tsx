@@ -27,9 +27,12 @@ import { server } from "@/__tests__/mocks/server";
 import EducationPage from "../page";
 
 const PRODUCTS = "http://localhost/api/marketplace/products";
+const PROVIDERS = "http://localhost/api/marketplace/providers";
+const SELLER = { id: "s-1", name: "Open School", website: "https://school.test" };
 
-/** The seeded row, field for field (migration 20251218000000:416-427). */
+/** The shape the products route returns. */
 const CREDIT_MASTERY = {
+  providerId: "s-1",
   id: "prod-edu-1",
   name: "Credit Mastery Course",
   description: "Complete credit education program with certification",
@@ -46,8 +49,11 @@ const CREDIT_MASTERY = {
   },
 };
 
-function serve(products: unknown[] = [CREDIT_MASTERY]) {
+function serve(products: unknown[] = [CREDIT_MASTERY], sellers = [SELLER]) {
   server.use(
+    rest.get(PROVIDERS, (_req, res, ctx) =>
+      res(ctx.json({ success: true, data: sellers })),
+    ),
     rest.get(PRODUCTS, (_req, res, ctx) =>
       res(ctx.json({ success: true, data: products })),
     ),
@@ -57,7 +63,15 @@ function serve(products: unknown[] = [CREDIT_MASTERY]) {
 afterEach(cleanup);
 
 describe("Education — the real catalogue", () => {
-  it("renders the seeded course", async () => {
+  it("says the courses could not be read instead of showing none", async () => {
+    serve();
+    server.use(rest.get(PRODUCTS, (_req, res, ctx) => res(ctx.status(500))));
+    render(<EducationPage />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("renders the course the route returned", async () => {
     serve();
 
     render(<EducationPage />);
@@ -79,12 +93,27 @@ describe("Education — the real catalogue", () => {
     expect(screen.getByText("one-time")).toBeInTheDocument();
   });
 
-  it("shows the rating with its review count", async () => {
+  it("names the seller and shows no rating", async () => {
     serve();
 
     render(<EducationPage />);
 
-    expect(await screen.findByText("4.9 from 287 reviews")).toBeInTheDocument();
+    expect(await screen.findByText("Sold by Open School")).toBeInTheDocument();
+    expect(screen.queryByText(/reviews|4\.9/)).not.toBeInTheDocument();
+  });
+
+  it("drops a course sold by a sample company", async () => {
+    serve(
+      [CREDIT_MASTERY],
+      [{ ...SELLER, website: "https://creditacademy.example.com" }],
+    );
+
+    render(<EducationPage />);
+
+    expect(
+      await screen.findByText("No courses are listed yet"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Credit Mastery Course")).not.toBeInTheDocument();
   });
 
   it("lists the features the row declares", async () => {
@@ -98,16 +127,8 @@ describe("Education — the real catalogue", () => {
     expect(screen.getByText("Lifetime access")).toBeInTheDocument();
   });
 
-  it("says there are no ratings rather than printing 0.0", async () => {
-    serve([{ ...CREDIT_MASTERY, rating: 0, reviewCount: 0 }]);
-
-    render(<EducationPage />);
-
-    expect(await screen.findByText("No ratings yet")).toBeInTheDocument();
-  });
-
   it("renders a course whose features object is the column default", async () => {
-    serve([{ id: "bare", name: "Bare Course", price: 10, features: {} }]);
+    serve([{ id: "bare", providerId: "s-1", name: "Bare Course", price: 10, features: {} }]);
 
     render(<EducationPage />);
 
@@ -115,6 +136,7 @@ describe("Education — the real catalogue", () => {
   });
 
   it("requests the education category, not the whole catalogue", async () => {
+    serve();
     let lastUrl = "";
     server.use(
       rest.get(PRODUCTS, (req, res, ctx) => {
@@ -175,7 +197,7 @@ describe("Education — the empty and failed states invent nothing", () => {
     render(<EducationPage />);
 
     expect(
-      await screen.findByText("No courses in the catalogue yet"),
+      await screen.findByText("No courses are listed yet"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Credit Score Fundamentals/)).not.toBeInTheDocument();
   });
@@ -186,7 +208,7 @@ describe("Education — the empty and failed states invent nothing", () => {
     render(<EducationPage />);
 
     expect(
-      await screen.findByText(/The catalogue is unavailable/i),
+      await screen.findByText(/The course list is unavailable/i),
     ).toBeInTheDocument();
   });
 
@@ -196,7 +218,7 @@ describe("Education — the empty and failed states invent nothing", () => {
     render(<EducationPage />);
 
     expect(
-      await screen.findByText(/could not reach the education catalogue/i),
+      await screen.findByText(/could not load the course list/i),
     ).toBeInTheDocument();
   });
 
@@ -207,7 +229,7 @@ describe("Education — the empty and failed states invent nothing", () => {
 
     // The Articles tab used to fill this space with five invented pieces.
     expect(
-      await screen.findByText(/have not published our own written guides yet/i),
+      await screen.findByText(/has not published its own guides yet/i),
     ).toBeInTheDocument();
   });
 });

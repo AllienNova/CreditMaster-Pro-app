@@ -144,8 +144,11 @@ describe("completeQuest — IDOR", () => {
   it("scopes quest completion to the provided userId and questId", async () => {
     const QUEST_ID = "quest-xyz";
 
-    // Simulate: progress row does not exist for USER_B on this quest (cross-user → not found)
-    supabase.from.mockReturnValue(buildChain({ data: null, error: null }));
+    // The quest exists, and USER_B has no open row for it, so the update that
+    // claims it matches nothing.
+    supabase.from.mockReturnValue(
+      buildChain({ data: { name: "Quest", xp_reward: 5 }, error: null }),
+    );
 
     const result = await engine.completeQuest(USER_B, QUEST_ID);
     expect(result.success).toBe(false);
@@ -153,5 +156,6 @@ describe("completeQuest — IDOR", () => {
     // Verify .eq("user_id", USER_B) was used
     const chain = supabase.from.mock.results[0].value;
     expect(chain.eq).toHaveBeenCalledWith("user_id", USER_B);
+    expect(chain.upsert.mock.calls[0][0]).toMatchObject({ user_id: USER_B });
   });
 });

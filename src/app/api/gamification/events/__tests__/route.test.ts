@@ -16,10 +16,6 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRoleFromDb(...args),
 }));
-jest.mock("@/lib/gamification", () => ({
-  getGamificationEngine: jest.fn(),
-}));
-
 import { POST } from "../route";
 
 function createMockRequest(): NextRequest {
@@ -42,5 +38,15 @@ describe("negative-auth – /api/gamification/events", () => {
   it("POST returns 401 when the request is not authenticated", async () => {
     const res = await POST(createMockRequest());
     expect(res.status).toBe(401);
+  });
+
+  it("refuses a self-reported achievement from a signed-in user", async () => {
+    mockValidateFromHeaders.mockResolvedValue({
+      valid: true,
+      user: { id: "user-1", email: "a@example.test" },
+    });
+    mockResolveRoleFromDb.mockResolvedValue("user");
+    const res = await POST(createMockRequest());
+    expect(res.status).toBe(501);
   });
 });

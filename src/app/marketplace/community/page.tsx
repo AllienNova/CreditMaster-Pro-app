@@ -1,51 +1,20 @@
 /**
- * Community.
+ * Community challenges, from GET /api/gamification/challenges, joined through
+ * POST /api/gamification/challenges/[id]/join.
  *
- * WHAT THIS PAGE PUBLISHED, WITH NO FETCH IN THE FILE.
- *
- * `mockStories` was three testimonials with credit-score outcomes attributed
- * to named members:
- *
- *   CreditWarrior   520 -> 720 in 8 months
- *   DebtFreeJourney 580 -> 750 in 12 months
- *   NewBeginnings   490 -> 680 in 6 months
- *
- * Those people do not exist and those results never happened. Fynvita is a
- * credit-education company; invented before-and-after score claims are the
- * single most consequential fabrication found in this sweep. Everything else
- * removed here misinforms a reader — this misrepresents what the product
- * achieves, to a prospective customer, in the form regulators care about most.
- * It is not a placeholder to swap for better copy later: no such testimonial
- * may be shown unless a real member said it and can be shown to have said it.
- *
- * `mockPosts` was the same in a smaller way — a forum with four threads, named
- * authors, and engagement counts (245 likes, 47 replies) presenting a busy
- * community to someone deciding whether to join one.
- *
- * THERE IS NO FORUM. No posts table, no comments table, no thread route, no
- * service. The "New Post" button had no onClick. The discussion board is not a
- * feature that exists in any form.
- *
- * WHAT IS REAL, AND WAS UNREACHABLE. `community_challenges` and
- * `user_challenge_participation` are real tables (20260120000000:116,131),
- * `CommunityChallengesService` is a complete implementation, and
- * GET /api/gamification/challenges has always returned live challenges with
- * participant counts and the reader's own progress. Nothing in the app called
- * it. That is the fifth built-but-unreachable feature this sweep — and here it
- * sat directly behind a page inventing a community.
- *
- * So this page now shows the community that exists: its challenges. Joining
- * works too — `joinChallenge` was equally complete and equally unreachable, so
- * this commit adds POST /api/gamification/challenges/[id]/join.
- *
- * Discussions and member stories are named as not open rather than quietly
- * dropped, because a reader who saw the old page should be able to tell what
- * happened to it.
+ * There is no discussion board. No member story or score result may be shown
+ * unless a real member said it.
  */
 
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import {
+  EmptyCard,
+  LoadError,
+  LoadingCards,
+  PageHeading,
+} from "@/components/marketplace/ui";
 
 /** Mirrors the projection built in api/gamification/challenges/route.ts:27. */
 interface Challenge {
@@ -109,7 +78,7 @@ export default function CommunityPage() {
       if (!res.ok) {
         setChallenges([]);
         setError(
-          "We could not load community challenges. Nothing is shown in their place — try again in a moment.",
+          "We could not load the challenges. Please try again.",
         );
       } else {
         setChallenges(
@@ -158,26 +127,20 @@ export default function CommunityPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Community
-        </h1>
-        <p className="text-gray-600 dark:text-slate-300">
-          Challenges you can take on alongside other members
-        </p>
-      </div>
+      <PageHeading title="Community">
+        Challenges you can take on alongside other members.
+      </PageHeading>
 
       {error && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-amber-200 dark:border-amber-900/50">
-          <p className="font-medium text-gray-900 dark:text-white mb-1">
-            Challenges are unavailable
-          </p>
-          <p className="text-sm text-gray-600 dark:text-slate-300">{error}</p>
-        </div>
+        <LoadError
+          title="Challenges are unavailable"
+          message={error}
+          onRetry={load}
+        />
       )}
 
       {joinError && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-amber-200 dark:border-amber-900/50">
+        <div role="alert" className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-amber-200 dark:border-amber-900/50">
           <p className="text-sm text-gray-700 dark:text-slate-200">
             {joinError}
           </p>
@@ -185,24 +148,12 @@ export default function CommunityPage() {
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-pulse">
-          {[1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-40 bg-gray-200 dark:bg-slate-700 rounded-xl"
-            />
-          ))}
-        </div>
+        <LoadingCards label="Loading challenges" />
       ) : challenges.length === 0 ? (
         !error && (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-8 border border-gray-200 dark:border-slate-700">
-            <p className="font-medium text-gray-900 dark:text-white mb-1">
-              No challenges are running right now
-            </p>
-            <p className="text-sm text-gray-600 dark:text-slate-300">
-              When one opens it appears here.
-            </p>
-          </div>
+          <EmptyCard title="No challenges are running right now">
+            When one opens it appears here.
+          </EmptyCard>
         )
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -267,15 +218,17 @@ export default function CommunityPage() {
                   <p className="text-sm text-emerald-600 dark:text-emerald-400">
                     You have joined
                     {typeof challenge.userProgress === "number" &&
-                      ` — ${challenge.userProgress.toLocaleString()} so far`}
+                      `: ${challenge.userProgress.toLocaleString()} so far`}
                   </p>
                 ) : (
                   <button
+                    type="button"
+                    aria-label={`Join challenge: ${challenge.name}`}
                     onClick={() => join(challenge.id)}
                     disabled={joining === challenge.id}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-60"
+                    className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 disabled:opacity-60"
                   >
-                    {joining === challenge.id ? "Joining…" : "Join challenge"}
+                    {joining === challenge.id ? "Joining" : "Join challenge"}
                   </button>
                 )}
               </div>
@@ -289,9 +242,7 @@ export default function CommunityPage() {
           Discussions and member stories
         </h2>
         <p className="text-sm text-gray-600 dark:text-slate-300">
-          There is no discussion board yet, and we publish no member success
-          stories. When members share their own results, those will be their
-          words — we will not write them.
+          There is no discussion board yet, and no member stories are published.
         </p>
       </section>
     </div>

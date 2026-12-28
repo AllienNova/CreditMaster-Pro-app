@@ -136,7 +136,7 @@ describe("Community — joining actually joins", () => {
 
     render(<CommunityPage />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Join challenge" }),
+      await screen.findByRole("button", { name: /^Join challenge/ }),
     );
 
     await waitFor(() => expect(joinedPath).toContain("/c-1/join"));
@@ -157,7 +157,7 @@ describe("Community — joining actually joins", () => {
 
     render(<CommunityPage />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Join challenge" }),
+      await screen.findByRole("button", { name: /^Join challenge/ }),
     );
 
     expect(
@@ -171,7 +171,7 @@ describe("Community — joining actually joins", () => {
 
     render(<CommunityPage />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Join challenge" }),
+      await screen.findByRole("button", { name: /^Join challenge/ }),
     );
 
     expect(
@@ -232,7 +232,7 @@ describe("Community — the invented members are gone", () => {
     expect(
       await screen.findByText(/no discussion board yet/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/we will not write them/i)).toBeInTheDocument();
+    expect(screen.getByText(/no member stories are published/i)).toBeInTheDocument();
   });
 });
 

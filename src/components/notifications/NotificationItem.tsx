@@ -91,7 +91,7 @@ export default function NotificationItem({
 
   return (
     <div
-      className={`p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors cursor-pointer ${
+      className={`p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors ${
         !notification.read ? "bg-blue-50/30" : ""
       }`}
     >
@@ -121,7 +121,13 @@ export default function NotificationItem({
               >
                 {notification.title}
                 {!notification.read && (
-                  <span className="ml-2 inline-block w-2 h-2 bg-blue-600 rounded-full"></span>
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="ml-2 inline-block h-2 w-2 rounded-full bg-emerald-600"
+                    />
+                    <span className="sr-only"> (unread)</span>
+                  </>
                 )}
               </span>
               <span className="block text-sm text-gray-600 dark:text-slate-300 mb-2">
@@ -150,7 +156,6 @@ export default function NotificationItem({
                   }}
                   className="px-3 py-1 text-xs text-blue-600 hover:bg-blue-50 rounded transition-colors"
                   aria-label="Mark as read"
-                  title="Mark as read"
                 >
                   Mark read
                 </button>
@@ -163,7 +168,7 @@ export default function NotificationItem({
                   void onDelete(notification.id);
                 }}
                 className="px-3 py-1 text-xs text-red-600 hover:bg-red-50 rounded transition-colors"
-                title="Delete"
+                aria-label="Delete"
               >
                 Delete
               </button>

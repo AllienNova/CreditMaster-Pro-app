@@ -172,9 +172,9 @@ export default function NotificationCenter() {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
         <div className="text-center py-12">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-            Error Loading Notifications
-          </h3>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            We could not load your notifications
+          </h2>
           <p role="alert" className="text-gray-600 dark:text-slate-300 mb-4">
             {error}
           </p>
@@ -263,8 +263,8 @@ export default function NotificationCenter() {
             }
             description={
               filter === "unread"
-                ? "You're all caught up!"
-                : "We'll notify you when something important happens"
+                ? "You have read everything."
+                : "Messages about your account appear here."
             }
           />
         ) : (

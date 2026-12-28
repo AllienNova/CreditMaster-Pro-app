@@ -2,17 +2,18 @@
 
 /**
  * Quest Card Component
- * Displays daily quests with progress and completion status
+ * One daily quest, with a button to mark it done
  */
 
 import React from "react";
+import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
 import type { DailyQuest } from "@/lib/gamification";
 
 interface QuestCardProps {
   quest: DailyQuest;
   isCompleted: boolean;
-  progress?: number;
+  disabled?: boolean;
   onComplete?: () => void;
   className?: string;
 }
@@ -20,7 +21,7 @@ interface QuestCardProps {
 export function QuestCard({
   quest,
   isCompleted,
-  progress = 0,
+  disabled = false,
   onComplete,
   className,
 }: QuestCardProps) {
@@ -30,23 +31,27 @@ export function QuestCard({
         "flex items-center justify-between p-3 rounded-lg border transition-all",
         isCompleted
           ? "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800"
-          : "bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-600",
+          : "bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 ",
         className,
       )}
     >
       {/* Checkbox */}
       <div className="flex items-center gap-3">
         <button
+          type="button"
           onClick={onComplete}
-          disabled={isCompleted}
+          disabled={isCompleted || disabled}
+          aria-label={
+            isCompleted ? `${quest.name}: done` : `Mark done: ${quest.name}`
+          }
           className={cn(
-            "w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all",
+            "w-6 h-6 shrink-0 rounded-md border-2 flex items-center justify-center transition-all",
             isCompleted
-              ? "bg-green-500 border-green-500 text-white"
-              : "border-gray-300 dark:border-slate-600 hover:border-blue-500 dark:hover:border-blue-400",
+              ? "bg-emerald-700 border-emerald-700 text-white"
+              : "border-gray-300 dark:border-slate-600 hover:border-emerald-500 dark:hover:border-emerald-400",
           )}
         >
-          {isCompleted && <span className="text-sm"></span>}
+          {isCompleted && <Icon name="check" className="h-4 w-4" />}
         </button>
 
         {/* Quest info */}
@@ -69,15 +74,12 @@ export function QuestCard({
 
       {/* Reward */}
       <div className="flex items-center gap-2">
-        {quest.bonusReward?.emoji && (
-          <span className="text-lg">{quest.bonusReward.emoji}</span>
-        )}
         <span
           className={cn(
             "font-semibold",
             isCompleted
               ? "text-green-600 dark:text-green-400"
-              : "text-blue-600 dark:text-blue-400",
+              : "text-emerald-700 dark:text-emerald-400",
           )}
         >
           +{quest.xpReward} XP

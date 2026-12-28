@@ -1,48 +1,17 @@
 /**
- * Gamification Events API
- * POST /api/gamification/events - Process a game event
+ * POST /api/gamification/events: retired.
+ *
+ * It paid XP and badges for whatever event the caller named, so anyone signed
+ * in could claim "saved $10,000". Achievements have to come from server code
+ * that saw them happen (`GamificationEngine.processGameEvent`).
  */
 
-import { NextRequest, NextResponse } from "next/server";
-import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
-import { getGamificationEngine } from "@/lib/gamification";
-import type { GameEvent, GameEventType } from "@/lib/gamification";
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/auth/api-guard";
 
-export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
-  try {
-    const body = await request.json();
-    const { eventType, metadata } = body;
-
-    if (!eventType) {
-      return NextResponse.json(
-        { error: "Event type required" },
-        { status: 400 },
-      );
-    }
-
-    const event: GameEvent = {
-      type: eventType as GameEventType,
-      userId: user.id,
-      timestamp: new Date().toISOString(),
-      metadata,
-    };
-
-    const engine = getGamificationEngine();
-    const result = await engine.processGameEvent(event);
-
-    return NextResponse.json({
-      xpEarned: result.xpEarned,
-      newBadges: result.newBadges,
-      levelUp: result.levelUp,
-      streakUpdate: result.streakUpdate,
-      questsCompleted: result.questsCompleted,
-      challengeProgress: result.challengeProgress,
-    });
-  } catch (error) {
-    console.error("Error processing game event:", error);
-    return NextResponse.json(
-      { error: "Failed to process event" },
-      { status: 500 },
-    );
-  }
-});
+export const POST = withAuth(async () =>
+  NextResponse.json(
+    { error: "Achievements cannot be reported from the app." },
+    { status: 501 },
+  ),
+);

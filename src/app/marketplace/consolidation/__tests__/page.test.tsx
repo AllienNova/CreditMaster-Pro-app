@@ -71,7 +71,7 @@ describe("Consolidation — the empty catalogue is visible", () => {
       await screen.findByText("No consolidation offers available"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/rather show you nothing than a rate we made up/i),
+      screen.getByText(/no rates to compare/i),
     ).toBeInTheDocument();
   });
 

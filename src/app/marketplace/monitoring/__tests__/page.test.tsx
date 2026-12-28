@@ -27,8 +27,11 @@ import CreditMonitoringPage from "../page";
 const SCORES = "http://localhost/api/credit-monitoring/scores";
 const ALERTS = "http://localhost/api/credit-monitoring/alerts";
 const PRODUCTS = "http://localhost/api/marketplace/products";
+const PROVIDERS = "http://localhost/api/marketplace/providers";
+const SELLER = { id: "s-1", name: "Watch Co", website: "https://watch.test" };
 
 function serve({
+  sellers = [SELLER],
   scores = {
     experian: { score: 694, scoreDate: "2026-08-01T00:00:00.000Z" },
     equifax: { score: 688 },
@@ -73,7 +76,15 @@ function serve({
       res(ctx.json({ success: true, data: alerts })),
     ),
     rest.get(PRODUCTS, (_req, res, ctx) =>
-      res(ctx.json({ success: true, data: products })),
+      res(
+        ctx.json({
+          success: true,
+          data: (products as object[]).map((p) => ({ providerId: "s-1", ...p })),
+        }),
+      ),
+    ),
+    rest.get(PROVIDERS, (_req, res, ctx) =>
+      res(ctx.json({ success: true, data: sellers })),
     ),
   );
 }
@@ -108,7 +119,7 @@ describe("Monitoring — real scores", () => {
     render(<CreditMonitoringPage />);
 
     expect(
-      await screen.findByText(/No bureau has reported a score for you yet/i),
+      await screen.findByText(/No score is recorded on your account/i),
     ).toBeInTheDocument();
     expect(screen.queryByText("720")).not.toBeInTheDocument();
   });
@@ -131,7 +142,7 @@ describe("Monitoring — real alerts", () => {
     render(<CreditMonitoringPage />);
 
     expect(
-      await screen.findByText(/No alerts on your account/i),
+      await screen.findByText(/No alerts are recorded on your account/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Capital One/)).not.toBeInTheDocument();
   });
@@ -154,11 +165,12 @@ describe("Monitoring — an unavailable alert feed is not an all-clear", () => {
       await screen.findByText(/not included on your plan/i),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/No alerts on your account/i),
+      screen.queryByText(/No alerts are recorded on your account/i),
     ).not.toBeInTheDocument();
   });
 
   it("says the feed failed when the route errors, not that there are none", async () => {
+    serve();
     server.use(
       rest.get(ALERTS, (_req, res, ctx) =>
         res(ctx.status(500), ctx.json({ success: false, error: "down" })),
@@ -171,7 +183,7 @@ describe("Monitoring — an unavailable alert feed is not an all-clear", () => {
       /not a report that you have none/i,
     );
     expect(
-      screen.queryByText(/No alerts on your account/i),
+      screen.queryByText(/No alerts are recorded on your account/i),
     ).not.toBeInTheDocument();
   });
 
@@ -181,7 +193,7 @@ describe("Monitoring — an unavailable alert feed is not an all-clear", () => {
     render(<CreditMonitoringPage />);
 
     expect(
-      await screen.findByText(/No alerts on your account/i),
+      await screen.findByText(/No alerts are recorded on your account/i),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/not included on your plan/i),
@@ -220,7 +232,7 @@ describe("Monitoring — the price comparison has no mock fallback", () => {
     render(<CreditMonitoringPage />);
 
     expect(
-      await screen.findByText(/no monitoring products to compare/i),
+      await screen.findByText(/could not load monitoring services/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Showing sample data/i)).not.toBeInTheDocument();
   });
@@ -295,24 +307,42 @@ describe("Monitoring — the product table reads the real jsonb shape", () => {
     expect(screen.getByText("/ month")).toBeInTheDocument();
   });
 
-  it("says there are no ratings rather than printing 0.0", async () => {
+  it("shows no rating, because nothing computes one", async () => {
+    serve();
+
+    render(<CreditMonitoringPage />);
+
+    await screen.findByText("Fynvita Monitoring");
+    expect(screen.queryByText(/4\.6/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Rating")).not.toBeInTheDocument();
+    expect(screen.getByText("Sold by Watch Co")).toBeInTheDocument();
+  });
+
+  it("drops a product whose seller is a sample company", async () => {
     serve({
-      products: [
-        {
-          id: "p-new",
-          name: "Unrated",
-          price: 3,
-          rating: 0,
-          reviewCount: 0,
-          features: {},
-        },
-      ],
+      sellers: [{ ...SELLER, website: "https://creditwatch360.example.com" }],
     });
 
     render(<CreditMonitoringPage />);
 
-    expect(await screen.findByText("No ratings yet")).toBeInTheDocument();
-    expect(screen.queryByText("0.0")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/no monitoring products to compare/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Fynvita Monitoring")).not.toBeInTheDocument();
+  });
+
+  it("says a failed score read is not the same as no scores", async () => {
+    serve();
+    server.use(rest.get(SCORES, (_req, res, ctx) => res(ctx.status(500))));
+
+    render(<CreditMonitoringPage />);
+
+    expect(
+      await screen.findByText(/could not load your scores/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/No score is recorded/i),
+    ).not.toBeInTheDocument();
   });
 });
 

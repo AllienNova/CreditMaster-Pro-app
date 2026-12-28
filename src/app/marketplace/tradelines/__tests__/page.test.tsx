@@ -1,123 +1,106 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import { rest } from "msw";
+import { server } from "@/__tests__/mocks/server";
 import TradelinesPage from "../page";
 
-// Minimal fetch Response test double (no `any`).
-function jsonResponse(body: unknown, ok = true): Response {
+const TRADELINES = "http://localhost/api/marketplace/tradelines";
+const PROVIDERS = "http://localhost/api/marketplace/providers";
+const SELLER = { id: "s-1", name: "Real Seller", website: "https://seller.test" };
+const FAILED = "Couldn't load tradelines. Please try again.";
+
+function line(over: Record<string, unknown> = {}) {
   return {
-    ok,
-    status: ok ? 200 : 500,
-    json: async () => body,
-  } as unknown as Response;
+    id: "t-1",
+    providerId: "s-1",
+    creditLimit: 40000,
+    ageMonths: 72,
+    utilization: 6,
+    price: 799,
+    estimatedScoreImpact: 42,
+    valueScore: 5.3,
+    bureausReporting: ["Experian", "Equifax"],
+    available: true,
+    ...over,
+  };
 }
 
-const fetchMock = jest.fn();
+function serve(lines: unknown[], sellers: unknown[] = [SELLER]) {
+  server.use(
+    rest.get(TRADELINES, (_req, res, ctx) =>
+      res(ctx.json({ success: true, data: lines })),
+    ),
+    rest.get(PROVIDERS, (_req, res, ctx) =>
+      res(ctx.json({ success: true, data: sellers })),
+    ),
+  );
+}
 
-describe("TradelinesPage — honest empty/error states (no mock fallback)", () => {
-  let consoleErrorSpy: jest.SpyInstance;
+const prices = () =>
+  screen.getAllByText("Price").map((dt) => dt.nextSibling?.textContent);
 
-  beforeEach(() => {
-    global.fetch = fetchMock as unknown as typeof fetch;
-    fetchMock.mockReset();
-    consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+describe("Tradelines", () => {
+  it("shows the account's facts and never a score gain", async () => {
+    serve([line()]);
+    render(<TradelinesPage />);
+
+    expect(await screen.findByText("Real Seller")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 tradeline")).toBeInTheDocument();
+    expect(screen.getByText("6 years")).toBeInTheDocument();
+    expect(screen.queryByText(/42|\bpts\b|Impact|5\.3/)).not.toBeInTheDocument();
+    expect(screen.getByText(/It\s+may do nothing/)).toBeInTheDocument();
   });
 
-  afterEach(() => {
-    consoleErrorSpy.mockRestore();
-  });
+  it("sorts and filters by real terms", async () => {
+    serve([
+      line({ id: "a", price: 900, creditLimit: 30000, ageMonths: 20 }),
+      line({ id: "b", price: 300, creditLimit: 6000, ageMonths: 130, available: false, bureausReporting: [] }),
+    ]);
+    render(<TradelinesPage />);
+    await screen.findByText("Showing 2 tradelines");
+    expect(prices()).toEqual(["$300", "$900"]);
 
-  it("renders real tradeline data when the fetch succeeds", async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse({
-        success: true,
-        data: [
-          {
-            id: "t-real-1",
-            providerId: "prov-real-1",
-            creditLimit: 40000,
-            ageMonths: 72,
-            utilization: 6,
-            price: 799,
-            estimatedScoreImpact: 42,
-            bureausReporting: ["Experian", "Equifax"],
-            available: true,
-            provider: { name: "Real Provider Co", rating: 4.8, verified: true },
-          },
-        ],
-      }),
+    await userEvent.selectOptions(screen.getByLabelText("Sort by"), "limit");
+    expect(prices()).toEqual(["$900", "$300"]);
+    await userEvent.selectOptions(screen.getByLabelText("Sort by"), "age");
+    expect(prices()).toEqual(["$300", "$900"]);
+
+    await userEvent.selectOptions(screen.getByLabelText("Credit limit"), "10000");
+    expect(prices()).toEqual(["$900"]);
+    await userEvent.selectOptions(screen.getByLabelText("Account age"), "60");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No tradelines match your filters",
     );
-
-    render(<TradelinesPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Real Provider Co")).toBeInTheDocument();
-    });
-    expect(screen.getByText(/Showing 1 tradeline/i)).toBeInTheDocument();
-    // The deleted mock fallback rows must never appear.
-    expect(screen.queryByText("Provider p1")).not.toBeInTheDocument();
-    expect(screen.queryByText("Provider p2")).not.toBeInTheDocument();
   });
 
-  it("renders the empty state (and no fabricated rows) when the API returns no tradelines", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ success: true, data: [] }));
-
+  it("drops the sample sellers that shipped with the database", async () => {
+    serve([line()], [{ ...SELLER, website: "https://tradelinepro.example.com" }]);
     render(<TradelinesPage />);
 
-    await waitFor(() => {
-      expect(
-        screen.getByText("No tradelines match your filters"),
-      ).toBeInTheDocument();
-    });
-    // Deleted mock fallback must not render on an empty response.
-    expect(screen.queryByText("Provider p1")).not.toBeInTheDocument();
-    expect(screen.queryByText("Provider p2")).not.toBeInTheDocument();
-    // An empty response is not an error.
     expect(
-      screen.queryByText("Couldn't load tradelines. Please try again."),
-    ).not.toBeInTheDocument();
+      await screen.findByText("No tradelines are listed yet"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Real Seller")).not.toBeInTheDocument();
   });
 
-  it("renders an honest error state (and no fabricated rows) when the API responds not-ok", async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse({ success: false, error: "boom" }, false),
+  it.each([
+    ["the route fails", () => rest.get(TRADELINES, (_q, res, ctx) => res(ctx.status(500)))],
+    ["success is false", () => rest.get(TRADELINES, (_q, res, ctx) => res(ctx.json({ success: false })))],
+    ["the network drops", () => rest.get(TRADELINES, (_q, res) => res.networkError("offline"))],
+    ["sellers cannot be read", () => rest.get(PROVIDERS, (_q, res, ctx) => res(ctx.status(500)))],
+  ])("shows an error, not an empty list, when %s", async (_name, handler) => {
+    serve([line()]);
+    server.use(handler());
+    render(<TradelinesPage />);
+
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(screen.queryByText(/listed yet/)).not.toBeInTheDocument();
+
+    serve([line()]);
+    await userEvent.click(
+      within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }),
     );
-
-    render(<TradelinesPage />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Couldn't load tradelines. Please try again."),
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
-    // No fabricated fallback rows on failure.
-    expect(screen.queryByText("Provider p1")).not.toBeInTheDocument();
-    expect(screen.queryByText("Provider p2")).not.toBeInTheDocument();
-  });
-
-  it("renders the error state (and no fabricated rows) when the API returns success:false", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ success: false, error: "nope" }));
-
-    render(<TradelinesPage />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Couldn't load tradelines. Please try again."),
-      ).toBeInTheDocument();
-    });
-    expect(screen.queryByText("Provider p1")).not.toBeInTheDocument();
-  });
-
-  it("renders the error state when the fetch rejects (network failure)", async () => {
-    fetchMock.mockRejectedValue(new Error("network down"));
-
-    render(<TradelinesPage />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Couldn't load tradelines. Please try again."),
-      ).toBeInTheDocument();
-    });
-    expect(screen.queryByText("Provider p1")).not.toBeInTheDocument();
+    expect(await screen.findByText("Real Seller")).toBeInTheDocument();
   });
 });

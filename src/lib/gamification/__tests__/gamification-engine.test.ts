@@ -42,6 +42,9 @@ function createMockSupabase() {
     order: jest.fn().mockReturnThis(),
     limit: jest.fn().mockReturnThis(),
     contains: jest.fn().mockReturnThis(),
+    or: jest.fn().mockReturnThis(),
+    // What awaiting the chain itself yields: one matched row.
+    data: [{ user_id: "user-123" }],
     single: jest.fn().mockResolvedValue({ data: null, error: null }),
   };
 
@@ -767,164 +770,87 @@ describe("GamificationEngine", () => {
   });
 
   describe("getUserBadges", () => {
-    it("should categorize badges into earned, inProgress, and locked", async () => {
-      // Mock all badges query
-      supabaseMock.mockChain.order.mockResolvedValue({
-        data: [
+    const definition = (id: string) => ({
+      id,
+      code: id.toUpperCase(),
+      name: id,
+      description: "d",
+      icon: "i",
+      category: "savings",
+      rarity: "common",
+      xp_reward: 50,
+      criteria: {},
+      sort_order: 1,
+      is_active: true,
+      created_at: "2026-01-01",
+    });
+
+    function serveBadgeTables(errors: Record<string, Error> = {}) {
+      const rows: Record<string, unknown[]> = {
+        badge_definitions: ["b1", "b2", "b3"].map(definition),
+        user_badges: [
           {
-            id: "b1",
-            code: "SAVINGS_100",
-            name: "First $100",
-            description: "d",
-            icon: "i",
-            category: "savings",
-            rarity: "common",
-            xp_reward: 50,
-            criteria: {},
-            sort_order: 1,
-            is_active: true,
-            created_at: "2026-01-01",
-          },
-          {
-            id: "b2",
-            code: "STREAK_7",
-            name: "Week Warrior",
-            description: "d",
-            icon: "i",
-            category: "streak",
-            rarity: "uncommon",
-            xp_reward: 100,
-            criteria: {},
-            sort_order: 2,
-            is_active: true,
-            created_at: "2026-01-01",
-          },
-          {
-            id: "b3",
-            code: "DEBT_FREE",
-            name: "Debt Free",
-            description: "d",
-            icon: "i",
-            category: "debt",
-            rarity: "legendary",
-            xp_reward: 2000,
-            criteria: {},
-            sort_order: 3,
-            is_active: true,
-            created_at: "2026-01-01",
+            id: "ub1",
+            badge_id: "b1",
+            earned_at: "2025-03-04T00:00:00Z",
+            progress: 100,
+            is_pinned: true,
           },
         ],
-        error: null,
-      });
-
-      // First eq call returns earned badges
-      let eqCallCount = 0;
-      supabaseMock.mockChain.eq.mockImplementation(
-        (col: string, val: string) => {
-          if (col === "user_id") {
-            eqCallCount++;
-          }
-          return supabaseMock.mockChain;
-        },
-      );
-
-      // Mock earned badges
-      const mockSelect = supabaseMock.mockChain.select;
-      let selectCallCount = 0;
-      mockSelect.mockImplementation((columns?: string) => {
-        selectCallCount++;
-        if (columns === "badge_id" && selectCallCount <= 3) {
-          // Return earned badge ids or progress badge ids
-          supabaseMock.mockChain.eq.mockImplementation(() => {
-            return {
-              ...supabaseMock.mockChain,
-              then: (resolve: (value: { data: unknown[] }) => void) =>
-                resolve({ data: [{ badge_id: "b1" }] }),
-            };
-          });
-        }
-        return supabaseMock.mockChain;
-      });
-
-      // For simplicity, mock the direct return values
-      // Reset and use a more direct approach
-      supabaseMock.mockChain.select.mockReturnThis();
-      supabaseMock.mockChain.eq.mockReturnThis();
-      supabaseMock.mockChain.gt.mockReturnThis();
-      supabaseMock.mockChain.lt.mockReturnThis();
-
-      // Since getUserBadges doesn't use .single(), it reads from the chain directly
-      // We need to mock the final resolution of each query
-      // The method calls from() 3 times: badge_definitions, user_badges, badge_progress
-      let fromCallCount = 0;
+        badge_progress: [
+          {
+            id: "bp2",
+            badge_id: "b2",
+            current_value: "30.00",
+            target_value: "120.00",
+            progress_percent: 25,
+            last_updated: "2025-05-06T00:00:00Z",
+          },
+        ],
+      };
       supabaseMock.mockFrom.mockImplementation((table: string) => {
-        fromCallCount++;
-        const chain = { ...supabaseMock.mockChain };
-
-        if (table === "badge_definitions") {
-          chain.order = jest.fn().mockResolvedValue({
-            data: [
-              {
-                id: "b1",
-                code: "SAVINGS_100",
-                name: "First $100",
-                description: "d",
-                icon: "i",
-                category: "savings",
-                rarity: "common",
-                xp_reward: 50,
-                criteria: {},
-                sort_order: 1,
-                is_active: true,
-                created_at: "2026-01-01",
-              },
-              {
-                id: "b2",
-                code: "STREAK_7",
-                name: "Week Warrior",
-                description: "d",
-                icon: "i",
-                category: "streak",
-                rarity: "uncommon",
-                xp_reward: 100,
-                criteria: {},
-                sort_order: 2,
-                is_active: true,
-                created_at: "2026-01-01",
-              },
-            ],
-            error: null,
-          });
-        } else if (table === "user_badges") {
-          chain.eq = jest.fn().mockReturnValue({
-            ...chain,
-            data: [{ badge_id: "b1" }],
-            error: null,
-            then: (cb: (val: { data: { badge_id: string }[] }) => void) =>
-              cb({ data: [{ badge_id: "b1" }] }),
-          });
-        } else if (table === "badge_progress") {
-          chain.lt = jest.fn().mockResolvedValue({
-            data: [],
-            error: null,
-          });
+        const result = { data: rows[table], error: errors[table] ?? null };
+        const chain: Record<string, unknown> = {
+          then: (resolve: (value: unknown) => unknown) => resolve(result),
+        };
+        for (const step of ["select", "eq", "gt", "lt", "order"]) {
+          chain[step] = () => chain;
         }
-
         return chain;
       });
+    }
 
-      // This test validates the method structure, the exact categorization
-      // depends on the mock chain resolution which is complex.
-      // The key assertion is that the method doesn't throw.
-      // For more detailed testing, integration tests with a real DB would be better.
-      expect(async () => {
-        try {
-          await engine.getUserBadges("user-123");
-        } catch {
-          // Complex mock chain - acceptable to not fully resolve
-        }
-      }).not.toThrow();
+    it("reports the stored date, pin and progress of each badge", async () => {
+      serveBadgeTables();
+      const badges = await engine.getUserBadges("user-123");
+      expect(badges.earned).toEqual([
+        expect.objectContaining({
+          badgeId: "b1",
+          earnedAt: "2025-03-04T00:00:00Z",
+          isPinned: true,
+        }),
+      ]);
+      expect(badges.inProgress).toEqual([
+        expect.objectContaining({
+          badgeId: "b2",
+          currentValue: 30,
+          targetValue: 120,
+          progressPercent: 25,
+          lastUpdated: "2025-05-06T00:00:00Z",
+        }),
+      ]);
+      expect(badges.locked.map((b) => b.id)).toEqual(["b3"]);
     });
+
+    it.each(["badge_definitions", "user_badges", "badge_progress"])(
+      "fails when %s cannot be read, instead of showing no badges",
+      async (table) => {
+        serveBadgeTables({ [table]: new Error("read failed") });
+        await expect(engine.getUserBadges("user-123")).rejects.toThrow(
+          "read failed",
+        );
+      },
+    );
   });
 
   // ========================================================================
@@ -992,9 +918,11 @@ describe("GamificationEngine", () => {
   describe("completeQuest", () => {
     it("should return false if quest already completed", async () => {
       supabaseMock.mockChain.single.mockResolvedValue({
-        data: { is_completed: true },
+        data: { id: "q1", name: "Quest", xp_reward: 50 },
         error: null,
       });
+      // No row still open for today: the conditional update matches nothing.
+      supabaseMock.mockChain.data = [];
 
       const result = await engine.completeQuest("user-123", "q1");
 
@@ -1002,15 +930,9 @@ describe("GamificationEngine", () => {
     });
 
     it("should return false if quest not found", async () => {
-      let callCount = 0;
-      supabaseMock.mockChain.single.mockImplementation(async () => {
-        callCount++;
-        if (callCount === 1) {
-          // Not completed
-          return { data: { is_completed: false }, error: null };
-        }
-        // Quest not found
-        return { data: null, error: { message: "Not found" } };
+      supabaseMock.mockChain.single.mockResolvedValue({
+        data: null,
+        error: { message: "Not found" },
       });
 
       const result = await engine.completeQuest("user-123", "q1");

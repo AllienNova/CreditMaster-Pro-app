@@ -1,304 +1,229 @@
 "use client";
 
-import { Icon } from "@/components/ui/Icon";
-/**
- * Badges & Achievements Page
- * Full view of all badges, earned and locked
- */
+/** Every badge: earned, started and not started yet. */
 
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { BadgeCard } from "@/components/gamification";
-import type { BadgeDefinition, BadgeCategory } from "@/lib/gamification";
+import { Modal } from "@/components/ui";
+import { Icon } from "@/components/ui/Icon";
+import type { BadgeCategory, BadgeDefinition } from "@/lib/gamification";
+
+interface EarnedBadge {
+  badge: BadgeDefinition;
+  earnedAt: string;
+}
+
+interface StartedBadge {
+  badge: BadgeDefinition;
+  progressPercent: number;
+}
 
 interface BadgeData {
-  earned: { badge: BadgeDefinition; earnedAt: string }[];
-  inProgress: { badge: BadgeDefinition; progress: number }[];
+  earned: EarnedBadge[];
+  inProgress: StartedBadge[];
   locked: BadgeDefinition[];
 }
 
-const categoryLabels: Record<BadgeCategory, { label: string; icon: string }> = {
+type Filter = BadgeCategory | "all";
+
+const CATEGORIES: Record<BadgeCategory, { label: string; icon: string }> = {
   savings: { label: "Savings", icon: "wallet" },
-  debt: { label: "Debt Freedom", icon: "scissors" },
-  budget: { label: "Budget Master", icon: "calculator" },
-  credit: { label: "Credit Building", icon: "credit-card" },
+  debt: { label: "Debt", icon: "scissors" },
+  budget: { label: "Budgeting", icon: "calculator" },
+  credit: { label: "Credit", icon: "credit-card" },
   investing: { label: "Investing", icon: "trending-up" },
   trading: { label: "Trading", icon: "chart-bar" },
   streak: { label: "Streaks", icon: "fire" },
   community: { label: "Community", icon: "users" },
   special: { label: "Special", icon: "star" },
-  tax: { label: "Tax Optimization", icon: "document-chart" },
+  tax: { label: "Taxes", icon: "document-chart" },
 };
 
-export default function BadgesPage() {
-  const [badges, setBadges] = useState<BadgeData>({
-    earned: [],
-    inProgress: [],
-    locked: [],
-  });
-  const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<
-    BadgeCategory | "all"
-  >("all");
-  const [selectedBadge, setSelectedBadge] = useState<BadgeDefinition | null>(
-    null,
+const LINK =
+  "text-sm font-medium text-emerald-700 underline underline-offset-2 dark:text-emerald-400";
+const PANEL =
+  "rounded-xl border border-gray-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-800";
+
+async function readBadges(): Promise<BadgeData | null> {
+  try {
+    const response = await fetch("/api/gamification/badges");
+    if (!response.ok) return null;
+    const body = (await response.json()) as Partial<BadgeData>;
+    return {
+      earned: body.earned ?? [],
+      inProgress: body.inProgress ?? [],
+      locked: body.locked ?? [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function FilterButton({
+  selected,
+  onSelect,
+  children,
+}: {
+  selected: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${
+        selected
+          ? "bg-emerald-700 text-white"
+          : "bg-white text-gray-700 hover:bg-gray-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+      }`}
+    >
+      {children}
+    </button>
   );
+}
 
-  useEffect(() => {
-    fetchBadges();
-  }, []);
+function BadgeSection({ title, children }: { title: string; children: ReactNode[] }) {
+  if (children.length === 0) return null;
+  return (
+    <section className="mb-10">
+      <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">{children}</div>
+    </section>
+  );
+}
 
-  const fetchBadges = async () => {
-    try {
-      const res = await fetch("/api/gamification/badges");
-      if (res.ok) {
-        const data = await res.json();
-        setBadges({
-          earned: data.earned ?? [],
-          inProgress: data.inProgress ?? [],
-          locked: data.locked ?? [],
-        });
-      }
-    } catch (err) {
-      console.error("Failed to fetch badges:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+function BadgeDetail({ badge }: { badge: BadgeDefinition }) {
+  const category = CATEGORIES[badge.category];
+  return (
+    <div className="text-center">
+      <p aria-hidden="true" className="text-5xl">
+        {badge.icon}
+      </p>
+      <p className="mt-4 text-base text-gray-700 dark:text-slate-300">{badge.description}</p>
+      <p className="mt-4 text-sm text-gray-600 dark:text-slate-400">
+        {category.label}, <span className="capitalize">{badge.rarity}</span>, {badge.xpReward} XP
+      </p>
+    </div>
+  );
+}
 
-  const filterByCategory = (items: BadgeDefinition[]) => {
-    if (selectedCategory === "all") return items;
-    return items.filter((b) => b.category === selectedCategory);
-  };
+function BadgeGroups({
+  data,
+  filter,
+  onOpen,
+}: {
+  data: BadgeData;
+  filter: Filter;
+  onOpen: (badge: BadgeDefinition) => void;
+}) {
+  const shown = (badge: BadgeDefinition) => filter === "all" || badge.category === filter;
+  const earned = data.earned.filter(({ badge }) => shown(badge));
+  const inProgress = data.inProgress.filter(({ badge }) => shown(badge));
+  const locked = data.locked.filter(shown);
 
-  const allCategories = Object.keys(categoryLabels) as BadgeCategory[];
-
-  if (loading) {
+  if (earned.length + inProgress.length + locked.length === 0) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-slate-300">Loading badges...</p>
-        </div>
+      <div className={PANEL}>
+        <p className="text-gray-700 dark:text-slate-300">
+          {filter === "all"
+            ? "There are no badges yet."
+            : `No badges for ${CATEGORIES[filter].label.toLowerCase()} yet.`}
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-      {/* Header */}
-      <header className="bg-white dark:bg-slate-800/80 backdrop-blur-sm shadow-sm border-b border-white/20 dark:border-slate-700/20 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <a
-              href="/rewards"
-              className="text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-gray-200"
-            >
-              ← Back to Rewards
-            </a>
-            <div className="flex items-center space-x-2">
-              <span className="text-2xl"></span>
-              <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-                All Badges
-              </h1>
-            </div>
-            <div className="text-sm text-gray-500 dark:text-slate-400">
-              {badges.earned.length} /{" "}
-              {badges.earned.length +
-                badges.inProgress.length +
-                badges.locked.length}{" "}
-              earned
-            </div>
-          </div>
+    <>
+      <BadgeSection title="Earned">
+        {earned.map(({ badge, earnedAt }) => (
+          <BadgeCard key={badge.id} badge={badge} isEarned earnedDate={earnedAt} onClick={() => onOpen(badge)} size="sm" />
+        ))}
+      </BadgeSection>
+      <BadgeSection title="Started">
+        {inProgress.map(({ badge, progressPercent }) => (
+          <BadgeCard key={badge.id} badge={badge} isEarned={false} progress={progressPercent} onClick={() => onOpen(badge)} size="sm" />
+        ))}
+      </BadgeSection>
+      <BadgeSection title="Not started">
+        {locked.map((badge) => (
+          <BadgeCard key={badge.id} badge={badge} isEarned={false} onClick={() => onOpen(badge)} size="sm" />
+        ))}
+      </BadgeSection>
+    </>
+  );
+}
+
+function BadgeBrowser({ data }: { data: BadgeData }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [open, setOpen] = useState<BadgeDefinition | null>(null);
+
+  return (
+    <>
+      <div role="region" aria-label="Badge category" tabIndex={0} className="mb-8 overflow-x-auto">
+        <div className="flex min-w-max gap-2 p-1">
+          <FilterButton selected={filter === "all"} onSelect={() => setFilter("all")}>
+            All
+          </FilterButton>
+          {(Object.keys(CATEGORIES) as BadgeCategory[]).map((category) => (
+            <FilterButton key={category} selected={filter === category} onSelect={() => setFilter(category)}>
+              <Icon name={CATEGORIES[category].icon} className="h-4 w-4" />
+              {CATEGORIES[category].label}
+            </FilterButton>
+          ))}
         </div>
-      </header>
+      </div>
+      <BadgeGroups data={data} filter={filter} onOpen={setOpen} />
+      <Modal isOpen={open !== null} onClose={() => setOpen(null)} title={open?.name} size="sm">
+        {open && <BadgeDetail badge={open} />}
+      </Modal>
+    </>
+  );
+}
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Category Filter */}
-        <div className="mb-8 overflow-x-auto">
-          <div className="flex gap-2 min-w-max pb-2">
-            <button
-              onClick={() => setSelectedCategory("all")}
-              className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                selectedCategory === "all"
-                  ? "bg-blue-600 text-white"
-                  : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700"
-              }`}
-            >
-              All Badges
-            </button>
-            {allCategories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors flex items-center gap-1 ${
-                  selectedCategory === cat
-                    ? "bg-blue-600 text-white"
-                    : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700"
-                }`}
-              >
-                <Icon
-                  name={categoryLabels[cat].icon}
-                  className="w-4 h-4 inline-block"
-                />
-                {categoryLabels[cat].label}
-              </button>
-            ))}
-          </div>
-        </div>
+export default function BadgesPage() {
+  const [data, setData] = useState<BadgeData | null>(null);
+  const [status, setStatus] = useState<"loading" | "failed" | "ready">("loading");
 
-        {/* Earned Badges */}
-        {badges.earned.length > 0 && (
-          <section className="mb-10">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <span className="text-green-500"></span> Earned Badges
-            </h2>
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-              {filterByCategory(badges.earned.map((e) => e.badge)).map(
-                (badge) => (
-                  <BadgeCard
-                    key={badge.id}
-                    badge={badge}
-                    isEarned
-                    earnedDate={
-                      badges.earned.find((e) => e.badge.id === badge.id)
-                        ?.earnedAt
-                    }
-                    onClick={() => setSelectedBadge(badge)}
-                    size="sm"
-                  />
-                ),
-              )}
-            </div>
-          </section>
-        )}
+  const load = useCallback(async () => {
+    setStatus("loading");
+    const badges = await readBadges();
+    setData(badges);
+    setStatus(badges ? "ready" : "failed");
+  }, []);
 
-        {/* In Progress Badges */}
-        {badges.inProgress.length > 0 && (
-          <section className="mb-10">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <span className="text-blue-500">⏳</span> In Progress
-            </h2>
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-              {filterByCategory(badges.inProgress.map((e) => e.badge)).map(
-                (badge) => {
-                  const prog = badges.inProgress.find(
-                    (e) => e.badge.id === badge.id,
-                  );
-                  return (
-                    <BadgeCard
-                      key={badge.id}
-                      badge={badge}
-                      isEarned={false}
-                      progress={prog?.progress ?? 0}
-                      onClick={() => setSelectedBadge(badge)}
-                      size="sm"
-                    />
-                  );
-                },
-              )}
-            </div>
-          </section>
-        )}
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-        {/* Locked Badges */}
-        {badges.locked.length > 0 && (
-          <section className="mb-10">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <span className="text-gray-400 dark:text-slate-500"></span> Locked
-            </h2>
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-              {filterByCategory(badges.locked).map((badge) => (
-                <BadgeCard
-                  key={badge.id}
-                  badge={badge}
-                  isEarned={false}
-                  onClick={() => setSelectedBadge(badge)}
-                  size="sm"
-                />
-              ))}
-            </div>
-          </section>
-        )}
+  const total = data ? data.earned.length + data.inProgress.length + data.locked.length : 0;
 
-        {/* Empty State */}
-        {badges.earned.length === 0 &&
-          badges.inProgress.length === 0 &&
-          badges.locked.length === 0 && (
-            <div className="text-center py-16">
-              <span className="text-6xl mb-4 block"></span>
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                No Badges Yet
-              </h3>
-              <p className="text-gray-500 dark:text-slate-400 mb-4">
-                Complete quests and reach milestones to earn badges!
-              </p>
-              <a
-                href="/rewards"
-                className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                View Daily Quests
-              </a>
-            </div>
-          )}
-      </main>
-
-      {/* Badge Detail Modal */}
-      {selectedBadge && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onClick={() => setSelectedBadge(null)}
-        >
-          <div
-            className="bg-white dark:bg-slate-800 rounded-xl p-6 max-w-sm w-full shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="text-center">
-              <Icon
-                name={selectedBadge.icon}
-                className="text-6xl block mb-4 inline-block"
-              />
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
-                {selectedBadge.name}
-              </h3>
-              <p
-                className={`text-sm capitalize mb-2 ${
-                  selectedBadge.rarity === "legendary"
-                    ? "text-yellow-600"
-                    : selectedBadge.rarity === "epic"
-                      ? "text-blue-600"
-                      : selectedBadge.rarity === "rare"
-                        ? "text-blue-600"
-                        : selectedBadge.rarity === "uncommon"
-                          ? "text-green-600"
-                          : "text-gray-500 dark:text-slate-400"
-                }`}
-              >
-                {selectedBadge.rarity}
-              </p>
-              <p className="text-gray-600 dark:text-slate-300 mb-4">
-                {selectedBadge.description}
-              </p>
-              <div className="flex items-center justify-center gap-2 text-sm text-gray-500 dark:text-slate-400 mb-4">
-                <Icon
-                  name={categoryLabels[selectedBadge.category].icon}
-                  className="w-4 h-4 inline-block"
-                />
-                <span>{categoryLabels[selectedBadge.category].label}</span>
-              </div>
-              <p className="text-lg font-semibold text-blue-600 dark:text-blue-400">
-                +{selectedBadge.xpReward} XP
-              </p>
-            </div>
-            <button
-              onClick={() => setSelectedBadge(null)}
-              className="mt-6 w-full py-2 bg-gray-100 text-gray-700 dark:text-slate-300 rounded-lg hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600 transition-colors"
-            >
-              Close
-            </button>
-          </div>
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <Link href="/rewards" className={LINK}>
+        Back to rewards
+      </Link>
+      <h1 className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">Badges</h1>
+      <p className="mb-6 mt-1 min-h-6 text-gray-600 dark:text-slate-400">
+        {data && `${data.earned.length} of ${total} earned`}
+      </p>
+      {status === "loading" && (
+        <p role="status" className="text-gray-600 dark:text-slate-400">
+          Loading badges…
+        </p>
+      )}
+      {status === "failed" && (
+        <div role="alert" className={PANEL}>
+          <p className="text-gray-700 dark:text-slate-300">We could not load your badges.</p>
+          <button type="button" onClick={() => void load()} className={`mt-3 min-h-11 ${LINK}`}>
+            Try again
+          </button>
         </div>
       )}
+      {status === "ready" && data && <BadgeBrowser data={data} />}
     </div>
   );
 }

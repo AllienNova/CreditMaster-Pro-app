@@ -89,20 +89,22 @@ export function PushNotificationBanner({
           </div>
           <div>
             <p className="text-sm font-medium text-blue-900">
-              Stay updated with push notifications
+              Turn on browser notifications
             </p>
             <p className="text-xs text-blue-700">
-              Get instant alerts for credit score changes, dispute updates, and
-              more.
+              Get account and dispute messages in this browser.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
           {error && (
-            <div className="flex items-center gap-1 text-red-600 text-sm">
+            <div
+              role="alert"
+              className="flex items-center gap-1 text-red-600 text-sm"
+            >
               <AlertCircle className="w-4 h-4" />
-              <span className="hidden sm:inline">{error}</span>
+              <span>{error}</span>
             </div>
           )}
 

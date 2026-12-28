@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import {
   useState,
   useEffect,
@@ -144,7 +145,9 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => void }) {
           onClick={handleClose}
           className="text-gray-400 hover:text-gray-600 dark:text-slate-300 transition"
           aria-label="Close"
-        ></button>
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
     </div>
   );

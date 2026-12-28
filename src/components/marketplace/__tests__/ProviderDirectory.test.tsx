@@ -22,13 +22,11 @@ import "@testing-library/jest-dom";
 import { rest } from "msw";
 
 import { server } from "@/__tests__/mocks/server";
-import ProviderDirectory, {
-  type MarketplaceProvider,
-} from "../ProviderDirectory";
+import ProviderDirectory from "../ProviderDirectory";
 
 const PROVIDERS = "http://localhost/api/marketplace/providers";
 
-function provider(over: Partial<MarketplaceProvider> = {}): MarketplaceProvider {
+function provider(over: Record<string, unknown> = {}) {
   return {
     id: "p-1",
     name: "Consumer Rights Partners",
@@ -96,33 +94,28 @@ describe("ProviderDirectory — the real providers", () => {
     expect(search).toContain("category=coaching");
   });
 
-  it("shows rating, BBB and years from the row", async () => {
+  it("shows no rating, BBB grade, years or verified mark", async () => {
     serve();
 
     renderDirectory();
 
-    expect(await screen.findByText("4.5 from 32 reviews")).toBeInTheDocument();
-    expect(screen.getByText("A+")).toBeInTheDocument();
-    expect(screen.getByText("12 years")).toBeInTheDocument();
-  });
-
-  it("says there are no ratings rather than printing 0.0", async () => {
-    serve([provider({ rating: 0, reviewCount: 0 })]);
-
-    renderDirectory();
-
-    expect(await screen.findByText("No ratings yet")).toBeInTheDocument();
-    expect(screen.queryByText("0.0 from 0 reviews")).not.toBeInTheDocument();
-  });
-
-  it("omits BBB and years when the row does not carry them", async () => {
-    serve([provider({ bbbRating: null, yearsInBusiness: null })]);
-
-    renderDirectory();
-
     await screen.findByText("Consumer Rights Partners");
-    expect(screen.queryByText("BBB")).not.toBeInTheDocument();
-    expect(screen.queryByText("In business")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/4\.5|reviews|A\+|12 years|Verified/),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/has not checked or/)).toBeInTheDocument();
+  });
+
+  it("drops sample companies on a reserved domain, whatever their name", async () => {
+    serve([
+      provider({ id: "a", name: "Sample Law", website: "https://law.example.com" }),
+      provider({ id: "b", name: "Odd Address Law", website: "not a url" }),
+    ]);
+
+    renderDirectory();
+
+    expect(await screen.findByText("Odd Address Law")).toBeInTheDocument();
+    expect(screen.queryByText("Sample Law")).not.toBeInTheDocument();
   });
 
   it("links to the provider's own site when there is one", async () => {
@@ -130,7 +123,7 @@ describe("ProviderDirectory — the real providers", () => {
 
     renderDirectory();
 
-    const link = await screen.findByRole("link", { name: "Visit their site" });
+    const link = await screen.findByRole("link", { name: /^Visit their site/ });
     expect(link).toHaveAttribute("href", "https://example.test");
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
   });
@@ -142,55 +135,7 @@ describe("ProviderDirectory — the real providers", () => {
 
     await screen.findByText("Consumer Rights Partners");
     expect(
-      screen.queryByRole("link", { name: "Visit their site" }),
-    ).not.toBeInTheDocument();
-  });
-});
-
-describe("ProviderDirectory — verified is the real standing", () => {
-  it("marks a verified provider", async () => {
-    serve();
-
-    renderDirectory();
-
-    expect(await screen.findByText("Verified")).toBeInTheDocument();
-  });
-
-  it("does not mark an unverified one", async () => {
-    serve([provider({ verified: false })]);
-
-    renderDirectory();
-
-    await screen.findByText("Consumer Rights Partners");
-    expect(screen.queryByText("Verified")).not.toBeInTheDocument();
-  });
-
-  it("filters to verified only", async () => {
-    serve([
-      provider({ id: "a", name: "Checked Firm", verified: true }),
-      provider({ id: "b", name: "Unchecked Firm", verified: false }),
-    ]);
-
-    renderDirectory();
-    await screen.findByText("Unchecked Firm");
-
-    await userEvent.click(screen.getByRole("checkbox"));
-
-    expect(screen.getByText("Checked Firm")).toBeInTheDocument();
-    expect(screen.queryByText("Unchecked Firm")).not.toBeInTheDocument();
-  });
-
-  it("distinguishes an empty directory from an empty verified filter", async () => {
-    serve([provider({ verified: false })]);
-
-    renderDirectory();
-    await screen.findByText("Consumer Rights Partners");
-
-    await userEvent.click(screen.getByRole("checkbox"));
-
-    expect(screen.getByText("None are verified yet")).toBeInTheDocument();
-    expect(
-      screen.queryByText("No law firms are listed yet"),
+      screen.queryByRole("link", { name: /^Visit their site/ }),
     ).not.toBeInTheDocument();
   });
 });
@@ -246,16 +191,17 @@ describe("ProviderDirectory — empty, failed and editorial", () => {
     ).toBeInTheDocument();
   });
 
-  it("says the service is unreachable when the network drops", async () => {
+  it("says so when the network drops, and recovers on retry", async () => {
     server.use(rest.get(PROVIDERS, (_req, res) => res.networkError("offline")));
 
     renderDirectory();
 
-    await waitFor(() =>
-      expect(
-        screen.getByText(/could not reach the marketplace service/i),
-      ).toBeInTheDocument(),
-    );
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    serve();
+    await userEvent.click(retry);
+    expect(
+      await screen.findByText("Consumer Rights Partners"),
+    ).toBeInTheDocument();
   });
 
   it("keeps the editorial note even when nobody is listed", async () => {

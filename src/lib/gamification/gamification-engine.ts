@@ -19,6 +19,8 @@ import {
   calculateStreakMultiplier,
   getNextStreakMilestone,
   BadgeDefinition,
+  BadgeProgressWithDefinition,
+  UserBadgeWithDefinition,
   DailyQuest,
 } from "./types";
 
@@ -123,14 +125,19 @@ export class GamificationEngine {
 
     // Record XP transaction
     // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-    await this.supabase.from("xp_transactions").insert({
-      user_id: userId,
-      amount: finalAmount,
-      reason,
-      event_type: eventType,
-      multiplier: progress.streakMultiplier,
-      metadata,
-    });
+    const { error: ledgerError } = await this.supabase
+      .from("xp_transactions")
+      .insert({
+        user_id: userId,
+        amount: finalAmount,
+        reason,
+        event_type: eventType,
+        multiplier: progress.streakMultiplier,
+        metadata,
+      });
+    if (ledgerError) {
+      throw new Error(`Failed to record XP: ${ledgerError.message}`);
+    }
 
     // Calculate new totals
     const newCurrentXp = progress.currentXp + finalAmount;
@@ -142,7 +149,7 @@ export class GamificationEngine {
     const newLevelInfo = levelUp ? this.getLevelDefinition(newLevel) : null;
 
     // Update progress
-    await this.supabase
+    const { error: totalError } = await this.supabase
       .from("user_progress")
       .update({
         current_xp: newCurrentXp,
@@ -151,6 +158,9 @@ export class GamificationEngine {
         updated_at: new Date().toISOString(),
       })
       .eq("user_id", userId);
+    if (totalError) {
+      throw new Error(`Failed to update XP: ${totalError.message}`);
+    }
 
     return {
       xpEarned: finalAmount,
@@ -249,17 +259,7 @@ export class GamificationEngine {
       );
 
       if (diffDays === 0) {
-        // Already logged today, no change
-        return {
-          currentStreak: progress.currentStreak,
-          longestStreak: progress.longestStreak,
-          multiplier: progress.streakMultiplier,
-          streakBroken: false,
-          daysUntilNextMilestone:
-            getNextStreakMilestone(progress.currentStreak) -
-            progress.currentStreak,
-          nextMilestone: getNextStreakMilestone(progress.currentStreak),
-        };
+        return this.unchangedStreak(progress);
       } else if (diffDays === 1) {
         // Continue streak
         newStreak = progress.currentStreak + 1;
@@ -276,8 +276,9 @@ export class GamificationEngine {
     // Calculate new multiplier
     const newMultiplier = calculateStreakMultiplier(newStreak);
 
-    // Update database
-    await this.supabase
+    // The date filter makes this the claim on today's check-in: when two
+    // requests arrive together, only one of them matches a row.
+    const { data: claimed, error } = await this.supabase
       .from("user_progress")
       .update({
         current_streak: newStreak,
@@ -286,7 +287,16 @@ export class GamificationEngine {
         streak_multiplier: newMultiplier,
         updated_at: new Date().toISOString(),
       })
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .or(`last_activity_date.is.null,last_activity_date.lt.${today}`)
+      .select("user_id");
+    if (error) {
+      throw new Error(`Failed to update streak: ${error.message}`);
+    }
+    if (!claimed || claimed.length === 0) {
+      const current = await this.getUserProgress(userId);
+      return this.unchangedStreak(current ?? progress);
+    }
 
     // Check for streak milestones and award badges
     await this.checkStreakMilestones(userId, newStreak);
@@ -298,6 +308,20 @@ export class GamificationEngine {
       streakBroken,
       daysUntilNextMilestone: getNextStreakMilestone(newStreak) - newStreak,
       nextMilestone: getNextStreakMilestone(newStreak),
+      alreadyRecordedToday: false,
+    };
+  }
+
+  private unchangedStreak(progress: UserProgress): StreakInfo {
+    const nextMilestone = getNextStreakMilestone(progress.currentStreak);
+    return {
+      currentStreak: progress.currentStreak,
+      longestStreak: progress.longestStreak,
+      multiplier: progress.streakMultiplier,
+      streakBroken: false,
+      daysUntilNextMilestone: nextMilestone - progress.currentStreak,
+      nextMilestone,
+      alreadyRecordedToday: true,
     };
   }
 
@@ -383,47 +407,67 @@ export class GamificationEngine {
   }
 
   async getUserBadges(userId: string): Promise<{
-    earned: BadgeDefinition[];
-    inProgress: BadgeDefinition[];
+    earned: UserBadgeWithDefinition[];
+    inProgress: BadgeProgressWithDefinition[];
     locked: BadgeDefinition[];
   }> {
-    // Get all badges
-    const { data: allBadges } = await this.supabase
-      .from("badge_definitions")
-      .select("*")
-      .eq("is_active", true)
-      .order("sort_order");
+    const [definitions, earnedRows, progressRows] = await Promise.all([
+      this.supabase
+        .from("badge_definitions")
+        .select("*")
+        .eq("is_active", true)
+        .order("sort_order"),
+      this.supabase
+        .from("user_badges")
+        .select("id, badge_id, earned_at, progress, is_pinned")
+        .eq("user_id", userId),
+      this.supabase
+        .from("badge_progress")
+        .select(
+          "id, badge_id, current_value, target_value, progress_percent, last_updated",
+        )
+        .eq("user_id", userId)
+        .gt("progress_percent", 0)
+        .lt("progress_percent", 100),
+    ]);
+    const failed = definitions.error ?? earnedRows.error ?? progressRows.error;
+    if (failed) throw failed;
 
-    // Get earned badges
-    const { data: earnedBadges } = await this.supabase
-      .from("user_badges")
-      .select("badge_id")
-      .eq("user_id", userId);
-
-    const earnedIds = new Set(earnedBadges?.map((b) => b.badge_id) ?? []);
-
-    // Get in-progress badges
-    const { data: progressBadges } = await this.supabase
-      .from("badge_progress")
-      .select("badge_id, progress_percent")
-      .eq("user_id", userId)
-      .gt("progress_percent", 0)
-      .lt("progress_percent", 100);
-
-    const progressIds = new Set(progressBadges?.map((b) => b.badge_id) ?? []);
-
-    const earned: BadgeDefinition[] = [];
-    const inProgress: BadgeDefinition[] = [];
+    const earnedById = new Map(earnedRows.data?.map((r) => [r.badge_id, r]));
+    const progressById = new Map(
+      progressRows.data?.map((r) => [r.badge_id, r]),
+    );
+    const earned: UserBadgeWithDefinition[] = [];
+    const inProgress: BadgeProgressWithDefinition[] = [];
     const locked: BadgeDefinition[] = [];
 
-    for (const badge of allBadges ?? []) {
-      const def = this.mapToBadgeDefinition(badge);
-      if (earnedIds.has(badge.id)) {
-        earned.push(def);
-      } else if (progressIds.has(badge.id)) {
-        inProgress.push(def);
+    for (const row of definitions.data ?? []) {
+      const badge = this.mapToBadgeDefinition(row);
+      const earnedRow = earnedById.get(row.id);
+      const progressRow = progressById.get(row.id);
+      if (earnedRow) {
+        earned.push({
+          id: earnedRow.id,
+          userId,
+          badgeId: row.id,
+          earnedAt: earnedRow.earned_at,
+          progress: earnedRow.progress,
+          isPinned: earnedRow.is_pinned,
+          badge,
+        });
+      } else if (progressRow) {
+        inProgress.push({
+          id: progressRow.id,
+          userId,
+          badgeId: row.id,
+          currentValue: Number(progressRow.current_value),
+          targetValue: Number(progressRow.target_value),
+          progressPercent: progressRow.progress_percent,
+          lastUpdated: progressRow.last_updated,
+          badge,
+        });
       } else {
-        locked.push(def);
+        locked.push(badge);
       }
     }
 
@@ -436,30 +480,45 @@ export class GamificationEngine {
 
   async getDailyQuests(
     userId: string,
-  ): Promise<{ quests: DailyQuest[]; progress: Record<string, number> }> {
+  ): Promise<{
+    quests: DailyQuest[];
+    progress: Record<string, number>;
+    completedAt: Record<string, string>;
+  }> {
     const today = new Date().toISOString().split("T")[0];
 
     // Get active quests
-    const { data: quests } = await this.supabase
+    const { data: quests, error: questsError } = await this.supabase
       .from("daily_quests")
       .select("*")
       .eq("is_active", true);
+    if (questsError) {
+      throw new Error(`Failed to load quests: ${questsError.message}`);
+    }
 
     // Get user progress for today
-    const { data: progressData } = await this.supabase
+    const { data: progressData, error: progressError } = await this.supabase
       .from("user_quest_progress")
-      .select("quest_id, is_completed, progress_value")
+      .select("quest_id, is_completed, progress_value, completed_at")
       .eq("user_id", userId)
       .eq("quest_date", today);
+    if (progressError) {
+      throw new Error(`Failed to load quest progress: ${progressError.message}`);
+    }
 
     const progress: Record<string, number> = {};
+    const completedAt: Record<string, string> = {};
     for (const p of progressData ?? []) {
       progress[p.quest_id] = p.is_completed ? 100 : (p.progress_value ?? 0);
+      if (p.is_completed && p.completed_at) {
+        completedAt[p.quest_id] = p.completed_at;
+      }
     }
 
     return {
       quests: (quests ?? []).map(this.mapToDailyQuest),
       progress,
+      completedAt,
     };
   }
 
@@ -469,40 +528,21 @@ export class GamificationEngine {
   ): Promise<{ success: boolean; xpEarned?: number }> {
     const today = new Date().toISOString().split("T")[0];
 
-    // Check if already completed
-    const { data: existing } = await this.supabase
-      .from("user_quest_progress")
-      .select("is_completed")
-      .eq("user_id", userId)
-      .eq("quest_id", questId)
-      .eq("quest_date", today)
-      .single();
-
-    if (existing?.is_completed) {
-      return { success: false };
-    }
-
     // Get quest details
     const { data: quest } = await this.supabase
       .from("daily_quests")
       .select("*")
       .eq("id", questId)
+      .eq("is_active", true)
       .single();
 
     if (!quest) {
       return { success: false };
     }
 
-    // Mark as completed
-    // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-    await this.supabase.from("user_quest_progress").upsert({
-      user_id: userId,
-      quest_id: questId,
-      quest_date: today,
-      is_completed: true,
-      completed_at: new Date().toISOString(),
-      progress_value: 100,
-    });
+    if (!(await this.claimQuest(userId, questId, today))) {
+      return { success: false };
+    }
 
     // Award XP
     const xpResult = await this.awardXp(
@@ -514,6 +554,45 @@ export class GamificationEngine {
     );
 
     return { success: true, xpEarned: xpResult.xpEarned };
+  }
+
+  /**
+   * Marks the quest complete for the day, and says whether this call is the
+   * one that did it. XP is paid only on true, so a repeat or a parallel
+   * request pays nothing.
+   */
+  private async claimQuest(
+    userId: string,
+    questId: string,
+    today: string,
+  ): Promise<boolean> {
+    // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
+    const { error: rowError } = await this.supabase
+      .from("user_quest_progress")
+      .upsert(
+        { user_id: userId, quest_id: questId, quest_date: today },
+        { onConflict: "user_id,quest_id,quest_date", ignoreDuplicates: true },
+      );
+    if (rowError) {
+      throw new Error(`Failed to start quest: ${rowError.message}`);
+    }
+
+    const { data: claimed, error } = await this.supabase
+      .from("user_quest_progress")
+      .update({
+        is_completed: true,
+        completed_at: new Date().toISOString(),
+        progress_value: 100,
+      })
+      .eq("user_id", userId)
+      .eq("quest_id", questId)
+      .eq("quest_date", today)
+      .eq("is_completed", false)
+      .select("id");
+    if (error) {
+      throw new Error(`Failed to complete quest: ${error.message}`);
+    }
+    return (claimed?.length ?? 0) > 0;
   }
 
   // --------------------------------------------------------------------------

@@ -1,40 +1,17 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { motion } from "framer-motion";
-import {
-  Trophy,
-  Users,
-  Target,
-  Calendar,
-  TrendingUp,
-  Clock,
-  Star,
-  ChevronRight,
-  Flame,
-  Medal,
-  Zap,
-  Loader2,
-  AlertCircle,
-} from "lucide-react";
-
-type ChallengeType =
-  | "savings"
-  | "no_spend"
-  | "budget"
-  | "debt_payoff"
-  | "investment"
-  | "streak"
-  | "credit_improvement"
-  | "custom";
-type ChallengeStatus = "upcoming" | "active" | "completed";
+/**
+ * Community challenges: what is open, what is coming, and who has finished the
+ * most. Each list has its own failure state, so a failed read is never shown
+ * as "none".
+ */
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 interface Challenge {
   id: string;
   name: string;
   description: string;
-  type: ChallengeType;
-  status: ChallengeStatus;
   startDate: string;
   endDate: string;
   goalValue: number;
@@ -45,439 +22,312 @@ interface Challenge {
   userJoined?: boolean;
 }
 
-interface LeaderboardEntry {
+interface Leader {
   rank: number;
   displayName: string;
-  progress: number;
-  isCurrentUser: boolean;
+  /** Challenges completed. */
+  value: number;
+  isCurrentUser?: boolean;
 }
 
-const getChallengeIcon = (type: ChallengeType) => {
-  switch (type) {
-    case "savings":
-      return Target;
-    case "no_spend":
-      return Zap;
-    case "budget":
-      return TrendingUp;
-    case "debt_payoff":
-      return Flame;
-    case "investment":
-      return TrendingUp;
-    case "streak":
-      return Flame;
-    case "credit_improvement":
-      return Star;
-    default:
-      return Trophy;
-  }
-};
+type Tab = "active" | "upcoming";
+/** null means that read failed. */
+interface Data {
+  active: Challenge[] | null;
+  upcoming: Challenge[] | null;
+  leaders: Leader[] | null;
+}
 
-const getChallengeColor = (type: ChallengeType) => {
-  switch (type) {
-    case "savings":
-      return "from-emerald-500 to-green-600";
-    case "no_spend":
-      return "from-blue-500 to-blue-600";
-    case "budget":
-      return "from-blue-500 to-blue-600";
-    case "debt_payoff":
-      return "from-orange-500 to-red-600";
-    case "investment":
-      return "from-blue-500 to-blue-600";
-    case "streak":
-      return "from-amber-500 to-orange-600";
-    case "credit_improvement":
-      return "from-purple-500 to-purple-600";
-    default:
-      return "from-gray-500 to-gray-600";
-  }
-};
+const HOUR = 60 * 60 * 1000;
+const CARD =
+  "rounded-xl border border-gray-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800";
+const MUTED = "text-sm text-gray-600 dark:text-slate-300";
+const HEADING = "text-lg font-semibold text-gray-900 dark:text-white";
+const BUTTON =
+  "inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 text-sm font-medium";
 
-const formatTimeRemaining = (endDate: string) => {
-  const now = new Date();
-  const end = new Date(endDate);
-  const diff = end.getTime() - now.getTime();
-  if (diff <= 0) return "Ended";
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  if (days > 0) return `${days} days left`;
-  const hours = Math.floor(diff / (1000 * 60 * 60));
-  if (hours > 0) return `${hours} hours left`;
-  return "Ending soon";
-};
+function timeLeft(endDate: string): string {
+  const hours = Math.floor((new Date(endDate).getTime() - Date.now()) / HOUR);
+  if (Number.isNaN(hours)) return "No end date";
+  if (hours < 0) return "Ended";
+  if (hours < 1) return "Ends within the hour";
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} left`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} left`;
+}
+
+async function readList<T>(url: string, key: string): Promise<T[] | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const list = ((await res.json()) as Record<string, unknown>)[key];
+    return Array.isArray(list) ? (list as T[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function ReadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className={CARD}>
+      <p className={MUTED}>We could not load {what}.</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className={`${BUTTON} mt-3 border border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700`}
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
+function OwnProgress({ challenge }: { challenge: Challenge }) {
+  const done = challenge.userProgress ?? 0;
+  const { goalValue, goalUnit, name } = challenge;
+  return (
+    <div className="mt-4">
+      <p className="text-sm font-medium text-gray-900 dark:text-white">
+        You have joined: {done} of {goalValue} {goalUnit}
+      </p>
+      {goalValue > 0 && (
+        <progress
+          aria-label={`Your progress in ${name}`}
+          value={Math.min(done, goalValue)}
+          max={goalValue}
+          className="mt-2 h-2 w-full accent-emerald-600"
+        />
+      )}
+    </div>
+  );
+}
+
+interface CardProps {
+  challenge: Challenge;
+  tab: Tab;
+  joining: boolean;
+  onJoin: (id: string) => void;
+}
+
+function ChallengeCard({ challenge, tab, joining, onJoin }: CardProps) {
+  const when =
+    tab === "upcoming"
+      ? `Starts ${new Date(challenge.startDate).toLocaleDateString()}`
+      : timeLeft(challenge.endDate);
+  return (
+    <li className={CARD}>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h3 className="font-semibold text-gray-900 dark:text-white">
+            {challenge.name}
+          </h3>
+          <p className={`mt-1 ${MUTED}`}>{challenge.description}</p>
+        </div>
+        {!challenge.userJoined && tab === "active" && (
+          <button
+            type="button"
+            aria-label={`Join ${challenge.name}`}
+            disabled={joining}
+            onClick={() => onJoin(challenge.id)}
+            className={`${BUTTON} bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60`}
+          >
+            {joining ? "Joining" : "Join"}
+          </button>
+        )}
+      </div>
+      <p className={`mt-3 ${MUTED}`}>
+        Goal: {challenge.goalValue} {challenge.goalUnit}. {when}.{" "}
+        {challenge.participants.toLocaleString()} taking part.{" "}
+        {challenge.xpReward} XP.
+      </p>
+      {challenge.userJoined && <OwnProgress challenge={challenge} />}
+    </li>
+  );
+}
+
+function Leaders({ leaders }: { leaders: Leader[] }) {
+  if (leaders.length === 0) {
+    return (
+      <p className={`mt-2 ${MUTED}`}>Nobody has completed a challenge yet.</p>
+    );
+  }
+  return (
+    <ol className="mt-3 space-y-2">
+      {leaders.map((leader) => (
+        <li
+          key={leader.rank}
+          className="flex justify-between gap-3 text-sm text-gray-900 dark:text-white"
+        >
+          <span className={leader.isCurrentUser ? "font-semibold" : ""}>
+            {leader.rank}. {leader.displayName}
+            {leader.isCurrentUser ? " (you)" : ""}
+          </span>
+          <span className="text-gray-600 dark:text-slate-300">
+            {leader.value} completed
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export default function ChallengesPage() {
-  const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "active" | "upcoming" | "completed"
-  >("active");
+  const [data, setData] = useState<Data | null>(null);
+  const [tab, setTab] = useState<Tab>("active");
+  const [joining, setJoining] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
 
-  const fetchChallenges = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [activeRes, upcomingRes, leaderboardRes] = await Promise.all([
-        fetch("/api/gamification/challenges?status=active"),
-        fetch("/api/gamification/challenges?status=upcoming"),
-        fetch("/api/gamification/leaderboard?type=challenge"),
-      ]);
-
-      if (!activeRes.ok && !upcomingRes.ok) {
-        throw new Error("Failed to fetch challenges");
-      }
-
-      const activeData = activeRes.ok ? await activeRes.json() : { challenges: [] };
-      const upcomingData = upcomingRes.ok ? await upcomingRes.json() : { challenges: [] };
-
-      const active = (activeData.challenges ?? []).map((c: Challenge) => ({
-        ...c,
-        status: "active" as ChallengeStatus,
-      }));
-      const upcoming = (upcomingData.challenges ?? []).map((c: Challenge) => ({
-        ...c,
-        status: "upcoming" as ChallengeStatus,
-      }));
-
-      setChallenges([...active, ...upcoming]);
-
-      if (leaderboardRes.ok) {
-        const lbData = await leaderboardRes.json();
-        const entries = (lbData.entries ?? []).map(
-          (e: { rank: number; displayName: string; value: number; isCurrentUser?: boolean }) => ({
-            rank: e.rank,
-            displayName: e.displayName,
-            progress: e.value,
-            isCurrentUser: e.isCurrentUser ?? false,
-          }),
-        );
-        setLeaderboard(entries);
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load challenges",
-      );
-    } finally {
-      setLoading(false);
-    }
+  const load = useCallback(async () => {
+    const [active, upcoming, leaders] = await Promise.all([
+      readList<Challenge>(
+        "/api/gamification/challenges?status=active",
+        "challenges",
+      ),
+      readList<Challenge>(
+        "/api/gamification/challenges?status=upcoming",
+        "challenges",
+      ),
+      readList<Leader>("/api/gamification/leaderboard?type=challenge", "entries"),
+    ]);
+    setData({ active, upcoming, leaders });
   }, []);
 
   useEffect(() => {
-    fetchChallenges();
-  }, [fetchChallenges]);
+    load();
+  }, [load]);
 
-  const filteredChallenges = challenges.filter((c) => c.status === activeTab);
-  const userChallenges = challenges.filter((c) => c.userJoined);
+  const join = async (id: string) => {
+    setJoining(id);
+    setNotice(null);
+    try {
+      const res = await fetch(
+        `/api/gamification/challenges/${encodeURIComponent(id)}/join`,
+        { method: "POST" },
+      );
+      const body = await res.json().catch(() => null);
+      setNotice(
+        res.ok
+          ? { ok: true, text: "You have joined the challenge." }
+          : {
+              ok: false,
+              text: body?.error ?? "We could not add you to that challenge.",
+            },
+      );
+      await load();
+    } catch {
+      setNotice({ ok: false, text: "We could not add you to that challenge." });
+    } finally {
+      setJoining(null);
+    }
+  };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-center py-24">
-            <Loader2 className="w-8 h-8 animate-spin text-amber-600" />
-            <span className="ml-3 text-gray-600 dark:text-slate-400">
-              Loading challenges...
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <AlertCircle className="w-12 h-12 text-red-500" />
-            <p className="text-gray-600 dark:text-slate-400">{error}</p>
-            <button
-              onClick={fetchChallenges}
-              className="px-4 py-2 bg-amber-600 text-white rounded-lg font-medium hover:bg-amber-700 transition-colors"
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const list = data?.[tab];
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="p-2 bg-amber-100 dark:bg-amber-900 rounded-lg">
-              <Trophy className="w-6 h-6 text-amber-600 dark:text-amber-400" />
-            </div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-              Community Challenges
-            </h1>
-          </div>
-          <p className="text-gray-600 dark:text-slate-400">
-            Join challenges, compete with the community, and earn rewards
-          </p>
-        </div>
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+        Community challenges
+      </h1>
+      <p className="mt-1 text-gray-600 dark:text-slate-300">
+        Take on a money goal alongside other members and earn XP.
+      </p>
 
-        {/* Your Active Challenges */}
-        {userChallenges.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <Flame className="w-5 h-5 text-orange-500" />
-              Your Active Challenges
+      {notice && (
+        <p
+          role={notice.ok ? "status" : "alert"}
+          className={`mt-4 ${CARD} text-sm text-gray-900 dark:text-white`}
+        >
+          {notice.text}
+        </p>
+      )}
+
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <section aria-labelledby="challenge-list" className="lg:col-span-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="challenge-list" className={HEADING}>
+              Challenges
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {userChallenges.map((challenge) => {
-                const Icon = getChallengeIcon(challenge.type);
-                const progress = challenge.userProgress
-                  ? (challenge.userProgress / challenge.goalValue) * 100
-                  : 0;
-                return (
-                  <motion.div
-                    key={challenge.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className={`bg-gradient-to-r ${getChallengeColor(challenge.type)} rounded-xl p-5 text-white`}
-                  >
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-white/20 rounded-lg">
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <h3 className="font-semibold">{challenge.name}</h3>
-                          <p className="text-sm text-white/80">
-                            {challenge.description}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 bg-white/20 px-2 py-1 rounded-full text-sm">
-                        <Clock className="w-3 h-3" />
-                        {formatTimeRemaining(challenge.endDate)}
-                      </div>
-                    </div>
-
-                    <div className="mb-2">
-                      <div className="flex justify-between text-sm mb-1">
-                        <span>
-                          {challenge.userProgress ?? 0} / {challenge.goalValue}{" "}
-                          {challenge.goalUnit}
-                        </span>
-                        <span>{progress.toFixed(0)}%</span>
-                      </div>
-                      <div className="h-2 bg-white/30 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-white dark:bg-slate-800 rounded-full transition-all"
-                          style={{ width: `${Math.min(100, progress)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-1">
-                        <Users className="w-4 h-4" />
-                        {challenge.participants.toLocaleString()} participants
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Star className="w-4 h-4 fill-white" />
-                        {challenge.xpReward} XP
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Leaderboard */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          <div className="lg:col-span-2">
-            {/* Tabs */}
-            <div className="flex gap-2 mb-4">
-              {(["active", "upcoming", "completed"] as const).map((tab) => (
+            <div className="flex gap-2">
+              {(["active", "upcoming"] as const).map((name) => (
                 <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                    activeTab === tab
-                      ? "bg-amber-600 text-white"
-                      : "bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700"
+                  key={name}
+                  type="button"
+                  aria-pressed={tab === name}
+                  onClick={() => setTab(name)}
+                  className={`${BUTTON} ${
+                    tab === name
+                      ? "bg-emerald-600 text-white"
+                      : "border border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
                   }`}
                 >
-                  {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                  {name === "active" ? "Active" : "Upcoming"}
                 </button>
               ))}
             </div>
-
-            {/* Challenge List */}
-            <div className="space-y-4">
-              {filteredChallenges.map((challenge) => {
-                const Icon = getChallengeIcon(challenge.type);
-                return (
-                  <div
-                    key={challenge.id}
-                    className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow"
-                  >
-                    <div className="flex items-start gap-4">
-                      <div
-                        className={`p-3 rounded-lg bg-gradient-to-r ${getChallengeColor(challenge.type)} text-white`}
-                      >
-                        <Icon className="w-6 h-6" />
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <h3 className="font-semibold text-gray-900 dark:text-white">
-                              {challenge.name}
-                            </h3>
-                            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-                              {challenge.description}
-                            </p>
-                          </div>
-                          {challenge.userJoined ? (
-                            <span className="px-3 py-1 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300 rounded-full text-sm font-medium">
-                              Joined
-                            </span>
-                          ) : (
-                            <button className="px-4 py-2 bg-amber-600 text-white rounded-lg font-medium hover:bg-amber-700 transition-colors text-sm">
-                              Join
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-6 mt-4 text-sm text-gray-500 dark:text-slate-400">
-                          <div className="flex items-center gap-1">
-                            <Target className="w-4 h-4" />
-                            {challenge.goalValue} {challenge.goalUnit}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Users className="w-4 h-4" />
-                            {challenge.participants.toLocaleString()}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Calendar className="w-4 h-4" />
-                            {challenge.status === "upcoming"
-                              ? `Starts ${new Date(challenge.startDate).toLocaleDateString()}`
-                              : formatTimeRemaining(challenge.endDate)}
-                          </div>
-                          <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
-                            <Star className="w-4 h-4 fill-amber-500" />
-                            {challenge.xpReward} XP
-                          </div>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-5 h-5 text-gray-400 dark:text-slate-500" />
-                    </div>
-                  </div>
-                );
-              })}
-
-              {filteredChallenges.length === 0 && (
-                <div className="text-center py-12">
-                  <Trophy className="w-12 h-12 text-gray-300 dark:text-slate-600 mx-auto mb-3" />
-                  <p className="text-gray-500 dark:text-slate-400 font-medium">
-                    No {activeTab} challenges at the moment
-                  </p>
-                  <p className="text-sm text-gray-400 dark:text-slate-500 mt-1">
-                    Check back soon for new community challenges
-                  </p>
-                </div>
-              )}
-            </div>
           </div>
-
-          {/* Leaderboard Sidebar */}
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-5 h-fit">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <Medal className="w-5 h-5 text-amber-500" />
-              Leaderboard
-            </h3>
-            {leaderboard.length > 0 ? (
-              <div className="space-y-3">
-                {leaderboard.map((entry) => (
-                  <div
-                    key={entry.rank}
-                    className={`flex items-center gap-3 p-2 rounded-lg ${
-                      entry.isCurrentUser
-                        ? "bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800"
-                        : ""
-                    }`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${entry.rank === 1 ? "bg-amber-400 text-white" : entry.rank === 2 ? "bg-gray-300 text-gray-700" : entry.rank === 3 ? "bg-amber-600 text-white" : "bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300"}`}
-                    >
-                      {entry.rank}
-                    </div>
-                    <div className="flex-1">
-                      <p
-                        className={`font-medium ${entry.isCurrentUser ? "text-amber-700" : "text-gray-900 dark:text-white"}`}
-                      >
-                        {entry.displayName}
-                      </p>
-                      <div className="h-1.5 bg-gray-100 dark:bg-slate-700 rounded-full mt-1">
-                        <div
-                          className={`h-full rounded-full ${entry.isCurrentUser ? "bg-amber-500" : "bg-gray-400 dark:bg-slate-500"}`}
-                          style={{ width: `${Math.min(entry.progress, 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                    <span className="text-sm font-medium text-gray-500 dark:text-slate-400">
-                      {entry.progress}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-gray-500 dark:text-slate-400 text-center py-4">
-                No leaderboard data available yet
+          {!data ? (
+            <p role="status" className={MUTED}>
+              Loading challenges
+            </p>
+          ) : list === null || list === undefined ? (
+            <ReadFailed what={`${tab} challenges`} onRetry={load} />
+          ) : list.length === 0 ? (
+            <div className={CARD}>
+              <p className="font-medium text-gray-900 dark:text-white">
+                No {tab} challenges
               </p>
-            )}
-            <button className="w-full mt-4 text-center text-amber-600 dark:text-amber-400 text-sm font-medium hover:underline">
-              View Full Leaderboard
-            </button>
-          </div>
-        </div>
+              <p className={`mt-1 ${MUTED}`}>
+                <Link
+                  href="/rewards"
+                  className="text-emerald-700 underline"
+                >
+                  Your daily quests
+                </Link>{" "}
+                are another way to earn XP.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-4">
+              {list.map((challenge) => (
+                <ChallengeCard
+                  key={challenge.id}
+                  challenge={challenge}
+                  tab={tab}
+                  joining={joining === challenge.id}
+                  onJoin={join}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
 
-        {/* Stats -- populated from challenges data */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <p className="text-sm text-gray-500 dark:text-slate-400">
-              Active Challenges
-            </p>
-            <p className="text-2xl font-bold text-gray-900 dark:text-white">
-              {challenges.filter((c) => c.status === "active").length}
-            </p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <p className="text-sm text-gray-500 dark:text-slate-400">
-              Joined
-            </p>
-            <p className="text-2xl font-bold text-amber-600">
-              {userChallenges.length}
-            </p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <p className="text-sm text-gray-500 dark:text-slate-400">
-              Available XP
-            </p>
-            <p className="text-2xl font-bold text-orange-600">
-              {challenges.reduce((sum, c) => sum + c.xpReward, 0).toLocaleString()}
-            </p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
-            <p className="text-sm text-gray-500 dark:text-slate-400">
-              Upcoming
-            </p>
-            <p className="text-2xl font-bold text-blue-600">
-              {challenges.filter((c) => c.status === "upcoming").length}
-            </p>
-          </div>
-        </div>
+        {data && (
+          <section aria-labelledby="challenge-leaders">
+            {data.leaders === null ? (
+              <>
+                <h2 id="challenge-leaders" className={`mb-4 ${HEADING}`}>
+                  Leaderboard
+                </h2>
+                <ReadFailed what="the leaderboard" onRetry={load} />
+              </>
+            ) : (
+              <div className={CARD}>
+                <h2 id="challenge-leaders" className={HEADING}>
+                  Leaderboard
+                </h2>
+                <Leaders leaders={data.leaders} />
+                <Link
+                  href="/leaderboard"
+                  className="mt-4 inline-block text-sm font-medium text-emerald-700 underline"
+                >
+                  View the full leaderboard
+                </Link>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

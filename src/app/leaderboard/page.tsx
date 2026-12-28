@@ -6,6 +6,8 @@
  */
 
 import React, { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { toCalendarDate } from "@/components/financial/calendarDate";
 
 type LeaderboardType = "weekly_xp" | "monthly_xp" | "streak" | "challenge";
 
@@ -101,38 +103,34 @@ export default function LeaderboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-      {/* Header */}
-      <header className="bg-white dark:bg-slate-800/80 backdrop-blur-sm shadow-sm border-b border-white/20 dark:border-slate-700/20 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <a
-              href="/rewards"
-              className="text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-gray-200"
-            >
-              &larr; Back to Rewards
-            </a>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-                Leaderboard
-              </h1>
-            </div>
-            <div className="w-24" />
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div>
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <Link
+          href="/rewards"
+          className="text-sm font-medium text-emerald-700 underline underline-offset-2 dark:text-emerald-400"
+        >
+          Back to rewards
+        </Link>
+        <h1 className="mb-6 mt-2 text-2xl font-bold text-gray-900 dark:text-white">
+          Leaderboard
+        </h1>
         {/* Tab Navigation */}
-        <div className="mb-6 overflow-x-auto">
+        <div
+          className="mb-6 overflow-x-auto"
+          tabIndex={0}
+          role="region"
+          aria-label="Ranking type"
+        >
           <div className="flex gap-2 min-w-max pb-2">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
+                type="button"
+                aria-pressed={activeTab === tab.key}
                 onClick={() => handleTabChange(tab.key)}
                 className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                   activeTab === tab.key
-                    ? "bg-blue-600 text-white"
+                    ? "bg-emerald-700 text-white"
                     : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700"
                 }`}
               >
@@ -143,7 +141,7 @@ export default function LeaderboardPage() {
         </div>
 
         {/* User Stats Card */}
-        {data && data.userRank != null && (
+        {!loading && !error && data && data.userRank != null && (
           <div className="mb-6 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-4">
             <div className="flex items-center justify-around text-center">
               <div>
@@ -157,7 +155,7 @@ export default function LeaderboardPage() {
               <div className="w-px h-10 bg-blue-200 dark:bg-blue-700" />
               <div>
                 <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">
-                  Top %
+                  Ranked below you
                 </p>
                 <p className="text-xl font-bold text-green-600 dark:text-green-400">
                   {data.userPercentile != null
@@ -171,12 +169,12 @@ export default function LeaderboardPage() {
                   Period
                 </p>
                 <p className="text-sm font-medium text-gray-700 dark:text-slate-300">
-                  {new Date(data.periodStart).toLocaleDateString(undefined, {
+                  {toCalendarDate(data.periodStart).toLocaleDateString(undefined, {
                     month: "short",
                     day: "numeric",
                   })}{" "}
                   &ndash;{" "}
-                  {new Date(data.periodEnd).toLocaleDateString(undefined, {
+                  {toCalendarDate(data.periodEnd).toLocaleDateString(undefined, {
                     month: "short",
                     day: "numeric",
                   })}
@@ -188,8 +186,8 @@ export default function LeaderboardPage() {
 
         {/* Loading State */}
         {loading && (
-          <div className="text-center py-20">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4" />
+          <div role="status" className="text-center py-20">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4" />
             <p className="text-gray-600 dark:text-slate-300">
               Loading leaderboard...
             </p>
@@ -198,7 +196,7 @@ export default function LeaderboardPage() {
 
         {/* Error State */}
         {!loading && error && (
-          <div className="text-center py-20">
+          <div role="alert" className="text-center py-20">
             <div className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
               <svg
                 className="w-8 h-8 text-red-500"
@@ -217,7 +215,7 @@ export default function LeaderboardPage() {
             <p className="text-red-600 dark:text-red-400 mb-4">{error}</p>
             <button
               onClick={() => fetchLeaderboard(activeTab)}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              className="px-6 py-2 bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 transition-colors"
             >
               Retry
             </button>
@@ -242,18 +240,19 @@ export default function LeaderboardPage() {
                 />
               </svg>
             </div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-              No Rankings Yet
-            </h3>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+              No rankings yet
+            </h2>
             <p className="text-gray-500 dark:text-slate-400 mb-4">
-              Be the first to earn XP and climb the leaderboard!
+              Nobody has been ranked for this period. You can still earn XP from
+              daily quests.
             </p>
-            <a
+            <Link
               href="/rewards"
-              className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              className="inline-block px-6 py-3 bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 transition-colors"
             >
-              View Daily Quests
-            </a>
+              View daily quests
+            </Link>
           </div>
         )}
 
@@ -323,7 +322,7 @@ export default function LeaderboardPage() {
             ))}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }
