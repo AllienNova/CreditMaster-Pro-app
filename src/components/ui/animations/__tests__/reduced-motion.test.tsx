@@ -26,8 +26,8 @@ afterEach(() => {
 // The first render has to match the server's, whatever the visitor prefers.
 it.each([
   ["FadeIn", <FadeIn key="f">Hello</FadeIn>],
-  ["ScrollReveal", <ScrollReveal key="s">Hello</ScrollReveal>],
-  ["StaggerList", <StaggerList key="l">{["Hello"]}</StaggerList>],
+  ["ScrollReveal", <ScrollReveal key="s" delay={0.2}>Hello</ScrollReveal>],
+  ["StaggerList", <StaggerList key="l">{["Hello", null]}</StaggerList>],
 ])("%s renders the same first markup with reduced motion", (_name, ui) => {
   expect(markup(ui, true)).toBe(markup(ui, false));
 });

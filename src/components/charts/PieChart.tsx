@@ -142,46 +142,44 @@ export default function PieChartComponent({
       role="img"
       aria-label={accessibleDescription}
     >
-      <div className="min-h-0 flex-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart aria-hidden="true">
-            <Pie
-              data={data}
-              cx="50%"
-              cy="50%"
-              innerRadius={innerRadius}
-              outerRadius={outerRadius}
-              paddingAngle={2}
-              dataKey="value"
-              label={showLabels ? renderLabel : undefined}
-              labelLine={showLabels}
-              onClick={(_, index) => onSliceClick?.(data[index])}
-              onMouseEnter={(_, index) => setHoveredIndex(index)}
-              onMouseLeave={() => setHoveredIndex(null)}
-            >
-              {data.map((entry, index) => (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={getColor(entry, index)}
-                  stroke="white"
-                  strokeWidth={2}
-                  style={{
-                    filter:
-                      hoveredIndex === index || activeSlice === entry.name
-                        ? "brightness(1.1)"
-                        : "none",
-                    transform:
-                      hoveredIndex === index ? "scale(1.02)" : "scale(1)",
-                    transformOrigin: "center",
-                    cursor: onSliceClick ? "pointer" : "default",
-                  }}
-                />
-              ))}
-            </Pie>
-            {showTooltip && <Tooltip content={<CustomTooltip />} />}
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
+      <ResponsiveContainer width="100%" height="100%" minHeight={0}>
+        <PieChart aria-hidden="true">
+          <Pie
+            data={data}
+            cx="50%"
+            cy="50%"
+            innerRadius={innerRadius}
+            outerRadius={outerRadius}
+            paddingAngle={2}
+            dataKey="value"
+            label={showLabels ? renderLabel : undefined}
+            labelLine={showLabels}
+            onClick={(_, index) => onSliceClick?.(data[index])}
+            onMouseEnter={(_, index) => setHoveredIndex(index)}
+            onMouseLeave={() => setHoveredIndex(null)}
+          >
+            {data.map((entry, index) => (
+              <Cell
+                key={`cell-${index}`}
+                fill={getColor(entry, index)}
+                stroke="white"
+                strokeWidth={2}
+                style={{
+                  filter:
+                    hoveredIndex === index || activeSlice === entry.name
+                      ? "brightness(1.1)"
+                      : "none",
+                  transform:
+                    hoveredIndex === index ? "scale(1.02)" : "scale(1)",
+                  transformOrigin: "center",
+                  cursor: onSliceClick ? "pointer" : "default",
+                }}
+              />
+            ))}
+          </Pie>
+          {showTooltip && <Tooltip content={<CustomTooltip />} />}
+        </PieChart>
+      </ResponsiveContainer>
       {showLegend && (
         <div className="mt-4 shrink-0">
           <ChartLegend

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import type {
   Holding,
@@ -228,8 +229,11 @@ function AddHoldingModal({ onClose, onSubmit }: AddHoldingModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-300"
-          ></button>
+            aria-label="Close"
+            className="-m-2 flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           <div>
@@ -426,8 +430,11 @@ function EditHoldingModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-300"
-          ></button>
+            aria-label="Close"
+            className="-m-2 flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           <div>
