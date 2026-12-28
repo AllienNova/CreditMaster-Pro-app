@@ -70,7 +70,7 @@ describe("PersonalizedActionPlan — rendering", () => {
     );
     expect(
       screen.getByText(
-        /Based on your goals, here are the most impactful steps/,
+        /Based on the goals you picked, here are steps to consider/,
       ),
     ).toBeInTheDocument();
   });
@@ -294,7 +294,7 @@ describe("PersonalizedActionPlan — step details", () => {
     // Check first step details
     expect(
       screen.getByText(
-        "Remove errors and outdated negative items from your reports",
+        "Dispute errors and outdated items. Accurate items can't be removed",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("30-45 days")).toBeInTheDocument();
@@ -315,5 +315,29 @@ describe("PersonalizedActionPlan — step details", () => {
     expect(screen.getByText("1")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
+  });
+});
+
+describe("PersonalizedActionPlan — money goals", () => {
+  it.each([
+    ["emergency_fund", "/financial/savings"],
+    ["reduce_subscriptions", "/subscriptions"],
+    ["pay_off_debt", "/financial/debt"],
+    ["budget_better", "/financial/budget"],
+    ["start_investing", "/investments"],
+    ["save_for_retirement", "/financial/goals"],
+  ])("%s has a step that opens %s", (goal, href) => {
+    render(
+      <PersonalizedActionPlan
+        selectedGoals={[goal]}
+        currentScore=""
+        targetScore=""
+        timeframe=""
+      />,
+    );
+    expect(screen.getByRole("link", { name: /^Open:/ })).toHaveAttribute(
+      "href",
+      href,
+    );
   });
 });

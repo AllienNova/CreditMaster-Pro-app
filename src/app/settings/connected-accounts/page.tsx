@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 
 /*
@@ -81,20 +82,23 @@ export default function ConnectedAccountsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [removeFailed, setRemoveFailed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(false);
     try {
-      const [bankRes, bureauRes] = await Promise.all([
+      // The bureau read is separate, so its failure never hides the banks.
+      const [bankRes, bureauList] = await Promise.all([
         fetch("/api/financial/connections"),
-        fetch("/api/credit-bureau/connect"),
+        fetch("/api/credit-bureau/connect")
+          .then(async (res) => (res.ok ? (await res.json()).data : null))
+          .catch(() => null),
       ]);
-      if (!bankRes.ok || !bureauRes.ok) throw new Error("load failed");
+      setBureaus(Array.isArray(bureauList) ? bureauList : null);
+      if (!bankRes.ok) throw new Error("load failed");
       const bankJson = await bankRes.json();
-      const bureauJson = await bureauRes.json();
       setBanks(Array.isArray(bankJson.connections) ? bankJson.connections : []);
-      setBureaus(Array.isArray(bureauJson.data) ? bureauJson.data : []);
     } catch {
       // A failed read and "you have linked nothing" are different, and must
       // not render the same — that equivalence is what let the invented list
@@ -118,6 +122,7 @@ export default function ConnectedAccountsPage() {
     )
       return;
     setRemoving(connection.id);
+    setRemoveFailed(false);
     try {
       const res = await fetch(`/api/financial/connections/${connection.id}`, {
         method: "DELETE",
@@ -125,10 +130,11 @@ export default function ConnectedAccountsPage() {
       // Only drop the row when the server says it is gone. The old handler
       // removed it locally whatever happened, which is how a disconnection
       // that never occurred looked successful.
-      if (res.ok) setBanks((prev) => (prev ?? []).filter((c) => c.id !== connection.id));
-      else alert("We could not disconnect that account. Nothing has changed.");
+      if (res.ok)
+        setBanks((prev) => (prev ?? []).filter((c) => c.id !== connection.id));
+      else setRemoveFailed(true);
     } catch {
-      alert("We could not disconnect that account. Nothing has changed.");
+      setRemoveFailed(true);
     }
     setRemoving(null);
   };
@@ -151,23 +157,29 @@ export default function ConnectedAccountsPage() {
         Connected Accounts
       </h2>
       <p className="text-gray-600 dark:text-slate-300 mb-8">
-        Manage your linked bank accounts and credit bureaus
+        Banks you have linked to Fynvita. Credit bureau connections are not
+        available yet.
       </p>
 
       {error ? (
-        <div className="mb-8 p-4 border border-gray-200 dark:border-slate-700 rounded-lg">
+        <div
+          role="alert"
+          className="mb-8 p-4 border border-gray-200 dark:border-slate-700 rounded-lg"
+        >
           <p className="text-gray-900 dark:text-white font-medium">
-            We could not load your connections.
+            We could not load your linked banks.
           </p>
           <button
             onClick={load}
-            className="mt-2 text-sm text-emerald-500 hover:text-emerald-600 font-medium"
+            className="mt-2 min-h-[44px] text-sm font-medium text-emerald-700 underline dark:text-emerald-300"
           >
             Try again
           </button>
         </div>
       ) : loading ? (
-        <p className="mb-8 text-gray-500 dark:text-slate-400">Loading…</p>
+        <p role="status" className="mb-8 text-gray-500 dark:text-slate-400">
+          Loading your linked banks
+        </p>
       ) : (
         <>
           {/* Bank Accounts */}
@@ -175,9 +187,24 @@ export default function ConnectedAccountsPage() {
             <h3 className="font-semibold text-gray-900 dark:text-white mb-4">
               Bank Accounts
             </h3>
+            {removeFailed && (
+              <p
+                role="alert"
+                className="mb-3 text-sm text-gray-900 dark:text-white"
+              >
+                We could not disconnect that bank. It is still linked.
+              </p>
+            )}
             {(banks ?? []).length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-slate-400">
-                No bank is linked yet.
+                No bank is linked yet.{" "}
+                <Link
+                  href="/financial"
+                  className="text-emerald-700 underline dark:text-emerald-300"
+                >
+                  Link one from your finances
+                </Link>
+                .
               </p>
             ) : (
               <div className="space-y-3">
@@ -189,7 +216,10 @@ export default function ConnectedAccountsPage() {
                       className="flex items-center justify-between p-4 border border-gray-200 dark:border-slate-700 rounded-lg"
                     >
                       <div className="flex items-center gap-4">
-                        <Icon name="building" className="text-2xl inline-block" />
+                        <Icon
+                          name="building"
+                          className="text-2xl inline-block"
+                        />
                         <div>
                           <p className="font-medium text-gray-900 dark:text-white">
                             {c.institutionName ?? "Unnamed institution"}
@@ -197,7 +227,9 @@ export default function ConnectedAccountsPage() {
                           <p className="text-sm text-gray-500 dark:text-slate-400">
                             {c.accounts.length} account
                             {c.accounts.length === 1 ? "" : "s"}
-                            {synced ? ` · last synced ${synced}` : " · never synced"}
+                            {synced
+                              ? ` · last synced ${synced}`
+                              : " · never synced"}
                           </p>
                           {c.status === "needs_attention" && (
                             <p className="text-sm text-yellow-700">
@@ -209,10 +241,14 @@ export default function ConnectedAccountsPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         {statusBadge(
-                          c.status === "active" ? "Connected" : "Needs attention",
+                          c.status === "active"
+                            ? "Connected"
+                            : "Needs attention",
                           c.status === "active" ? "ok" : "warn",
                         )}
                         <button
+                          type="button"
+                          aria-label={`Disconnect ${c.institutionName ?? "unnamed institution"}`}
                           onClick={() => handleDisconnect(c)}
                           disabled={removing === c.id}
                           className="text-sm text-gray-500 dark:text-slate-400 hover:text-red-500 disabled:opacity-50"
@@ -232,53 +268,50 @@ export default function ConnectedAccountsPage() {
             <h3 className="font-semibold text-gray-900 dark:text-white mb-4">
               Credit Bureaus
             </h3>
+            <p className="mb-3 text-sm text-gray-600 dark:text-slate-300">
+              Fynvita cannot get your report or score from the credit bureaus
+              yet, so there is nothing to connect here.
+            </p>
             <div className="space-y-3">
-              {(bureaus ?? []).map((b) => {
-                const pulled = relativeTime(b.last_pull_date);
-                return (
-                  <div
-                    key={b.bureau}
-                    className="flex items-center justify-between p-4 border border-gray-200 dark:border-slate-700 rounded-lg"
-                  >
-                    <div className="flex items-center gap-4">
-                      <Icon
-                        name="document-chart"
-                        className="text-2xl inline-block"
-                      />
-                      <div>
-                        <p className="font-medium text-gray-900 dark:text-white capitalize">
-                          {b.bureau}
-                        </p>
-                        <p className="text-sm text-gray-500 dark:text-slate-400">
-                          {pulled ? `Last pulled ${pulled}` : "Never pulled"}
-                        </p>
+              {(bureaus ?? [])
+                .filter((b) => b.connected || b.last_pull_date)
+                .map((b) => {
+                  const pulled = relativeTime(b.last_pull_date);
+                  return (
+                    <div
+                      key={b.bureau}
+                      className="flex items-center justify-between p-4 border border-gray-200 dark:border-slate-700 rounded-lg"
+                    >
+                      <div className="flex items-center gap-4">
+                        <Icon
+                          name="document-chart"
+                          className="text-2xl inline-block"
+                        />
+                        <div>
+                          <p className="font-medium text-gray-900 dark:text-white capitalize">
+                            {b.bureau}
+                          </p>
+                          <p className="text-sm text-gray-500 dark:text-slate-400">
+                            {pulled ? `Last pulled ${pulled}` : "Never pulled"}
+                          </p>
+                        </div>
                       </div>
+                      {statusBadge(
+                        b.connected ? "Connected" : "Not connected",
+                        b.connected ? "ok" : "warn",
+                      )}
                     </div>
-                    {statusBadge(
-                      b.connected ? "Connected" : "Not connected",
-                      b.connected ? "ok" : "warn",
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           </div>
         </>
       )}
 
-      {/* Security Note */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-        <div className="flex gap-3">
-          <span className="text-blue-500"></span>
-          <div>
-            <p className="font-medium text-blue-900">Your data is secure</p>
-            <p className="text-sm text-blue-700">
-              We use 256-bit encryption and never store your login
-              credentials. All connections are read-only.
-            </p>
-          </div>
-        </div>
-      </div>
+      <p className="text-sm text-gray-600 dark:text-slate-300">
+        You sign in to your bank through our bank-link provider. Fynvita never
+        sees your bank password and cannot move money from a linked account.
+      </p>
     </div>
   );
 }

@@ -8,8 +8,6 @@
 import { useState, useCallback, useEffect } from "react";
 import type {
   GamificationProgressResponse,
-  GameEventType,
-  GameEventResult,
   StreakInfo,
 } from "@/lib/gamification";
 
@@ -17,10 +15,6 @@ interface UseGamificationReturn {
   progress: GamificationProgressResponse | null;
   loading: boolean;
   error: string | null;
-  triggerEvent: (
-    eventType: GameEventType,
-    metadata?: Record<string, unknown>,
-  ) => Promise<GameEventResult | null>;
   checkIn: () => Promise<{ streak: StreakInfo; xpEarned: number } | null>;
   refreshProgress: () => Promise<void>;
 }
@@ -55,35 +49,6 @@ export function useGamification(): UseGamificationReturn {
     fetchProgress();
   }, [fetchProgress]);
 
-  const triggerEvent = useCallback(
-    async (
-      eventType: GameEventType,
-      metadata?: Record<string, unknown>,
-    ): Promise<GameEventResult | null> => {
-      try {
-        const res = await fetch("/api/gamification/events", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ eventType, metadata }),
-        });
-
-        if (res.ok) {
-          const result = await res.json();
-
-          // Refresh progress after event
-          await fetchProgress();
-
-          return result;
-        }
-        return null;
-      } catch (err) {
-        // Failed to trigger game event
-        return null;
-      }
-    },
-    [fetchProgress],
-  );
-
   const checkIn = useCallback(async (): Promise<{
     streak: StreakInfo;
     xpEarned: number;
@@ -106,7 +71,6 @@ export function useGamification(): UseGamificationReturn {
     progress,
     loading,
     error,
-    triggerEvent,
     checkIn,
     refreshProgress: fetchProgress,
   };

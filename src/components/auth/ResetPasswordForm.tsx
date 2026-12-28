@@ -1,15 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { authService } from "@/lib/auth/auth-service";
+import { createClient } from "@/lib/supabase/client";
 import { BrandMark } from "@/components/brand";
+import { PasswordToggle } from "./PasswordToggle";
 
 export default function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const isResetMode = searchParams.get("mode") === "reset";
+  // The emailed link comes back here with a one-time ?code= (and nothing else),
+  // which the Supabase client swaps for a session. Only ?mode=reset used to open
+  // the new-password form, and no link ever carried it, so people who followed
+  // the email were asked for their address again.
+  const [isResetMode, setIsResetMode] = useState(
+    () => searchParams.get("mode") === "reset" || searchParams.has("code"),
+  );
 
   const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -18,6 +26,16 @@ export default function ResetPasswordForm() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    const { data } = createClient().auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") setIsResetMode(true);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  // Supabase sends an expired or used link back with ?error= in the URL.
+  const linkFailed = searchParams.has("error");
 
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,22 +100,21 @@ export default function ResetPasswordForm() {
   if (success) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xl p-8 w-full max-w-md">
-        <div className="text-center">
-          <div className="text-6xl mb-6"></div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-            {isResetMode ? "Password Updated!" : "Check Your Email"}
-          </h2>
+        <div role="status" className="text-center">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
+            {isResetMode ? "Password updated" : "Check your email"}
+          </h1>
           <p className="text-gray-600 dark:text-slate-300 mb-6">
             {isResetMode
-              ? "Your password has been successfully updated. Redirecting to login..."
-              : "We've sent you an email with instructions to reset your password."}
+              ? "Taking you to the sign in page."
+              : "If that address has a Fynvita account, we have emailed a link to reset the password."}
           </p>
           {!isResetMode && (
             <Link
               href="/auth/login"
-              className="inline-block px-6 py-3 bg-gradient-to-r from-blue-600 to-blue-600 text-white rounded-lg hover:from-blue-700 hover:to-blue-700 transition-all font-semibold"
+              className="inline-block px-6 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-all font-semibold"
             >
-              Back to Login
+              Back to sign in
             </Link>
           )}
         </div>
@@ -122,11 +139,20 @@ export default function ResetPasswordForm() {
         </p>
       </div>
 
+      {linkFailed && !error && (
+        <p role="alert" className="mb-6 text-sm text-gray-900 dark:text-white">
+          That link has expired or was already used. Enter your email to get a
+          new one.
+        </p>
+      )}
+
       {/* Error Message */}
       {error && (
-        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+        <div
+          role="alert"
+          className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg"
+        >
           <div className="flex items-center gap-2">
-            <span className="text-red-600 text-xl"></span>
             <p className="text-red-800 text-sm">{error}</p>
           </div>
         </div>
@@ -151,15 +177,12 @@ export default function ResetPasswordForm() {
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
                 placeholder="••••••••"
-                className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white text-gray-900 dark:bg-slate-700 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-colors"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 dark:hover:text-slate-200 dark:text-slate-200"
-              >
-                {showPassword ? "" : "‍"}
-              </button>
+              <PasswordToggle
+                shown={showPassword}
+                onToggle={() => setShowPassword(!showPassword)}
+              />
             </div>
             <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
               Must be at least 8 characters
@@ -181,7 +204,7 @@ export default function ResetPasswordForm() {
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
               placeholder="••••••••"
-              className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+              className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white text-gray-900 dark:bg-slate-700 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-colors"
             />
           </div>
 
@@ -189,9 +212,19 @@ export default function ResetPasswordForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full px-6 py-3 bg-gradient-to-r from-blue-600 to-blue-600 text-white rounded-lg hover:from-blue-700 hover:to-blue-700 transition-all font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-6 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-all font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "Updating..." : "Update Password"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setIsResetMode(false);
+            }}
+            className="min-h-[44px] w-full text-sm text-emerald-700 underline dark:text-emerald-300"
+          >
+            Send me a new link
           </button>
         </form>
       ) : (
@@ -211,7 +244,7 @@ export default function ResetPasswordForm() {
               onChange={(e) => setEmail(e.target.value)}
               required
               placeholder="you@example.com"
-              className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+              className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white text-gray-900 dark:bg-slate-700 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-colors"
             />
           </div>
 
@@ -219,20 +252,20 @@ export default function ResetPasswordForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full px-6 py-3 bg-gradient-to-r from-blue-600 to-blue-600 text-white rounded-lg hover:from-blue-700 hover:to-blue-700 transition-all font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-6 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-all font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "Sending..." : "Send Reset Link"}
           </button>
         </form>
       )}
 
-      {/* Back to Login */}
+      {/* Back to sign in */}
       <div className="mt-6 text-center">
         <Link
           href="/auth/login"
           className="text-blue-600 hover:text-blue-700 font-semibold text-sm"
         >
-          ← Back to Login
+          ← Back to sign in
         </Link>
       </div>
     </div>

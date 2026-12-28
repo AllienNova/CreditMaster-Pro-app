@@ -980,8 +980,8 @@ export interface Database {
           user_id: string;
           settings: Json;
           kill_switch: Json;
-          equity: number;
-          peak_equity: number;
+          equity: number | null;
+          peak_equity: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -990,8 +990,8 @@ export interface Database {
           user_id: string;
           settings?: Json;
           kill_switch?: Json;
-          equity?: number;
-          peak_equity?: number;
+          equity?: number | null;
+          peak_equity?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -1000,8 +1000,8 @@ export interface Database {
           user_id?: string;
           settings?: Json;
           kill_switch?: Json;
-          equity?: number;
-          peak_equity?: number;
+          equity?: number | null;
+          peak_equity?: number | null;
           created_at?: string;
           updated_at?: string;
         };

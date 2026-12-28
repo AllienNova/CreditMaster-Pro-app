@@ -133,13 +133,12 @@ describe("User Workflow — API Availability", () => {
     });
   });
 
-  it("investment API is reachable (returns 200 with docs)", () => {
+  it("investment analysis refuses an anonymous caller", () => {
     cy.request({
       url: "/api/investments/portfolio-analysis",
       failOnStatusCode: false,
     }).then((resp) => {
-      expect(resp.status).to.eq(200);
-      expect(resp.body).to.be.an("object");
+      expect(resp.status).to.eq(401);
     });
   });
 });

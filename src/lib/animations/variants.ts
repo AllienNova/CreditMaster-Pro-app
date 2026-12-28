@@ -117,7 +117,15 @@ export const pageTransition: Variants = {
 export const reducedMotion: Record<string, Variants> = {
   fadeIn: {
     initial: { opacity: 0 },
-    animate: { opacity: 1, transition: { duration: 0.01 } },
+    // The setting is only known after the first render, which has already
+    // applied the full variant's offset. Undo it or the content stays shifted.
+    animate: {
+      opacity: 1,
+      x: 0,
+      y: 0,
+      scale: 1,
+      transition: { duration: 0.01 },
+    },
     exit: { opacity: 0, transition: { duration: 0.01 } },
   },
   static: {

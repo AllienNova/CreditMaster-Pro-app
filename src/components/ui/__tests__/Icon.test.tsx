@@ -71,4 +71,14 @@ describe("Icon", () => {
     expect(span).toBeInTheDocument();
     expect(span?.querySelector("svg")).toBeInTheDocument();
   });
+
+  it("is a box, so width and height apply outside a flex parent", () => {
+    const { container } = render(<Icon name="home" className="w-10 h-10" />);
+    expect(container.querySelector("span")?.className).toBe("inline-block w-10 h-10");
+  });
+
+  it("follows the text size when no width is given", () => {
+    const { container } = render(<Icon name="home" className="text-2xl" />);
+    expect(container.querySelector("span")?.className).toBe("inline-block h-[1em] w-[1em] text-2xl");
+  });
 });

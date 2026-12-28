@@ -126,7 +126,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* The trigger only exists below lg, where the sidebar is hidden. A
             burger with no drawer behind it is worse than no burger. */}
-        <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-gray-200 bg-white/90 px-4 py-3 backdrop-blur lg:hidden dark:border-slate-700 dark:bg-slate-900/90">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-gray-200 bg-white/90 px-4 py-3 backdrop-blur lg:hidden dark:border-slate-700 dark:bg-slate-900/90">
           <button
             ref={triggerRef}
             type="button"
@@ -141,12 +141,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" aria-hidden="true" />
             )}
           </button>
-          <span className="bg-gradient-to-r from-emerald-600 to-blue-700 bg-clip-text font-bold text-transparent">
+          <span className="bg-gradient-to-r from-emerald-600 to-blue-700 bg-clip-text dark:from-emerald-400 dark:to-blue-400 font-bold text-transparent">
             Fynvita
           </span>
-        </div>
+        </header>
 
-        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 pb-24 focus:outline-none"
+        >
           {children}
         </main>
       </div>

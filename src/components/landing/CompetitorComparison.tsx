@@ -8,7 +8,7 @@ const ROWS: Array<{
 	tradingApps: boolean;
 }> = [
 	{
-		capability: "3-Bureau Credit Monitoring & FCRA Dispute Drafts",
+		capability: "Credit Report Review & FCRA Dispute Drafts",
 		fynvita: true,
 		creditApps: true,
 		budgetApps: false,
@@ -22,7 +22,7 @@ const ROWS: Array<{
 		tradingApps: false,
 	},
 	{
-		capability: "Portfolio Analytics, Paper & Live Brokerage Trading",
+		capability: "Portfolio Analytics & Paper Trading",
 		fynvita: true,
 		creditApps: false,
 		budgetApps: false,
@@ -33,13 +33,6 @@ const ROWS: Array<{
 		fynvita: true,
 		creditApps: false,
 		budgetApps: false,
-		tradingApps: false,
-	},
-	{
-		capability: "Shared Family Goals with Private Member Dashboards",
-		fynvita: true,
-		creditApps: false,
-		budgetApps: true,
 		tradingApps: false,
 	},
 ];
@@ -86,19 +79,19 @@ export default function CompetitorComparison() {
 			<table className="w-full min-w-[640px] text-left border-collapse">
 				<thead>
 					<tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/70">
-						<th className="py-4 px-5 text-sm font-semibold text-gray-900 dark:text-white">
+						<th scope="col" className="py-4 px-5 text-sm font-semibold text-gray-900 dark:text-white">
 							Capability
 						</th>
-						<th className="py-4 px-4 text-center text-sm font-bold text-emerald-700 dark:text-emerald-400">
+						<th scope="col" className="py-4 px-4 text-center text-sm font-bold text-emerald-700 dark:text-emerald-400">
 							Fynvita
 						</th>
-						<th className="py-4 px-4 text-center text-sm font-semibold text-gray-700 dark:text-slate-300">
+						<th scope="col" className="py-4 px-4 text-center text-sm font-semibold text-gray-700 dark:text-slate-300">
 							Credit-Only Apps
 						</th>
-						<th className="py-4 px-4 text-center text-sm font-semibold text-gray-700 dark:text-slate-300">
+						<th scope="col" className="py-4 px-4 text-center text-sm font-semibold text-gray-700 dark:text-slate-300">
 							Budgeting Apps
 						</th>
-						<th className="py-4 px-4 text-center text-sm font-semibold text-gray-700 dark:text-slate-300">
+						<th scope="col" className="py-4 px-4 text-center text-sm font-semibold text-gray-700 dark:text-slate-300">
 							Brokerage Apps
 						</th>
 					</tr>

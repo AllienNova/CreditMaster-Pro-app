@@ -217,6 +217,12 @@
       "reachableFromPage": false,
       "verdict": "NO-DB-CALLS",
       "why": "CONFIRMED unreachable 2026-08-18. It makes no .from() database calls of its own — it is computation or a client-side cache, so \"unreachable service\" overstates it. Reclassify or delete; no route is owed."
+    },
+    "src/lib/credit-repair/dispute-service.ts": {
+      "dbCalls": 1,
+      "reachableFromPage": false,
+      "verdict": "SUPERSEDED",
+      "why": "Unreachable since 2026-12-27, when repair-strategy.ts stopped calling it. Superseded: disputes are read and written by src/lib/disputes/dispute-service-db.ts, and letters by POST /api/disputes/generate (ADR-0019). Its generateCFPBComplaint returns text with '[would be inserted here]' gaps, so it must not be given a route as it stands."
     }
   }
 }

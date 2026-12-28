@@ -7,15 +7,20 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
-    "src/app/about/page.tsx: platformFeatures, securityFeatures, stats, values": {
+    "src/app/about/page.tsx: areas, principles": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Public about page — company values and platform features. `stats` is marketing copy and belongs to a copy review, not this gate."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/app/admin/layout.tsx: adminNavItems": {
       "classification": "catalogue",
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+    },
+    "src/app/admin/settings/page.tsx: SETTINGS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/app/ai-tools/page.tsx: TOOLS": {
       "classification": "catalogue",
@@ -47,6 +52,11 @@
       "offline": true,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/app/budgeting/bills/AddBillForm.tsx: CATEGORIES, FREQUENCIES": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
     "src/app/budgeting/page.tsx: FEATURE_CARDS": {
       "classification": "catalogue",
       "offline": true,
@@ -62,30 +72,50 @@
       "offline": true,
       "why": "The three credit bureaus and their contact routes. A fixed, public list — Experian, Equifax, TransUnion — not a claim about the caller. The file makes three real requests for the freeze actions themselves."
     },
-    "src/app/credit-builder/mix/page.tsx: MIX_GUIDANCE": {
+    "src/app/credit-builder/identity-theft/page.tsx: CONTACTS, PHASES": {
       "classification": "catalogue",
       "offline": false,
-      "why": "Our published guidance on a healthy credit mix — the ideal count per category, plus which credit_accounts.account_type values map to each row, plus icon and colour. Identical for every reader and therefore not a claim about anyone. The `current` counts that sit beside it ARE per-reader and are now counted from the accounts hook, not stated here."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
-    "src/app/credit/factors/page.tsx: SCORE_RANGES": {
+    "src/app/credit-builder/mix/page.tsx: ACCOUNT_KINDS": {
       "classification": "catalogue",
       "offline": false,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "Account types and the stored values that match them; counts come from the caller's accounts."
     },
-    "src/app/credit/goodwill-letters/page.tsx: LETTER_TEMPLATES": {
+    "src/app/credit-builder/page.tsx: TOOLS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/credit-repair/cards/page.tsx: RELATED_TOOLS": {
       "classification": "catalogue",
       "offline": false,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/credit-repair/page.tsx: TOOLS": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/credit/page.tsx: steps, tools": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/app/dashboard/chat/page.tsx: messages": {
       "classification": "catalogue",
       "offline": true,
       "why": "A single opening greeting from the assistant listing what it can help with, seeded into the transcript. An opening line, not a fabricated conversation history; the file makes a real request for every subsequent turn. Same verdict as mobile's INITIAL_MESSAGES."
     },
-    "src/app/features/page.tsx: featureSections, platformFeatures": {
+    "src/app/features/page.tsx: areas": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Public features page — product description."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/financial-hub/page.tsx: steps, tools": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/app/financial-intelligence/page.tsx: QUICK_ACTIONS": {
       "classification": "catalogue",
@@ -97,35 +127,40 @@
       "offline": true,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
-    "src/app/help/faq/page.tsx: faqCategories, faqs": {
+    "src/app/help/faqs.ts: FAQS": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
-    "src/app/help/guides/page.tsx: categories, guides": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/help/layout.tsx: helpNavItems": {
+    "src/app/help/layout.tsx: HELP_NAV_ITEMS": {
       "classification": "catalogue",
       "offline": false,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/help/page.tsx: categories, popularArticles, quickLinks": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/app/identity/page.tsx: FEATURES": {
       "classification": "catalogue",
       "offline": true,
       "why": "Two navigation tiles (title, subtitle, href, icon) pointing at /identity/dark-web and /dashboard/monitoring — both real pages, both verified by audit:links. Asserts nothing about the caller. The other three constants on this page (MOCK_ALERTS, SCAN_RESULTS, RECOMMENDED_ACTIONS) were removed: they told every user a credit card had been opened in their name and their SSN used in an application. FEATURES itself lost its `badge` field, which claimed '2 found' breaches, '2/3' bureaus frozen and 'Active' $1M identity insurance, plus the three tiles that linked back to /identity itself."
     },
+    "src/app/insights/weekly-summary/page.tsx: LIVE_FIGURES": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Links to the pages that hold the caller's figures; no figure is stated."
+    },
+    "src/app/invest/page.tsx: steps, tools": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
     "src/app/investments/add-holding/page.tsx: assetTypes": {
       "classification": "catalogue",
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+    },
+    "src/app/investments/analytics/page.tsx: PERIODS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "The time periods offered in the period menu. No user data."
     },
     "src/app/investments/layout.tsx: NAV_ITEMS": {
       "classification": "catalogue",
@@ -147,70 +182,65 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/app/journey/page.tsx: NEXT_STEPS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
     "src/app/leaderboard/page.tsx: tabs": {
       "classification": "catalogue",
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
-    "src/app/marketplace/auto-loans/page.tsx: SCORE_TIERS": {
+    "src/app/loans/page.tsx: steps, tools": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/marketplace/auto-insurance/page.tsx: COVERAGE": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/marketplace/calculators/page.tsx: BODIES, CALCULATORS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Calculator names and editable starting values; results come from what is entered."
     },
     "src/app/marketplace/consolidation/page.tsx: LOAN_TYPES": {
       "classification": "catalogue",
       "offline": false,
       "why": "Three filter options (all / personal / debt_consolidation) passed straight to GET /api/affiliate/offers as its `subType` parameter. Configuration, not a claim about the caller. Replaces mockOptions, which invented lender offers naming real institutions with specific terms — 'SoFi, APR 8.99% – 25.81%', 'Marcus by Goldman Sachs, 6.99% – 28.99%' — over a route that honestly returns nothing because the MoneyLion product catalogue is never fetched (task #105)."
     },
-    "src/app/marketplace/layout.tsx: marketplaceCategories": {
+    "src/app/onboarding/layout.tsx: STEPS": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/onboarding/page.tsx: FEATURES, STEPS": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/marketplace/page.tsx: categories": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/onboarding/complete/page.tsx: analysisSteps, nextSteps, quickWins": {
-      "classification": "catalogue",
-      "offline": false,
-      "why": "analysisSteps/nextSteps/quickWins are how-to content about what happens next. The invented 675 score, 12 'errors found' and +85 on this page were removed separately in rev 46."
-    },
-    "src/app/onboarding/connect/page.tsx: bankOptions, bureaus, payFrequencies, whyConnect": {
-      "classification": "catalogue",
-      "offline": false,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/onboarding/goals/page.tsx: goalCategories, scoreRanges, timeframes": {
-      "classification": "catalogue",
-      "offline": false,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/onboarding/layout.tsx: steps": {
-      "classification": "catalogue",
-      "offline": false,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/app/onboarding/page.tsx: features": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "Feature descriptions on the onboarding welcome screen: written copy, not a claim about the caller. The entry this replaces also covered `testimonials`, invented reviews with score gains filed here as catalogue; they are deleted, and outcome numbers in copy are now gated by audit:claims (review 1792706547)."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/app/page.tsx: APP_STORE_LINKS, approachPillars, moreInApp": {
       "classification": "catalogue",
       "offline": true,
       "why": "Landing page copy and store links; says nothing about the reader."
     },
-    "src/app/recommendations/credit-cards/page.tsx: CREDIT_CARD_OFFERS": {
+    "src/app/pricing/page.tsx: QUESTIONS, TOOLS_ON_EVERY_PLAN": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Third-party card offers — product content, not a claim about the caller. SHOULD come from the affiliate feed (Wave 6, Engine by MoneyLion) rather than a constant; recorded here so that wiring shrinks the list."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
-    "src/app/recommendations/loans/page.tsx: LOAN_OFFERS, LOAN_TYPE_CHIPS": {
+    "src/app/recommendations/credit-cards/page.tsx: CHECKS": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Third-party loan offers, same as credit-cards: product content that should come from the affiliate feed."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/recommendations/loans/page.tsx: TOOLS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/app/recommendations/page.tsx: QUICK_LINKS": {
       "classification": "catalogue",
@@ -232,10 +262,20 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
-    "src/app/tax/scenarios/page.tsx: scenarios": {
+    "src/app/student-loan-agent/page.tsx: ANSWERS, RELATED_TOOLS": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Named what-if templates (Baseline, \"Max 401(k)\" at 13000, \"Max All Retirement\") that the reader edits. Scenario PRESETS, not a statement about this person's taxes — the figures are contribution limits, not their contributions."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/tax/page.tsx: TOOLS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/app/tax/scenarios/page.tsx: CHANGES, drafts": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "What-if field labels, and one blank draft the caller fills in."
     },
     "src/app/trading/strategies/page.tsx: CATEGORIES": {
       "classification": "catalogue",
@@ -252,25 +292,55 @@
       "offline": true,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/components/credit-bureau/CreditReportViewer.tsx: SECTIONS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/components/credit-bureau/CreditScoreCard.tsx: RATINGS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/components/credit-monitoring/CreditScoreCard.tsx: RATINGS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Published score bands used to name a score the caller's record supplies."
+    },
+    "src/components/credit-repair/CreditBuilding.tsx: OPTIONS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
     "src/components/credit-repair/GoodwillLetterGenerator.tsx: reasons": {
       "classification": "catalogue",
       "offline": false,
       "why": "The seven hardship reasons offered in the letter form's select. Options the user picks from, not a claim about the caller."
     },
-    "src/components/credit-repair/PaymentTimingOptimizer.tsx: cards": {
-      "classification": "fabrication",
-      "offline": true,
-      "why": "useState initialiser holding the reader's cards, with no request in the file. Timing advice is computed from balances and statement dates nobody read."
-    },
-    "src/components/credit-repair/UtilizationOptimizer.tsx: cards": {
-      "classification": "fabrication",
-      "offline": true,
-      "why": "useState initialiser holding the reader's cards, with no request in the file. The twin of PaymentTimingOptimizer; both feed utilisation advice from invented balances."
+    "src/components/credit-repair/PayForDeleteNegotiator.tsx: TABS": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/components/documents/DocumentUpload.tsx: STEPS": {
       "classification": "catalogue",
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+    },
+    "src/components/financial/AddDebtForm.tsx: AMOUNT_FIELDS": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/components/financial/DebtPayoffPlanner.tsx: TABS": {
+      "classification": "catalogue",
+      "offline": true,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/components/financial/FinancialReports.tsx: FORMATS, PERIODS, REPORT_TYPES": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/components/financial/QuickActionsBar.tsx: quickActions": {
       "classification": "catalogue",
@@ -291,6 +361,16 @@
       "classification": "catalogue",
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+    },
+    "src/components/investments/HoldingDialogs.tsx: ASSET_TYPES": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
+    },
+    "src/components/investments/PortfolioOverview.tsx: DATE_RANGES": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "Written copy, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/components/investments/charts/AdvancedChartContainer.tsx: CHART_TYPES, TIMEFRAMES": {
       "classification": "catalogue",
@@ -322,15 +402,10 @@
       "offline": true,
       "why": "Landing page copy: an illustrative year, not presented as the reader's data."
     },
-    "src/components/onboarding/ImpactCalculator.tsx: scoreRangeValues": {
+    "src/components/onboarding/goal-options.ts: GOAL_OPTIONS": {
       "classification": "catalogue",
       "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
-    },
-    "src/components/persona/CreditScoreSimulator.tsx: scenarios": {
-      "classification": "catalogue",
-      "offline": true,
-      "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
+      "why": "Written copy, page links, options or form fields. Read on 2026-12-27: nothing in it is a claim about the caller."
     },
     "src/components/trading/charts/DrawingToolbar.tsx: TOOLS": {
       "classification": "catalogue",

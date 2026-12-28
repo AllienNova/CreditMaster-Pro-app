@@ -2,11 +2,14 @@
  * Fynvita Landing Page
  *
  * Positioning: one place for credit, money, investing, student loans and taxes:
- * - Three-bureau credit monitoring, AI dispute letters, credit-building tools
+ * - AI dispute letter drafts, credit-building tools
  * - Budgeting, bills, goals and cash flow
- * - Portfolio tracking, research, live and paper trading
+ * - Portfolio tracking, research, paper trading
  * - Student loans and tax tools
  * - AI coach
+ *
+ * Bureau pulls, dispute submission and live trading are switched off, so this
+ * page does not offer them.
  */
 
 import Link from "next/link";
@@ -29,9 +32,9 @@ import {
 
 export const metadata: Metadata = {
   title:
-    "Fynvita — Credit, Money, Investing, Student Loans & Taxes with an AI Coach",
+    "Fynvita: Credit, Money, Investing, Student Loans & Taxes with an AI Coach",
   description:
-    "Monitor your credit from all three bureaus, draft dispute letters, budget, invest and trade, plan student loans and taxes — with an AI coach across all of it.",
+    "Review your credit report, draft dispute letters, budget, track investments, and plan student loans and taxes, with an AI coach across all of it.",
   openGraph: {
     title: "Fynvita - Your Financial Vitality",
     description:
@@ -57,10 +60,6 @@ const hasStoreLinks = APP_STORE_LINKS.some((s) => Boolean(s.href));
 
 const moreInApp = [
   {
-    title: "Family plans",
-    desc: "Invite up to five people. Everyone gets a private dashboard; you share the goals you choose and see a family view.",
-  },
-  {
     title: "Document vault",
     desc: "Keep statements, tax forms and letters together, and add them from your phone.",
   },
@@ -70,13 +69,13 @@ const moreInApp = [
   },
   {
     title: "Rewards & challenges",
-    desc: "Money challenges, quests and badges for the habits that matter, with your progress over the year.",
+    desc: "Money challenges, quests and badges, with your progress in one place.",
   },
 ];
 
 const approachPillars = [
   {
-    title: "Holistic Integration",
+    title: "One Account",
     body: "Credit, budgeting, investing, student loans and taxes share one account and one data model, so a payoff plan accounts for utilization and taxes.",
     points: [
       "Single dashboard for your complete picture",
@@ -94,11 +93,11 @@ const approachPillars = [
     ],
   },
   {
-    title: "AI That Shows Its Work",
-    body: "Fynvita sends each task to a model suited to it and grounds answers in your accounts.",
+    title: "AI You Can Check",
+    body: "Fynvita sends each task to a model suited to it and uses the accounts you connect.",
     points: [
       "Debt, budget and tax calculators",
-      "Score, payoff and tax simulators",
+      "Payoff and tax simulators",
       "Every draft waits for your approval",
     ],
   },
@@ -117,11 +116,10 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-white dark:bg-slate-900 transition-colors duration-200">
       <Header variant="landing" showAuth={true} />
+      <main>
 
       {/* Hero */}
       <section className="relative pt-28 pb-20 px-6 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-white via-emerald-50/30 to-blue-50/20 dark:from-gray-950 dark:via-emerald-950/10 dark:to-blue-950/10" />
-
         <div className="relative max-w-7xl mx-auto">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             <div className="text-center lg:text-left">
@@ -287,14 +285,21 @@ export default function LandingPage() {
               Built for every screen you use.
             </h2>
             <p className="text-base sm:text-md text-gray-600 dark:text-slate-300 mb-14 max-w-2xl mx-auto">
-              Access your complete financial picture from web, iOS, or Android.
+              The same account on your computer and your phone.
             </p>
           </ScrollReveal>
 
           <div className="relative max-w-[900px] mx-auto">
-            <LaptopFrame>
-              <LaptopScreenMockup />
-            </LaptopFrame>
+            <div role="img" aria-label="The Fynvita dashboard with sample data">
+              <div aria-hidden="true">
+                <LaptopFrame>
+                  <LaptopScreenMockup />
+                </LaptopFrame>
+              </div>
+            </div>
+            <p className="mt-6 text-sm text-gray-600 dark:text-slate-400">
+              Sample data, not a real account.
+            </p>
           </div>
         </div>
       </section>
@@ -314,8 +319,8 @@ export default function LandingPage() {
             </h2>
             <p className="mt-4 text-base sm:text-md text-gray-600 dark:text-slate-300 leading-relaxed">
               Pick an area to see the tools inside it and what it affects. A
-              payoff plan knows your utilization; a tax estimate knows your
-              trades.
+              payoff plan knows your utilization; a tax estimate can use
+              your holdings.
             </p>
           </div>
           <AreaExplorer />
@@ -330,11 +335,11 @@ export default function LandingPage() {
               Why one workspace
             </p>
             <h2 className="mt-2 text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
-              Replace fragmented single-purpose apps.
+              One app instead of several.
             </h2>
             <p className="mt-3 text-base text-gray-600 dark:text-slate-300">
-              Point apps isolate credit, budgets, and trading. Fynvita connects
-              them under one subscription.
+              Most apps cover credit, budgets or investing. Fynvita puts them in
+              one account.
             </p>
           </div>
           <CompetitorComparison />
@@ -349,8 +354,7 @@ export default function LandingPage() {
               A year with Fynvita.
             </h2>
             <p className="max-w-md text-base text-gray-600 dark:text-slate-300">
-              It shows up when something needs a decision, with the numbers
-              already worked out.
+              Examples of what you might use it for, month by month.
             </p>
           </div>
           <YearWithFynvita />
@@ -367,15 +371,15 @@ export default function LandingPage() {
             {[
               {
                 t: "Connect",
-                d: "Link banks and cards read-only through Plaid, and pull your Experian, Equifax and TransUnion reports with your permission.",
+                d: "Link banks and cards. The connection is read-only, and you can skip it and add accounts later.",
               },
               {
                 t: "Ask or explore",
-                d: "Ask the coach, or open any area. Answers name the accounts and numbers they used.",
+                d: "Ask the coach, or open any area and look at the numbers yourself.",
               },
               {
                 t: "Decide",
-                d: "Plans, dispute letters and trades stay drafts until you approve them. Fynvita never moves money on its own.",
+                d: "Plans and dispute letters stay drafts until you approve them. You send your own letters, and Fynvita never moves money.",
               },
             ].map((step, i) => (
               <li
@@ -398,7 +402,7 @@ export default function LandingPage() {
       </section>
 
       {/* AI Technology Section */}
-      <section className="py-24 px-6 bg-slate-900 text-white">
+      <section className="on-dark py-24 px-6 bg-slate-900 text-white">
         <div className="max-w-[1200px] mx-auto">
           <div className="text-center mb-14">
             <div className="inline-flex items-center bg-white/10 text-white px-4 py-2 rounded-full text-sm font-semibold mb-6 border border-white/20">
@@ -409,9 +413,8 @@ export default function LandingPage() {
               <span className="text-emerald-400">for each job.</span>
             </h2>
             <p className="text-base sm:text-md text-slate-200 max-w-3xl mx-auto leading-relaxed">
-              Dispute letters, budgeting and coaching each go to a suitable model
-              from providers such as Anthropic, OpenAI, Google and DeepSeek,
-              grounded in your accounts.
+              Dispute letters, budgeting and coaching each go to a model suited to
+              the task. Answers draw on the accounts you connect.
             </p>
           </div>
 
@@ -447,17 +450,16 @@ export default function LandingPage() {
                 Scenario Analysis
               </h3>
               <p className="text-slate-300 text-sm leading-relaxed">
-                Simulate a credit-score change, a payoff plan or a tax decision
-                before you make it. Estimates, not guarantees.
+                Try a payoff plan or a tax decision before you make it. Estimates, not guarantees.
               </p>
             </div>
             <div className="bg-white/5 rounded-xl p-6 border border-white/10">
               <h3 className="text-lg font-bold text-white mb-2">
-                Shows Its Working
+                Easy to Check
               </h3>
               <p className="text-slate-300 text-sm leading-relaxed">
-                Every answer names the accounts and numbers it used, so you can
-                check it yourself on web and mobile.
+                Your accounts and transactions are one tap away, so you can check
+                an answer against the numbers.
               </p>
             </div>
             <div className="bg-white/5 rounded-xl p-6 border border-white/10">
@@ -519,9 +521,13 @@ export default function LandingPage() {
             </div>
 
             <div className="flex justify-center">
-              <PhoneFrame className="w-64">
-                <MobileScreenMockup />
-              </PhoneFrame>
+              <div role="img" aria-label="The Fynvita mobile app with sample data">
+                <div aria-hidden="true">
+                  <PhoneFrame className="w-64">
+                    <MobileScreenMockup />
+                  </PhoneFrame>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -580,10 +586,10 @@ export default function LandingPage() {
               And beyond the seven areas.
             </h2>
             <p className="text-base sm:text-md text-gray-600 dark:text-slate-300 max-w-3xl mx-auto">
-              Included on every plan. Family plans add members.
+              Included on every plan.
             </p>
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {moreInApp.map((item) => (
               <div
                 key={item.title}
@@ -631,13 +637,10 @@ export default function LandingPage() {
       <section className="py-24 px-6 bg-white dark:bg-slate-900">
         <div className="max-w-[980px] mx-auto text-center">
           <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-4">
-            Your Financial Vitality Awaits
+            Get started
           </p>
           <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
-            Ready to achieve{" "}
-            <span className="text-emerald-700 dark:text-emerald-400">
-              complete financial health?
-            </span>
+            See where you stand.
           </h2>
           <p className="mt-4 text-base sm:text-md text-gray-600 dark:text-slate-300 max-w-xl mx-auto">
             Start free and see your credit, money and goals in one place.
@@ -647,7 +650,7 @@ export default function LandingPage() {
               href="/auth/signup"
               className="inline-flex items-center justify-center px-8 py-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-base font-semibold transition-colors"
             >
-              Start Your Journey
+              Start Free
             </Link>
             <Link
               href="/pricing"
@@ -670,9 +673,7 @@ export default function LandingPage() {
             and results vary.
           </p>
           <p>
-            Investing involves risk, including loss of principal. Brokerage
-            services are provided by our brokerage partners, not by Fynvita.
-            Paper trading uses simulated money and does not reflect real results.
+            Investing involves risk, including loss of principal. Paper trading uses simulated money and does not reflect real results.
             AI-generated content is general information, not financial, tax,
             legal or investment advice, and can be wrong. Screens and numbers
             shown on this site are illustrative.
@@ -680,6 +681,7 @@ export default function LandingPage() {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

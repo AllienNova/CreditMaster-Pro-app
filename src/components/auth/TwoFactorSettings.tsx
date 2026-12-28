@@ -10,6 +10,8 @@ export default function TwoFactorSettings() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isEnabled, setIsEnabled] = useState(false);
+  const [statusKnown, setStatusKnown] = useState(false);
+  const [statusFailed, setStatusFailed] = useState(false);
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [verificationCode, setVerificationCode] = useState("");
@@ -21,15 +23,18 @@ export default function TwoFactorSettings() {
   }, []);
 
   const checkMFAStatus = async () => {
-    try {
-      const factors = await authService.getMFAFactors();
-      if (factors && factors.totp && factors.totp.length > 0) {
-        setIsEnabled(true);
-        setFactorId(factors.totp[0].id);
-      }
-    } catch (_error) {
-      // Error logged
+    setStatusFailed(false);
+    // null means the read failed. That must not be shown as "Disabled".
+    const factors = await authService.getMFAFactors().catch(() => null);
+    if (!factors) {
+      setStatusFailed(true);
+      return;
     }
+    if (factors.totp && factors.totp.length > 0) {
+      setIsEnabled(true);
+      setFactorId(factors.totp[0].id);
+    }
+    setStatusKnown(true);
   };
 
   const handleEnableTwoFactor = async () => {
@@ -153,37 +158,54 @@ export default function TwoFactorSettings() {
               : "bg-gray-100 dark:bg-slate-800 text-gray-800 dark:text-slate-100"
           }`}
         >
-          {isEnabled ? "Enabled" : "Disabled"}
+          {!statusKnown
+            ? statusFailed
+              ? "Status unavailable"
+              : "Checking"
+            : isEnabled
+              ? "Enabled"
+              : "Disabled"}
         </div>
       </div>
 
+      {statusFailed && (
+        <div role="alert" className="mb-4 text-sm text-gray-900 dark:text-white">
+          <p>We could not check whether two-factor authentication is on.</p>
+          <button
+            type="button"
+            onClick={checkMFAStatus}
+            className="mt-2 min-h-[44px] rounded-lg border border-gray-300 px-4 py-2 dark:border-slate-600"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
       {error && (
-        <div className="mb-4 p-4 rounded-lg bg-red-50 text-red-800 border border-red-200">
+        <div role="alert" className="mb-4 p-4 rounded-lg bg-red-50 text-red-800 border border-red-200">
           <p className="text-sm">{error}</p>
         </div>
       )}
 
       {success && (
-        <div className="mb-4 p-4 rounded-lg bg-green-50 text-green-800 border border-green-200">
+        <div role="status" className="mb-4 p-4 rounded-lg bg-green-50 text-green-800 border border-green-200">
           <p className="text-sm">{success}</p>
         </div>
       )}
 
-      {!isEnabled && !showSetup && (
+      {statusKnown && !isEnabled && !showSetup && (
         <div className="space-y-4">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <h4 className="font-medium text-blue-900 mb-2">Why enable 2FA?</h4>
-            <ul className="text-sm text-blue-800 space-y-1">
-              <li>• Protect your account from unauthorized access</li>
-              <li>• Required for accessing sensitive features</li>
-              <li>• Industry-standard security practice</li>
-            </ul>
+            <p className="text-sm text-blue-900">
+              With this on, signing in needs a code from your authenticator app
+              as well as your password.
+            </p>
           </div>
 
           <button
             onClick={handleEnableTwoFactor}
             disabled={loading}
-            className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white py-3 px-6 rounded-lg font-semibold hover:from-blue-700 hover:to-blue-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full bg-emerald-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "Setting up..." : "Enable Two-Factor Authentication"}
           </button>
@@ -201,7 +223,7 @@ export default function TwoFactorSettings() {
               Authenticator, Authy, etc.)
             </p>
             <div className="flex justify-center mb-4">
-              <img src={qrCode} alt="2FA QR Code" className="w-48 h-48" />
+              <img src={qrCode} alt="QR code for your authenticator app" className="w-48 h-48" />
             </div>
             {secret && (
               <div className="bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded p-3">
@@ -226,6 +248,8 @@ export default function TwoFactorSettings() {
               <input
                 id="verificationCode"
                 type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 value={verificationCode}
                 onChange={(e) => setVerificationCode(e.target.value)}
                 required
@@ -255,7 +279,7 @@ export default function TwoFactorSettings() {
               <button
                 type="submit"
                 disabled={loading || verificationCode.length !== 6}
-                className="flex-1 bg-gradient-to-r from-blue-600 to-blue-600 text-white py-3 px-6 rounded-lg font-semibold hover:from-blue-700 hover:to-blue-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 bg-emerald-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? "Verifying..." : "Verify & Enable"}
               </button>

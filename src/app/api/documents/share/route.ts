@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { documentServiceDB } from "@/lib/documents/document-service-db";
 import { withAuth, withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
-import { notificationService } from "@/lib/notifications/notification-service";
 import auditLogger from "@/lib/security/audit-logging";
 
 export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
@@ -38,68 +37,17 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
   }
 });
 
-export const POST = withPermission(
-  "documents:share",
-  async (request: NextRequest, user: AuthedUser) => {
-  try {
-    const { documentId, recipients, permissions, expiresInHours } =
-      await request.json();
-    if (!documentId || !Array.isArray(recipients) || recipients.length === 0) {
-      return NextResponse.json(
-        { error: "documentId and at least one recipient are required" },
-        { status: 400 },
-      );
-    }
-
-    // getDocument is user-scoped: returns null for wrong owner (IDOR safe).
-    const document = await documentServiceDB.getDocument(documentId, user.id);
-    if (!document) {
-      return NextResponse.json(
-        { error: "Document not found" },
-        { status: 404 },
-      );
-    }
-
-    const normalizedRecipients = recipients
-      .map((email: string) => email.toLowerCase().trim())
-      .filter(Boolean);
-
-    // createShareLink verifies ownership internally (defence in depth).
-    const link = await documentServiceDB.createShareLink(
-      documentId,
-      user.id,
-      normalizedRecipients,
-      permissions === "download" ? "download" : "view",
-      expiresInHours && Number.isFinite(expiresInHours)
-        ? Math.max(1, Math.min(168, expiresInHours))
-        : 24,
-    );
-
-    await notificationService.notifyDocumentShareLink({
-      ownerUserId: user.id,
-      ownerEmail: user.email,
-      documentName: document.originalName,
-      recipients: normalizedRecipients,
-      shareUrl: link.url,
-      expiresAt: link.expiresAt,
-    });
-
-    await auditLogger.logAPIRequest(
-      "POST",
-      "/api/documents/share",
-      user.id,
-      200,
-    );
-
-    return NextResponse.json({ link });
-  } catch (_error) {
-    // DocumentShareRoute error: Failed to create share link
-    const message =
-      _error instanceof Error ? _error.message : "Failed to create share link";
-    const status = message === "Document not found" ? 404 : 500;
-    return NextResponse.json({ error: message }, { status });
-  }
-});
+// There is no page that opens a share link, so creating one would email
+// recipients a link that does not work.
+export const POST = withPermission("documents:share", async () =>
+  NextResponse.json(
+    {
+      error:
+        "Sharing documents by link is not available yet. No link was created and nobody was emailed.",
+    },
+    { status: 501 },
+  ),
+);
 
 export const DELETE = withAuth(
   async (request: NextRequest, user: AuthedUser) => {

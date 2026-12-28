@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Document, DocumentType } from "@/lib/documents/document-service";
 import DocumentCard from "./DocumentCard";
 import DocumentUpload from "./DocumentUpload";
-import DocumentShareModal from "./DocumentShareModal";
+import { openDocument } from "./open-document";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -24,7 +24,7 @@ export default function DocumentLibrary() {
   const [typeFilter, setTypeFilter] = useState<DocumentType | "all">("all");
   const [sortBy, setSortBy] = useState<SortBy>("date");
   const [showUploadModal, setShowUploadModal] = useState(false);
-  const [shareDocument, setShareDocument] = useState<Document | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchDocuments = useCallback(async () => {
     if (!user) return;
@@ -41,8 +41,8 @@ export default function DocumentLibrary() {
 
       const data = await response.json();
       setDocuments(data.documents || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load documents");
+    } catch {
+      setError("Your documents are still saved. Try again in a moment.");
     } finally {
       setLoading(false);
     }
@@ -69,7 +69,10 @@ export default function DocumentLibrary() {
     filtered.sort((a, b) => {
       switch (sortBy) {
         case "date":
-          return b.uploadedAt.getTime() - a.uploadedAt.getTime();
+          // Dates arrive as JSON strings, whatever the type says.
+          return (
+            new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime()
+          );
         case "name":
           return a.originalName.localeCompare(b.originalName);
         case "size":
@@ -83,9 +86,9 @@ export default function DocumentLibrary() {
   }, [documents, searchTerm, typeFilter, sortBy]);
 
   useEffect(() => {
-    if (!authLoading && user) {
-      void fetchDocuments();
-    }
+    if (authLoading) return;
+    if (user) void fetchDocuments();
+    else setLoading(false);
   }, [authLoading, user, fetchDocuments]);
 
   useEffect(() => {
@@ -102,6 +105,7 @@ export default function DocumentLibrary() {
       return;
     }
 
+    setActionError(null);
     try {
       const response = await fetch(`/api/documents?documentId=${documentId}`, {
         method: "DELETE",
@@ -112,18 +116,17 @@ export default function DocumentLibrary() {
       }
 
       setDocuments((prev) => prev.filter((doc) => doc.id !== documentId));
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete document");
+    } catch {
+      setActionError("We could not delete that document. It is still here.");
     }
   };
 
   const handleDownload = async (document: Document) => {
-    try {
-      // Open the presigned URL in a new tab
-      window.open(document.url, "_blank");
-    } catch (_error) {
-      // Error logged
-      alert("Failed to download document");
+    setActionError(null);
+    if (!(await openDocument(document.id))) {
+      setActionError(
+        "We could not open that document. Check that your browser allows pop-ups, then try again.",
+      );
     }
   };
 
@@ -140,7 +143,11 @@ export default function DocumentLibrary() {
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 animate-pulse">
+      <div
+        role="status"
+        aria-label="Loading documents"
+        className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 animate-pulse"
+      >
         <div className="h-10 bg-gray-200 dark:bg-slate-700 rounded mb-6"></div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -157,15 +164,15 @@ export default function DocumentLibrary() {
   if (error) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-            Error Loading Documents
-          </h3>
+        <div role="alert" className="text-center py-12">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            We could not load your documents
+          </h2>
           <p className="text-gray-600 dark:text-slate-300 mb-4">{error}</p>
           <button
+            type="button"
             onClick={fetchDocuments}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
           >
             Try Again
           </button>
@@ -184,10 +191,11 @@ export default function DocumentLibrary() {
             <div className="flex-1 max-w-md">
               <input
                 type="text"
+                aria-label="Search documents"
                 placeholder="Search documents..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:border-transparent"
               />
             </div>
 
@@ -195,11 +203,12 @@ export default function DocumentLibrary() {
             <div className="flex flex-wrap items-center gap-3">
               {/* Type Filter */}
               <select
+                aria-label="Filter by type"
                 value={typeFilter}
                 onChange={(e) =>
                   setTypeFilter(e.target.value as DocumentType | "all")
                 }
-                className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:border-transparent"
               >
                 {documentTypes.map((type) => (
                   <option key={type.value} value={type.value}>
@@ -210,9 +219,10 @@ export default function DocumentLibrary() {
 
               {/* Sort */}
               <select
+                aria-label="Sort documents"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortBy)}
-                className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:border-transparent"
               >
                 <option value="date">Sort by Date</option>
                 <option value="name">Sort by Name</option>
@@ -224,18 +234,40 @@ export default function DocumentLibrary() {
                 <button
                   type="button"
                   onClick={() => setViewMode("grid")}
-                  className={`px-3 py-2 ${viewMode === "grid" ? "bg-blue-600 text-white" : "bg-white text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900"}`}
-                  title="Grid View"
+                  className={`px-3 py-2 ${viewMode === "grid" ? "bg-emerald-600 text-white" : "bg-white text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900"}`}
+                  aria-label="Grid view"
+                  aria-pressed={viewMode === "grid"}
+                  title="Grid view"
                 >
-                  ⊞
+                  <svg
+                    aria-hidden="true"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    viewBox="0 0 24 24"
+                  >
+                    <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+                  </svg>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode("list")}
-                  className={`px-3 py-2 ${viewMode === "list" ? "bg-blue-600 text-white" : "bg-white text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900"}`}
-                  title="List View"
+                  className={`px-3 py-2 ${viewMode === "list" ? "bg-emerald-600 text-white" : "bg-white text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900"}`}
+                  aria-label="List view"
+                  aria-pressed={viewMode === "list"}
+                  title="List view"
                 >
-                  ☰
+                  <svg
+                    aria-hidden="true"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    viewBox="0 0 24 24"
+                  >
+                    <path d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
                 </button>
               </div>
 
@@ -243,9 +275,9 @@ export default function DocumentLibrary() {
               <button
                 type="button"
                 onClick={() => setShowUploadModal(true)}
-                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold"
+                className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-semibold"
               >
-                + Upload
+                Upload
               </button>
             </div>
           </div>
@@ -253,6 +285,14 @@ export default function DocumentLibrary() {
 
         {/* Documents */}
         <div className="p-6">
+          {actionError && (
+            <p
+              role="alert"
+              className="mb-4 text-sm text-gray-900 dark:text-white"
+            >
+              {actionError}
+            </p>
+          )}
           {filteredDocuments.length === 0 ? (
             <div>
               {searchTerm || typeFilter !== "all" ? (
@@ -288,7 +328,6 @@ export default function DocumentLibrary() {
                   viewMode={viewMode}
                   onDelete={handleDelete}
                   onDownload={handleDownload}
-                  onShare={setShareDocument}
                 />
               ))}
             </div>
@@ -301,13 +340,6 @@ export default function DocumentLibrary() {
         <DocumentUpload
           onClose={() => setShowUploadModal(false)}
           onSuccess={handleUploadSuccess}
-        />
-      )}
-
-      {shareDocument && (
-        <DocumentShareModal
-          document={shareDocument}
-          onClose={() => setShareDocument(null)}
         />
       )}
     </>

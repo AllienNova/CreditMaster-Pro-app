@@ -102,15 +102,15 @@ export function EducationalTooltip({
         left: `${tooltipPosition.left}px`,
         opacity: tooltipPosition.top === 0 ? 0 : 1,
       }}
-      role="tooltip"
-      aria-live="polite"
+      role="dialog"
+      aria-label={title}
     >
       <div className="flex items-start gap-3">
         <InformationCircleIcon className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
         <div className="flex-1">
-          <h4 className="font-semibold text-gray-900 dark:text-white mb-2">
+          <p className="font-semibold text-gray-900 dark:text-white mb-2">
             {title}
-          </h4>
+          </p>
           <p className="text-sm text-gray-600 dark:text-slate-300 leading-relaxed">
             {content}
           </p>
@@ -139,7 +139,11 @@ export function EducationalTooltip({
           )}
         </div>
         <button
-          onClick={() => setIsOpen(false)}
+          type="button"
+          onClick={() => {
+            setIsOpen(false);
+            triggerRef.current?.focus();
+          }}
           className="text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-200"
           aria-label="Close tooltip"
         >
@@ -167,7 +171,7 @@ export function EducationalTooltip({
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`inline-flex items-center justify-center text-gray-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors ${className}`}
+        className={`inline-flex h-6 w-6 items-center justify-center text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors ${className}`}
         aria-label={`Help: ${title}`}
         aria-expanded={isOpen}
       >

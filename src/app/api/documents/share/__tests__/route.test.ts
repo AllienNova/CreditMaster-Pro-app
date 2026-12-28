@@ -15,6 +15,7 @@ const mockGetDocument = jest.fn();
 const mockListShareLinks = jest.fn();
 const mockCreateShareLink = jest.fn();
 const mockRevokeShareLink = jest.fn();
+const mockNotifyDocumentShareLink = jest.fn();
 
 jest.mock("@/lib/auth/jwt-validation", () => ({
   jwtValidation: {
@@ -33,7 +34,10 @@ jest.mock("@/lib/documents/document-service-db", () => ({
   },
 }));
 jest.mock("@/lib/notifications/notification-service", () => ({
-  notificationService: { notifyDocumentShareLink: jest.fn() },
+  notificationService: {
+    notifyDocumentShareLink: (...args: unknown[]) =>
+      mockNotifyDocumentShareLink(...args),
+  },
 }));
 jest.mock("@/lib/security/audit-logging", () => ({
   __esModule: true,
@@ -174,19 +178,6 @@ describe("Documents Share API – /api/documents/share", () => {
       const res = await POST(makePost());
       expect(res.status).toBe(403);
     });
-
-    it("POST admits a premium user holding documents:share (empty body → 400)", async () => {
-      authAs(fakeUser, "premium");
-      const req = {
-        url: "http://localhost:3000/api/documents/share",
-        method: "POST",
-        json: jest.fn().mockResolvedValue({}),
-        headers: new Headers(),
-      } as unknown as NextRequest;
-      const res = await POST(req);
-      // Passes auth + perms but fails validation because documentId is missing
-      expect(res.status).toBe(400);
-    });
   });
 
   // -------------------------------------------------------------------------
@@ -254,120 +245,14 @@ describe("Documents Share API – /api/documents/share", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // POST — happy path + persistence
-  // -------------------------------------------------------------------------
   describe("POST", () => {
-    it("returns 200 and the created share link", async () => {
-      authAs();
+    it("says sharing is not available, creates no link and emails nobody", async () => {
+      authAs(fakeUser, "premium");
       const res = await POST(makePost());
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.link.id).toBe("share-1");
-    });
-
-    it("calls getDocument with (documentId, userId) from auth", async () => {
-      authAs();
-      await POST(makePost());
-      expect(mockGetDocument).toHaveBeenCalledWith("doc-1", fakeUser.id);
-    });
-
-    it("calls createShareLink with (documentId, userId) from auth and normalised recipients", async () => {
-      authAs();
-      await POST(
-        makePost({
-          recipients: ["  Recipient@Example.COM  "],
-          permissions: "download",
-          expiresInHours: 48,
-        }),
-      );
-      expect(mockCreateShareLink).toHaveBeenCalledWith(
-        "doc-1",
-        fakeUser.id,
-        ["recipient@example.com"],
-        "download",
-        48,
-      );
-    });
-
-    it("clamps expiresInHours between 1 and 168", async () => {
-      authAs();
-      await POST(makePost({ expiresInHours: 9999 }));
-      const calledHours = mockCreateShareLink.mock.calls[0][4];
-      expect(calledHours).toBe(168);
-    });
-
-    it("defaults expiresInHours to 24 when not supplied", async () => {
-      authAs();
-      await POST(makePost({ expiresInHours: undefined }));
-      const calledHours = mockCreateShareLink.mock.calls[0][4];
-      expect(calledHours).toBe(24);
-    });
-
-    it("defaults permissions to view when an invalid value is supplied", async () => {
-      authAs();
-      await POST(makePost({ permissions: "edit" }));
-      const calledPermissions = mockCreateShareLink.mock.calls[0][3];
-      expect(calledPermissions).toBe("view");
-    });
-
-    it("returns 400 when documentId is missing", async () => {
-      authAs();
-      const req = {
-        url: "http://localhost:3000/api/documents/share",
-        method: "POST",
-        json: jest.fn().mockResolvedValue({
-          recipients: ["a@b.com"],
-        }),
-        headers: new Headers(),
-      } as unknown as NextRequest;
-      const res = await POST(req);
-      expect(res.status).toBe(400);
-    });
-
-    it("returns 400 when recipients is empty", async () => {
-      authAs();
-      const req = {
-        url: "http://localhost:3000/api/documents/share",
-        method: "POST",
-        json: jest.fn().mockResolvedValue({
-          documentId: "doc-1",
-          recipients: [],
-        }),
-        headers: new Headers(),
-      } as unknown as NextRequest;
-      const res = await POST(req);
-      expect(res.status).toBe(400);
-    });
-
-    it("returns 404 when document is not found / wrong owner", async () => {
-      authAs();
-      mockGetDocument.mockResolvedValue(null);
-      const res = await POST(makePost({ documentId: "doc-999" }));
-      expect(res.status).toBe(404);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // POST — IDOR
-  // -------------------------------------------------------------------------
-  describe("POST – IDOR", () => {
-    it("uses userId from auth wrapper, not client-supplied userId in body", async () => {
-      authAs(fakeUser);
-      await POST(
-        makePost({ userId: "victim-user-id" }),
-      );
-      // Second arg to getDocument must be fakeUser.id
-      expect(mockGetDocument.mock.calls[0][1]).toBe(fakeUser.id);
-      expect(mockGetDocument.mock.calls[0][1]).not.toBe("victim-user-id");
-    });
-
-    it("passes userId from auth wrapper to createShareLink, not body userId", async () => {
-      authAs(fakeUser);
-      await POST(makePost({ userId: "victim-user-id" }));
-      // Second arg to createShareLink must be fakeUser.id
-      expect(mockCreateShareLink.mock.calls[0][1]).toBe(fakeUser.id);
-      expect(mockCreateShareLink.mock.calls[0][1]).not.toBe("victim-user-id");
+      expect(res.status).toBe(501);
+      expect((await res.json()).error).toMatch(/not available yet/);
+      expect(mockCreateShareLink).not.toHaveBeenCalled();
+      expect(mockNotifyDocumentShareLink).not.toHaveBeenCalled();
     });
   });
 

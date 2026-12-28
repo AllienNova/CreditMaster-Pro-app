@@ -11,42 +11,36 @@ const settingsSections = [
     description: "Manage your personal information, display name, and avatar",
     href: "/settings/profile",
     icon: "user",
-    status: "Complete your profile",
   },
   {
     title: "Notifications",
     description: "Configure email, push, and SMS notification preferences",
     href: "/settings/notifications",
     icon: "bell",
-    status: "3 alerts enabled",
   },
   {
     title: "Privacy",
     description: "Control your data sharing and visibility settings",
     href: "/settings/privacy",
     icon: "shield",
-    status: "Data protected",
   },
   {
     title: "Billing",
     description: "Manage your subscription, payment methods, and invoices",
     href: "/settings/billing",
     icon: "credit-card",
-    status: "Premium Plan",
   },
   {
     title: "Connected Accounts",
-    description: "Link and manage your bank accounts and credit bureaus",
+    description: "Link and manage your bank accounts",
     href: "/settings/connected-accounts",
     icon: "link",
-    status: "2 accounts linked",
   },
   {
     title: "Security",
     description: "Two-factor authentication, sessions, and password settings",
     href: "/settings/security",
     icon: "lock",
-    status: "2FA enabled",
   },
 ];
 
@@ -66,7 +60,6 @@ export default function SettingsPage() {
       <div className="mb-8 p-4 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-2xl"></div>
             <div>
               <h3 className="font-semibold text-gray-900 dark:text-white">
                 Appearance
@@ -101,35 +94,30 @@ export default function SettingsPage() {
                 {section.description}
               </p>
             </div>
-            <div className="text-right">
-              <span className="text-xs text-gray-400 dark:text-slate-500">
-                {section.status}
-              </span>
-              <span className="ml-2 text-gray-400 dark:text-slate-500 group-hover:text-emerald-500 transition">
-                →
-              </span>
-            </div>
+            <span
+              aria-hidden="true"
+              className="text-gray-400 dark:text-slate-500 group-hover:text-emerald-600 transition"
+            >
+              →
+            </span>
           </Link>
         ))}
       </div>
 
-      {/* Quick Actions */}
-      <div className="mt-8 pt-8 border-t border-gray-200 dark:border-slate-700">
-        <h3 className="font-semibold text-gray-900 dark:text-white mb-4">
-          Quick Actions
+      <section className="mt-8 pt-8 border-t border-gray-200 dark:border-slate-700">
+        <h3 className="font-semibold text-gray-900 dark:text-white mb-1">
+          Your data
         </h3>
-        <div className="flex flex-wrap gap-3">
-          <button className="px-4 py-2 text-sm bg-gray-100 text-gray-700 dark:text-slate-300 rounded-lg hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600 transition">
-            Export My Data
-          </button>
-          <button className="px-4 py-2 text-sm bg-gray-100 text-gray-700 dark:text-slate-300 rounded-lg hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600 transition">
-            Download Reports
-          </button>
-          <button className="px-4 py-2 text-sm bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/50 transition">
-            Delete Account
-          </button>
-        </div>
-      </div>
+        <p className="text-sm text-gray-600 dark:text-slate-400 mb-4">
+          Download a copy of your data or delete your account.
+        </p>
+        <Link
+          href="/settings/privacy"
+          className="inline-flex min-h-11 items-center px-4 py-2 text-sm font-medium border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition"
+        >
+          Open data and privacy
+        </Link>
+      </section>
     </div>
   );
 }

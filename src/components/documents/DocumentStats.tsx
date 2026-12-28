@@ -21,19 +21,20 @@ export default function DocumentStats() {
 
     try {
       const response = await fetch(`/api/documents`);
+      if (!response.ok) throw new Error("load failed");
       const data = await response.json();
-      setStats(data.stats);
-    } catch (_error) {
-      // Error logged
+      setStats(data.stats ?? null);
+    } catch {
+      setStats(null);
     } finally {
       setLoading(false);
     }
   }, [user]);
 
   useEffect(() => {
-    if (!authLoading && user) {
-      void fetchStats();
-    }
+    if (authLoading) return;
+    if (user) void fetchStats();
+    else setLoading(false);
   }, [authLoading, user, fetchStats]);
 
   const formatFileSize = (bytes: number): string => {
@@ -46,7 +47,11 @@ export default function DocumentStats() {
 
   if (loading) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8 animate-pulse">
+      <div
+        role="status"
+        aria-label="Loading document totals"
+        className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8 animate-pulse"
+      >
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
@@ -60,47 +65,55 @@ export default function DocumentStats() {
     );
   }
 
-  if (!stats) return null;
+  if (!user) return null;
+
+  if (!stats) {
+    return (
+      <p role="alert" className="mb-8 text-sm text-gray-900 dark:text-white">
+        We could not load your document totals.
+      </p>
+    );
+  }
 
   const statCards = [
     {
       label: "Total Documents",
       value: stats.total,
-      icon: "sparkles",
+      icon: "document-text",
       color: "bg-blue-50 text-blue-700",
     },
     {
       label: "Credit Reports",
       value: stats.byType.credit_report || 0,
-      icon: "sparkles",
+      icon: "document-chart",
       color: "bg-green-50 text-green-700",
     },
     {
       label: "Dispute Letters",
       value: stats.byType.dispute_letter || 0,
-      icon: "sparkles",
+      icon: "envelope",
       color: "bg-blue-50 text-blue-700",
     },
     {
       label: "Total Storage",
       value: formatFileSize(stats.totalSize),
-      icon: "sparkles",
+      icon: "document",
       color: "bg-orange-50 text-orange-700",
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6 mb-8">
       {statCards.map((card, index) => (
         <div
           key={index}
-          className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 hover:shadow-lg transition-shadow"
+          className="bg-white dark:bg-slate-800 rounded-lg shadow p-4 md:p-6"
         >
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-start justify-between gap-2 mb-4">
             <span className="text-sm font-medium text-gray-600 dark:text-slate-300">
               {card.label}
             </span>
-            <span className={`text-2xl ${card.color} rounded-lg p-2`}>
+            <span className={`${card.color} flex shrink-0 rounded-lg p-2`}>
               <Icon name={card.icon} className="w-6 h-6" />
             </span>
           </div>

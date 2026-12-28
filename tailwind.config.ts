@@ -1,4 +1,11 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
+import {
+  backgroundTones,
+  borderTones,
+  textTones,
+  toneVariables,
+} from "./tailwind.tones";
 
 const config: Config = {
   content: [
@@ -34,12 +41,10 @@ const config: Config = {
         ],
       },
       fontSize: {
-        /* Major Third scale (1.25) anchored at 16px */
-        xs: [
-          "0.64rem",
-          { lineHeight: "1.5" },
-        ] /* 10.24px — badges, fine print */,
-        sm: ["0.8rem", { lineHeight: "1.5" }] /* 12.8px  — captions, labels */,
+        /* Major Third scale (1.25) above 16px. The two steps below it are set
+           for legibility: 12px is the smallest text the product uses. */
+        xs: ["0.75rem", { lineHeight: "1.5" }] /* 12px    — badges, fine print */,
+        sm: ["0.875rem", { lineHeight: "1.5" }] /* 14px    — captions, labels */,
         base: ["1rem", { lineHeight: "1.5" }] /* 16px    — body */,
         md: ["1.25rem", { lineHeight: "1.4" }] /* 20px    — card titles */,
         lg: ["1.563rem", { lineHeight: "1.3" }] /* 25px    — h3 */,
@@ -123,6 +128,12 @@ const config: Config = {
           dark: "#334155",
         },
       },
+
+      /* ─── Theme-aware steps, see tailwind.tones.ts ─── */
+      textColor: textTones,
+      backgroundColor: backgroundTones,
+      borderColor: borderTones,
+      gradientColorStops: backgroundTones,
 
       /* ─── Border Radius Scale ─── */
       borderRadius: {
@@ -208,7 +219,15 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    plugin(({ addBase }) => {
+      addBase({
+        // "on-light" is for surfaces that stay white in the dark theme.
+        ":root, .on-light": toneVariables.light,
+        ".dark, .on-dark": toneVariables.dark,
+      });
+    }),
+  ],
 };
 
 export default config;

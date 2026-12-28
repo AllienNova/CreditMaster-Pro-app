@@ -4,7 +4,9 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Document, DocumentType } from "@/lib/documents/document-service";
 import { useAuth } from "@/hooks/useAuth";
-import DocumentShareModal from "./DocumentShareModal";
+import { Icon } from "@/components/ui/Icon";
+import Dialog from "./Dialog";
+import { openDocument } from "./open-document";
 
 interface DocumentViewerProps {
   documentId: string;
@@ -16,9 +18,10 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
   const [document, setDocument] = useState<Document | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showMetadataModal, setShowMetadataModal] = useState(false);
+  const [showTagsModal, setShowTagsModal] = useState(false);
   const [newTags, setNewTags] = useState("");
-  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [tagError, setTagError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   /**
    * A short-lived URL, minted for this view.
    *
@@ -52,9 +55,9 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
   }, [user, documentId]);
 
   useEffect(() => {
-    if (!authLoading && user) {
-      void fetchDocument();
-    }
+    if (authLoading) return;
+    if (user) void fetchDocument();
+    else setLoading(false);
   }, [documentId, authLoading, user, fetchDocument]);
 
   useEffect(() => {
@@ -78,24 +81,12 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
     };
   }, [document, documentId]);
 
-  const handleDownload = () => {
-    if (document) {
-      window.open(document.url, "_blank");
-    }
-  };
-
-  const handlePrint = () => {
-    if (document) {
-      const printWindow = window.open(document.url, "_blank");
-      printWindow?.addEventListener("load", () => {
-        printWindow.print();
-      });
-    }
-  };
-
-  const handleShare = () => {
-    if (document) {
-      setShareModalOpen(true);
+  const handleDownload = async () => {
+    setActionError(null);
+    if (!(await openDocument(documentId))) {
+      setActionError(
+        "We could not open this document. Check that your browser allows pop-ups, then try again.",
+      );
     }
   };
 
@@ -114,13 +105,14 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
       }
 
       router.push("/documents");
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete document");
+    } catch {
+      setActionError("We could not delete this document. It is still here.");
     }
   };
 
   const handleAddTags = async () => {
     if (!newTags.trim() || !document) return;
+    setTagError(null);
 
     try {
       const tags = newTags
@@ -145,9 +137,9 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
       const data = await response.json();
       setDocument(data.document);
       setNewTags("");
-      setShowMetadataModal(false);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to add tags");
+      setShowTagsModal(false);
+    } catch {
+      setTagError("We could not add those tags. Try again.");
     }
   };
 
@@ -176,27 +168,6 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
       .join(" ");
   };
 
-  const getDocumentIcon = (type: DocumentType): string => {
-    switch (type) {
-      case "credit_report":
-        return "";
-      case "dispute_letter":
-        return "";
-      case "evidence":
-        return "";
-      case "identity_document":
-        return "";
-      case "proof_of_address":
-        return "";
-      case "income_verification":
-        return "";
-      case "other":
-        return "";
-      default:
-        return "";
-    }
-  };
-
   const isPDF = (mimeType: string): boolean => {
     return mimeType === "application/pdf";
   };
@@ -207,7 +178,11 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
 
   if (loading) {
     return (
-      <div className="animate-pulse">
+      <div
+        role="status"
+        aria-label="Loading document"
+        className="animate-pulse"
+      >
         <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-1/4 mb-6"></div>
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
           <div className="h-96 bg-gray-200 dark:bg-slate-700 rounded"></div>
@@ -219,18 +194,17 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
   if (error || !document) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-            Error Loading Document
-          </h3>
+        <div role="alert" className="text-center py-12">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            We could not open this document
+          </h1>
           <p className="text-gray-600 dark:text-slate-300 mb-4">
             {error || "Document not found"}
           </p>
           <button
             type="button"
             onClick={() => router.push("/documents")}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
           >
             Back to Documents
           </button>
@@ -271,24 +245,10 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
           </button>
           <button
             type="button"
-            onClick={handlePrint}
+            onClick={() => setShowTagsModal(true)}
             className="px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
           >
-            Print
-          </button>
-          <button
-            type="button"
-            onClick={handleShare}
-            className="px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
-          >
-            Share
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowMetadataModal(true)}
-            className="px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
-          >
-            Metadata
+            Add tags
           </button>
           <button
             type="button"
@@ -299,6 +259,12 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <p role="alert" className="mb-6 text-sm text-gray-900 dark:text-white">
+          {actionError}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Preview */}
@@ -324,16 +290,17 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
                 />
               ) : (
                 <div className="text-center py-12">
-                  <div className="text-6xl mb-4">
-                    {getDocumentIcon(document.type)}
-                  </div>
+                  <Icon
+                    name="document-text"
+                    className="mx-auto mb-4 h-12 w-12 text-gray-500 dark:text-slate-400"
+                  />
                   <p className="text-gray-600 dark:text-slate-300 mb-4">
-                    Preview not available for this file type
+                    We cannot show a preview of this file
                   </p>
                   <button
                     type="button"
                     onClick={handleDownload}
-                    className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                    className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
                   >
                     Download to View
                   </button>
@@ -418,59 +385,50 @@ export default function DocumentViewer({ documentId }: DocumentViewerProps) {
           </div>
         </div>
       </div>
-      {shareModalOpen && document && (
-        <DocumentShareModal
-          document={document}
-          onClose={() => setShareModalOpen(false)}
-        />
-      )}
 
-      {/* Metadata Modal */}
-      {showMetadataModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xl max-w-md w-full">
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                Add Tags
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowMetadataModal(false)}
-                className="text-gray-400 hover:text-gray-600 dark:text-slate-300 text-2xl"
+      {showTagsModal && (
+        <Dialog title="Add Tags" onClose={() => setShowTagsModal(false)}>
+          <div className="px-6 py-6">
+            <label
+              htmlFor="new-tags"
+              className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+            >
+              Tags (comma-separated)
+            </label>
+            <input
+              id="new-tags"
+              type="text"
+              value={newTags}
+              onChange={(e) => setNewTags(e.target.value)}
+              placeholder="e.g., important, 2024, experian"
+              className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:border-transparent"
+            />
+            {tagError && (
+              <p
+                role="alert"
+                className="mt-2 text-sm text-gray-900 dark:text-white"
               >
-                ×
-              </button>
-            </div>
-            <div className="px-6 py-6">
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-                Tags (comma-separated)
-              </label>
-              <input
-                type="text"
-                value={newTags}
-                onChange={(e) => setNewTags(e.target.value)}
-                placeholder="e.g., important, 2024, experian"
-                className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div className="px-6 py-4 bg-gray-50 dark:bg-slate-900 border-t border-gray-200 dark:border-slate-700 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setShowMetadataModal(false)}
-                className="px-6 py-2 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 dark:bg-slate-800 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleAddTags}
-                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                Add Tags
-              </button>
-            </div>
+                {tagError}
+              </p>
+            )}
           </div>
-        </div>
+          <div className="px-6 py-4 bg-gray-50 dark:bg-slate-900 border-t border-gray-200 dark:border-slate-700 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setShowTagsModal(false)}
+              className="px-6 py-2 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 dark:bg-slate-800 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleAddTags}
+              className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
+            >
+              Add Tags
+            </button>
+          </div>
+        </Dialog>
       )}
     </>
   );

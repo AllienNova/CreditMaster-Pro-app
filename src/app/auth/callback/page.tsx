@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeRedirectPath } from "@/lib/navigation/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
@@ -14,7 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const handleCallback = async () => {
@@ -25,11 +26,10 @@ function AuthCallbackContent() {
         // Handle PKCE code exchange (modern OAuth flow)
         const code = searchParams.get("code");
         const errorParam = searchParams.get("error");
-        const errorDescription = searchParams.get("error_description");
 
         // Check for OAuth errors
         if (errorParam) {
-          throw new Error(errorDescription || errorParam);
+          throw new Error(errorParam);
         }
 
         if (code) {
@@ -95,66 +95,69 @@ function AuthCallbackContent() {
 
         // If we get here without a code or hash, something went wrong
         throw new Error("No authentication code received");
-      } catch (err) {
-        // AuthCallback error: OAuth callback failed
-        setError(err instanceof Error ? err.message : "Authentication failed");
-
-        // Redirect to canonical login page after 3 seconds
-        setTimeout(() => {
-          router.push("/auth/login");
-        }, 3000);
+      } catch {
+        // The page shows fixed text: `error_description` comes from the URL, so
+        // printing it would let any link put words on a Fynvita page.
+        setFailed(true);
       }
     };
 
     handleCallback();
   }, [router, searchParams]);
 
-  if (error) {
+  if (failed) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white dark:bg-slate-800 rounded-xl shadow-xl p-8 text-center">
-          <div className="text-red-500 text-5xl mb-4"></div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-            Authentication Failed
-          </h2>
-          <p className="text-gray-600 dark:text-slate-300 mb-6">{error}</p>
-          <p className="text-sm text-gray-500 dark:text-slate-400">
-            Redirecting to login page...
+      <CallbackCard>
+        <div role="alert">
+          <h1 className={HEADING}>We could not sign you in</h1>
+          <p className="mb-6 text-gray-600 dark:text-slate-300">
+            The sign-in was cancelled, or the link has expired. Please try
+            again.
           </p>
         </div>
-      </div>
+        <Link
+          href="/auth/login"
+          className="inline-flex min-h-[44px] items-center rounded-lg bg-emerald-600 px-6 py-2 font-medium text-white hover:bg-emerald-700"
+        >
+          Back to sign in
+        </Link>
+      </CallbackCard>
     );
   }
 
+  return <Working />;
+}
+
+const HEADING = "mb-4 text-2xl font-bold text-gray-900 dark:text-white";
+
+function CallbackCard({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white dark:bg-slate-800 rounded-xl shadow-xl p-8 text-center">
-        <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-6"></div>
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-          Completing Sign In...
-        </h2>
-        <p className="text-gray-600 dark:text-slate-300">
-          Please wait while we set up your account.
-        </p>
+    <main className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-slate-900">
+      <div className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-xl dark:bg-slate-800">
+        {children}
       </div>
-    </div>
+    </main>
+  );
+}
+
+function Working() {
+  return (
+    <CallbackCard>
+      <div
+        aria-hidden="true"
+        className="mx-auto mb-6 h-16 w-16 animate-spin rounded-full border-b-4 border-emerald-600 motion-reduce:animate-none"
+      />
+      <h1 className={HEADING}>Signing you in</h1>
+      <p role="status" className="text-gray-600 dark:text-slate-300">
+        This should only take a moment.
+      </p>
+    </CallbackCard>
   );
 }
 
 export default function AuthCallbackPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-white dark:bg-slate-800 rounded-xl shadow-xl p-8 text-center">
-            <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-6"></div>
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-              Loading...
-            </h2>
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<Working />}>
       <AuthCallbackContent />
     </Suspense>
   );

@@ -259,3 +259,60 @@ describe("Profile — the fabrication is gone from source", () => {
     expect(source).toContain('method: "PATCH"');
   });
 });
+
+describe("Profile: what it does not know", () => {
+  it("shows no plan and offers a retry when the profile fails", async () => {
+    serve();
+    server.use(rest.get(PROFILE, (_req, res, ctx) => res(ctx.status(500))));
+    render(<ProfilePage />);
+
+    expect(
+      await screen.findByText("Your profile is unavailable"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Personal Information")).not.toBeInTheDocument();
+    expect(screen.queryByText("Free")).not.toBeInTheDocument();
+
+    serve();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Ada Lovelace" }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not call failed activity and achievements empty", async () => {
+    serve();
+    server.use(
+      rest.get(ACTIVITY, (_req, res, ctx) => res(ctx.status(500))),
+      rest.get(ACHIEVEMENTS, (_req, res, ctx) => res(ctx.status(500))),
+    );
+    render(<ProfilePage />);
+
+    expect(
+      await screen.findByText("We could not load your activity."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("We could not load your achievements."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No achievements yet.")).not.toBeInTheDocument();
+  });
+
+  it("does not call a subscriber with an unnamed plan Free", async () => {
+    serve({
+      profile: {
+        full_name: "Ada Lovelace",
+        email: "ada@example.org",
+        subscription: { stripe_price_id: "price_x" },
+      },
+    });
+    render(<ProfilePage />);
+    expect((await screen.findAllByText(/Paid plan/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Free")).not.toBeInTheDocument();
+  });
+
+  it("shows no success rate before there is a dispute", async () => {
+    serve({ stats: { creditScore: 688, totalDisputes: 0, successRate: 0 } });
+    render(<ProfilePage />);
+    await screen.findByText("688");
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
+  });
+});

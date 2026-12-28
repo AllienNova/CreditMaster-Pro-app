@@ -1,54 +1,20 @@
 /**
- * Admin Settings API
+ * Admin settings: not available.
  *
- * Manages platform settings.
- * SECURITY: Requires admin authentication
+ * This route kept its values in process memory, merged any posted body into
+ * them and answered success, while nothing in the platform read them (SF-26).
+ * An admin could switch on maintenance mode and leave the site open. It
+ * answers 501 until a stored setting exists that something enforces.
  */
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { withRole } from "@/lib/auth/api-guard";
-import type { AuthedUser } from "@/lib/auth/api-guard";
 
-// In production, these would be stored in database or environment
-let settings = {
-  siteName: "Fynvita",
-  supportEmail: "support@Fynvita.pro",
-  maxDisputesPerMonth: 10,
-  aiModelDefault: "gpt-4",
-  maintenanceMode: false,
-  signupsEnabled: true,
-  stripeTestMode: true,
-};
+const notAvailable = async () =>
+  NextResponse.json(
+    { error: "Platform settings cannot be read or changed here yet. Nothing was saved." },
+    { status: 501 },
+  );
 
-export const GET = withRole(
-  "admin",
-  async (_request: NextRequest, _user: AuthedUser) => {
-    return NextResponse.json(settings);
-  },
-);
-
-export const POST = withRole(
-  "admin",
-  async (request: NextRequest, _user: AuthedUser) => {
-    try {
-      const body = await request.json();
-
-      // Validate and update settings
-      settings = {
-        ...settings,
-        ...body,
-      };
-
-      // In production, save to database
-      // await db.settings.update(settings);
-
-      return NextResponse.json({ success: true, settings });
-    } catch (_error) {
-      // Error silently caught
-      return NextResponse.json(
-        { error: "Failed to save settings" },
-        { status: 500 },
-      );
-    }
-  },
-);
+export const GET = withRole("admin", notAvailable);
+export const POST = withRole("admin", notAvailable);

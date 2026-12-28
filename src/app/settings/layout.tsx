@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import Layout from "@/components/Layout";
 import { ReactNode } from "react";
 
 interface SettingsNavItem {
@@ -179,7 +178,7 @@ export default function SettingsLayout({
   const pathname = usePathname();
 
   return (
-    <Layout>
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
       <div className="max-w-7xl mx-auto px-4 py-8">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-8">
           Settings
@@ -208,13 +207,13 @@ export default function SettingsLayout({
             </ul>
           </nav>
           {/* Main Content */}
-          <main className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0">
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-6">
               {children}
             </div>
-          </main>
+          </div>
         </div>
       </div>
-    </Layout>
+    </div>
   );
 }

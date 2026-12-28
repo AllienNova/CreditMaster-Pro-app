@@ -30,14 +30,14 @@ export function LaptopFrame({
             <div className="w-2.5 h-2.5 rounded-full bg-green-500" />
           </div>
           <div className="flex-1 mx-8">
-            <div className="bg-gray-800 rounded-md px-3 py-0.5 text-[9px] text-gray-400 text-center">
+            <div className="on-dark bg-gray-800 rounded-md px-3 py-0.5 text-[9px] text-gray-300 text-center">
               app.fynvita.com
             </div>
           </div>
         </div>
         {/* Screen with glare overlay */}
         <div className="relative">
-          <div className="relative overflow-hidden">{children}</div>
+          <div className="on-light relative overflow-hidden">{children}</div>
           {/* Glass glare */}
           <div
             className="absolute inset-0 pointer-events-none"
@@ -73,7 +73,7 @@ export function PhoneFrame({
       {/* Notch */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-24 h-5 bg-gray-900 rounded-b-xl z-10" />
       {/* Screen — fixed iPhone 15 aspect ratio */}
-      <div className="relative overflow-hidden rounded-[2rem]" style={{ aspectRatio: "9 / 19.5" }}>
+      <div className="on-light relative overflow-hidden rounded-[2rem]" style={{ aspectRatio: "9 / 19.5" }}>
         {children}
         {/* Glass glare */}
         <div
@@ -132,7 +132,7 @@ export function LaptopScreenMockup() {
           </div>
           <span className="text-[10px] font-semibold tracking-tight">Fynvita</span>
         </div>
-        <nav className="space-y-0.5 flex-1">
+        <div className="space-y-0.5 flex-1">
           {[
             { name: "Dashboard", active: true },
             { name: "Credit Health", active: false },
@@ -151,7 +151,7 @@ export function LaptopScreenMockup() {
               {item.name}
             </div>
           ))}
-        </nav>
+        </div>
         <div className="flex items-center gap-1.5 mt-2 pt-2 border-t border-slate-700">
           <div className="w-5 h-5 rounded-full bg-gradient-to-br from-emerald-500 to-blue-500 flex items-center justify-center text-[6px] font-bold">
             AJ
@@ -169,7 +169,7 @@ export function LaptopScreenMockup() {
             <p className="text-[7px] text-gray-500">Monday, April 28</p>
           </div>
           <div className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full text-[7px] font-bold">
-            731 Experian
+            Sample data
           </div>
         </div>
 
@@ -201,7 +201,7 @@ export function LaptopScreenMockup() {
           <div className="bg-white rounded-lg p-2 border border-gray-100">
             <p className="text-[7px] text-gray-500 mb-0.5">AI Actions</p>
             <p className="text-[11px] font-bold text-amber-600">3</p>
-            <p className="text-[6px] text-gray-500">1 dispute ready</p>
+            <p className="text-[6px] text-gray-500">1 letter drafted</p>
           </div>
         </div>
 
@@ -210,7 +210,7 @@ export function LaptopScreenMockup() {
           {/* Chart — 3 cols */}
           <div className="col-span-3 bg-white rounded-lg p-2 border border-gray-100">
             <p className="text-[8px] font-semibold text-gray-900 mb-1">
-              Credit Score — 90 Day Trend
+              Credit score, 90 day trend
             </p>
             <svg viewBox="0 0 260 70" className="w-full">
               <defs>
@@ -249,22 +249,6 @@ export function LaptopScreenMockup() {
                 <text key={m} x={20 + i * 47} y="68" fill="#9ca3af" fontSize="4">{m}</text>
               ))}
             </svg>
-            {/* Bureau chips */}
-            <div className="flex gap-1 mt-1">
-              {[
-                { name: "Experian", score: "728" },
-                { name: "Equifax", score: "735" },
-                { name: "TransUnion", score: "731" },
-              ].map((b) => (
-                <div
-                  key={b.name}
-                  className="bg-gray-50 border border-gray-100 rounded px-1.5 py-0.5 text-center"
-                >
-                  <span className="text-[8px] font-bold text-gray-900">{b.score}</span>
-                  <span className="text-[6px] text-gray-500 ml-0.5">{b.name}</span>
-                </div>
-              ))}
-            </div>
           </div>
 
           {/* Right column — 2 cols */}
@@ -289,9 +273,9 @@ export function LaptopScreenMockup() {
                     <p className="text-[7px] text-gray-800 truncate">{rec.text}</p>
                     <p className="text-[6px] text-emerald-700">{rec.impact}</p>
                   </div>
-                  <button className="bg-emerald-500 text-white text-[5px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0">
-                    Apply
-                  </button>
+                  <span className="bg-emerald-700 text-white text-[5px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0">
+                    View
+                  </span>
                 </div>
               ))}
             </div>

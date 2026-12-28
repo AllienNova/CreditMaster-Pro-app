@@ -1,203 +1,126 @@
+/**
+ * Where Stripe Checkout returns. Arriving here proves nothing: anyone can open
+ * the URL, and Stripe's webhook, which sets the plan, can land a little later.
+ * So the page reads the plan on the account and reports that.
+ */
+
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  EmptyPanel,
+  ErrorPanel,
+  LoadingPanel,
+  PageHeader,
+  SECONDARY_BUTTON_CLASS,
+} from "@/components/credit/ScreenParts";
 
-function PaymentSuccessContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [countdown, setCountdown] = useState(5);
+type State =
+  | { status: "checking" }
+  | { status: "waiting" }
+  | { status: "error" }
+  | { status: "active"; planName: string };
 
-  useEffect(() => {
-    // Redirect to dashboard after 5 seconds
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          router.push("/dashboard");
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+const CHECKS = 5;
+const CHECK_INTERVAL_MS = 2000;
 
-    return () => clearInterval(timer);
-  }, [router]);
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-blue-50 flex items-center justify-center p-4">
-      <div className="max-w-2xl w-full">
-        {/* Success Card */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-xl p-8 md:p-12 text-center">
-          {/* Success Icon */}
-          <div className="flex justify-center mb-6">
-            <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center">
-              <svg
-                className="w-12 h-12 text-green-600"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
-            </div>
-          </div>
-
-          {/* Success Message */}
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
-            Payment Successful!
-          </h1>
-          <p className="text-lg text-gray-600 dark:text-slate-300 mb-8">
-            Thank you for subscribing to Fynvita. Your account has been
-            activated and you now have full access to all features.
-          </p>
-
-          {/* What's Next */}
-          <div className="bg-gradient-to-r from-blue-50 to-blue-50 rounded-xl p-6 mb-8 text-left">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-              What's Next?
-            </h2>
-            <ul className="space-y-3">
-              <li className="flex items-start gap-3">
-                <svg
-                  className="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-white">
-                    Upload Your Credit Report
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-slate-300">
-                    Start by uploading your credit report for AI analysis
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <svg
-                  className="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-white">
-                    Generate Dispute Letters
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-slate-300">
-                    Use AI to create professional dispute letters
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <svg
-                  className="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-white">
-                    Track Your Progress
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-slate-300">
-                    Monitor dispute status and credit score improvements
-                  </p>
-                </div>
-              </li>
-            </ul>
-          </div>
-
-          {/* Auto Redirect */}
-          <p className="text-sm text-gray-500 dark:text-slate-400 mb-6">
-            Redirecting to dashboard in{" "}
-            <span className="font-bold text-blue-600">{countdown}</span>{" "}
-            seconds...
-          </p>
-
-          {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link
-              href="/dashboard"
-              className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-lg hover:shadow-xl transition-all duration-200"
-            >
-              Go to Dashboard
-            </Link>
-            <Link
-              href="/ai-tools"
-              className="px-8 py-3 bg-white hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 text-blue-600 font-semibold rounded-lg border-2 border-blue-600 transition-all duration-200"
-            >
-              Explore AI Tools
-            </Link>
-          </div>
-        </div>
-
-        {/* Additional Info */}
-        <div className="mt-8 text-center text-sm text-gray-600 dark:text-slate-300">
-          <p>
-            Need help? Visit our{" "}
-            <Link
-              href="/help/contact"
-              className="text-blue-600 hover:text-blue-700 font-medium"
-            >
-              Support Center
-            </Link>{" "}
-            or email us at{" "}
-            <a
-              href="mailto:support@fynvita.com"
-              className="text-blue-600 hover:text-blue-700 font-medium"
-            >
-              support@fynvita.com
-            </a>
-          </p>
-        </div>
-      </div>
-    </div>
-  );
+interface BillingBody {
+  plans?: Array<{ id: string; name: string }>;
+  subscription?: { planId?: string };
 }
 
-// Wrap in Suspense to handle useSearchParams during static generation
-export default function PaymentSuccessPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-blue-50 flex items-center justify-center p-4">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-            <p className="text-gray-600 dark:text-slate-300">Loading...</p>
-          </div>
-        </div>
+/** The paid plan on the account, or null while it is still the Free plan. */
+async function fetchPaidPlan(): Promise<string | null> {
+  const response = await fetch("/api/payment/billing");
+  if (!response.ok) throw new Error(`Status ${response.status}`);
+  const { plans = [], subscription } = (await response.json()) as BillingBody;
+  if (!subscription?.planId) throw new Error("No subscription in the response");
+  if (subscription.planId === "free") return null;
+  return plans.find((plan) => plan.id === subscription.planId)?.name ?? "paid";
+}
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
+
+function usePlanConfirmation() {
+  const [state, setState] = useState<State>({ status: "checking" });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      setState({ status: "checking" });
+      try {
+        for (let n = 0; n < CHECKS && active; n += 1) {
+          if (n > 0) await pause();
+          if (!active) return;
+          const planName = await fetchPaidPlan();
+          if (planName && active) return setState({ status: "active", planName });
+        }
+        if (active) setState({ status: "waiting" });
+      } catch {
+        if (active) setState({ status: "error" });
       }
-    >
-      <PaymentSuccessContent />
-    </Suspense>
+    };
+    void check();
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  return { state, retry };
+}
+
+export default function PaymentSuccessPage() {
+  const { state, retry } = usePlanConfirmation();
+
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      <PageHeader title="Your plan" />
+      {state.status === "checking" && <LoadingPanel label="Checking your plan..." />}
+      {state.status === "error" && (
+        <ErrorPanel
+          message="We could not check your plan. This does not affect your payment."
+          onRetry={retry}
+        />
+      )}
+      {state.status === "waiting" && (
+        <div role="status">
+          <EmptyPanel
+            title="Your new plan is not showing yet"
+            actions={[
+              { href: "/billing", label: "Go to billing" },
+              { href: "/help/contact", label: "Contact support" },
+            ]}
+          >
+            If you just paid, the update from our payment provider can take a few minutes. You do
+            not need to pay again.
+          </EmptyPanel>
+          <button type="button" onClick={retry} className={`mt-4 ${SECONDARY_BUTTON_CLASS}`}>
+            Check again
+          </button>
+        </div>
+      )}
+      {state.status === "active" && (
+        <div role="status">
+          <EmptyPanel
+            title={`You are on the ${state.planName} plan`}
+            actions={[
+              { href: "/dashboard", label: "Go to dashboard" },
+              { href: "/billing", label: "See plan and invoices" },
+            ]}
+          >
+            Your plan is active. You can change or cancel it from billing.
+          </EmptyPanel>
+        </div>
+      )}
+      <p className="mt-6 text-sm text-gray-600 dark:text-slate-300">
+        Something wrong?{" "}
+        <Link href="/help/contact" className="font-medium text-emerald-700 underline">
+          Contact support
+        </Link>
+      </p>
+    </div>
   );
 }

@@ -5,8 +5,8 @@ import { useId, useState } from "react";
 /**
  * Hero "what if" console. One input (an extra card payment) and the numbers it
  * moves across credit, cash flow and debt — the product's core idea, shown
- * rather than claimed. Everything here is a labelled sample account; the score
- * figure is a range estimate, never a promise.
+ * rather than claimed. Everything here is a labelled sample account. No score
+ * figure: nobody can say how many points a payment is worth.
  */
 
 const BALANCE = 2310;
@@ -21,10 +21,6 @@ const fmt = (n: number) =>
 export function computeWhatIf(extra: number) {
   const paid = Math.min(extra, BALANCE);
   const utilization = Math.round(((BALANCE - paid) / LIMIT) * 100);
-  const startUtil = Math.round((BALANCE / LIMIT) * 100);
-  const drop = startUtil - utilization;
-  const scoreLow = drop === 0 ? 0 : Math.max(1, Math.round(drop * 0.4));
-  const scoreHigh = drop === 0 ? 0 : Math.round(drop * 0.9) + 2;
   const surplusLeft = SURPLUS - extra;
   const monthsSooner = Math.min(BASE_PAYOFF_MONTHS - 1, Math.round(extra / 210));
   const interestSaved = Math.round(paid * 0.24 * 0.75);
@@ -34,13 +30,11 @@ export function computeWhatIf(extra: number) {
     note = "Your card sits at 23% utilization. Drag the slider to see what an extra payment changes.";
   } else if (surplusLeft < EMERGENCY_TARGET) {
     note = `That leaves ${fmt(surplusLeft)} this month, below your ${fmt(EMERGENCY_TARGET)} emergency target. I'd stop at ${fmt(SURPLUS - EMERGENCY_TARGET)}.`;
-  } else if (utilization < 10) {
-    note = `Under 10% utilization — usually the band that helps a score most. You still keep ${fmt(surplusLeft)}.`;
   } else {
     note = `Every $100 trims about one point of utilization. ${fmt(Math.max(0, BALANCE - LIMIT * 0.09) - paid)} more gets you under 10%.`;
   }
 
-  return { utilization, scoreLow, scoreHigh, surplusLeft, monthsSooner, interestSaved, note };
+  return { utilization, balanceLeft: BALANCE - paid, surplusLeft, monthsSooner, interestSaved, note };
 }
 
 export default function WhatIfConsole() {
@@ -82,10 +76,10 @@ export default function WhatIfConsole() {
       <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-gray-200 dark:bg-slate-700" aria-live="polite">
         <Readout label="Card utilization" value={`${r.utilization}%`} sub={`from 23% · ${fmt(LIMIT)} limit`} good={r.utilization < 23} />
         <Readout
-          label="Score, next report"
-          value={r.scoreHigh === 0 ? "—" : `+${r.scoreLow} to +${r.scoreHigh}`}
-          sub="estimate, not a promise"
-          good={r.scoreHigh > 0}
+          label="Card balance"
+          value={fmt(r.balanceLeft)}
+          sub={`from ${fmt(BALANCE)}`}
+          good={r.balanceLeft < BALANCE}
         />
         <Readout label="Left over this month" value={fmt(r.surplusLeft)} sub={`emergency target ${fmt(EMERGENCY_TARGET)}`} warn={tight} />
         <Readout

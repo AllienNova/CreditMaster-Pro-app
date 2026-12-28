@@ -4,12 +4,12 @@
  */
 
 const MOMENTS = [
-  { month: "Jan", area: "Student loans", title: "Recertify on time", body: "A reminder to recertify income-driven repayment, with the payment it should come out at." },
+  { month: "Jan", area: "Student loans", title: "Recertify on time", body: "A reminder to recertify income-driven repayment, with an estimate of the payment from the income you enter." },
   { month: "Feb", area: "Taxes", title: "Documents in one place", body: "Keep W-2s and 1099s in the vault. The deduction tracker adds up what you log." },
-  { month: "Apr", area: "Credit", title: "A score dip, explained", body: "An alert names the new inquiry behind a drop, and drafts a letter if it isn't yours." },
-  { month: "Jun", area: "Cash flow", title: "Mid-year reset", body: "Three subscriptions you stopped using, a bill worth negotiating, and a script to do it." },
-  { month: "Sep", area: "Investing", title: "Rebalance with reasons", body: "Your portfolio drifted to 38% tech. See the trade-off before you place an order." },
-  { month: "Dec", area: "Taxes", title: "Harvest before year-end", body: "Losses that could offset this year's gains, and how much to set aside." },
+  { month: "Apr", area: "Credit", title: "Check your report", body: "Read your report, look for an inquiry you don't recognise, and draft a letter if it isn't yours." },
+  { month: "Jun", area: "Cash flow", title: "Mid-year reset", body: "Look for subscriptions you stopped using and bills worth negotiating, with a script to do it." },
+  { month: "Sep", area: "Investing", title: "Rebalance with reasons", body: "See where your portfolio has drifted from your target, and what a change would trade off." },
+  { month: "Dec", area: "Taxes", title: "Harvest before year-end", body: "Find losses that could offset this year's gains, and estimate what to set aside." },
 ];
 
 export default function YearWithFynvita() {

@@ -80,9 +80,9 @@ export default function PrivacyPolicyPage() {
 
           {/* Table of Contents */}
           <div className="mb-8 p-6 bg-gray-50 dark:bg-slate-700/50 rounded-lg">
-            <h3 className="font-bold text-gray-900 dark:text-white mb-3">
+            <h2 className="font-bold text-gray-900 dark:text-white mb-3">
               Table of Contents
-            </h3>
+            </h2>
             <ol className="list-decimal list-inside space-y-2 text-sm text-gray-700 dark:text-slate-300">
               <li>
                 <a
@@ -305,7 +305,7 @@ export default function PrivacyPolicyPage() {
             </h3>
             <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-slate-300 ml-4 mb-4">
               <li>Send transactional emails (account updates, receipts)</li>
-              <li>Provide credit monitoring alerts</li>
+              <li>Send alerts about your account</li>
               <li>Send marketing communications (with your consent)</li>
               <li>Respond to customer support inquiries</li>
             </ul>
@@ -590,9 +590,9 @@ export default function PrivacyPolicyPage() {
 
             <div className="space-y-4">
               <div className="bg-gray-50 dark:bg-slate-700/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
+                <h3 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
                   Stripe (Payment Processing)
-                </h4>
+                </h3>
                 <p className="text-sm text-gray-600 dark:text-slate-400 mb-2">
                   Handles all payment and subscription processing. We never
                   store your full credit card number.
@@ -601,16 +601,16 @@ export default function PrivacyPolicyPage() {
                   href="https://stripe.com/privacy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-sm text-emerald-600 dark:text-emerald-400 underline"
                 >
                   Stripe Privacy Policy
                 </a>
               </div>
 
               <div className="bg-gray-50 dark:bg-slate-700/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
+                <h3 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
                   Supabase (Database & Authentication)
-                </h4>
+                </h3>
                 <p className="text-sm text-gray-600 dark:text-slate-400 mb-2">
                   Provides secure database hosting and user authentication
                   services.
@@ -619,16 +619,16 @@ export default function PrivacyPolicyPage() {
                   href="https://supabase.com/privacy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-sm text-emerald-600 dark:text-emerald-400 underline"
                 >
                   Supabase Privacy Policy
                 </a>
               </div>
 
               <div className="bg-gray-50 dark:bg-slate-700/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
+                <h3 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
                   Amazon Web Services (Cloud Infrastructure)
-                </h4>
+                </h3>
                 <p className="text-sm text-gray-600 dark:text-slate-400 mb-2">
                   Provides secure cloud storage for documents and files.
                 </p>
@@ -636,16 +636,16 @@ export default function PrivacyPolicyPage() {
                   href="https://aws.amazon.com/privacy/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-sm text-emerald-600 dark:text-emerald-400 underline"
                 >
                   AWS Privacy Policy
                 </a>
               </div>
 
               <div className="bg-gray-50 dark:bg-slate-700/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
+                <h3 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
                   AIML API (AI Model Access)
-                </h4>
+                </h3>
                 <p className="text-sm text-gray-600 dark:text-slate-400 mb-2">
                   Provides access to AI models for credit analysis and
                   recommendations. Queries are processed but not stored by the
@@ -655,16 +655,16 @@ export default function PrivacyPolicyPage() {
                   href="https://aimlapi.com/privacy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-sm text-emerald-600 dark:text-emerald-400 underline"
                 >
                   AIML API Privacy Policy
                 </a>
               </div>
 
               <div className="bg-gray-50 dark:bg-slate-700/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
+                <h3 className="font-semibold text-gray-800 dark:text-slate-200 mb-2">
                   Plaid (Financial Account Connections)
-                </h4>
+                </h3>
                 <p className="text-sm text-gray-600 dark:text-slate-400 mb-2">
                   Enables secure connections to your financial accounts. Your
                   bank credentials are never shared with us.
@@ -673,7 +673,7 @@ export default function PrivacyPolicyPage() {
                   href="https://plaid.com/legal/#end-user-privacy-policy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-sm text-emerald-600 dark:text-emerald-400 underline"
                 >
                   Plaid Privacy Policy
                 </a>
@@ -758,7 +758,7 @@ export default function PrivacyPolicyPage() {
               please contact us at{" "}
               <a
                 href="mailto:privacy@fynvita.com"
-                className="text-emerald-600 dark:text-emerald-400 hover:underline"
+                className="text-emerald-600 dark:text-emerald-400 underline"
               >
                 privacy@fynvita.com
               </a>
@@ -812,7 +812,7 @@ export default function PrivacyPolicyPage() {
                 <strong>Email:</strong>{" "}
                 <a
                   href="mailto:privacy@fynvita.com"
-                  className="text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-emerald-600 dark:text-emerald-400 underline"
                 >
                   privacy@fynvita.com
                 </a>
@@ -821,7 +821,7 @@ export default function PrivacyPolicyPage() {
                 <strong>General Inquiries:</strong>{" "}
                 <a
                   href="mailto:support@fynvita.com"
-                  className="text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-emerald-600 dark:text-emerald-400 underline"
                 >
                   support@fynvita.com
                 </a>

@@ -7,8 +7,8 @@ import { useState } from "react";
  * "Everything is connected" — every product area, the real tools inside it,
  * and which other areas it feeds. Replaces the old icon-card grid: instead of
  * six generic tiles, a visitor sees the actual breadth of the app and why it
- * lives in one place. Tool lists mirror shipped routes; keep them in sync with
- * docs/launch/marketing-claims-checklist.md.
+ * lives in one place. Tool lists name only what works today: bureau
+ * pulls, live trading and dark-web monitoring are switched off.
  */
 
 type AreaKey = "credit" | "cash" | "debt" | "invest" | "loans" | "tax" | "protect";
@@ -28,21 +28,20 @@ const AREAS: Area[] = [
     key: "credit",
     name: "Credit",
     short: "Credit",
-    line: "Monitor all three bureaus, understand every factor, and fix what's wrong.",
+    line: "Read your report, understand what is on it, and dispute what's wrong.",
     href: "/credit",
     tools: [
-      "Experian, Equifax & TransUnion monitoring and alerts",
-      "Score factors, history and a score simulator",
+      "Score factors and history",
       "AI-drafted dispute letters with status tracking",
-      "Goodwill, pay-for-delete and inquiry letters",
+      "Goodwill, pay-for-delete and inquiry letters you send yourself",
       "Utilization, credit-age and credit-mix plans",
       "Secured card, builder loan and authorized-user guides",
-      "Credit report upload and analysis",
+      "Credit factor explanations",
     ],
     links: {
       debt: "Paying down cards lowers utilization",
       cash: "Payment dates are planned around your paydays",
-      protect: "New accounts and inquiries trigger fraud checks",
+      protect: "An account you don't recognise can be a sign of fraud",
     },
   },
   {
@@ -79,7 +78,7 @@ const AREAS: Area[] = [
       "Consolidation options from the marketplace",
     ],
     links: {
-      credit: "Lower balances raise your score",
+      credit: "Lower card balances can help your score",
       cash: "Extra payments come from your surplus",
     },
   },
@@ -87,7 +86,7 @@ const AREAS: Area[] = [
     key: "invest",
     name: "Investing",
     short: "Investing",
-    line: "Research, practice and trade with an AI that explains the risk.",
+    line: "Research and practice with an AI that explains the risk.",
     href: "/invest",
     tools: [
       "Holdings, performance and dividends",
@@ -95,7 +94,6 @@ const AREAS: Area[] = [
       "Per-symbol AI research, watchlists and signals",
       "Crypto tracking",
       "Paper trading, strategies, backtests and a journal",
-      "Live trades and fractional shares through a brokerage partner",
     ],
     links: {
       tax: "Sales create gains to plan for",
@@ -145,14 +143,13 @@ const AREAS: Area[] = [
     line: "Catch identity problems early and know exactly what to do.",
     href: "/features",
     tools: [
-      "Dark-web and identity monitoring",
       "Step-by-step identity-theft recovery plan",
       "Credit freeze help for all three bureaus",
       "Two-step sign-in and Face ID app lock",
       "Export or delete your data any time",
     ],
     links: {
-      credit: "Fraud shows up on your reports first",
+      credit: "Fraud can show up on your credit reports",
     },
   },
 ];
@@ -201,7 +198,7 @@ export default function AreaExplorer() {
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16">
       {/* Map */}
-      <div className="relative mx-auto aspect-square w-full max-w-[520px]" aria-hidden="false">
+      <div className="relative mx-auto aspect-square w-full max-w-[520px]">
         {PAIRS.map(([a, b]) => {
           const on = a === active || b === active;
           return (
@@ -260,7 +257,7 @@ export default function AreaExplorer() {
       {/* Detail */}
       <div aria-live="polite" className="min-w-0">
         <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-          {area.tools.length} of {totalTools}+ tools
+          {area.tools.length} of {totalTools} tools
         </p>
         <h3 className="mt-2 text-xl font-bold tracking-tight text-gray-900 dark:text-white">{area.name}</h3>
         <p className="mt-2 text-base text-gray-600 dark:text-slate-300">{area.line}</p>
@@ -298,7 +295,7 @@ export default function AreaExplorer() {
           href={area.href}
           className="mt-6 inline-flex items-center gap-1 font-semibold text-gray-900 underline decoration-emerald-500 decoration-2 underline-offset-4 hover:text-emerald-700 dark:text-white"
         >
-          Explore {area.name.toLowerCase()} <span aria-hidden="true">→</span>
+          Explore {area.name.toLowerCase()}
         </Link>
       </div>
     </div>

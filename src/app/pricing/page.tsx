@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react";
 import Link from "next/link";
+import Header from "@/components/ui/Header";
 import Footer from "@/components/ui/Footer";
 import {
   pricingTiers,
@@ -9,8 +10,69 @@ import {
   comparisonFeatures,
   COMING_SOON_PLANS,
   PLAN_NOTES,
-  competitorComparison,
 } from "@/lib/pricing";
+import { CREDIT_COSTS } from "@/lib/credits/credit-costs";
+
+const TOOLS_ON_EVERY_PLAN = [
+  {
+    title: "Credit and AI coach",
+    items: [
+      "AI chat",
+      "Dispute, goodwill and pay-for-delete letter drafts",
+      "Dispute tracking",
+      "Credit builder plans",
+    ],
+  },
+  {
+    title: "Money",
+    items: [
+      "Read-only bank linking",
+      "Budgets, bills, goals and cash flow",
+      "Debt payoff plans",
+      "Bill negotiation scripts",
+    ],
+  },
+  {
+    title: "Investing, loans and tax",
+    items: [
+      "Portfolio view and watchlist",
+      "Paper trading and backtests",
+      "Student loan tools",
+      "Tax estimates, payment dates and documents",
+    ],
+  },
+];
+
+const QUESTIONS = [
+  {
+    q: "What are AI credits?",
+    a: `AI features use credits. A coach message uses ${CREDIT_COSTS.chat_message} and a dispute letter ${CREDIT_COSTS.dispute_letter_single}. Your plan's credits reset every month, and you can top up with a credit pack.`,
+  },
+  {
+    q: "Can Fynvita get my credit report or score?",
+    a: "Not yet. Fynvita cannot pull a report or score from a credit bureau on any plan. You can get your reports free at annualcreditreport.com.",
+  },
+  {
+    q: "Do you dispute items for me?",
+    a: "No. Fynvita is a self-service tool, not a credit repair organization. It helps you draft letters that you review and send yourself. Results vary, and accurate, current information cannot be removed from your report.",
+  },
+  {
+    q: "Is there a free trial?",
+    a: "There is a Free plan with 500 AI credits a month, so you can try the tools before paying. Paid plans are billed when you subscribe and can be cancelled anytime.",
+  },
+  {
+    q: "Can I switch plans later?",
+    a: "Yes. You can change or cancel your plan from Billing. If you cancel, you keep access until the end of the billing period.",
+  },
+  {
+    q: "Is my financial data secure?",
+    a: "Your data is encrypted in transit and at rest, and bank connections are read-only. We do not sell your personal information. You can export or delete your data from Settings.",
+  },
+  {
+    q: "How do Family plans work?",
+    a: "Family Duo is priced for 2 people, Family for 3 and Family Plus for 5. Adding members is not available yet, so today these plans give one account a larger credit allowance.",
+  },
+];
 
 export default function PricingPage() {
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">(
@@ -19,62 +81,9 @@ export default function PricingPage() {
   const [showComparison, setShowComparison] = useState(false);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white via-gray-50 to-emerald-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
-      {/* Navigation */}
-      <nav className="fixed top-0 w-full z-50 bg-white dark:bg-slate-900/90 backdrop-blur-xl border-b border-gray-200 dark:border-slate-700/50">
-        <div className="max-w-[1200px] mx-auto px-6">
-          <div className="flex justify-between items-center h-14">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-md bg-emerald-700 flex items-center justify-center">
-                <span className="text-white font-bold text-sm">F</span>
-              </div>
-              <span className="text-lg font-semibold text-gray-900 dark:text-white tracking-tight">
-                Fynvita
-              </span>
-            </Link>
-            <div className="hidden md:flex items-center gap-8">
-              <Link
-                href="/credit"
-                className="text-sm text-gray-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
-              >
-                Credit Health
-              </Link>
-              <Link
-                href="/financial-hub"
-                className="text-sm text-gray-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
-              >
-                Financial Wellness
-              </Link>
-              <Link
-                href="/invest"
-                className="text-sm text-gray-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
-              >
-                Investment Intelligence
-              </Link>
-              <Link
-                href="/pricing"
-                className="text-sm text-gray-900 dark:text-white font-semibold"
-              >
-                Pricing
-              </Link>
-            </div>
-            <div className="flex items-center gap-4">
-              <Link
-                href="/auth/login"
-                className="text-sm text-gray-700 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white transition-colors"
-              >
-                Sign In
-              </Link>
-              <Link
-                href="/auth/signup"
-                className="text-sm font-semibold bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-lg transition-colors"
-              >
-                Get Started
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
+    <div className="min-h-screen bg-white dark:bg-slate-900">
+      <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="pt-32 pb-12">
@@ -94,13 +103,14 @@ export default function PricingPage() {
           </p>
           <p className="text-base text-emerald-700 dark:text-emerald-400 font-semibold mb-8">
             Start free, upgrade when you&apos;re ready. Every plan includes every
-            tool — plans differ in monthly AI credits.
+            tool. Plans differ in monthly AI credits.
           </p>
 
           {/* Billing Toggle */}
           <div className="flex items-center justify-center gap-4 mb-4">
             <button
               type="button"
+              aria-pressed={billingCycle === "monthly"}
               onClick={() => setBillingCycle("monthly")}
               className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
                 billingCycle === "monthly"
@@ -112,6 +122,7 @@ export default function PricingPage() {
             </button>
             <button
               type="button"
+              aria-pressed={billingCycle === "annual"}
               onClick={() => setBillingCycle("annual")}
               className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
                 billingCycle === "annual"
@@ -126,17 +137,20 @@ export default function PricingPage() {
             </button>
           </div>
           <p className="text-sm text-gray-600 dark:text-slate-400">
-            <strong className="text-emerald-700 dark:text-emerald-400">
-              Start free
-            </strong>{" "}
-            — upgrade or cancel anytime.
+            Start free. Upgrade or cancel anytime.
           </p>
         </div>
       </section>
 
       {/* Pricing Cards */}
-      <section className="py-12">
+      <section className="py-12" aria-labelledby="plans">
         <div className="max-w-[1440px] mx-auto px-6">
+          <h2
+            id="plans"
+            className="mb-6 text-xl font-bold text-gray-900 sm:text-2xl dark:text-white"
+          >
+            Plans
+          </h2>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             {pricingTiers.map((tier) => {
               const displayPrice =
@@ -151,7 +165,7 @@ export default function PricingPage() {
                   key={tier.id}
                   className={`relative rounded-xl p-6 flex flex-col min-w-0 ${
                     isPopular
-                      ? "bg-gray-900 text-white shadow-xl ring-2 ring-emerald-500"
+                      ? "on-dark bg-gray-900 text-white shadow-xl ring-2 ring-emerald-500"
                       : "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 shadow-sm"
                   }`}
                 >
@@ -276,8 +290,11 @@ export default function PricingPage() {
 
           <div className="mt-10 max-w-3xl mx-auto grid gap-2 text-sm text-gray-700 dark:text-slate-300">
             <p>{PLAN_NOTES.credits}</p>
-            <p>{PLAN_NOTES.bureaus}</p>
-            <p>{PLAN_NOTES.family}</p>
+            <p>
+              Not available on any plan yet: credit bureau scores and reports,
+              dark-web monitoring, live brokerage trading and adding family
+              members. Please do not choose a paid plan for these.
+            </p>
             <p>
               Paid plans are billed when you subscribe; cancel anytime and keep
               access until the end of the billing period.
@@ -286,66 +303,29 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Everything included */}
-      <section className="py-20 bg-gray-900 text-white">
-        <div className="max-w-[1100px] mx-auto px-6">
-          <div className="text-center mb-12">
-            <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight mb-4">
-              Everything included.
-            </h2>
-            <p className="text-base sm:text-md text-slate-300 max-w-2xl mx-auto">
-              Every plan includes every tool. Plans differ only in monthly AI
-              credits and number of members.
-            </p>
-          </div>
-          <div className="grid md:grid-cols-3 gap-6">
-            {[
-              {
-                title: "Credit & AI coach",
-                items: [
-                  "Experian, Equifax & TransUnion monitoring",
-                  "AI dispute, goodwill & pay-for-delete letters",
-                  "AI chat and financial coach",
-                  "Identity & dark-web monitoring",
-                ],
-              },
-              {
-                title: "Money",
-                items: [
-                  "Bank linking with Plaid",
-                  "Budgets, bills, goals & cash flow",
-                  "Debt payoff plans & bill negotiation scripts",
-                  "Family dashboard & shared goals",
-                ],
-              },
-              {
-                title: "Invest, loans & tax",
-                items: [
-                  "Live brokerage trading & fractional shares",
-                  "Paper trading, backtests & AI signals",
-                  "Student loan agent (PSLF & IDR)",
-                  "Tax calendar & documents",
-                ],
-              },
-            ].map((col) => (
-              <div
-                key={col.title}
-                className="rounded-xl bg-white/5 border border-white/10 p-6"
-              >
-                <h3 className="text-lg font-bold text-emerald-400 mb-4">
-                  {col.title}
+      {/* Tools on every plan */}
+      <section className="on-dark bg-gray-900 py-16 text-white">
+        <div className="mx-auto max-w-[1100px] px-6">
+          <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+            Tools on every plan
+          </h2>
+          <p className="mt-2 max-w-2xl text-slate-300">
+            Plans differ in monthly AI credits, not in tools.
+          </p>
+          <div className="mt-8 grid gap-8 md:grid-cols-3">
+            {TOOLS_ON_EVERY_PLAN.map((group) => (
+              <div key={group.title}>
+                <h3 className="text-lg font-semibold text-white">
+                  {group.title}
                 </h3>
-                <ul className="space-y-2 text-slate-200 text-sm">
-                  {col.items.map((item) => (
+                <ul className="mt-3 space-y-2 text-sm text-slate-200">
+                  {group.items.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                 </ul>
               </div>
             ))}
           </div>
-          <p className="mt-8 text-center text-slate-300 text-sm">
-            Plus the AI financial coach on web, iOS and Android.
-          </p>
         </div>
       </section>
 
@@ -396,6 +376,7 @@ export default function PricingPage() {
           <div className="text-center mb-12">
             <button
               type="button"
+              aria-expanded={showComparison}
               onClick={() => setShowComparison(!showComparison)}
               className="inline-flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-semibold hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors"
             >
@@ -417,29 +398,34 @@ export default function PricingPage() {
           </div>
 
           {showComparison && (
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              role="region"
+              aria-label="Plan comparison"
+              tabIndex={0}
+            >
               <table className="w-full bg-white dark:bg-slate-900 rounded-xl overflow-hidden shadow-sm border border-gray-200 dark:border-slate-700">
                 <thead>
                   <tr className="bg-gray-100 dark:bg-slate-800">
-                    <th className="text-left py-4 px-6 font-medium text-gray-700 dark:text-slate-300 text-sm">
+                    <th scope="col" className="text-left py-4 px-6 font-medium text-gray-700 dark:text-slate-300 text-sm">
                       Feature
                     </th>
-                    <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
+                    <th scope="col" className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
                       Free
                     </th>
-                    <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
+                    <th scope="col" className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
                       Standard
                     </th>
-                    <th className="text-center py-4 px-4 font-bold text-emerald-700 dark:text-emerald-400">
+                    <th scope="col" className="text-center py-4 px-4 font-bold text-emerald-700 dark:text-emerald-400">
                       Pro
                     </th>
-                    <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
+                    <th scope="col" className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
                       Family Duo
                     </th>
-                    <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
+                    <th scope="col" className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
                       Family
                     </th>
-                    <th className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
+                    <th scope="col" className="text-center py-4 px-4 font-bold text-gray-900 dark:text-white">
                       Family Plus
                     </th>
                   </tr>
@@ -497,41 +483,12 @@ export default function PricingPage() {
         <div className="max-w-[800px] mx-auto px-6">
           <div className="text-center mb-12">
             <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white tracking-tight mb-4">
-              Frequently asked questions.
+              Common questions
             </h2>
           </div>
 
           <div className="space-y-6">
-            {[
-              {
-                q: "What are AI credits?",
-                a: "AI features — coach messages, dispute letters, credit analysis, trading signals and backtests — use credits. A coach message uses 15, a dispute letter 50. Your plan's credits reset every month, and you can top up with a credit pack anytime.",
-              },
-              {
-                q: "Which credit bureaus do you monitor?",
-                a: "All three: Experian, Equifax and TransUnion, on every plan.",
-              },
-              {
-                q: "Do you dispute items for me?",
-                a: "No. Fynvita is a self-service tool, not a credit repair organization. Our AI helps you draft dispute, goodwill and pay-for-delete letters; you review them and send them yourself. Results vary, and accurate, current information can't be removed from your report.",
-              },
-              {
-                q: "Is there a free trial?",
-                a: "The Free plan is free forever and includes every tool with 500 AI credits a month, so you can try everything before paying. Paid plans are billed when you subscribe and can be cancelled anytime.",
-              },
-              {
-                q: "Can I switch plans later?",
-                a: "Yes. You can change or cancel your plan anytime from Billing. Cancelling keeps your access until the end of the current billing period.",
-              },
-              {
-                q: "Is my financial data secure?",
-                a: "We encrypt your data in transit and at rest, bank connections are read-only through Plaid, and you can export or delete your data anytime. We never sell your personal data or use it for advertising.",
-              },
-              {
-                q: "How do Family plans work?",
-                a: "Invite members from Settings. Each member gets a private dashboard and their own credit monitoring, and you can share goals and see a family dashboard. Family Duo covers 2 people, Family 3 and Family Plus 5.",
-              },
-            ].map((faq, idx) => (
+{QUESTIONS.map((faq, idx) => (
               <div
                 key={idx}
                 className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-slate-700"
@@ -574,6 +531,7 @@ export default function PricingPage() {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );
@@ -627,4 +585,3 @@ function FeatureValue({ value }: { value: boolean | string }) {
   return <span className="text-gray-700 dark:text-slate-200">{value}</span>;
 }
 
-void competitorComparison;

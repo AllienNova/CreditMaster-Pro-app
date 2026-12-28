@@ -9,7 +9,6 @@ describe("Security Headers", () => {
   describe("Content-Type Headers", () => {
     it("API endpoints return application/json", () => {
       const apiEndpoints = [
-        "/api/investments/portfolio-analysis",
         "/api/marketplace/providers",
         "/api/marketplace/products",
         "/api/marketplace/tradelines",
@@ -100,25 +99,6 @@ describe("Response Structure Consistency", () => {
         expect(resp.body).to.have.property("success", true);
         expect(resp.body).to.have.property("data");
         expect(resp.body.data).to.be.an("array");
-      });
-    });
-  });
-
-  it("investment endpoints return valid JSON on GET", () => {
-    const investmentEndpoints = [
-      "/api/investments/portfolio-analysis",
-      "/api/investments/allocation-analysis",
-      "/api/investments/comprehensive-analysis",
-    ];
-
-    investmentEndpoints.forEach((url) => {
-      cy.request(url).then((resp) => {
-        expect(resp.status).to.eq(200);
-        expect(resp.body).to.be.an("object");
-        // Endpoints may return docs ({endpoint, method}) or data ({success, data})
-        const hasDocFormat = "endpoint" in resp.body;
-        const hasDataFormat = "success" in resp.body;
-        expect(hasDocFormat || hasDataFormat).to.be.true;
       });
     });
   });

@@ -17,7 +17,6 @@ const footerColumns = [
       { href: "/features", label: "Features" },
       { href: "/help", label: "Help Center" },
       { href: "/pricing", label: "Pricing" },
-      { href: "/help/faq", label: "FAQ" },
     ],
   },
   {

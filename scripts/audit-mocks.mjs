@@ -178,7 +178,7 @@ const DATA_ACCESS =
   //
   // The gate flagged that route as fabricating while it was querying two
   // tables. Matching the call itself has no such blind spot.
-  /supabase|getServiceRoleClient|getSupabase|\.from\(|prisma|stripe\.|fetch\(|createClient|\w*[Ss]ervice\.\w+\(|await\s+\w+\.(get|list|find|query|fetch)/;
+  /supabase|getServiceRoleClient|getSupabase|\.from\(|prisma|stripe\.|fetch\(|createClient|\w*[Ss]ervice\.\w+\(|await\s+\w+\.(get|list|find|query|fetch)|\bget\w+\(\s*user\.id\b/;
 
 /**
  * A constant data set, not a config value. Two shapes:
@@ -266,6 +266,12 @@ if (process.argv.includes("--self-test")) {
     [`const [a, b] = await Promise.all([\n  creditBuilderService.analyzeCreditAge(id),\n  creditBuilderService.analyzeCreditMix(id),\n]);\nconst UNAVAILABLE = [{ id: "x" }];`,
       false, "a service called inside Promise.all has no await of its own — the first version of this detector called that route a fabrication while it queried two tables"],
   ];
+  CONSTANT_CASES.push(
+    [`const facts = await getAccountFacts(user.id);\nconst UNAVAILABLE = [{ id: "x" }];`,
+      false, "a named reader given the caller's id is data access"],
+    [`const facts = await getAccountFacts();\nconst FACTORS = [{ id: "x" }];`,
+      true, "a reader that is not told who is asking cannot be reading their data"],
+  );
   for (const [src, shouldFlag, why] of CONSTANT_CASES) {
     if (constantFlags(src) === shouldFlag) continue;
     bad++;

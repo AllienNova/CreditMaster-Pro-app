@@ -43,7 +43,8 @@ export default function BackupCodesManagement() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
-  const [remainingCount, setRemainingCount] = useState(0);
+  // null until the count is read, so a failed read is never shown as "none".
+  const [remainingCount, setRemainingCount] = useState<number | null>(null);
   const [showCodes, setShowCodes] = useState(false);
 
   const loadRemainingCount = useCallback(async () => {
@@ -55,7 +56,7 @@ export default function BackupCodesManagement() {
       const res = await authedFetch("/api/auth/backup-codes");
       if (!res.ok) return;
       const { remaining } = await res.json();
-      setRemainingCount(typeof remaining === "number" ? remaining : 0);
+      if (typeof remaining === "number") setRemainingCount(remaining);
     } catch {
       // A failed count is not worth an error banner — the generate button
       // still works, and the count reappears on the next load.
@@ -71,9 +72,12 @@ export default function BackupCodesManagement() {
   const handleGenerateCodes = async () => {
     if (!user) return;
 
-    if (remainingCount > 0) {
+    // An unknown count may hide existing codes, so it asks as well.
+    if (remainingCount !== 0) {
       if (
-        !confirm("This will invalidate your existing backup codes. Continue?")
+        !confirm(
+          "Any backup codes you already have will stop working. Continue?",
+        )
       ) {
         return;
       }
@@ -109,7 +113,7 @@ export default function BackupCodesManagement() {
       setBackupCodes(codes);
       setShowCodes(true);
       setSuccess(
-        "Backup codes generated. Save them now — they cannot be shown again.",
+        "Backup codes generated. Save them now. They cannot be shown again.",
       );
       await loadRemainingCount();
     } catch (err) {
@@ -127,17 +131,22 @@ export default function BackupCodesManagement() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "Fynvita-pro-backup-codes.txt";
+    a.download = "fynvita-backup-codes.txt";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
-  const handleCopyToClipboard = () => {
-    const text = backupCodes.join("\n");
-    navigator.clipboard.writeText(text);
-    setSuccess("Backup codes copied to clipboard!");
+  const handleCopyToClipboard = async () => {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(backupCodes.join("\n"));
+      setSuccess("Backup codes copied.");
+    } catch {
+      setSuccess(null);
+      setError("The codes were not copied. Download or print them instead.");
+    }
   };
 
   const handlePrint = () => {
@@ -216,7 +225,7 @@ export default function BackupCodesManagement() {
             Use backup codes to access your account if you lose your 2FA device
           </p>
         </div>
-        {remainingCount > 0 && (
+        {remainingCount !== null && remainingCount > 0 && (
           <div className="px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
             {remainingCount} codes remaining
           </div>
@@ -224,13 +233,13 @@ export default function BackupCodesManagement() {
       </div>
 
       {error && (
-        <div className="mb-4 p-4 rounded-lg bg-red-50 text-red-800 border border-red-200">
+        <div role="alert" className="mb-4 p-4 rounded-lg bg-red-50 text-red-800 border border-red-200">
           <p className="text-sm">{error}</p>
         </div>
       )}
 
       {success && (
-        <div className="mb-4 p-4 rounded-lg bg-green-50 text-green-800 border border-green-200">
+        <div role="status" className="mb-4 p-4 rounded-lg bg-green-50 text-green-800 border border-green-200">
           <p className="text-sm">{success}</p>
         </div>
       )}
@@ -251,7 +260,11 @@ export default function BackupCodesManagement() {
             </ul>
           </div>
 
-          {remainingCount === 0 ? (
+          {remainingCount === null ? (
+            <p className="text-sm text-gray-600 dark:text-slate-300">
+              We could not check how many backup codes you have left.
+            </p>
+          ) : remainingCount === 0 ? (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
               <p className="text-sm text-yellow-800">
                 You don't have any backup codes. Generate them now to ensure you
@@ -273,7 +286,7 @@ export default function BackupCodesManagement() {
           >
             {loading
               ? "Generating..."
-              : remainingCount > 0
+              : remainingCount
                 ? "Regenerate Backup Codes"
                 : "Generate Backup Codes"}
           </button>

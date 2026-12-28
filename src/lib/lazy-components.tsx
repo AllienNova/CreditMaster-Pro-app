@@ -49,17 +49,6 @@ export const ChatSidebar = dynamic(
 // INVESTMENT COMPONENTS
 // ============================================================================
 
-export const ComprehensiveAnalysisPanel = dynamic(
-  () =>
-    import("@/components/investments/analysis/ComprehensiveAnalysisPanel").then(
-      (mod) => mod.ComprehensiveAnalysisPanel,
-    ),
-  {
-    loading: () => <LoadingSpinner />,
-    ssr: false, // Heavy component with charts
-  },
-);
-
 export const AssetAllocationPanel = dynamic(
   () =>
     import("@/components/investments/allocation/AssetAllocationPanel").then(

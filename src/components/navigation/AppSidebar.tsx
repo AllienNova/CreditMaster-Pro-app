@@ -42,7 +42,8 @@ function activeGroupLabel(pathname: string): string | null {
   let best: { label: string; len: number } | null = null;
   for (const group of PRIMARY_NAV) {
     for (const item of group.items) {
-      const hit = pathname === item.href || pathname.startsWith(`${item.href}/`);
+      const hit =
+        pathname === item.href || pathname.startsWith(`${item.href}/`);
       if (hit && (!best || item.href.length > best.len)) {
         best = { label: group.label, len: item.href.length };
       }
@@ -60,7 +61,8 @@ function currentHref(pathname: string): string | null {
   let best: string | null = null;
   for (const group of PRIMARY_NAV) {
     for (const item of group.items) {
-      const hit = pathname === item.href || pathname.startsWith(`${item.href}/`);
+      const hit =
+        pathname === item.href || pathname.startsWith(`${item.href}/`);
       if (hit && (!best || item.href.length > best.length)) best = item.href;
     }
   }
@@ -97,7 +99,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-600 to-blue-700 font-bold text-white">
             F
           </span>
-          <span className="bg-gradient-to-r from-emerald-600 to-blue-700 bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-emerald-600 to-blue-700 bg-clip-text dark:from-emerald-400 dark:to-blue-400 text-transparent">
             Fynvita
           </span>
         </Link>

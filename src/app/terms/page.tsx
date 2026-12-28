@@ -10,7 +10,7 @@
 
 export default function TermsOfServicePage() {
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-12 px-4 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-gray-50 dark:bg-slate-900 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto bg-white dark:bg-slate-800 rounded-lg shadow-lg p-8 md:p-12">
         <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-4">
           Terms of Service
@@ -38,9 +38,9 @@ export default function TermsOfServicePage() {
 
         {/* Table of Contents */}
         <div className="mb-8 p-6 bg-gray-50 dark:bg-slate-900 rounded-lg">
-          <h3 className="font-bold text-gray-900 dark:text-white mb-3">
+          <h2 className="font-bold text-gray-900 dark:text-white mb-3">
             Table of Contents
-          </h3>
+          </h2>
           <ol className="list-decimal list-inside space-y-2 text-sm text-gray-700 dark:text-slate-200">
             <li>
               <a href="#acceptance" className="hover:text-blue-600">
@@ -493,6 +493,6 @@ export default function TermsOfServicePage() {
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

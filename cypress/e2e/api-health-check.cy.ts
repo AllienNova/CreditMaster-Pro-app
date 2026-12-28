@@ -72,60 +72,7 @@ describe("API Health Check — All Endpoints", () => {
     });
   });
 
-  // ─── Investment Routes ─────────────────────────────────────────
-
-  describe("Investment API", () => {
-    it("GET /api/investments/portfolio-analysis → 200 with endpoint info", () => {
-      cy.request("/api/investments/portfolio-analysis").then((resp) => {
-        expect(resp.status).to.eq(200);
-        expect(resp.body).to.have.property("endpoint");
-        expect(resp.body).to.have.property("features");
-        expect(resp.body.features).to.be.an("array");
-      });
-    });
-
-    it("GET /api/investments/allocation-analysis → 200 with valid JSON", () => {
-      cy.request("/api/investments/allocation-analysis").then((resp) => {
-        expect(resp.status).to.eq(200);
-        expect(resp.body).to.be.an("object");
-        const hasDocFormat = "endpoint" in resp.body;
-        const hasDataFormat = "success" in resp.body;
-        expect(hasDocFormat || hasDataFormat).to.be.true;
-      });
-    });
-
-    it("GET /api/investments/comprehensive-analysis → 200 with valid JSON", () => {
-      cy.request("/api/investments/comprehensive-analysis").then((resp) => {
-        expect(resp.status).to.eq(200);
-        expect(resp.body).to.be.an("object");
-        const hasDocFormat = "endpoint" in resp.body;
-        const hasDataFormat = "success" in resp.body;
-        expect(hasDocFormat || hasDataFormat).to.be.true;
-      });
-    });
-
-    it("POST /api/investments/portfolio-analysis without data → 400 or 401", () => {
-      cy.request({
-        method: "POST",
-        url: "/api/investments/portfolio-analysis",
-        body: {},
-        failOnStatusCode: false,
-      }).then((resp) => {
-        expect(resp.status).to.be.oneOf([400, 401]);
-      });
-    });
-
-    it("POST /api/investments/allocation-analysis without data → 400 or 401", () => {
-      cy.request({
-        method: "POST",
-        url: "/api/investments/allocation-analysis",
-        body: {},
-        failOnStatusCode: false,
-      }).then((resp) => {
-        expect(resp.status).to.be.oneOf([400, 401]);
-      });
-    });
-  });
+  // Investment analysis routes are covered in investment-api.cy.ts.
 
   // ─── Financial Routes ─────────────────────────────────────────
 

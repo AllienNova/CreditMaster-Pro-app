@@ -39,7 +39,6 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 
 interface Profile {
@@ -47,7 +46,11 @@ interface Profile {
   email?: string | null;
   phone?: string | null;
   created_at?: string | null;
-  subscription?: { plan?: string | null; tier?: string | null } | null;
+  subscription?: {
+    plan?: string | null;
+    tier?: string | null;
+    stripe_price_id?: string | null;
+  } | null;
 }
 
 interface Stats {
@@ -123,6 +126,8 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activitiesFailed, setActivitiesFailed] = useState(false);
+  const [achievementsFailed, setAchievementsFailed] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -131,11 +136,13 @@ export default function ProfilePage() {
         ? await r.value.json().catch(() => null)
         : null;
 
-    const [profileRes, activityRes, achievementsRes] = await Promise.allSettled([
-      fetch("/api/profile"),
-      fetch("/api/activity"),
-      fetch("/api/gamification/achievements"),
-    ]);
+    const [profileRes, activityRes, achievementsRes] = await Promise.allSettled(
+      [
+        fetch("/api/profile"),
+        fetch("/api/activity"),
+        fetch("/api/gamification/achievements"),
+      ],
+    );
     const [profileJson, activityJson, achievementsJson] = await Promise.all([
       body(profileRes),
       body(activityRes),
@@ -149,11 +156,11 @@ export default function ProfilePage() {
       setDraft({ full_name: p.full_name ?? "", phone: p.phone ?? "" });
     } else {
       setProfile(null);
-      setError(
-        "We could not load your profile. Nothing here is filled in for you — try again in a moment.",
-      );
+      setError("We could not load your profile.");
     }
 
+    setActivitiesFailed(!Array.isArray(activityJson?.activities));
+    setAchievementsFailed(!Array.isArray(achievementsJson?.data?.achievements));
     setActivities(
       Array.isArray(activityJson?.activities)
         ? (activityJson.activities as Activity[])
@@ -175,6 +182,7 @@ export default function ProfilePage() {
      survived until the next page load and no further. */
   const save = async () => {
     setSaving(true);
+    setError(null);
     try {
       const res = await fetch("/api/profile", {
         method: "PATCH",
@@ -195,37 +203,35 @@ export default function ProfilePage() {
 
   const planLabel =
     profile?.subscription?.plan ?? profile?.subscription?.tier ?? null;
+  // The route returns a Stripe price id, not a plan name. A subscriber must not
+  // read "Free" just because the name is missing.
+  const planText = planLabel ?? (profile?.subscription ? "Paid plan" : "Free");
   const memberSince = formatMonth(profile?.created_at);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
-      <header className="bg-gradient-to-r from-emerald-500 to-blue-500 text-white">
-        <div className="max-w-6xl mx-auto px-4 py-8">
-          <Link
-            href="/dashboard"
-            className="text-emerald-100 hover:text-white text-sm mb-4 inline-block"
-          >
-            ← Back to Dashboard
-          </Link>
+    <div>
+      <header className="rounded-xl bg-emerald-800 text-white">
+        <div className="mx-auto max-w-6xl px-6 py-8">
           <div className="flex items-center gap-6">
-            <div className="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center text-4xl font-bold">
+            <div
+              aria-hidden="true"
+              className="w-24 h-24 shrink-0 rounded-full bg-emerald-900 flex items-center justify-center text-4xl font-bold"
+            >
               {initials(profile)}
             </div>
             <div>
               <h1 className="text-3xl font-bold">
                 {profile?.full_name || "Your profile"}
               </h1>
-              {profile?.email && (
-                <p className="text-emerald-100">{profile.email}</p>
-              )}
+              {profile?.email && <p className="text-white">{profile.email}</p>}
               <div className="flex items-center gap-4 mt-2">
                 {planLabel && (
-                  <span className="px-3 py-1 bg-white/20 rounded-full text-sm">
+                  <span className="px-3 py-1 bg-emerald-900 rounded-full text-sm">
                     {planLabel} Member
                   </span>
                 )}
                 {memberSince && (
-                  <span className="text-sm text-emerald-100">
+                  <span className="text-sm text-white">
                     Member since {memberSince}
                   </span>
                 )}
@@ -235,20 +241,39 @@ export default function ProfilePage() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
+      <div className="mx-auto max-w-6xl py-8">
+        {loading && !profile && (
+          <p role="status" className="mb-6 text-gray-600 dark:text-slate-300">
+            Loading your profile
+          </p>
+        )}
         {error && (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 mb-6 border border-amber-200 dark:border-amber-900/50">
+          <div
+            role="alert"
+            className="bg-white dark:bg-slate-800 rounded-xl p-4 mb-6 border border-amber-200 dark:border-amber-900/50"
+          >
             <p className="font-medium text-gray-900 dark:text-white mb-1">
-              Your profile is unavailable
+              {profile
+                ? "Your changes were not saved"
+                : "Your profile is unavailable"}
             </p>
             <p className="text-sm text-gray-600 dark:text-slate-300">{error}</p>
+            {!profile && (
+              <button
+                type="button"
+                onClick={load}
+                className="mt-3 min-h-[44px] rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 dark:border-slate-600 dark:text-slate-200"
+              >
+                Try again
+              </button>
+            )}
           </div>
         )}
 
         <div className="grid lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
             {/* Stats, all from /api/profile's own stats block. */}
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid gap-4 sm:grid-cols-3">
               {[
                 { label: "Credit Score", value: stats?.creditScore },
                 {
@@ -259,7 +284,9 @@ export default function ProfilePage() {
                 {
                   label: "Success Rate",
                   value:
-                    typeof stats?.successRate === "number"
+                    // A rate needs at least one dispute behind it.
+                    typeof stats?.successRate === "number" &&
+                    (stats.totalDisputes ?? 0) > 0
                       ? `${Math.round(stats.successRate)}%`
                       : undefined,
                 },
@@ -279,80 +306,83 @@ export default function ProfilePage() {
             </div>
 
             {/* Personal Info */}
-            <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700">
-              <div className="p-6 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Personal Information
-                </h2>
-                <button
-                  onClick={() => (isEditing ? save() : setIsEditing(true))}
-                  disabled={saving || !profile}
-                  className="text-emerald-500 hover:text-emerald-600 text-sm font-medium disabled:opacity-50"
-                >
-                  {saving ? "Saving…" : isEditing ? "Save" : "Edit"}
-                </button>
-              </div>
-              <div className="p-6 space-y-4">
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
-                      Full Name
-                    </label>
-                    {isEditing ? (
-                      <input
-                        type="text"
-                        aria-label="Full Name"
-                        value={draft.full_name}
-                        onChange={(e) =>
-                          setDraft({ ...draft, full_name: e.target.value })
-                        }
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
-                      />
-                    ) : (
-                      <p className="text-gray-900 dark:text-white">
-                        {profile?.full_name || "Not set"}
+            {profile && (
+              <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700">
+                <div className="p-6 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Personal Information
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => (isEditing ? save() : setIsEditing(true))}
+                    disabled={saving || !profile}
+                    className="min-h-[44px] px-3 text-emerald-700 underline dark:text-emerald-300 text-sm font-medium disabled:opacity-50"
+                  >
+                    {saving ? "Saving…" : isEditing ? "Save" : "Edit"}
+                  </button>
+                </div>
+                <div className="p-6 space-y-4">
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div>
+                      <p className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
+                        Full Name
                       </p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
-                      Email
-                    </label>
-                    <p className="text-gray-900 dark:text-white">
-                      {profile?.email || "Not set"}
-                    </p>
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
-                      Phone
-                    </label>
-                    {isEditing ? (
-                      <input
-                        type="tel"
-                        aria-label="Phone"
-                        value={draft.phone}
-                        onChange={(e) =>
-                          setDraft({ ...draft, phone: e.target.value })
-                        }
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
-                      />
-                    ) : (
-                      <p className="text-gray-900 dark:text-white">
-                        {profile?.phone || "Not set"}
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          aria-label="Full Name"
+                          value={draft.full_name}
+                          onChange={(e) =>
+                            setDraft({ ...draft, full_name: e.target.value })
+                          }
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
+                        />
+                      ) : (
+                        <p className="text-gray-900 dark:text-white">
+                          {profile?.full_name || "Not set"}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
+                        Email
                       </p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
-                      Plan
-                    </label>
-                    <p className="text-gray-900 dark:text-white">
-                      {planLabel || "Free"}
-                    </p>
+                      <p className="text-gray-900 dark:text-white">
+                        {profile?.email || "Not set"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
+                        Phone
+                      </p>
+                      {isEditing ? (
+                        <input
+                          type="tel"
+                          aria-label="Phone"
+                          value={draft.phone}
+                          onChange={(e) =>
+                            setDraft({ ...draft, phone: e.target.value })
+                          }
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg"
+                        />
+                      ) : (
+                        <p className="text-gray-900 dark:text-white">
+                          {profile?.phone || "Not set"}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="block text-sm text-gray-500 dark:text-slate-400 mb-1">
+                        Plan
+                      </p>
+                      <p className="text-gray-900 dark:text-white">
+                        {planText}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Activity History */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700">
@@ -361,7 +391,14 @@ export default function ProfilePage() {
                   Recent Activity
                 </h2>
               </div>
-              {loading ? (
+              {activitiesFailed ? (
+                <p
+                  role="alert"
+                  className="p-6 text-sm text-gray-900 dark:text-white"
+                >
+                  We could not load your activity.
+                </p>
+              ) : loading ? (
                 <div className="p-6 h-24 animate-pulse bg-gray-100 dark:bg-slate-700" />
               ) : activities.length === 0 ? (
                 <p className="p-6 text-sm text-gray-500 dark:text-slate-400">
@@ -400,7 +437,14 @@ export default function ProfilePage() {
                 Achievements
               </h2>
             </div>
-            {achievements.length === 0 ? (
+            {achievementsFailed ? (
+              <p
+                role="alert"
+                className="p-6 text-sm text-gray-900 dark:text-white"
+              >
+                We could not load your achievements.
+              </p>
+            ) : achievements.length === 0 ? (
               <p className="p-6 text-sm text-gray-500 dark:text-slate-400">
                 No achievements yet.
               </p>
@@ -414,7 +458,7 @@ export default function ProfilePage() {
                       className={`p-3 rounded-lg ${
                         earned
                           ? "bg-emerald-50 dark:bg-emerald-900/20"
-                          : "bg-gray-50 dark:bg-slate-900 opacity-50"
+                          : "bg-gray-50 dark:bg-slate-900"
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -429,6 +473,11 @@ export default function ProfilePage() {
                           <p className="text-xs text-gray-500 dark:text-slate-400">
                             {item.achievement.description}
                           </p>
+                          {!earned && (
+                            <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                              Not earned yet
+                            </p>
+                          )}
                           {earned && item.completedAt && (
                             <p className="text-xs text-emerald-500 mt-1">
                               Earned {formatMonth(item.completedAt)}
@@ -443,7 +492,7 @@ export default function ProfilePage() {
             )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

@@ -1,290 +1,68 @@
 /**
- * ImpactCalculator Component Tests
- *
- * Tests the calculation logic, rendering branches, feasibility alerts,
- * goal benefit display, and null-return conditions.
+ * ImpactCalculator restates the ranges a user picked. It used to print a
+ * point forecast ("+155", "26 points/month"); the tests that pinned those
+ * figures are gone because no score gain can be promised.
  */
 
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import { ImpactCalculator } from "../ImpactCalculator";
 
-// ---------------------------------------------------------------------------
-// Null-return conditions (component returns null)
-// ---------------------------------------------------------------------------
+const base = {
+  currentScore: "below_580",
+  targetScore: "670_739",
+  timeframe: "6_months",
+  selectedGoals: [] as string[],
+};
 
-describe("ImpactCalculator — null returns", () => {
-  it("returns null when currentScore is empty", () => {
+describe("ImpactCalculator", () => {
+  it.each([
+    ["no current range", { currentScore: "" }],
+    ["an unknown current range", { currentScore: "unknown" }],
+    ["no target range", { targetScore: "" }],
+    ["a target below the current range", { currentScore: "800_plus" }],
+    ["a target equal to the current range", { currentScore: "670_739" }],
+  ])("renders nothing with %s", (_label, overrides) => {
+    const { container } = render(
+      <ImpactCalculator {...base} {...overrides} />,
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("restates the user's own ranges and timeframe", () => {
+    render(<ImpactCalculator {...base} />);
+    expect(
+      screen.getByText(
+        /You're at Below 580 \(poor\) and aiming for 670-739 \(good\)\. You want to check in after 6 months\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the timeframe out when none was picked", () => {
+    render(<ImpactCalculator {...base} timeframe="" />);
+    expect(screen.getByText(/aiming for 670-739/)).toBeInTheDocument();
+    expect(screen.queryByText(/check in after/)).not.toBeInTheDocument();
+  });
+
+  it("promises no points, savings or duration", () => {
     const { container } = render(
       <ImpactCalculator
-        currentScore=""
+        {...base}
         targetScore="800_plus"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(container.firstChild).toBeNull();
-  });
-
-  it("returns null when targetScore is empty", () => {
-    const { container } = render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore=""
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(container.firstChild).toBeNull();
-  });
-
-  it("returns null when timeframe is empty", () => {
-    const { container } = render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="800_plus"
-        timeframe=""
-        selectedGoals={[]}
-      />,
-    );
-    expect(container.firstChild).toBeNull();
-  });
-
-  it("returns null when target <= current (no improvement needed)", () => {
-    const { container } = render(
-      <ImpactCalculator
-        currentScore="800_plus"
-        targetScore="below_580"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(container.firstChild).toBeNull();
-  });
-
-  it("returns null when target equals current", () => {
-    const { container } = render(
-      <ImpactCalculator
-        currentScore="670_739"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(container.firstChild).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Valid calculations — renders content
-// ---------------------------------------------------------------------------
-
-describe("ImpactCalculator — rendering", () => {
-  it("renders the Impact Forecast heading", () => {
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText("Your Impact Forecast")).toBeInTheDocument();
-  });
-
-  it("displays the correct points to gain", () => {
-    // below_580 = 550, 670_739 = 705, diff = 155
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText("+155")).toBeInTheDocument();
-  });
-
-  it("displays monthly improvement target", () => {
-    // 155 points / 6 months = ~26 pts/month
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText(/26 points\/month/)).toBeInTheDocument();
-  });
-
-  it("shows no savings figure: nothing here knows the loan it would apply to", () => {
-    // The old "$15,500+ in reduced interest" was (points / 10) * $1,000, a
-    // conversion with no source (review 1792706547).
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
+        timeframe="3_months"
         selectedGoals={["buy_home", "buy_car", "credit_cards"]}
       />,
     );
-    expect(screen.queryByText(/Estimated Savings/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/\$\d[\d,]*\+?/)).not.toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Timeframe branching — 3, 6, 12 months
-// ---------------------------------------------------------------------------
-
-describe("ImpactCalculator — timeframe parsing", () => {
-  it("uses 3 months for 3_months timeframe", () => {
-    // below_580=550, 580_669=625, diff=75, 75/3=25 pts/month
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="580_669"
-        timeframe="3_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText(/25 points\/month/)).toBeInTheDocument();
-  });
-
-  it("uses 6 months for 6_months timeframe", () => {
-    // 75/6 = 12.5 -> Math.round = 13
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="580_669"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText(/13 points\/month/)).toBeInTheDocument();
-  });
-
-  it("defaults to 12 months for other timeframes", () => {
-    // 75/12 = 6.25 -> Math.round = 6
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="580_669"
-        timeframe="12_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText(/6 points\/month/)).toBeInTheDocument();
-  });
-
-  it("defaults to 12 months for unrecognized timeframe", () => {
-    // 75/12 = 6.25 -> Math.round = 6
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="580_669"
-        timeframe="24_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText(/6 points\/month/)).toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Feasibility logic
-// ---------------------------------------------------------------------------
-
-describe("ImpactCalculator — feasibility", () => {
-  it("does NOT show tip when monthly improvement <= 15 (feasible)", () => {
-    // below_580=550, 580_669=625, diff=75, 75/6=13 <= 15 (feasible)
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="580_669"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.queryByText(/Tip:/)).not.toBeInTheDocument();
-  });
-
-  it("shows feasibility tip when monthly improvement > 15 (not feasible)", () => {
-    // below_580=550, 800_plus=820, diff=270, 270/3=90 > 15 (not feasible)
-    // recommendedMonths = ceil(270/15) = 18
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="800_plus"
-        timeframe="3_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.getByText(/Tip:/)).toBeInTheDocument();
-    expect(screen.getByText(/18 months/)).toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Goal benefits display
-// ---------------------------------------------------------------------------
-
-describe("ImpactCalculator — goal benefits", () => {
-  it("does not show benefits section when no goals selected", () => {
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={[]}
-      />,
-    );
-    expect(screen.queryByText("What Better Credit Can Help With:")).not.toBeInTheDocument();
-  });
-
-  it("displays benefits for known goals", () => {
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={["buy_home"]}
-      />,
-    );
-    expect(screen.getByText("What Better Credit Can Help With:")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/\+\d|points|\$\d|savings/i);
     expect(
-      screen.getByText("Qualify for better mortgage rates"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("A lower rate means less interest over the life of the loan"),
+      screen.getByText(/can't predict how much a score will change/i),
     ).toBeInTheDocument();
   });
 
-  it("displays up to 3 goal benefits", () => {
+  it("explains why credit matters for known goals, up to three", () => {
     render(
       <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={["buy_home", "credit_cards", "lower_rates"]}
-      />,
-    );
-    expect(
-      screen.getByText("Qualify for better mortgage rates"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Unlock premium rewards cards"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Refinance at lower rates")).toBeInTheDocument();
-  });
-
-  it('shows "+N more" when more than 3 goals selected', () => {
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
+        {...base}
         selectedGoals={[
           "buy_home",
           "credit_cards",
@@ -294,31 +72,16 @@ describe("ImpactCalculator — goal benefits", () => {
         ]}
       />,
     );
-    expect(screen.getByText("+2 more benefits")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(
+      screen.getByText("Mortgage rates can depend on your score"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("and 2 more of your goals")).toBeInTheDocument();
   });
 
-  it('does not show "+N more" for exactly 3 goals', () => {
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={["buy_home", "credit_cards", "lower_rates"]}
-      />,
-    );
-    expect(screen.queryByText(/more benefits/)).not.toBeInTheDocument();
-  });
-
-  it("skips unknown goal IDs gracefully", () => {
-    render(
-      <ImpactCalculator
-        currentScore="below_580"
-        targetScore="670_739"
-        timeframe="6_months"
-        selectedGoals={["unknown_goal_id"]}
-      />,
-    );
-    // The heading renders but no benefit cards are shown
-    expect(screen.getByText("What Better Credit Can Help With:")).toBeInTheDocument();
+  it("leaves the goals section out when no goal relates to credit", () => {
+    render(<ImpactCalculator {...base} selectedGoals={["budget_better"]} />);
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByText(/more of your goals/)).not.toBeInTheDocument();
   });
 });

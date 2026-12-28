@@ -19,10 +19,10 @@ jest.mock("next/link", () => {
 });
 
 describe("computeWhatIf", () => {
-  it("shows no score change with no extra payment", () => {
+  it("changes nothing with no extra payment", () => {
     const r = computeWhatIf(0);
     expect(r.utilization).toBe(23);
-    expect(r.scoreHigh).toBe(0);
+    expect(r.balanceLeft).toBe(2310);
     expect(r.surplusLeft).toBe(1760);
   });
 
@@ -47,6 +47,13 @@ describe("WhatIfConsole", () => {
     fireEvent.change(slider, { target: { value: "1200" } });
     expect(screen.getByText(/emergency target\. I'd stop/i)).toBeInTheDocument();
   });
+
+  it("never puts a number on a credit score", () => {
+    render(<WhatIfConsole />);
+    expect(screen.getByText("Card balance")).toBeInTheDocument();
+    expect(screen.queryByText(/^\+\d+/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/score, next report/i)).not.toBeInTheDocument();
+  });
 });
 
 describe("AreaExplorer", () => {
@@ -55,7 +62,7 @@ describe("AreaExplorer", () => {
     expect(screen.getByRole("heading", { name: "Credit" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Investing:/ }));
     expect(screen.getByRole("heading", { name: "Investing" })).toBeInTheDocument();
-    expect(screen.getByText(/fractional shares through a brokerage partner/i)).toBeInTheDocument();
+    expect(screen.queryByText(/live trades|brokerage partner/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Sales create gains/ }));
     expect(screen.getByRole("heading", { name: "Taxes" })).toBeInTheDocument();
   });
@@ -77,6 +84,7 @@ describe("CompetitorComparison", () => {
     render(<CompetitorComparison />);
     expect(screen.getByText(/Fynvita/i)).toBeInTheDocument();
     expect(screen.getByText(/Credit-Only Apps/i)).toBeInTheDocument();
+    expect(screen.queryByText(/3-bureau|live brokerage|member dashboards/i)).not.toBeInTheDocument();
     // Voice and document tools are switched off, so they are not claimed here.
     expect(screen.queryByText(/voice coach|document scan/i)).not.toBeInTheDocument();
   });

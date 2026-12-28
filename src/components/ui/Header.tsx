@@ -75,6 +75,15 @@ export default function Header({
     setIsMenuOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMenuOpen(false);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [isMenuOpen]);
+
   // Prevent body scroll when menu is open
   useEffect(() => {
     if (isMenuOpen) {
@@ -88,8 +97,11 @@ export default function Header({
   }, [isMenuOpen]);
 
   return (
-    <>
-      <nav className="fixed top-0 w-full z-50 bg-white dark:bg-slate-900/80 backdrop-blur-xl border-b border-gray-200 dark:border-slate-700/50">
+    <header>
+      <nav
+        aria-label="Main"
+        className="fixed top-0 w-full z-50 bg-white dark:bg-slate-900/80 backdrop-blur-xl border-b border-gray-200 dark:border-slate-700/50"
+      >
         <div className="max-w-6xl mx-auto px-6">
           <div className="flex justify-between items-center h-14">
             {/* Logo */}
@@ -136,6 +148,7 @@ export default function Header({
 
               {/* Mobile Menu Button (Hamburger) */}
               <button
+                type="button"
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
                 aria-label={isMenuOpen ? "Close menu" : "Open menu"}
@@ -172,15 +185,18 @@ export default function Header({
       {/* Mobile Menu Overlay */}
       {isMenuOpen && (
         <div
+          aria-hidden="true"
           className="fixed inset-0 bg-black/50 z-40 lg:hidden"
           onClick={() => setIsMenuOpen(false)}
         />
       )}
 
-      {/* Mobile Menu Panel */}
-      <div
-        className={`fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-white dark:bg-slate-900 shadow-xl z-50 transform transition-transform duration-300 ease-in-out lg:hidden ${
-          isMenuOpen ? "translate-x-0" : "translate-x-full"
+      {/* Mobile Menu Panel. `invisible` takes the closed panel out of the tab
+          order and the accessibility tree while still letting it slide. */}
+      <nav
+        aria-label="Menu"
+        className={`fixed top-0 right-0 h-full w-80 max-w-[85vw] overflow-y-auto bg-white dark:bg-slate-900 shadow-xl z-50 transform transition-[transform,visibility] duration-300 ease-in-out motion-reduce:transition-none lg:hidden ${
+          isMenuOpen ? "visible translate-x-0" : "invisible translate-x-full"
         }`}
       >
         <div className="p-6 border-b border-gray-200 dark:border-slate-700">
@@ -193,6 +209,7 @@ export default function Header({
               <BrandMark variant="horizontal" height={32} />
             </Link>
             <button
+              type="button"
               onClick={() => setIsMenuOpen(false)}
               className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
               aria-label="Close menu"
@@ -215,18 +232,18 @@ export default function Header({
         </div>
 
         <div className="p-6">
-          <nav className="space-y-4">
+          <div className="space-y-4">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`block py-3 text-lg font-medium text-gray-700 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors ${pathname === link.href ? "text-emerald-600 dark:text-emerald-400" : ""}`}
+                className={`block py-3 text-lg font-medium text-gray-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors ${pathname === link.href ? "text-emerald-600 dark:text-emerald-400" : ""}`}
                 onClick={() => setIsMenuOpen(false)}
               >
                 {link.label}
               </Link>
             ))}
-          </nav>
+          </div>
 
           {/* Theme Toggle - Mobile */}
           <div className="mt-6 pt-6 border-t border-gray-200 dark:border-slate-700">
@@ -249,7 +266,7 @@ export default function Header({
               </Link>
               <Link
                 href="/auth/signup"
-                className="block w-full text-center py-3 bg-gradient-to-r from-emerald-500 to-blue-500 text-white rounded-lg hover:from-emerald-600 hover:to-blue-600 transition-all font-medium"
+                className="block w-full text-center py-3 bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 transition-colors font-medium"
                 onClick={() => setIsMenuOpen(false)}
               >
                 Get Started
@@ -257,7 +274,7 @@ export default function Header({
             </div>
           )}
         </div>
-      </div>
-    </>
+      </nav>
+    </header>
   );
 }

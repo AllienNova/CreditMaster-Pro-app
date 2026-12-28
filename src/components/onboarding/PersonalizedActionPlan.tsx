@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   CheckCircleIcon,
   ClockIcon,
@@ -13,6 +14,8 @@ interface ActionStep {
   /** The score factor the step works on. Never a point estimate: nothing here measures one. */
   affects: string;
   priority: "high" | "medium" | "low";
+  /** The page where the step can be done. */
+  href?: string;
 }
 
 interface PersonalizedActionPlanProps {
@@ -27,7 +30,7 @@ const goalActionPlans: Record<string, ActionStep[]> = {
     {
       title: "Dispute Negative Items",
       description:
-        "Remove errors and outdated negative items from your reports",
+        "Dispute errors and outdated items. Accurate items can't be removed",
       timeframe: "30-45 days",
       affects: "payment history",
       priority: "high",
@@ -75,7 +78,7 @@ const goalActionPlans: Record<string, ActionStep[]> = {
     {
       title: "Request Credit Limit Increases",
       description: "Ask for higher limits to lower utilization ratio",
-      timeframe: "60-90 days",
+      timeframe: "When you're ready",
       affects: "utilization",
       priority: "medium",
     },
@@ -83,7 +86,7 @@ const goalActionPlans: Record<string, ActionStep[]> = {
   lower_rates: [
     {
       title: "Dispute Late Payments",
-      description: "Request goodwill removal of late payment marks",
+      description: "Dispute late marks that are wrong, or ask the lender for a goodwill removal",
       timeframe: "30-45 days",
       affects: "payment history",
       priority: "high",
@@ -106,7 +109,7 @@ const goalActionPlans: Record<string, ActionStep[]> = {
     },
     {
       title: "Negotiate Pay-for-Delete",
-      description: "Offer to pay collections in exchange for removal",
+      description: "Ask a collector to delete the entry if you pay. They can say no",
       timeframe: "30-60 days",
       affects: "payment history",
       priority: "medium",
@@ -122,10 +125,70 @@ const goalActionPlans: Record<string, ActionStep[]> = {
     },
     {
       title: "Become Authorized User",
-      description: "Benefit from someone else's good credit history",
+      description: "Ask someone with a good record to add you to their card",
       timeframe: "30 days",
       affects: "length of history",
       priority: "high",
+    },
+  ],
+  emergency_fund: [
+    {
+      title: "Set a Savings Target",
+      description: "Pick an amount and track what you put aside",
+      timeframe: "Ongoing",
+      affects: "savings",
+      priority: "high",
+      href: "/financial/savings",
+    },
+  ],
+  reduce_subscriptions: [
+    {
+      title: "Review Your Subscriptions",
+      description: "List what you pay for and cancel what you don't use",
+      timeframe: "Immediate",
+      affects: "monthly spending",
+      priority: "high",
+      href: "/subscriptions",
+    },
+  ],
+  pay_off_debt: [
+    {
+      title: "List Your Debts",
+      description: "Add each balance and rate, then choose a payoff order",
+      timeframe: "Immediate",
+      affects: "interest costs",
+      priority: "high",
+      href: "/financial/debt",
+    },
+  ],
+  budget_better: [
+    {
+      title: "Set a Budget",
+      description: "Give each spending category a monthly limit",
+      timeframe: "Immediate",
+      affects: "monthly spending",
+      priority: "high",
+      href: "/financial/budget",
+    },
+  ],
+  start_investing: [
+    {
+      title: "See Your Investments Page",
+      description: "Track what you already hold before adding more",
+      timeframe: "When you're ready",
+      affects: "investments",
+      priority: "medium",
+      href: "/investments",
+    },
+  ],
+  save_for_retirement: [
+    {
+      title: "Add a Retirement Goal",
+      description: "Set an amount and a date to work toward",
+      timeframe: "Ongoing",
+      affects: "savings",
+      priority: "medium",
+      href: "/financial/goals",
     },
   ],
 };
@@ -172,8 +235,7 @@ export function PersonalizedActionPlan({
         </h2>
       </div>
       <p className="text-sm text-gray-600 dark:text-slate-300 mb-6">
-        Based on your goals, here are the most impactful steps you can take
-        right now:
+        Based on the goals you picked, here are steps to consider:
       </p>
 
       <div className="space-y-4">
@@ -189,9 +251,10 @@ export function PersonalizedActionPlan({
             <div className="flex items-start justify-between mb-2">
               <div className="flex items-start gap-3">
                 <div
+                  aria-hidden="true"
                   className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 ${
                     step.priority === "high"
-                      ? "bg-emerald-500 text-white"
+                      ? "bg-emerald-600 text-white"
                       : "bg-gray-300 text-gray-700 dark:text-slate-200"
                   }`}
                 >
@@ -207,7 +270,7 @@ export function PersonalizedActionPlan({
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-4 mt-3 ml-11 text-xs">
+            <div className="flex flex-wrap items-center gap-4 mt-3 ml-11 text-xs">
               <div className="flex items-center gap-1 text-gray-600 dark:text-slate-300">
                 <ClockIcon className="w-4 h-4" />
                 <span>{step.timeframe}</span>
@@ -216,8 +279,17 @@ export function PersonalizedActionPlan({
                 <CheckCircleIcon className="w-4 h-4" />
                 <span>Affects {step.affects}</span>
               </div>
+              {step.href && (
+                <Link
+                  href={step.href}
+                  aria-label={`Open: ${step.title}`}
+                  className="font-semibold text-emerald-700 underline underline-offset-2 dark:text-emerald-300"
+                >
+                  Open
+                </Link>
+              )}
               {step.priority === "high" && (
-                <span className="bg-emerald-500 text-white px-2 py-0.5 rounded-full text-xs font-medium">
+                <span className="bg-emerald-600 text-white px-2 py-0.5 rounded-full text-xs font-medium">
                   High Priority
                 </span>
               )}

@@ -12,7 +12,7 @@ const PATHS = [
   { q: "My money disappears every month", uses: ["Budgets", "Subscriptions", "Bills"], href: "/financial-hub" },
   { q: "Am I on the right student-loan plan?", uses: ["IDR", "PSLF", "Cash flow"], href: "/loans" },
   { q: "I want to start investing without guessing", uses: ["Paper trading", "Research", "Risk"], href: "/invest" },
-  { q: "I'm worried about identity theft", uses: ["Dark-web monitoring", "Freeze", "Recovery plan"], href: "/features" },
+  { q: "I'm worried about identity theft", uses: ["Credit freeze", "Recovery plan"], href: "/features" },
 ];
 
 export default function StartWithYourQuestion() {

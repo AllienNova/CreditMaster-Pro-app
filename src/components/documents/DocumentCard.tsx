@@ -2,6 +2,7 @@
 
 import { Document, DocumentType } from "@/lib/documents/document-service";
 import { useRouter } from "next/navigation";
+import { Icon } from "@/components/ui/Icon";
 
 interface DocumentCardProps {
   document: Document;
@@ -19,27 +20,6 @@ export default function DocumentCard({
   onShare,
 }: DocumentCardProps) {
   const router = useRouter();
-
-  const getDocumentIcon = (type: DocumentType): string => {
-    switch (type) {
-      case "credit_report":
-        return "";
-      case "dispute_letter":
-        return "";
-      case "evidence":
-        return "";
-      case "identity_document":
-        return "";
-      case "proof_of_address":
-        return "";
-      case "income_verification":
-        return "";
-      case "other":
-        return "";
-      default:
-        return "";
-    }
-  };
 
   const getDocumentColor = (type: DocumentType): string => {
     switch (type) {
@@ -96,13 +76,13 @@ export default function DocumentCard({
   if (viewMode === "list") {
     return (
       <div className="bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-4 hover:shadow-md transition-shadow">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-4 flex-1">
             {/* Icon */}
             <div
-              className={`w-12 h-12 rounded-lg flex items-center justify-center text-2xl ${getDocumentColor(document.type)}`}
+              className={`w-12 h-12 rounded-lg flex shrink-0 items-center justify-center ${getDocumentColor(document.type)}`}
             >
-              {getDocumentIcon(document.type)}
+              <Icon name="document-text" className="h-6 w-6" />
             </div>
 
             {/* Info */}
@@ -142,7 +122,6 @@ export default function DocumentCard({
                 type="button"
                 onClick={() => onShare(document)}
                 className="px-4 py-2 text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 dark:bg-slate-800 rounded-lg transition-colors"
-                title="Share"
               >
                 Share
               </button>
@@ -151,7 +130,6 @@ export default function DocumentCard({
               type="button"
               onClick={handleView}
               className="px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-              title="View"
             >
               View
             </button>
@@ -159,7 +137,6 @@ export default function DocumentCard({
               type="button"
               onClick={() => onDownload(document)}
               className="px-4 py-2 text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 dark:bg-slate-800 rounded-lg transition-colors"
-              title="Download"
             >
               Download
             </button>
@@ -167,7 +144,6 @@ export default function DocumentCard({
               type="button"
               onClick={() => onDelete(document.id)}
               className="px-4 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-              title="Delete"
             >
               Delete
             </button>
@@ -182,11 +158,10 @@ export default function DocumentCard({
     <div className="bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden hover:shadow-lg transition-shadow">
       {/* Preview */}
       <div
-        className={`h-32 flex items-center justify-center cursor-pointer ${getDocumentColor(document.type)}`}
-        onClick={handleView}
+        className={`h-32 flex items-center justify-center ${getDocumentColor(document.type)}`}
       >
         <div className="text-center">
-          <div className="text-5xl mb-2">{getDocumentIcon(document.type)}</div>
+          <Icon name="document-text" className="mx-auto mb-2 h-10 w-10" />
           <div className="text-xs font-semibold">
             {getFileExtension(document.originalName)}
           </div>
@@ -196,8 +171,7 @@ export default function DocumentCard({
       {/* Info */}
       <div className="p-4">
         <h3
-          className="text-sm font-semibold text-gray-900 dark:text-white truncate mb-2 cursor-pointer hover:text-blue-600"
-          onClick={handleView}
+          className="text-sm font-semibold text-gray-900 dark:text-white truncate mb-2"
           title={document.originalName}
         >
           {document.originalName}
@@ -227,7 +201,7 @@ export default function DocumentCard({
         </div>
 
         {/* Actions */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {onShare && (
             <button
               type="button"
@@ -240,7 +214,7 @@ export default function DocumentCard({
           <button
             type="button"
             onClick={handleView}
-            className="flex-1 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="flex-1 px-3 py-2 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
           >
             View
           </button>
@@ -248,16 +222,16 @@ export default function DocumentCard({
             type="button"
             onClick={() => onDownload(document)}
             className="px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
-            title="Download"
           >
-            ⬇
+            Download
           </button>
           <button
             type="button"
             onClick={() => onDelete(document.id)}
             className="px-3 py-2 text-sm border border-red-300 text-red-600 rounded-lg hover:bg-red-50 transition-colors"
-            title="Delete"
-          ></button>
+          >
+            Delete
+          </button>
         </div>
       </div>
     </div>

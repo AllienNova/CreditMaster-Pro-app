@@ -601,115 +601,23 @@ export const handlers = [
   // 7. Dispute Management - AI Dispute Strategy
   rest.get(
     `${BASE_URL}/api/financial/disputes/ai-strategy`,
-    (req, res, ctx) => {
-      return res(
+    (_req, res, ctx) =>
+      res(
         ctx.json({
+          success: true,
           data: {
-            strategyScore: 85,
-            overallSuccessScore: 85,
-            disputes: [
+            items: [
               {
-                id: "1",
-                itemType: "Late Payment",
-                itemDescription:
-                  "Late payment on Chase Bank credit card - March 2024",
+                id: "acct-1",
+                description: "Example Bank — 30-day late payment",
                 bureau: "equifax",
-                successProbability: 65,
-                estimatedImpact: 35,
-                recommendedStrategy: "Goodwill Letter",
-                strategyDescription:
-                  "Request goodwill adjustment from creditor based on positive payment history",
-                difficulty: "medium",
-                timeline: "30-45 days",
-                priority: "high",
+                questions: ["Is this account yours?", "Is the status right?"],
               },
             ],
-            recommendations: [
-              {
-                id: "1",
-                title: "Draft goodwill letter",
-                description: "Use template to request removal of late payment",
-                priority: "high",
-                impact: "medium",
-                difficulty: "easy",
-              },
-            ],
-            opportunities: [
-              {
-                id: "1",
-                itemType: "Late Payment",
-                itemDescription:
-                  "Late payment on Chase Bank credit card - March 2024",
-                bureau: "equifax",
-                successProbability: 65,
-                estimatedImpact: 35,
-                recommendedStrategy: "Goodwill Letter",
-                strategyDescription:
-                  "Request goodwill adjustment from creditor based on positive payment history",
-                difficulty: "medium",
-                timeline: "30-45 days",
-                priority: "high",
-              },
-            ],
-            templates: [
-              {
-                id: "1",
-                name: "Goodwill Adjustment Request",
-                description:
-                  "Template for requesting goodwill removal of late payment",
-                successRate: 65,
-                bestFor: [
-                  "Late payments",
-                  "Good payment history",
-                  "Established relationship",
-                ],
-                steps: [
-                  "Acknowledge the late payment",
-                  "Explain circumstances",
-                  "Highlight positive payment history",
-                  "Request goodwill adjustment",
-                ],
-                legalBasis: "Voluntary creditor action - no legal requirement",
-              },
-            ],
-            evidenceAssessments: [
-              {
-                itemId: "1",
-                itemDescription: "Late payment on Chase Bank",
-                evidenceStrength: "moderate",
-                strengthScore: 70,
-                missingEvidence: [
-                  "Payment history documentation",
-                  "Proof of circumstances",
-                ],
-                recommendations: [
-                  "Gather bank statements",
-                  "Document hardship if applicable",
-                ],
-              },
-            ],
-            timelinePredictions: [
-              {
-                disputeType: "Goodwill Letter",
-                estimatedDays: 37,
-                confidence: 75,
-                milestones: [
-                  { day: 0, event: "Send goodwill letter" },
-                  { day: 14, event: "Follow up if no response" },
-                  { day: 30, event: "Expected response" },
-                ],
-              },
-            ],
-            recommendedNextSteps: [
-              "Draft goodwill letter using template",
-              "Gather supporting documentation",
-              "Send letter via certified mail",
-              "Set reminder for 14-day follow-up",
-            ],
+            accountsRead: 4,
           },
         }),
-      );
-    },
+      ),
   ),
 
   // 8. Investments - AI Investment Insights
@@ -777,63 +685,6 @@ export const handlers = [
               "marketPredictions",
               "performanceForecasts",
             ],
-          },
-        }),
-      );
-    },
-  ),
-
-  // 8b. Investments - Comprehensive Analysis
-  rest.post(
-    `${BASE_URL}/api/investments/comprehensive-analysis`,
-    async (req, res, ctx) => {
-      const body = await req.json();
-      const { symbol = "AAPL", timeframe = "1d" } = body;
-
-      return res(
-        ctx.json({
-          success: true,
-          data: {
-            symbol: symbol.toUpperCase(),
-            analyzedAt: new Date().toISOString(),
-            currentPrice: 150.25,
-            overallSignal: "buy",
-            overallConfidence: 0.85,
-            riskLevel: "moderate",
-            compositeScore: {
-              overall: 75,
-              technical: 80,
-              fundamental: 70,
-              sentiment: 75,
-              pattern: 72,
-              confidence: 0.85,
-              signal: "buy",
-            },
-            correlationAnalysis: {
-              overallAlignment: 0.78,
-              alignmentLevel: "strong",
-              technicalFundamentalCorrelation: 0.82,
-              sentimentTechnicalCorrelation: 0.75,
-              patternSentimentCorrelation: 0.77,
-            },
-            keyInsights: [
-              "Strong technical momentum with RSI at 65",
-              "Positive earnings trend over last 4 quarters",
-              "Sentiment analysis shows bullish market sentiment",
-              "Pattern recognition identifies bullish flag formation",
-            ],
-            risks: [
-              "Market volatility may increase in short term",
-              "Sector rotation risk from tech to value stocks",
-              "Potential resistance at $155 price level",
-            ],
-            opportunities: [
-              "Growth potential in AI and services segments",
-              "Market expansion in emerging markets",
-              "Strong cash flow supports dividend growth",
-            ],
-            summary:
-              "Strong buy signal with high confidence based on alignment across technical, fundamental, sentiment, and pattern analysis. Consider entry near current levels with stop loss at $145.",
           },
         }),
       );

@@ -784,7 +784,14 @@ interface IconProps {
 export function Icon({ name, className = "w-6 h-6" }: IconProps) {
   if (!name) return null;
   const icon = icons[name] || fallback;
-  return <span className={className}>{icon}</span>;
+  // inline-block: width and height do nothing on an inline span, so icons
+  // outside a flex parent grew to fill it. No width given means text-sized.
+  const size = /(^|\s)w-/.test(className) ? "" : "h-[1em] w-[1em] ";
+  return (
+    <span aria-hidden="true" className={`inline-block ${size}${className}`}>
+      {icon}
+    </span>
+  );
 }
 
 export default Icon;

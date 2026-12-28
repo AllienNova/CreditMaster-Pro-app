@@ -13,6 +13,7 @@ jest.mock("next/navigation", () => ({
     prefetch: jest.fn(),
   }),
   usePathname: () => "/admin",
+  redirect: jest.fn(),
 }));
 
 // Mock fetch - ensure it's a jest mock function
@@ -149,36 +150,24 @@ describe("Admin Audit Page", () => {
   });
 });
 
-describe("Admin Features Page", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("renders feature flags page", async () => {
-    const FeaturesPage = require("../features/page").default;
-    render(<FeaturesPage />);
-
-    /*
-     * Scoped to the heading rather than to any text. The page's body now
-     * explains that "Fynvita reads feature flags from public.feature_flags",
-     * which made a bare /Feature Flags/i match two nodes and throw. Asserting
-     * the h1 is stricter than the substring match it replaces, not looser.
-     */
-    expect(
-      screen.getByRole("heading", { name: /Feature Flags/i, level: 1 }),
-    ).toBeInTheDocument();
+describe("Retired admin pages", () => {
+  it.each(["config", "features"])("sends /admin/%s to the settings page", (name) => {
+    const { redirect } = require("next/navigation");
+    const Page = require(`../${name}/page`).default;
+    Page();
+    expect(redirect).toHaveBeenCalledWith("/admin/settings");
   });
 });
 
-describe("Admin Config Page", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
+describe("Admin Settings Page", () => {
+  it("says where settings are controlled and offers no control that does nothing", () => {
+    const SettingsPage = require("../settings/page").default;
+    render(<SettingsPage />);
 
-  it("renders system config page", async () => {
-    const ConfigPage = require("../config/page").default;
-    render(<ConfigPage />);
-
-    expect(screen.getByText(/System Configuration/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Settings", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/no switch that closes the site/)).toBeInTheDocument();
+    for (const role of ["button", "textbox", "spinbutton", "combobox", "switch"]) {
+      expect(screen.queryByRole(role)).toBeNull();
+    }
   });
 });

@@ -101,6 +101,19 @@ describe("Settings Hub Page", () => {
     expect(screen.queryAllByText(/Privacy/i).length).toBeGreaterThan(0);
     expect(screen.queryAllByText(/Billing/i).length).toBeGreaterThan(0);
   });
+
+  it("sends people to the page that exports or deletes their data", () => {
+    const SettingsPage = require("../page").default;
+    renderWithTheme(<SettingsPage />);
+
+    expect(
+      screen.getByRole("link", { name: "Open data and privacy" }),
+    ).toHaveAttribute("href", "/settings/privacy");
+    // Export and deletion live on the privacy page; a button here would do nothing.
+    expect(
+      screen.queryByRole("button", { name: /export|download|delete/i }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("Profile Settings Page", () => {

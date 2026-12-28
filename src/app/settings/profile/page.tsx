@@ -112,7 +112,7 @@ export default function ProfileSettingsPage() {
       )}
 
       {status === "error" && (
-        <div className="rounded-lg bg-red-50 dark:bg-red-900/20 p-4 text-sm text-red-700 dark:text-red-300">
+        <div role="alert" className="rounded-lg bg-red-50 dark:bg-red-900/20 p-4 text-sm text-red-700 dark:text-red-300">
           We couldn&apos;t load your profile.{" "}
           <button type="button" onClick={() => void load()} className="underline font-medium">
             Try again

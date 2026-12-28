@@ -280,18 +280,6 @@ export default function AdminDashboardPage() {
           >
             Review Disputes
           </Link>
-          <Link
-            href="/admin/features"
-            className="px-4 py-2 bg-orange-50 text-orange-600 rounded-lg hover:bg-orange-100 transition"
-          >
-            Feature Flags
-          </Link>
-          <Link
-            href="/admin/config"
-            className="px-4 py-2 bg-gray-100 text-gray-600 dark:text-slate-300 rounded-lg hover:bg-gray-200 dark:bg-slate-700 transition"
-          >
-            System Config
-          </Link>
         </div>
       </div>
     </div>

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 function ResetPasswordLoadingSkeleton() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xl p-8 w-full max-w-md animate-pulse">
         <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-1/2 mx-auto mb-8"></div>
         <div className="space-y-4">
@@ -23,10 +23,10 @@ function ResetPasswordLoadingSkeleton() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-50 flex items-center justify-center p-4">
+    <main className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center p-4">
       <Suspense fallback={<ResetPasswordLoadingSkeleton />}>
         <ResetPasswordForm />
       </Suspense>
-    </div>
+    </main>
   );
 }

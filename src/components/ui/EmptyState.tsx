@@ -35,6 +35,8 @@ interface EmptyStateProps {
     onClick: () => void;
     icon?: React.ReactNode;
   };
+  /** Defaults to h2, the level that follows a page title. */
+  headingLevel?: "h2" | "h3";
   className?: string;
 }
 
@@ -430,15 +432,16 @@ export function EmptyState({
   description,
   primaryAction,
   secondaryAction,
+  headingLevel: Heading = "h2",
   className = "",
 }: EmptyStateProps) {
   return (
     <div className={`text-center py-12 px-4 ${className}`}>
       <Illustration type={type} />
 
-      <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+      <Heading className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
         {title}
-      </h3>
+      </Heading>
 
       <p className="text-gray-500 dark:text-slate-400 mb-6 max-w-sm mx-auto">
         {description}

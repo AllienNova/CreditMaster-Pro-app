@@ -19,6 +19,7 @@ export default function PasskeyManagement({
 }: PasskeyManagementProps) {
   const [credentials, setCredentials] = useState<WebAuthnCredential[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,11 +58,12 @@ export default function PasskeyManagement({
       if (response.ok) {
         const data = await response.json();
         setCredentials(data.credentials || []);
+        setLoadFailed(false);
+      } else {
+        setLoadFailed(true);
       }
-      // PasskeyManagement: Failed to fetch credentials (handled by empty state UI)
-    } catch (_err) {
-      // PasskeyManagement error: Error fetching credentials
-      void _err;
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -296,7 +298,7 @@ export default function PasskeyManagement({
         <button
           onClick={() => setShowRegisterModal(true)}
           disabled={registering}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Add Passkey
         </button>
@@ -304,29 +306,36 @@ export default function PasskeyManagement({
 
       {/* Error/Success Messages */}
       {error && (
-        <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
+        <div role="alert" className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
           <p className="text-red-800 text-sm">{error}</p>
         </div>
       )}
 
       {success && (
-        <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
+        <div role="status" className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
           <p className="text-green-800 text-sm">{success}</p>
         </div>
       )}
 
       {/* Credentials List */}
       {loading ? (
-        <div className="flex items-center justify-center py-8">
+        <div role="status" className="flex items-center justify-center py-8">
+          <span className="sr-only">Loading your passkeys</span>
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        </div>
+      ) : loadFailed ? (
+        <div role="alert" className="text-sm text-gray-900 dark:text-white">
+          <p>We could not load your passkeys. You may still have some.</p>
+          <button
+            type="button"
+            onClick={fetchCredentials}
+            className="mt-2 min-h-[44px] rounded-lg border border-gray-300 px-4 py-2 dark:border-slate-600"
+          >
+            Try again
+          </button>
         </div>
       ) : credentials.length === 0 ? (
         <div className="bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg p-6 text-center">
-          <div className="text-4xl mb-3">
-            <span role="img" aria-label="key">
-              &#128273;
-            </span>
-          </div>
           <p className="text-gray-600 dark:text-slate-300 mb-4">
             No passkeys registered yet
           </p>
@@ -343,17 +352,6 @@ export default function PasskeyManagement({
               className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg"
             >
               <div className="flex items-center gap-3">
-                <div className="text-2xl">
-                  {cred.type === "platform" ? (
-                    <span role="img" aria-label="device">
-                      &#128241;
-                    </span>
-                  ) : (
-                    <span role="img" aria-label="key">
-                      &#128273;
-                    </span>
-                  )}
-                </div>
                 <div>
                   {editingCredential === cred.credentialId ? (
                     <div className="flex items-center gap-2">
@@ -362,11 +360,11 @@ export default function PasskeyManagement({
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
                         className="px-2 py-1 border border-gray-300 dark:border-slate-600 rounded text-sm"
-                        placeholder="Enter name"
+                        aria-label={`New name for ${cred.name}`}
                       />
                       <button
                         onClick={() => handleRename(cred.credentialId)}
-                        className="px-2 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700"
+                        className="px-2 py-1 bg-emerald-600 text-white text-sm rounded hover:bg-emerald-700"
                       >
                         Save
                       </button>
@@ -410,7 +408,7 @@ export default function PasskeyManagement({
                         setEditName(cred.name);
                       }}
                       className="p-2 text-gray-500 hover:text-gray-700 dark:hover:text-slate-200 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700 rounded-lg transition-colors"
-                      title="Rename"
+                      aria-label={`Rename ${cred.name}`}
                     >
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -425,8 +423,7 @@ export default function PasskeyManagement({
                       onClick={() => handleDelete(cred.credentialId)}
                       disabled={deleting === cred.credentialId}
                       className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
-                      title="Remove"
-                      aria-label="Remove passkey"
+                      aria-label={`Remove ${cred.name}`}
                     >
                       {deleting === cred.credentialId ? (
                         <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-red-500"></div>
@@ -456,8 +453,15 @@ export default function PasskeyManagement({
       {/* Register Modal */}
       {showRegisterModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4">
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-passkey-title"
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4">
+            <h3
+              id="add-passkey-title"
+              className="text-xl font-semibold text-gray-900 dark:text-white mb-4"
+            >
               Add a Passkey
             </h3>
 
@@ -489,11 +493,6 @@ export default function PasskeyManagement({
                   disabled={registering}
                   className="w-full flex items-center gap-3 p-4 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors disabled:opacity-50"
                 >
-                  <span className="text-2xl">
-                    <span role="img" aria-label="fingerprint">
-                      &#128270;
-                    </span>
-                  </span>
                   <div className="text-left">
                     <p className="font-medium text-gray-900 dark:text-white">
                       This Device
@@ -510,11 +509,6 @@ export default function PasskeyManagement({
                 disabled={registering}
                 className="w-full flex items-center gap-3 p-4 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors disabled:opacity-50"
               >
-                <span className="text-2xl">
-                  <span role="img" aria-label="key">
-                    &#128273;
-                  </span>
-                </span>
                 <div className="text-left">
                   <p className="font-medium text-gray-900 dark:text-white">
                     Security Key
@@ -530,11 +524,6 @@ export default function PasskeyManagement({
                 disabled={registering}
                 className="w-full flex items-center gap-3 p-4 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors disabled:opacity-50"
               >
-                <span className="text-2xl">
-                  <span role="img" aria-label="sparkles">
-                    &#10024;
-                  </span>
-                </span>
                 <div className="text-left">
                   <p className="font-medium text-gray-900 dark:text-white">
                     Any Available

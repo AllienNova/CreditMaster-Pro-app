@@ -344,7 +344,7 @@
   @apply bg-gradient-to-r from-emerald-500 to-blue-500 text-white px-6 py-3 rounded-lg
     font-semibold hover:from-emerald-600 hover:to-blue-600
     transition-all duration-fast shadow-sm hover:shadow-md
-    focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2
+    focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2
     disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-sm;
 }
 
@@ -479,7 +479,7 @@
 
 /* Focus states — visible, consistent, brand-colored */
 :focus-visible {
-  @apply outline-2 outline-offset-2 outline-emerald-500;
+  @apply outline-2 outline-offset-2 outline-emerald-600 dark:outline-emerald-400;
 }
 
 button:focus-visible,
@@ -488,7 +488,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
-  @apply ring-2 ring-emerald-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 outline-none;
+  @apply ring-2 ring-emerald-600 dark:ring-emerald-400 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 outline-none;
 }
 
 /* Skip to content — screen readers */

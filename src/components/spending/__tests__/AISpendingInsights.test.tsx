@@ -1,275 +1,85 @@
 /**
- * AISpendingInsights Component Tests
+ * AISpendingInsights against the shared mock server.
  *
- * Tests for the Spending Analysis AI Insights component
+ * The mock still answers with the fields the old card drew (a 72/100 score,
+ * $450 of "potential savings", reduction advice). The API computes none of
+ * those, so these tests pin that the card ignores them.
  */
 
 import React from "react";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
-import { renderWithProviders, setupUser } from "@/__tests__/utils/test-utils";
+import { screen, fireEvent } from "@testing-library/react";
+import { renderWithProviders } from "@/__tests__/utils/test-utils";
 import AISpendingInsights from "@/components/financial/AISpendingInsights";
 import { server } from "@/__tests__/mocks/server";
 import { rest } from "msw";
 
-// Mock the useAuth hook
+const mockUser = { id: "test-user", email: "test@example.com" };
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: { id: "test-user", email: "test@example.com" },
-    loading: false,
-  }),
+  useAuth: () => ({ user: mockUser, loading: false }),
 }));
 
-// Mock the useToast hook
-jest.mock("@/components/ui/Toast", () => ({
-  useToast: () => ({
-    success: jest.fn(),
-    error: jest.fn(),
-    info: jest.fn(),
-    warning: jest.fn(),
-  }),
-}));
+const HEADING = "What changed in the last 90 days";
+
+const failOnce = () =>
+  server.use(
+    rest.get(
+      "http://localhost/api/financial/spending/ai-insights",
+      (_req, res, ctx) => res.once(ctx.status(500), ctx.json({ error: "x" })),
+    ),
+  );
 
 describe("AISpendingInsights", () => {
-  describe("Component Rendering", () => {
-    it("should render loading state initially", () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      const loadingElement = document.querySelector(".animate-pulse");
-      expect(loadingElement).toBeInTheDocument();
-    });
-
-    it("should render spending insights after data loads", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      expect(screen.getByText(/AI Spending Intelligence/i)).toBeInTheDocument();
-    });
-
-    it("should display spending score", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Anomaly Score of 72/100 from mock data
-      expect(screen.getByText("72/100")).toBeInTheDocument();
-    });
-
-    it("should display spending patterns", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for category insights section
-      expect(screen.getByText(/Category Trends/i)).toBeInTheDocument();
-
-      // Check for Dining category
-      expect(screen.getByText("Dining")).toBeInTheDocument();
-
-      // Check for change percentage (+25.0% from mock data)
-      expect(screen.getByText("+25.0%")).toBeInTheDocument();
-    });
-
-    it("should display spending anomalies", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for anomalies section
-      expect(screen.getByText(/Anomalies Detected/i)).toBeInTheDocument();
-
-      // Check for anomaly description
-      expect(
-        screen.getByText(/Unusual spending spike in Shopping category/i),
-      ).toBeInTheDocument();
-
-      // Check for anomaly amount (appears multiple times, so use getAllByText)
-      const amounts = screen.getAllByText("$450");
-      expect(amounts.length).toBeGreaterThan(0);
-    });
-
-    it("should display spending predictions", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for potential savings
-      expect(
-        screen.getByText(/Potential Monthly Savings/i),
-      ).toBeInTheDocument();
-      const amounts = screen.getAllByText("$450");
-      expect(amounts.length).toBeGreaterThan(0);
-    });
-
-    it("should display recommendations", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for recommendations section
-      expect(
-        screen.getByText(/Smart Reduction Recommendations/i),
-      ).toBeInTheDocument();
-
-      // Check for recommendation title
-      expect(screen.getByText(/Set dining budget/i)).toBeInTheDocument();
-
-      // Check for monthly savings
-      expect(screen.getByText("$200/mo")).toBeInTheDocument();
-    });
-
-    it("should display confidence indicators", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for difficulty badge (medium from mock data - appears multiple times)
-      const mediumBadges = screen.getAllByText(/medium/i);
-      expect(mediumBadges.length).toBeGreaterThan(0);
-    });
+  it("announces that it is loading", async () => {
+    renderWithProviders(<AISpendingInsights />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading spending insights",
+    );
+    await screen.findByRole("heading", { name: HEADING });
   });
 
-  describe("User Interactions", () => {
-    it("should toggle expand/collapse", async () => {
-      renderWithProviders(<AISpendingInsights />);
+  it("lists an unusual charge with its usual amount and severity", async () => {
+    renderWithProviders(<AISpendingInsights />);
 
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      const collapseButton = screen.getByRole("button", { name: /collapse/i });
-      expect(collapseButton).toBeInTheDocument();
-
-      fireEvent.click(collapseButton);
-
-      // After clicking collapse, the button text changes to "Expand"
-      await waitFor(() => {
-        expect(
-          screen.getByRole("button", { name: /expand/i }),
-        ).toBeInTheDocument();
-      });
-    });
-
-    it("should display severity badges correctly", async () => {
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for severity indicator (medium severity from mock data)
-      expect(screen.getByText(/medium severity/i)).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Unusual charges (1)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Unusual spending spike in Shopping category"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("$450.00, usually about $200.00, Amazon, Shopping"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Worth a look")).toBeInTheDocument();
   });
 
-  describe("Error Handling", () => {
-    it("should display error state when API fails", async () => {
-      server.use(
-        rest.get(
-          "http://localhost/api/financial/spending/ai-insights",
-          (req, res, ctx) => {
-            return res(
-              ctx.status(500),
-              ctx.json({ error: "Failed to fetch spending insights" }),
-            );
-          },
-        ),
-      );
+  it("shows how each category changed", async () => {
+    renderWithProviders(<AISpendingInsights />);
 
-      renderWithProviders(<AISpendingInsights />);
+    expect(await screen.findByText("Spending by category")).toBeInTheDocument();
+    expect(screen.getByText("Dining")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Up 25\.0% from \$\d+ in the previous 90 days$/),
+    ).toBeInTheDocument();
+  });
 
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
+  it("shows no score, savings or reduction advice", async () => {
+    renderWithProviders(<AISpendingInsights />);
+    await screen.findByRole("heading", { name: HEADING });
 
-      // Component returns null on error, so no error UI is displayed
-      expect(
-        screen.queryByText(/AI Spending Intelligence/i),
-      ).not.toBeInTheDocument();
-    });
+    expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/savings/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Set dining budget/i)).not.toBeInTheDocument();
+  });
 
-    it("should allow retry after error", async () => {
-      server.use(
-        rest.get(
-          "http://localhost/api/financial/spending/ai-insights",
-          (req, res, ctx) => {
-            return res(
-              ctx.status(500),
-              ctx.json({ error: "Failed to fetch spending insights" }),
-            );
-          },
-        ),
-      );
+  it("says the read failed, and loads on retry", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    failOnce();
+    renderWithProviders(<AISpendingInsights />);
 
-      renderWithProviders(<AISpendingInsights />);
-
-      await waitFor(
-        () => {
-          const loadingElement = document.querySelector(".animate-pulse");
-          expect(loadingElement).not.toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Component returns null on error, so no retry button is available
-      const retryButton = screen.queryByRole("button", {
-        name: /retry|try again/i,
-      });
-      expect(retryButton).not.toBeInTheDocument();
-    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Spending insights could not be loaded.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("heading", { name: HEADING }),
+    ).toBeInTheDocument();
   });
 });

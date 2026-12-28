@@ -75,19 +75,7 @@ const SRC = join(ROOT, "src");
  * gate like a new one, and an entry that stops matching must be removed, so
  * the list goes down as the debt is paid rather than rotting.
  */
-const BASELINE = new Map([
-  // Deliberate, not a defect. The analyze route is a gated 501 — it was
-  // returning a FABRICATED analysis and was stopped on purpose — so the page
-  // correctly falls through to its "not available" message. Remove this entry
-  // when the route is built for real.
-  ["src/app/marketplace/analysis/page.tsx::/api/credit-report/analyze::results", 1],
-
-  // Dead code behind a request that always 400s: the page posts `loan_id` to a
-  // route that requires `loan` + `error_type`. Fixing the key would not make
-  // the page work. Full evidence and the three options in
-  // docs/specs/student-loan-dispute-wiring.md.
-  ["src/app/disputes/student-loans/page.tsx::/api/disputes/generate-student-loan::strategies", 1],
-]);
+const BASELINE = new Map([]);
 
 /**
  * Call sites this check cannot read, as "<file>::<route>::<reason>" -> count.
@@ -102,12 +90,8 @@ const OUT_OF_REACH = new Map([
   ["src/hooks/use-chat-queries.ts::/api/chat/financial/sessions/[id]/messages::body returned to caller", 2],
   ["src/lib/react-query/query-client-config.ts::/api/chat/financial/sessions::body returned to caller", 1],
   ["src/lib/react-query/query-client-config.ts::/api/chat/financial/sessions/[id]/messages::body returned to caller", 1],
-  // Two PATCHes kept as an array and read only for `.ok`; no body is parsed.
-  ["src/app/dashboard/settings/transaction-rules/page.tsx::/api/financial/transaction-rules/[id]::Promise.all results handled as an array", 2],
   // Each read by hand on 2026-10-23, when this check stopped counting a body
   // that left the function as checked:
-  // triggerEvent returns the event result; no caller reads it.
-  ["src/hooks/useGamification.ts::/api/gamification/events::body returned to caller", 1],
   // Paired with labels to test `.ok` and `.status` only; each body is parsed
   // and checked on its own (`posBody.data`, ...).
   ["src/app/trading/paper/page.tsx::/api/trading/paper/positions::unparsed shape: response in ArrayLiteralExpression", 1],
@@ -118,13 +102,37 @@ const OUT_OF_REACH = new Map([
   // `setState({ status: "ready", data })`; BillingContent destructures plans,
   // subscription, paymentMethods and invoices, all four sent by the route.
   ["src/app/settings/billing/page.tsx::/api/payment/billing::unparsed shape: body in ShorthandPropertyAssignment", 1],
-  // onPatternScan is setPatternData; the panel reads `.patterns`, which the
-  // route sends.
-  ["src/components/investments/dashboard/InvestmentDashboard.tsx::/api/investments/patterns::body passed to onPatternScan", 1],
   // An injected fetch (`fetchImpl: typeof fetch`), assigned to a `let` before
   // its try. Read by hand: the body goes through responseSchema, which reads
   // `data`, and the route's GET answers { success, data }.
   ["src/lib/credit-monitoring/identity-alerts-view.ts::/api/credit-monitoring/alerts::response assigned elsewhere", 1],
+
+  // Each read by hand on 2026-12-27 against the route it calls:
+  // reads `data`, which the GET sends beside `success`.
+  ["src/app/settings/connected-accounts/page.tsx::/api/credit-bureau/connect::unparsed shape: then callback", 1],
+  // readList(url, key): `challenges` from challenges, `entries` from leaderboard.
+  ["src/app/challenges/page.tsx::(run time)::URL built at run time", 1],
+  // createDownloadUrl answers { url, expiresAt, fileName }; `url` is read.
+  ["src/components/documents/open-document.ts::/api/documents/[id]/download::route's answers cannot be read", 1],
+  // Saved as a file; no key is read.
+  ["src/components/financial/FinancialReports.tsx::/api/financial/export::route's answers cannot be read", 1],
+  // read(url) and send(url): progress, badges and quests, each route's own keys.
+  ["src/components/gamification/GamifiedDashboard.tsx::(run time)::URL built at run time", 2],
+  // The GET sends the wizard_progress row, whose columns parseProgress checks;
+  // the POST is read for `.ok` only.
+  ["src/components/onboarding/useOnboardingStep.ts::/api/onboarding/progress::route's answers cannot be read", 2],
+
+  // readData(url) reads `data`: openPositions, openOrders, signals and the risk
+  // figures, each sent under that name by its route.
+  ["src/app/trading/page.tsx::(run time)::URL built at run time", 1],
+  // Reads a refusal's `error`, `blockedGates[].reason` and
+  // `validation.errors[].message`, all sent by the create action.
+  ["src/components/trading/order/OrderEntryModal.tsx::/api/trading/orders::route's answers cannot be read", 1],
+  // sendRule and sendChange read `.ok` only; no body is parsed.
+  ["src/app/dashboard/settings/transaction-rules/page.tsx::(run time)::URL built at run time", 1],
+  ["src/components/investments/HoldingDialogs.tsx::(run time)::URL built at run time", 1],
+  // parseReports checks the body at run time and reads `data`, which the GET sends.
+  ["src/app/credit-reports/page.tsx::/api/credit-repair/reports::body passed on to isObject", 1],
 
   // Inventoried on 2026-10-23, NOT reviewed: call sites this check never
   // read, listed so that the unchecked surface cannot grow unseen. Each line
@@ -133,30 +141,17 @@ const OUT_OF_REACH = new Map([
   //
   // Calls to routes whose answers cannot be read statically.
   ["src/app/admin/health/page.tsx::/api/admin/health::route's answers cannot be read", 1],
-  ["src/app/admin/settings/page.tsx::/api/admin/settings::route's answers cannot be read", 1],
   ["src/app/badges/page.tsx::/api/gamification/badges::route's answers cannot be read", 1],
-  ["src/app/challenges/page.tsx::/api/gamification/leaderboard::route's answers cannot be read", 1],
   ["src/app/experts/page.tsx::/api/experts::route's answers cannot be read", 1],
   ["src/app/financial-intelligence/page.tsx::/api/financial/aggregated::route's answers cannot be read", 1],
   ["src/app/leaderboard/page.tsx::/api/gamification/leaderboard::route's answers cannot be read", 1],
   ["src/app/recommendations/page.tsx::/api/ai/financial-coach/recommendations::route's answers cannot be read", 1],
-  ["src/app/trading/page.tsx::/api/trading/orders::route's answers cannot be read", 2],
   ["src/components/auth/MfaChallengeStep.tsx::/api/auth/backup-codes/redeem::route's answers cannot be read", 1],
   ["src/components/chat/ChatInterface.tsx::/api/chat/financial::route's answers cannot be read", 1],
   ["src/components/chat/ChatInterface.tsx::/api/chat/financial/sessions/[id]::route's answers cannot be read", 2],
   ["src/components/documents/DocumentViewer.tsx::/api/documents/[id]/download::route's answers cannot be read", 1],
-  ["src/components/financial/AIFinancialCoach.tsx::/api/ai/financial-coach/dashboard::route's answers cannot be read", 1],
-  ["src/components/financial/AIFinancialCoach.tsx::/api/ai/financial-coach/goals/[goalId]::route's answers cannot be read", 1],
-  ["src/components/financial/AIFinancialCoach.tsx::/api/ai/financial-coach/recommendations::route's answers cannot be read", 1],
-  ["src/components/financial/ActionPlanManager.tsx::/api/ai/financial-coach/recommendations::route's answers cannot be read", 1],
   ["src/components/financial/BudgetManagement.tsx::/api/financial/budgets::route's answers cannot be read", 1],
-  ["src/components/financial/SmartBudgetManagement.tsx::/api/financial/budgets::route's answers cannot be read", 1],
-  ["src/components/financial/SmartBudgetManagement.tsx::/api/financial/budgets/[id]::route's answers cannot be read", 1],
   ["src/components/financial/SpendingAnalysis.tsx::/api/financial/spending/forecast::route's answers cannot be read", 1],
-  ["src/components/gamification/GamifiedDashboard.tsx::/api/gamification/badges::route's answers cannot be read", 1],
-  ["src/components/gamification/GamifiedDashboard.tsx::/api/gamification/progress::route's answers cannot be read", 2],
-  ["src/components/gamification/GamifiedDashboard.tsx::/api/gamification/quests::route's answers cannot be read", 2],
-  ["src/components/trading/OpportunityRadar.tsx::/api/trading/ise::route's answers cannot be read", 2],
   ["src/hooks/use-chat-queries.ts::/api/chat/financial/sessions/[id]::route's answers cannot be read", 3],
   ["src/hooks/useAIInsights.ts::/api/ai/insights::route's answers cannot be read", 1],
   ["src/hooks/useAIInsights.ts::/api/ai/spending-analysis::route's answers cannot be read", 2],
