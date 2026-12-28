@@ -15,6 +15,7 @@
 
 import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { UnsupportedTaxYearError } from "@/lib/tax/federal-tax-figures";
 
 const mockValidateFromHeaders = jest.fn();
 const mockFetchTaxProfile = jest.fn();
@@ -191,6 +192,18 @@ describe("GET /api/tax/calendar", () => {
     expect(res.status).toBe(400);
   });
 
+  it.each(["999999999", "-1", "12", "", "2026.5"])(
+    "answers 400 for the year %p, which is not four digits",
+    async (year) => {
+      const { GET } = await import("../route");
+      const response = await GET(
+        get(`http://localhost:3000/api/tax/calendar?year=${year}`),
+      );
+      expect(response.status).toBe(400);
+      expect(mockFetchTaxProfile).not.toHaveBeenCalled();
+    },
+  );
+
   it("surfaces an engine failure as an error, not an empty calendar", async () => {
     mockSchedule.mockImplementation(() => {
       throw new Error("engine exploded");
@@ -200,5 +213,43 @@ describe("GET /api/tax/calendar", () => {
     // An empty calendar reads as "nothing due" — the most dangerous possible
     // wrong answer for a deadline feature.
     expect((await GET(get())).status).toBe(500);
+  });
+
+  it("gives the federal due dates even without a profile", async () => {
+    mockFetchTaxProfile.mockResolvedValue(null);
+    const { GET } = await import("../route");
+    const body = await (
+      await GET(get("http://localhost:3000/api/tax/calendar?year=2026"))
+    ).json();
+
+    // 2026 Form 1040-ES, "Payment Due Dates".
+    expect(body.data.deadlines.map((d: { date: string }) => d.date)).toEqual([
+      "2026-04-15",
+      "2026-06-15",
+      "2026-09-15",
+      "2027-01-15",
+    ]);
+  });
+
+  it("includes self-employment tax in the amount due", async () => {
+    mockFetchTaxProfile.mockResolvedValue({ filingStatus: "single" });
+    mockSchedule.mockReturnValue([
+      { ...SCHEDULE[0], selfEmploymentTaxPayment: 600 },
+    ]);
+    const { GET } = await import("../route");
+    const body = await (await GET(get())).json();
+
+    expect(body.data.events[0].description).toContain("$3,500");
+    expect(body.data.events[0].description).toContain("$600 self-employment");
+  });
+
+  it("answers 400 for a year without figures", async () => {
+    mockFetchTaxProfile.mockResolvedValue({ filingStatus: "single" });
+    mockSchedule.mockImplementation(() => {
+      throw new UnsupportedTaxYearError(2019);
+    });
+    const { GET } = await import("../route");
+
+    expect((await GET(get())).status).toBe(400);
   });
 });

@@ -58,7 +58,10 @@ import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 const CALLER = "user-ded-3";
 
-function get(url = "http://localhost:3000/api/tax/deductions/summary") {
+// The year is named so these expectations do not change every January.
+function get(
+  url = "http://localhost:3000/api/tax/deductions/summary?year=2024",
+) {
   return {
     url,
     method: "GET",
@@ -91,7 +94,9 @@ describe("GET /api/tax/deductions/summary", () => {
 
   it("scopes the read to the caller and the year", async () => {
     const { GET } = await import("../route");
-    await GET(get("http://localhost:3000/api/tax/deductions/summary?year=2024"));
+    await GET(
+      get("http://localhost:3000/api/tax/deductions/summary?year=2024"),
+    );
 
     expect(eqCalls).toContainEqual(["user_id", CALLER]);
     expect(eqCalls).toContainEqual(["tax_year", 2024]);
@@ -218,5 +223,111 @@ describe("GET /api/tax/deductions/summary", () => {
         )
       ).status,
     ).toBe(400);
+  });
+
+  it.each([
+    [2025, "single", 15750],
+    [2025, "head_of_household", 23625],
+    [2026, "single", 16100],
+    [2026, "married_filing_jointly", 32200],
+    [2026, "head_of_household", 24150],
+    [2026, "qualifying_surviving_spouse", 32200],
+  ])(
+    "uses the %i standard deduction for %s",
+    async (year, status, expected) => {
+      mockFetchTaxProfile.mockResolvedValue({ filingStatus: status });
+      const { GET } = await import("../route");
+      const body = await (
+        await GET(
+          get(`http://localhost:3000/api/tax/deductions/summary?year=${year}`),
+        )
+      ).json();
+
+      expect(body.data.itemizedVsStandard.standardDeduction).toBe(expected);
+    },
+  );
+
+  it("refuses a year it has no figures for", async () => {
+    const { GET } = await import("../route");
+    const response = await GET(
+      get("http://localhost:3000/api/tax/deductions/summary?year=2019"),
+    );
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).message).toContain("2019");
+  });
+
+  it("counts only Schedule A kinds toward itemizing", async () => {
+    rowsResult = {
+      data: [
+        { category: "charitable", amount: "1000" },
+        { category: "student_loan_interest", amount: "2500" },
+        { category: "business_expense", amount: "30000" },
+      ],
+      error: null,
+    };
+    const { GET } = await import("../route");
+    const { data } = await (await GET(get())).json();
+
+    // Counting the business costs would tell this filer to itemize.
+    expect(data.totalDeductions).toBe(33500);
+    expect(data.itemizedVsStandard.itemizedTotal).toBe(1000);
+    expect(data.itemizedVsStandard.recommendation).toBe("standard");
+    expect(data.notes).toHaveLength(1);
+  });
+
+  it("limits state and local tax, and medical costs to the part above 7.5%", async () => {
+    mockFetchTaxProfile.mockResolvedValue({
+      filingStatus: "single",
+      grossIncome: 100000,
+    });
+    rowsResult = {
+      data: [
+        { category: "state_local_tax", amount: "15000" },
+        { category: "medical", amount: "9000" },
+      ],
+      error: null,
+    };
+    const { GET } = await import("../route");
+    const { data } = await (await GET(get())).json();
+
+    // $10,000 limit in 2024, plus $9,000 less 7.5% of $100,000.
+    expect(data.itemizedVsStandard.itemizedTotal).toBe(11500);
+    expect(data.notes).toHaveLength(2);
+  });
+
+  it("still answers for a year whose state and local limit is unpublished", async () => {
+    rowsResult = {
+      data: [{ category: "state_local_tax", amount: "15000" }],
+      error: null,
+    };
+    const { GET } = await import("../route");
+    const response = await GET(
+      get("http://localhost:3000/api/tax/deductions/summary?year=2027"),
+    );
+    const { data } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.itemizedVsStandard.itemizedTotal).toBe(10000);
+    expect(data.notes[0]).toContain("not published yet");
+  });
+
+  it("handles no rows, and rows that add up to nothing", async () => {
+    const { GET } = await import("../route");
+    rowsResult = { data: null, error: null };
+    const empty = await (await GET(get())).json();
+    expect(empty.data).toMatchObject({ totalDeductions: 0, byCategory: [] });
+
+    rowsResult = { data: [{ category: "other", amount: "0" }], error: null };
+    const zero = await (await GET(get())).json();
+    expect(zero.data.byCategory).toEqual([
+      { category: "other", amount: 0, percentage: 0 },
+    ]);
+  });
+
+  it("reports an unexpected failure as a 500", async () => {
+    const { GET } = await import("../route");
+    mockFetchTaxProfile.mockRejectedValue(new Error("db down"));
+    expect((await GET(get())).status).toBe(500);
   });
 });

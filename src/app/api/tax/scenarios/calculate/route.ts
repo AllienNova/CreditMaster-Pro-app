@@ -16,10 +16,12 @@ import { createClient } from "@/lib/supabase/server";
 import { TaxBracketCalculator } from "@/lib/tax/services/TaxBracketCalculator";
 import { fetchTaxProfile } from "@/lib/tax/tax-profile-repository";
 import {
-  applyScenario,
+  runScenario,
+  ScenarioLimitError,
   validateScenario,
   type ScenarioInput,
 } from "@/lib/tax/scenario";
+import { taxFigureErrorResponse } from "@/lib/tax/tax-error-response";
 
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
   let scenario: ScenarioInput;
@@ -55,27 +57,16 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       );
     }
 
-    // A COPY. The scenario must not leak into anything else holding this
-    // profile reference, and it is never persisted.
-    const hypothetical = applyScenario(profile, scenario);
-
-    const calculator = new TaxBracketCalculator(taxYear);
-    const result = calculator.calculateTaxes(hypothetical);
-
     return NextResponse.json({
       success: true,
-      data: {
-        name: scenario.name,
-        taxableIncome: result.taxableIncome,
-        federalTax: result.federalTax,
-        stateTax: result.stateTax,
-        totalTax: result.totalTax,
-        effectiveRate: result.effectiveRate,
-        marginalRate: result.marginalRate,
-        takeHomePay: result.takeHomePay,
-      },
+      data: runScenario(new TaxBracketCalculator(taxYear), profile, scenario),
     });
   } catch (error) {
+    if (error instanceof ScenarioLimitError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    const figureError = taxFigureErrorResponse(error);
+    if (figureError) return figureError;
     console.error("Tax scenario calculation failed:", error);
     return NextResponse.json(
       { error: "Failed to calculate tax scenario" },

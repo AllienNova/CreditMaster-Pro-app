@@ -18,9 +18,11 @@ import {
   OptimizationGoal,
   TaxProfile,
   TaxAccountType,
-  CONTRIBUTION_LIMITS_2024,
-  INCOME_THRESHOLDS_2024,
 } from "../types/tax-profile.types";
+import { getFederalTaxFigures } from "../federal-tax-figures";
+
+const FIGURES_2024 = getFederalTaxFigures(2024);
+const CONTRIBUTION_LIMITS_2024 = FIGURES_2024.limits;
 
 // Reusable mock profile factory
 const createMockProfile = (
@@ -215,9 +217,69 @@ describe("RetirementAccountOptimizer", () => {
       );
       if (iraRec) {
         expect(iraRec.recommendedContribution).toBeLessThanOrEqual(
-          CONTRIBUTION_LIMITS_2024.traditionalIra - 5000,
+          CONTRIBUTION_LIMITS_2024.ira - 5000,
         );
       }
+    });
+
+    it("gives a saving on only the deductible part inside the range", () => {
+      // 2024 single, 82,000 with a plan at work: (87,000 - 82,000) x .70 = 3,500.
+      // Taxable 67,400 to 63,900 at 22% = 770.
+      const result = optimizer.analyze(
+        createMockProfile({
+          stateOfResidence: "TX",
+          grossIncome: 82000,
+          w2Income: 82000,
+          accounts: [
+            { accountType: TaxAccountType.TRADITIONAL_401K },
+          ] as unknown as TaxProfile["accounts"],
+        }),
+      );
+      const iraRec = result.recommendations.find(
+        (r) => r.accountType === TaxAccountType.TRADITIONAL_IRA,
+      );
+      expect(iraRec?.estimatedTaxSavings).toBeCloseTo(770, 2);
+      expect(iraRec?.warnings.join(" ")).toContain("$3,500");
+    });
+
+    it("caps IRA and 401(k) room at pay", () => {
+      const result = optimizer.analyze(
+        createMockProfile({ grossIncome: 50000, w2Income: 2500 }),
+      );
+      const max = (type: TaxAccountType) =>
+        result.recommendations.find((r) => r.accountType === type)
+          ?.maxContribution;
+      expect(max(TaxAccountType.TRADITIONAL_IRA)).toBe(2500);
+      expect(max(TaxAccountType.ROTH_IRA)).toBe(2500);
+      expect(max(TaxAccountType.TRADITIONAL_401K)).toBe(2500);
+    });
+
+    it("tells a joint filer whose pay is low that a spouse's pay counts", () => {
+      const result = optimizer.analyze(
+        createMockProfile({
+          filingStatus: FilingStatus.MARRIED_FILING_JOINTLY,
+          grossIncome: 50000,
+          w2Income: 2500,
+        }),
+      );
+      const iraRec = result.recommendations.find(
+        (r) => r.accountType === TaxAccountType.TRADITIONAL_IRA,
+      );
+      expect(iraRec?.warnings.join(" ")).toContain("spouse's pay");
+    });
+
+    it("offers no 401(k) to someone without wages", () => {
+      const result = optimizer.analyze(
+        createMockProfile({ grossIncome: 100000, w2Income: 0 }),
+      );
+      expect(
+        result.recommendations.some(
+          (r) => r.accountType === TaxAccountType.TRADITIONAL_401K,
+        ),
+      ).toBe(false);
+      expect(result.contributionPriorityOrder).not.toContain(
+        TaxAccountType.TRADITIONAL_401K,
+      );
     });
 
     it("should consider income phase-out for deductibility", () => {
@@ -262,7 +324,7 @@ describe("RetirementAccountOptimizer", () => {
       );
       if (rothRec) {
         expect(rothRec.recommendedContribution).toBeLessThan(
-          CONTRIBUTION_LIMITS_2024.rothIra,
+          CONTRIBUTION_LIMITS_2024.ira,
         );
       }
     });
@@ -295,7 +357,7 @@ describe("RetirementAccountOptimizer", () => {
       if (rothRec) {
         // Below $230k phase-out start — full contribution
         expect(rothRec.recommendedContribution).toBe(
-          CONTRIBUTION_LIMITS_2024.rothIra,
+          CONTRIBUTION_LIMITS_2024.ira,
         );
       }
     });
@@ -311,7 +373,7 @@ describe("RetirementAccountOptimizer", () => {
       );
       if (rothRec) {
         expect(rothRec.recommendedContribution).toBeLessThanOrEqual(
-          CONTRIBUTION_LIMITS_2024.rothIra - 4000,
+          CONTRIBUTION_LIMITS_2024.ira - 4000,
         );
       }
     });
@@ -358,7 +420,7 @@ describe("RetirementAccountOptimizer", () => {
       }
     });
 
-    it("should use family limit for married filer or filer with dependents", () => {
+    it("does not take marriage as proof of family cover, and says so", () => {
       const result = optimizer.analyze(
         createMockProfile({
           hasHdhp: true,
@@ -368,11 +430,27 @@ describe("RetirementAccountOptimizer", () => {
       const hsaRec = result.recommendations.find(
         (r) => r.accountType === TaxAccountType.HSA,
       );
-      if (hsaRec) {
-        expect(hsaRec.recommendedContribution).toBeLessThanOrEqual(
-          CONTRIBUTION_LIMITS_2024.hsaFamily,
-        );
-      }
+      expect(hsaRec?.maxContribution).toBe(
+        CONTRIBUTION_LIMITS_2024.hsaIndividual,
+      );
+      expect(hsaRec?.warnings.join(" ")).toContain("$8,300");
+    });
+
+    it("saves only Medicare tax on wages above the Social Security wage base", () => {
+      // 2024, 200,000 of wages in Texas. 4,150 x .0145 = 60.18, not 317.48.
+      // Income tax: 4,150 x 24% (185,400 to 181,250 is in the 24% bracket) = 996.
+      const result = optimizer.analyze(
+        createMockProfile({
+          hasHdhp: true,
+          stateOfResidence: "TX",
+          grossIncome: 200000,
+          w2Income: 200000,
+        }),
+      );
+      const hsaRec = result.recommendations.find(
+        (r) => r.accountType === TaxAccountType.HSA,
+      );
+      expect(hsaRec?.estimatedTaxSavings).toBeCloseTo(1056.175, 2);
     });
 
     it("should account for existing HSA contributions", () => {
@@ -423,7 +501,6 @@ describe("RetirementAccountOptimizer", () => {
       expect(sepRec).toBeDefined();
       if (sepRec) {
         expect(sepRec.recommendedContribution).toBeGreaterThan(0);
-        // SEP limit = min(netSE * 0.25, 69000)
         expect(sepRec.recommendedContribution).toBeLessThanOrEqual(
           CONTRIBUTION_LIMITS_2024.sepIra,
         );
@@ -443,7 +520,26 @@ describe("RetirementAccountOptimizer", () => {
       expect(sepRec).toBeUndefined();
     });
 
-    it("should cap SEP at 25% of net SE earnings", () => {
+    it("matches the rate and net earnings in Publication 560's example", () => {
+      // Pub. 560 (2025), chapter 5: net profit 200,000, self-employment tax
+      // deduction 13,596, net earnings 186,404. A 25% plan has a self-employed
+      // rate of .20, so the most is (200,000 - 13,596.35) x .20 = 37,280.73.
+      const sepRec = optimizer
+        .analyze(
+          createMockProfile({
+            taxYear: 2025,
+            isSelfEmployed: true,
+            selfEmploymentIncome: 200000,
+            grossIncome: 200000,
+            w2Income: 0,
+            businessType: BusinessType.SOLE_PROPRIETORSHIP,
+          }),
+        )
+        .recommendations.find((r) => r.accountType === TaxAccountType.SEP_IRA);
+      expect(sepRec?.maxContribution).toBeCloseTo(37280.73, 2);
+    });
+
+    it("should cap SEP at 20% of net earnings after the SE tax deduction", () => {
       const result = optimizer.analyze(
         createMockProfile({
           isSelfEmployed: true,
@@ -456,10 +552,9 @@ describe("RetirementAccountOptimizer", () => {
       const sepRec = result.recommendations.find(
         (r) => r.accountType === TaxAccountType.SEP_IRA,
       );
-      if (sepRec) {
-        // Net SE = 80000 * 0.9235 = 73880, 25% = 18470
-        expect(sepRec.recommendedContribution).toBeLessThanOrEqual(20000);
-      }
+      // SE tax 80,000 x .9235 x .153 = 11,303.64, half is 5,651.82.
+      // (80,000 - 5,651.82) x .20 = 14,869.64
+      expect(sepRec?.recommendedContribution).toBeCloseTo(14869.64, 2);
     });
   });
 
@@ -484,6 +579,15 @@ describe("RetirementAccountOptimizer", () => {
       );
       expect(result.rothVsTraditionalRecommendation).toBeDefined();
       expect(result.rothVsTraditionalRecommendation).toMatch(/traditional/i);
+    });
+
+    it("uses taxable income: $110,000 gross is in the 22% bracket, not 24%", () => {
+      // 2024 single: 110,000 - 14,600 = 95,400, below the 100,525 threshold.
+      const result = optimizer.analyze(
+        createMockProfile({ grossIncome: 110000, w2Income: 110000 }),
+      );
+      expect(result.rothVsTraditionalRecommendation).toBe("roth");
+      expect(result.rothVsTraditionalReasoning).toContain("22%");
     });
 
     it("should recommend split for middle marginal rate (24%)", () => {
@@ -609,8 +713,7 @@ describe("RetirementAccountOptimizer", () => {
         expect(iraRec.catchUpEligible).toBe(true);
         expect(iraRec.catchUpAmount).toBe(CONTRIBUTION_LIMITS_2024.iraCatchUp);
         expect(iraRec.maxContribution).toBe(
-          CONTRIBUTION_LIMITS_2024.traditionalIra +
-            CONTRIBUTION_LIMITS_2024.iraCatchUp,
+          CONTRIBUTION_LIMITS_2024.ira + CONTRIBUTION_LIMITS_2024.iraCatchUp,
         );
       }
     });
@@ -749,31 +852,26 @@ describe("RetirementAccountOptimizer", () => {
     });
 
     it("should calculate deduction needed to drop one bracket", () => {
-      // $100k single is in 22% bracket (starts at $47,150)
-      // Income in current bracket = $100,000 - $47,150 = $52,850
+      // $100k single is $85,400 taxable after the $14,600 standard deduction.
+      // The 22% bracket starts at $47,150, so $38,250 is in it.
       const result = optimizer.analyze(
         createMockProfile({ grossIncome: 100000 }),
       );
-      expect(result.bracketOptimization.deductionToDropBracket).toBe(
-        100000 - 47150,
-      );
+      expect(result.bracketOptimization.deductionToDropBracket).toBe(38250);
       expect(result.bracketOptimization.nextLowerBracket).toBe(0.12);
     });
 
     it("should calculate tax savings from dropping a bracket", () => {
-      // $50,000 single -> 22% bracket, but barely in it
-      // Income in 22% bracket = $50,000 - $47,150 = $2,850
-      // Tax savings = $2,850 * (0.22 - 0.12) = $285
+      // $64,600 single is $50,000 taxable, so $2,850 is in the 22% bracket.
+      // Deducting it saves the whole 22%: tax falls from 6,053 to 5,426 = 627.
       const result = optimizer.analyze(
-        createMockProfile({ grossIncome: 50000 }),
+        createMockProfile({ grossIncome: 64600 }),
       );
       expect(result.bracketOptimization.currentBracket).toBe(0.22);
-      expect(result.bracketOptimization.deductionToDropBracket).toBe(
-        50000 - 47150,
-      );
+      expect(result.bracketOptimization.deductionToDropBracket).toBe(2850);
       expect(result.bracketOptimization.taxSavingsIfDropBracket).toBeCloseTo(
-        (50000 - 47150) * (0.22 - 0.12),
-        0,
+        627,
+        2,
       );
     });
 
@@ -793,12 +891,15 @@ describe("RetirementAccountOptimizer", () => {
     it("should provide a strategy recommendation for small deduction needed", () => {
       // Just above a bracket boundary
       const result = optimizer.analyze(
-        createMockProfile({ grossIncome: 48000 }),
+        createMockProfile({ grossIncome: 62600 }),
       );
-      // $48k is just above 22% boundary at $47,150 (deduction = $850)
-      expect(
-        result.bracketOptimization.recommendedStrategy.length,
-      ).toBeGreaterThan(0);
+      // $62,600 is $48,000 taxable, $850 above the 22% boundary. 850 x 22% = 187
+      expect(result.bracketOptimization.recommendedStrategy).toContain(
+        "A small increase of $850",
+      );
+      expect(result.bracketOptimization.recommendedStrategy).toContain(
+        "saving $187 in taxes",
+      );
     });
 
     it("should use married brackets for MFJ", () => {
@@ -822,8 +923,23 @@ describe("RetirementAccountOptimizer", () => {
       expect(result.bracketOptimization.currentBracket).toBe(0.37);
       expect(result.bracketOptimization.nextLowerBracket).toBe(0.35);
       expect(result.bracketOptimization.deductionToDropBracket).toBe(
-        700000 - 609350,
+        700000 - 14600 - 609350,
       );
+    });
+
+    it("leaves long-term gains out of the ordinary brackets", () => {
+      // 100,000 gross with 50,000 long-term gain: 85,400 taxable, of which
+      // 35,400 is ordinary income, in the 12% bracket from 11,600.
+      const bo = optimizer.analyzeBracketOptimization(
+        createMockProfile({
+          grossIncome: 100000,
+          w2Income: 50000,
+          capitalGainsLongTerm: 50000,
+        }),
+      );
+      expect(bo.currentBracket).toBe(0.12);
+      expect(bo.deductionToDropBracket).toBe(23800);
+      expect(bo.amountToFillCurrentBracket).toBe(11750);
     });
 
     it("should use analyzeBracketOptimization directly", () => {
@@ -962,9 +1078,9 @@ describe("RetirementAccountOptimizer", () => {
         }),
       );
       if (result.retirementReadiness) {
-        expect(result.retirementReadiness.incomeReplacementRate).toBeGreaterThan(
-          0,
-        );
+        expect(
+          result.retirementReadiness.incomeReplacementRate,
+        ).toBeGreaterThan(0);
       }
     });
 
@@ -1201,10 +1317,7 @@ describe("RetirementAccountOptimizer", () => {
           ],
         }),
       );
-      if (
-        conservative.retirementReadiness &&
-        aggressive.retirementReadiness
-      ) {
+      if (conservative.retirementReadiness && aggressive.retirementReadiness) {
         // Higher return rate should project higher balance
         expect(
           aggressive.retirementReadiness.projectedBalanceAtRetirement,
@@ -1238,12 +1351,12 @@ describe("RetirementAccountOptimizer", () => {
       );
       if (result.retirementReadiness) {
         expect(result.retirementReadiness.yearsToRetirement).toBe(0);
-        expect(
-          result.retirementReadiness.projectedBalanceAtRetirement,
-        ).toBe(1000000);
-        expect(
-          result.retirementReadiness.additionalMonthlySavingsNeeded,
-        ).toBe(0);
+        expect(result.retirementReadiness.projectedBalanceAtRetirement).toBe(
+          1000000,
+        );
+        expect(result.retirementReadiness.additionalMonthlySavingsNeeded).toBe(
+          0,
+        );
       }
     });
 
@@ -1305,9 +1418,9 @@ describe("RetirementAccountOptimizer", () => {
         }),
       );
       if (result.retirementReadiness) {
-        expect(result.retirementReadiness.readinessPercentage).toBeLessThanOrEqual(
-          100,
-        );
+        expect(
+          result.retirementReadiness.readinessPercentage,
+        ).toBeLessThanOrEqual(100);
       }
     });
   });

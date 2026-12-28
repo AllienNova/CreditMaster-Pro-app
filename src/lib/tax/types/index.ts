@@ -105,7 +105,8 @@ export interface TaxOptimizationResult {
   suggestedMonthlyContribution: number;
 
   // Asset Location
-  assetLocationScore: number;
+  /** Null when there are no accounts on file to score. */
+  assetLocationScore: number | null;
   assetLocationSuggestions: string[];
 
   // Year-End Actions

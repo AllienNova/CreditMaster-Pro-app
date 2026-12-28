@@ -17,7 +17,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { createClient } from "@/lib/supabase/server";
 import { taxOptimizationEngine } from "@/lib/tax";
+import { getEstimatedTaxDueDates } from "@/lib/tax/estimated-tax-due-dates";
 import { fetchTaxProfile } from "@/lib/tax/tax-profile-repository";
+import { taxFigureErrorResponse } from "@/lib/tax/tax-error-response";
 
 /** Shape the mobile client declares as TaxEvent. */
 interface TaxEvent {
@@ -37,23 +39,28 @@ const USD = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
+const FOUR_DIGIT_YEAR = /^[1-9]\d{3}$/;
+
 export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
   const params = request.nextUrl.searchParams;
 
   let year = new Date().getFullYear();
   const rawYear = params.get("year");
   if (rawYear !== null) {
-    const parsed = Number(rawYear);
-    if (!Number.isInteger(parsed)) {
+    if (!FOUR_DIGIT_YEAR.test(rawYear)) {
       return NextResponse.json(
         { error: "year must be a four-digit year" },
         { status: 400 },
       );
     }
-    year = parsed;
+    year = Number(rawYear);
   }
 
   const upcomingOnly = params.get("upcoming") === "true";
+
+  // The dates are the same for everyone, so they are given with or without a
+  // profile. Only the amounts need one.
+  const deadlines = getEstimatedTaxDueDates(year);
 
   try {
     const supabase = await createClient();
@@ -65,7 +72,7 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       // one, and a user could pay it.
       return NextResponse.json({
         success: true,
-        data: { events: [], profileMissing: true, year },
+        data: { events: [], profileMissing: true, year, deadlines },
       });
     }
 
@@ -75,7 +82,17 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     const events: TaxEvent[] = schedule
       .filter((entry) => !upcomingOnly || entry.dueDate.getTime() >= now)
       .map((entry) => {
-        const total = entry.federalPayment + entry.statePayment;
+        const selfEmployment = entry.selfEmploymentTaxPayment ?? 0;
+        const total =
+          entry.federalPayment + entry.statePayment + selfEmployment;
+        const parts = [
+          `${USD.format(entry.federalPayment)} federal`,
+          `${USD.format(entry.statePayment)} state`,
+          // Paid with the same voucher, so leaving it out understates the bill.
+          ...(selfEmployment > 0
+            ? [`${USD.format(selfEmployment)} self-employment`]
+            : []),
+        ];
         return {
           id: `estimated-tax-${year}-q${entry.quarter}`,
           title: `${entry.label} estimated tax due`,
@@ -83,7 +100,7 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
           // attached is only half the obligation.
           description:
             `Estimated payment of ${USD.format(total)} for ${entry.incomePeriod} ` +
-            `(${USD.format(entry.federalPayment)} federal, ${USD.format(entry.statePayment)} state).`,
+            `(${parts.join(", ")}).`,
           date: entry.dueDate.toISOString(),
           type: "payment",
           // Missing a 1040-ES deadline is an automatic underpayment penalty.
@@ -95,9 +112,11 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
     return NextResponse.json({
       success: true,
-      data: { events, profileMissing: false, year },
+      data: { events, profileMissing: false, year, deadlines },
     });
   } catch (error) {
+    const figureError = taxFigureErrorResponse(error);
+    if (figureError) return figureError;
     // An empty calendar reads as "nothing due", the most dangerous wrong
     // answer a deadline feature can give.
     console.error("Tax calendar failed:", error);

@@ -1,95 +1,25 @@
 /**
  * Tax Jurisdiction Types
  *
- * Federal and state tax brackets, rates, and jurisdiction-specific rules.
+ * State tax rates and jurisdiction-specific rules. Federal figures live in
+ * ../federal-tax-figures, keyed by tax year.
  */
 
-// ============================================================================
-// FEDERAL TAX BRACKETS (2024)
-// ============================================================================
+import type { TaxBracket } from "../federal-tax-figures";
 
-export interface TaxBracket {
-  min: number;
-  max: number;
-  rate: number;
-}
-
-export interface FederalTaxBrackets {
-  single: TaxBracket[];
-  married_filing_jointly: TaxBracket[];
-  married_filing_separately: TaxBracket[];
-  head_of_household: TaxBracket[];
-}
-
-export const FEDERAL_TAX_BRACKETS_2024: FederalTaxBrackets = {
-  single: [
-    { min: 0, max: 11600, rate: 0.1 },
-    { min: 11600, max: 47150, rate: 0.12 },
-    { min: 47150, max: 100525, rate: 0.22 },
-    { min: 100525, max: 191950, rate: 0.24 },
-    { min: 191950, max: 243725, rate: 0.32 },
-    { min: 243725, max: 609350, rate: 0.35 },
-    { min: 609350, max: Infinity, rate: 0.37 },
-  ],
-  married_filing_jointly: [
-    { min: 0, max: 23200, rate: 0.1 },
-    { min: 23200, max: 94300, rate: 0.12 },
-    { min: 94300, max: 201050, rate: 0.22 },
-    { min: 201050, max: 383900, rate: 0.24 },
-    { min: 383900, max: 487450, rate: 0.32 },
-    { min: 487450, max: 731200, rate: 0.35 },
-    { min: 731200, max: Infinity, rate: 0.37 },
-  ],
-  married_filing_separately: [
-    { min: 0, max: 11600, rate: 0.1 },
-    { min: 11600, max: 47150, rate: 0.12 },
-    { min: 47150, max: 100525, rate: 0.22 },
-    { min: 100525, max: 191950, rate: 0.24 },
-    { min: 191950, max: 243725, rate: 0.32 },
-    { min: 243725, max: 365600, rate: 0.35 },
-    { min: 365600, max: Infinity, rate: 0.37 },
-  ],
-  head_of_household: [
-    { min: 0, max: 16550, rate: 0.1 },
-    { min: 16550, max: 63100, rate: 0.12 },
-    { min: 63100, max: 100500, rate: 0.22 },
-    { min: 100500, max: 191950, rate: 0.24 },
-    { min: 191950, max: 243700, rate: 0.32 },
-    { min: 243700, max: 609350, rate: 0.35 },
-    { min: 609350, max: Infinity, rate: 0.37 },
-  ],
-};
-
-// ============================================================================
-// LONG-TERM CAPITAL GAINS BRACKETS (2024)
-// ============================================================================
-
-export const LTCG_BRACKETS_2024 = {
-  single: [
-    { min: 0, max: 47025, rate: 0.0 },
-    { min: 47025, max: 518900, rate: 0.15 },
-    { min: 518900, max: Infinity, rate: 0.2 },
-  ],
-  married_filing_jointly: [
-    { min: 0, max: 94050, rate: 0.0 },
-    { min: 94050, max: 583750, rate: 0.15 },
-    { min: 583750, max: Infinity, rate: 0.2 },
-  ],
-  married_filing_separately: [
-    { min: 0, max: 47025, rate: 0.0 },
-    { min: 47025, max: 291850, rate: 0.15 },
-    { min: 291850, max: Infinity, rate: 0.2 },
-  ],
-  head_of_household: [
-    { min: 0, max: 63000, rate: 0.0 },
-    { min: 63000, max: 551350, rate: 0.15 },
-    { min: 551350, max: Infinity, rate: 0.2 },
-  ],
-};
+export type { TaxBracket, FederalTaxBrackets } from "../federal-tax-figures";
 
 // ============================================================================
 // STATE TAX INFORMATION
 // ============================================================================
+
+/**
+ * The tax year this state table was labelled with. It has NOT been brought up
+ * to a later year, and a few rows are older than the label (the California
+ * brackets and the North Carolina rate, for example). Screens that show a state
+ * figure must say which year it comes from.
+ */
+export const STATE_TAX_TABLE_YEAR = 2024;
 
 export interface StateTaxInfo {
   stateCode: string;
@@ -642,23 +572,6 @@ export const STATE_TAX_INFO: Record<string, StateTaxInfo> = {
       { min: 1000000, max: Infinity, rate: 0.1075 },
     ],
   },
-};
-
-// ============================================================================
-// FICA TAX RATES
-// ============================================================================
-
-export const FICA_RATES_2024 = {
-  socialSecurityEmployee: 0.062,
-  socialSecurityEmployer: 0.062,
-  socialSecurityWageBase: 168600,
-  medicareEmployee: 0.0145,
-  medicareEmployer: 0.0145,
-  additionalMedicareThresholdSingle: 200000,
-  additionalMedicareThresholdMarried: 250000,
-  additionalMedicareRate: 0.009,
-  selfEmploymentRate: 0.153, // 12.4% SS + 2.9% Medicare (combined)
-  selfEmploymentDeduction: 0.5, // Deduct half of SE tax
 };
 
 // ============================================================================

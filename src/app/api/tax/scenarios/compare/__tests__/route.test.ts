@@ -58,7 +58,6 @@ const BASE_PROFILE = {
 function scenario(name: string, extra: Record<string, number> = {}) {
   return {
     name,
-    grossIncome: 0,
     additional401k: 0,
     additionalIra: 0,
     additionalHsa: 0,
@@ -228,5 +227,48 @@ describe("POST /api/tax/scenarios/compare", () => {
     const { POST } = await import("../route");
 
     expect((await POST(post({ scenarios: [scenario("A")] }))).status).toBe(500);
+  });
+
+  const BASE = {
+    grossIncome: 60000,
+    filingStatus: "married_filing_jointly",
+    stateOfResidence: "TX",
+  };
+
+  it("starts from the figures sent, not the stored profile", async () => {
+    mockCalculateTaxes.mockReturnValue(result(9000));
+    const { POST } = await import("../route");
+    const response = await POST(
+      post({ base: BASE, scenarios: [scenario("A")] }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockFetchTaxProfile).not.toHaveBeenCalled();
+    expect(mockCalculateTaxes.mock.calls[0][0]).toMatchObject(BASE);
+    expect(body.data.basedOn).toBe("entered");
+  });
+
+  it("refuses starting figures that are not usable", async () => {
+    const { POST } = await import("../route");
+    const response = await POST(
+      post({ base: { grossIncome: 60000 }, scenarios: [scenario("A")] }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockCalculateTaxes).not.toHaveBeenCalled();
+  });
+
+  it("explains a contribution above the legal limit", async () => {
+    const { POST } = await import("../route");
+    const response = await POST(
+      post({
+        base: BASE,
+        scenarios: [scenario("A", { additionalIra: 50000 })],
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("IRA contributions");
   });
 });

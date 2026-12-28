@@ -96,6 +96,19 @@ const createMockProfile = (
   ...overrides,
 });
 
+/** $100,000 net profit, no wages, nothing withheld. */
+const selfEmployed100k = (overrides: Partial<TaxProfile> = {}): TaxProfile =>
+  createMockProfile({
+    w2Income: 0,
+    selfEmploymentIncome: 100000,
+    isSelfEmployed: true,
+    isEmployed: false,
+    businessType: BusinessType.SOLE_PROPRIETORSHIP,
+    federalWithheld: 0,
+    stateWithheld: 0,
+    ...overrides,
+  });
+
 describe("TaxOptimizationEngine — Quarterly Tax Methods", () => {
   let engine: TaxOptimizationEngine;
 
@@ -139,6 +152,54 @@ describe("TaxOptimizationEngine — Quarterly Tax Methods", () => {
         expect(est.dueDate).toBeDefined();
         expect(est.dueDate).toBeInstanceOf(Date);
       }
+    });
+
+    // 2024, no state tax: income tax 12,286.75 + self-employment tax
+    // 14,129.55 = 26,416.30, so 6,604.07 a quarter.
+    it("applies payments already made to the earliest installments", () => {
+      // 8,000 covers the first 6,604.07 and 1,395.93 of the second.
+      const totals = engine
+        .calculateQuarterlyEstimatedTax(
+          selfEmployed100k({ stateOfResidence: "TX", estimatedPayments: 8000 }),
+        )
+        .map(({ totalPayment }) => totalPayment);
+      expect(totals[0]).toBe(0);
+      expect(totals[1]).toBeCloseTo(5208.15, 2);
+      expect(totals[2]).toBeCloseTo(6604.07, 2);
+      expect(totals[3]).toBeCloseTo(6604.07, 2);
+    });
+
+    it("keeps the parts and the running total in step with payments made", () => {
+      const estimates = engine.calculateQuarterlyEstimatedTax(
+        selfEmployed100k({ stateOfResidence: "TX", estimatedPayments: 8000 }),
+      );
+      estimates.forEach((estimate) =>
+        expect(
+          estimate.federalPayment + estimate.selfEmploymentTaxPayment,
+        ).toBeCloseTo(estimate.totalPayment, 1),
+      );
+      expect(estimates[3].cumulativePayment).toBeCloseTo(18416.3, 1);
+    });
+
+    it("sets withholding above the income tax against self-employment tax", () => {
+      // 26,416.30 - 20,000 = 6,416.30, or 1,604.07 a quarter
+      const estimates = engine.calculateQuarterlyEstimatedTax(
+        selfEmployed100k({ stateOfResidence: "TX", federalWithheld: 20000 }),
+      );
+      estimates.forEach((estimate) => {
+        expect(estimate.federalPayment).toBe(0);
+        expect(estimate.selfEmploymentTaxPayment).toBeCloseTo(1604.07, 2);
+        expect(estimate.totalPayment).toBeCloseTo(1604.07, 2);
+      });
+    });
+
+    it("does not set federal payments against state tax", () => {
+      const options = { federalWithheld: 90000, estimatedPayments: 5000 };
+      const [first] = engine.calculateQuarterlyEstimatedTax(
+        selfEmployed100k(options),
+      );
+      expect(first.statePayment).toBeGreaterThan(0);
+      expect(first.totalPayment).toBe(first.statePayment);
     });
 
     it("should have payment amounts >= 0", () => {
@@ -203,6 +264,34 @@ describe("TaxOptimizationEngine — Quarterly Tax Methods", () => {
   // calculateSafeHarborAmount
   // =========================================================================
   describe("calculateSafeHarborAmount", () => {
+    // Form 2210 Part I: line 1 is income tax, line 2 is self-employment tax,
+    // Additional Medicare Tax and NIIT. State tax and the Social Security and
+    // Medicare taken from wages are on neither line.
+    it("takes 90% of federal income tax plus self-employment tax, counted once", () => {
+      // Schedule SE: 100,000 x .9235 x .153 = 14,129.55; half is 7,064.775.
+      // Taxable 100,000 - 7,064.775 - 14,600 = 78,335.225
+      // Tax 5,426 + 22% x 31,185.225 = 12,286.75. Line 4 = 26,416.30.
+      const result = engine.calculateSafeHarborAmount(selfEmployed100k());
+      expect(result.currentYearNinetyPercent).toBeCloseTo(23774.67, 2);
+      expect(result.safeHarborAmount).toBeCloseTo(23774.67, 2);
+      expect(result.quarterlyPaymentRequired).toBeCloseTo(5943.67, 2);
+    });
+
+    it("leaves state tax and employee payroll tax out for a wage earner", () => {
+      // Taxable 85,400: 5,426 + 22% x 38,250 = 13,841. 90% = 12,456.90.
+      const result = engine.calculateSafeHarborAmount(createMockProfile());
+      expect(result.currentYearNinetyPercent).toBeCloseTo(12456.9, 2);
+    });
+
+    it("includes Additional Medicare Tax on wages (Form 2210 line 2)", () => {
+      // Taxable 285,400: 55,678.50 + 35% x 41,675 = 70,264.75
+      // Additional Medicare .9% x 100,000 = 900. 90% x 71,164.75 = 64,048.28
+      const result = engine.calculateSafeHarborAmount(
+        createMockProfile({ grossIncome: 300000, w2Income: 300000 }),
+      );
+      expect(result.currentYearNinetyPercent).toBeCloseTo(64048.28, 2);
+    });
+
     it("should return a SafeHarborResult object", () => {
       const result = engine.calculateSafeHarborAmount(
         createMockProfile(),
@@ -274,6 +363,52 @@ describe("TaxOptimizationEngine — Quarterly Tax Methods", () => {
   // estimateUnderpaymentPenalty
   // =========================================================================
   describe("estimateUnderpaymentPenalty", () => {
+    it("follows the 2024 Form 2210 worksheet: 8% to December, 7% from January", () => {
+      // Required 23,774.67, so 5,943.67 short at each of the four dates.
+      // Table 2 days: (76+15+92+92+15+92+92+92) = 566 at 8% / 366, and
+      // (105+105+105+90) = 405 at 7% / 365.
+      // 5,943.667 x (.1237158 + .0776712) = 1,196.98
+      const result = engine.estimateUnderpaymentPenalty(selfEmployed100k());
+      expect(result.totalTaxOwed).toBeCloseTo(26416.3, 2);
+      expect(result.underpaymentAmount).toBeCloseTo(23774.67, 2);
+      expect(result.estimatedPenalty).toBeCloseTo(1196.98, 2);
+      expect(result.penaltyRates).toEqual([0.08, 0.08, 0.08, 0.07]);
+    });
+
+    it("uses the 2026 rates of 6%, 7%, 7% and 8%", () => {
+      // 2026 taxable 76,835.225: 5,800 + 22% x 26,435.225 = 11,615.75.
+      // Line 4 = 25,745.30, 90% = 23,170.77, 5,792.69 each date.
+      // (91 x .06 + 199 x .07 + 276 x .07 + 405 x .08) / 365 = .1948219
+      const result = engine.estimateUnderpaymentPenalty(
+        selfEmployed100k({ taxYear: 2026 }),
+      );
+      expect(result.penaltyRates).toEqual([0.06, 0.07, 0.07, 0.08]);
+      expect(result.estimatedPenalty).toBeCloseTo(1128.54, 2);
+    });
+
+    it("refuses a year whose last interest rate is not published", () => {
+      expect(() =>
+        engine.estimateUnderpaymentPenalty(selfEmployed100k({ taxYear: 2027 })),
+      ).toThrow("The 2027 underpayment interest rate is not available yet.");
+    });
+
+    it("does not count state withholding as a federal payment", () => {
+      const result = engine.estimateUnderpaymentPenalty(
+        selfEmployed100k({ stateWithheld: 30000 }),
+      );
+      expect(result.totalPaymentsMade).toBe(0);
+      expect(result.estimatedPenalty).toBeCloseTo(1196.98, 2);
+    });
+
+    it("charges nothing when federal withholding leaves less than $1,000 due", () => {
+      // Federal tax 13,841 less 13,000 withheld leaves 841 (Form 2210 line 7).
+      const result = engine.estimateUnderpaymentPenalty(
+        createMockProfile({ federalWithheld: 13000, stateWithheld: 0 }),
+      );
+      expect(result.hasUnderpayment).toBe(false);
+      expect(result.estimatedPenalty).toBe(0);
+    });
+
     it("should return an UnderpaymentPenalty object", () => {
       const result = engine.estimateUnderpaymentPenalty(
         createMockProfile(),
@@ -461,16 +596,16 @@ describe("TaxOptimizationEngine — Quarterly Tax Methods", () => {
       expect(dates[0].getFullYear()).toBe(2024);
     });
 
-    it("should return June 15 for Q2", () => {
+    it("returns June 17 for Q2 of 2024, because June 15 is a Saturday (2024 Form 1040-ES)", () => {
       const dates = getDueDates(engine, 2024);
       expect(dates[1].getMonth()).toBe(5); // June
-      expect(dates[1].getDate()).toBe(15);
+      expect(dates[1].getDate()).toBe(17);
     });
 
-    it("should return September 15 for Q3", () => {
+    it("returns September 16 for Q3 of 2024, because September 15 is a Sunday (2024 Form 1040-ES)", () => {
       const dates = getDueDates(engine, 2024);
       expect(dates[2].getMonth()).toBe(8); // September
-      expect(dates[2].getDate()).toBe(15);
+      expect(dates[2].getDate()).toBe(16);
     });
 
     it("should return January 15 next year for Q4", () => {

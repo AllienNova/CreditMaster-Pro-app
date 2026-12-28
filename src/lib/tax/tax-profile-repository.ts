@@ -27,7 +27,14 @@ import type { TaxProfile } from "@/lib/tax/types/tax-profile.types";
 export const ACCOUNT_LEVEL_DATA_AVAILABLE = false;
 
 /**
- * Load a user's tax profile.
+ * PostgREST's code when `.single()` does not match exactly one row. One user has
+ * at most one row per year (UNIQUE (user_id, tax_year)), so here it means none.
+ */
+const NO_ROWS_CODE = "PGRST116";
+
+/**
+ * Load a user's tax profile. Null means there is none; a failed query throws, so
+ * that an outage is never shown as "you have no tax profile".
  *
  * THE CLIENT IS NO LONGER A PARAMETER, and that is the fix rather than a tidy-up.
  *
@@ -64,14 +71,19 @@ export async function fetchTaxProfile(
     .eq("tax_year", taxYear)
     .single();
 
-  if (error || !data) {
+  if (error && error.code !== NO_ROWS_CODE) {
+    throw new Error("Could not load the tax profile.", { cause: error });
+  }
+  if (!data) {
     return null;
   }
 
   return mapDatabaseToProfile(data);
 }
 
-export function mapDatabaseToProfile(dbProfile: Record<string, unknown>): TaxProfile {
+export function mapDatabaseToProfile(
+  dbProfile: Record<string, unknown>,
+): TaxProfile {
   return {
     id: dbProfile.id as string,
     userId: dbProfile.user_id as string,
@@ -79,7 +91,9 @@ export function mapDatabaseToProfile(dbProfile: Record<string, unknown>): TaxPro
 
     filingStatus:
       (dbProfile.filing_status as FilingStatus) || FilingStatus.SINGLE,
-    stateOfResidence: (dbProfile.state_of_residence as string) || "CA",
+    // Nullable column. An empty state means no state tax is worked out; it must
+    // never become some particular state.
+    stateOfResidence: (dbProfile.state_of_residence as string) || "",
 
     grossIncome: Number(dbProfile.gross_income) || 0,
     w2Income: Number(dbProfile.w2_income) || 0,
@@ -140,69 +154,5 @@ export function mapDatabaseToProfile(dbProfile: Record<string, unknown>): TaxPro
     lastAnalyzedAt: dbProfile.last_analyzed_at
       ? new Date(dbProfile.last_analyzed_at as string)
       : undefined,
-  };
-}
-
-export function createDefaultProfile(
-  userId: string,
-  taxYear: number,
-  body: Record<string, unknown>,
-): TaxProfile {
-  const now = new Date();
-
-  return {
-    id: crypto.randomUUID(),
-    userId,
-    taxYear,
-
-    filingStatus: (body.filingStatus as FilingStatus) || FilingStatus.SINGLE,
-    stateOfResidence: (body.stateOfResidence as string) || "CA",
-
-    grossIncome: Number(body.grossIncome) || 100000,
-    w2Income: Number(body.w2Income) || Number(body.grossIncome) || 100000,
-    selfEmploymentIncome: Number(body.selfEmploymentIncome) || 0,
-    investmentIncome: Number(body.investmentIncome) || 0,
-    dividendIncome: Number(body.dividendIncome) || 0,
-    interestIncome: Number(body.interestIncome) || 0,
-    capitalGainsShortTerm: Number(body.capitalGainsShortTerm) || 0,
-    capitalGainsLongTerm: Number(body.capitalGainsLongTerm) || 0,
-    rentalIncome: 0,
-    retirementIncome: 0,
-    otherIncome: 0,
-
-    federalWithheld: 0,
-    stateWithheld: 0,
-    estimatedPayments: 0,
-
-    dependents: [],
-
-    isEmployed: true,
-    isSelfEmployed: Boolean(body.isSelfEmployed),
-    businessType: BusinessType.NONE,
-
-    mortgageInterest: 0,
-    propertyTaxes: 0,
-    stateTaxesPaid: 0,
-    charitableDonations: 0,
-    medicalExpenses: 0,
-    studentLoanInterest: 0,
-    educatorExpenses: 0,
-
-    hasHdhp: Boolean(body.hasHdhp),
-    healthInsuranceType: "employer",
-
-    accounts: [],
-
-    ytd401kContribution: Number(body.ytd401kContribution) || 0,
-    ytdIraContribution: Number(body.ytdIraContribution) || 0,
-    ytdRothIraContribution: Number(body.ytdRothIraContribution) || 0,
-    ytdHsaContribution: Number(body.ytdHsaContribution) || 0,
-    ytdCharitableGiving: 0,
-
-    optimizationGoal: OptimizationGoal.BALANCED,
-    riskTolerance: "moderate",
-
-    createdAt: now,
-    updatedAt: now,
   };
 }

@@ -16,6 +16,7 @@
 
 import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { UnsupportedTaxYearError } from "@/lib/tax/federal-tax-figures";
 
 const mockValidateFromHeaders = jest.fn();
 const mockFetchTaxProfile = jest.fn();
@@ -161,5 +162,13 @@ describe("GET /api/tax/recommendations", () => {
     );
 
     expect(res.status).toBe(400);
+  });
+
+  it("says when a tax year has no figures", async () => {
+    const { GET } = await import("../route");
+    mockAnalyze.mockRejectedValue(new UnsupportedTaxYearError(1999));
+    const res = await GET(get());
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/1999/);
   });
 });

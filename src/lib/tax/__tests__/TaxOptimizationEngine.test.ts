@@ -218,6 +218,44 @@ describe("TaxOptimizationEngine", () => {
   // =========================================================================
   // getDisclaimers
   // =========================================================================
+  describe("figures used in recommendations", () => {
+    it("quotes the rate on taxable income, not gross", async () => {
+      // 2024 single: 110,000 - 14,600 = 95,400 taxable, in the 22% bracket.
+      const result = await engine.analyzeAndRecommend(
+        "test-user",
+        createMockProfile({
+          taxYear: 2024,
+          grossIncome: 110000,
+          w2Income: 110000,
+        }),
+      );
+      const reasons = result.topRecommendations.map((r) => r.aiReasoning);
+      expect(reasons.length).toBeGreaterThan(0);
+      reasons.forEach((reason) =>
+        expect(reason).toContain("22% marginal tax rate"),
+      );
+    });
+
+    it("limits a SEP IRA to 20% of net earnings (Publication 560)", async () => {
+      // Pub. 560 (2025) example: (200,000 - 13,596.35) x .20 = 37,280.73
+      const result = await engine.analyzeAndRecommend(
+        "test-user",
+        createMockProfile({
+          taxYear: 2025,
+          grossIncome: 200000,
+          w2Income: 0,
+          selfEmploymentIncome: 200000,
+          isSelfEmployed: true,
+        }),
+      );
+      const sep = result.opportunities.find(
+        ({ strategyCode }) => strategyCode === "SEP_IRA",
+      );
+      expect(sep?.maxContribution).toBeCloseTo(37280.73, 2);
+      expect(sep?.steps.join(" ")).not.toContain("25%");
+    });
+  });
+
   describe("getDisclaimers", () => {
     it("should return an array of disclaimer strings", () => {
       const disclaimers = engine.getDisclaimers();
@@ -310,5 +348,150 @@ describe("TaxOptimizationEngine", () => {
       );
       expect(result.opportunities.length).toBeGreaterThanOrEqual(0);
     });
+  });
+
+  it.each([
+    // Rev. Proc. 2023-23: $4,150 for self-only cover, $8,300 for family. Having
+    // a child does not show that the plan covers the child (Pub. 969).
+    ["without dependents", []],
+    ["with a child", [{ id: "child", name: "Child", relationship: "child" }]],
+  ])(
+    "uses the self-only HSA limit %s and names the family one",
+    async (_cover, dependents) => {
+      const result = await engine.analyzeAndRecommend(
+        "test-user",
+        createMockProfile({
+          hasHdhp: true,
+          dependents: dependents as unknown as TaxProfile["dependents"],
+        }),
+      );
+      const hsa = result.opportunities.find(({ recommendedAction }) =>
+        recommendedAction.includes("HSA"),
+      );
+      expect(hsa?.maxContribution).toBe(4150);
+      expect(hsa?.steps.join(" ")).toContain("$8,300");
+    },
+  );
+
+  describe("what each opportunity saves", () => {
+    const find = async (overrides: Partial<TaxProfile>, code: string) => {
+      const result = await engine.analyzeAndRecommend(
+        "test-user",
+        createMockProfile(overrides),
+      );
+      return {
+        total: result.totalPotentialSavings,
+        opportunity: result.opportunities.find(
+          ({ strategyCode }) => strategyCode === code,
+        ),
+      };
+    };
+
+    it("offers no IRA saving once a plan at work ends the deduction", async () => {
+      // 2024 single range is 77,000 to 87,000; 100,000 - 1,000 is above it.
+      const { opportunity } = await find(
+        { grossIncome: 100000, w2Income: 100000, ytd401kContribution: 1000 },
+        "MAX_IRA",
+      );
+      expect(opportunity).toBeUndefined();
+    });
+
+    it("counts only the deductible part of an IRA contribution", async () => {
+      // Modified AGI 83,000 - 1,000 = 82,000. (87,000 - 82,000) x .70 = 3,500.
+      // Taxable 67,400, in the 22% bracket, falls to 63,900: 770.
+      const { opportunity } = await find(
+        { grossIncome: 83000, w2Income: 83000, ytd401kContribution: 1000 },
+        "MAX_IRA",
+      );
+      expect(opportunity?.remainingCapacity).toBe(7000);
+      expect(opportunity?.potentialTaxSavings).toBeCloseTo(770, 2);
+      expect(opportunity?.steps.join(" ")).toContain("Only $3,500");
+    });
+
+    it("says when an IRA saving depends on having no plan at work", async () => {
+      const { opportunity } = await find(
+        { grossIncome: 100000, w2Income: 100000 },
+        "MAX_IRA",
+      );
+      expect(opportunity?.potentialTaxSavings).toBeCloseTo(1540, 2);
+      expect(opportunity?.steps.join(" ")).toContain(
+        "assumes no plan at work covers you",
+      );
+    });
+
+    it("includes the 401(k) catch-up from age 50", async () => {
+      // 2024: 23,000 + 7,500
+      const { opportunity } = await find(
+        { age: 55, grossIncome: 200000, w2Income: 200000 },
+        "MAX_401K",
+      );
+      expect(opportunity?.maxContribution).toBe(30500);
+    });
+
+    it("claims no deduction for a catch-up that must be Roth", async () => {
+      // 2026: 200,000 - 16,100 = 183,900 taxable, 24% down to 105,700.
+      // 24,500 x .24 = 5,880. The 8,000 catch-up saves nothing now.
+      const { opportunity } = await find(
+        { taxYear: 2026, age: 55, grossIncome: 200000, w2Income: 200000 },
+        "MAX_401K",
+      );
+      expect(opportunity?.maxContribution).toBe(32500);
+      expect(opportunity?.potentialTaxSavings).toBeCloseTo(5880, 2);
+      expect(opportunity?.steps.join(" ")).toContain("Roth");
+    });
+
+    const homeOffice = {
+      grossIncome: 100000,
+      w2Income: 0,
+      selfEmploymentIncome: 100000,
+      isSelfEmployed: true,
+      homeOfficeSqft: 200,
+    };
+
+    it("counts the self-employment tax a home office saves", async () => {
+      // 1,000 off profit: self-employment tax 1,000 x .9235 x .153 = 141.30.
+      // Income falls 1,000 - 70.65 = 929.35, at 22% = 204.46. Total 345.75.
+      const { opportunity } = await find(homeOffice, "HOME_OFFICE");
+      expect(opportunity?.potentialTaxSavings).toBeCloseTo(345.75, 2);
+    });
+
+    it("works out the combined saving from what can be done together", async () => {
+      // Home office first: profit 99,000. Self-employment tax 13,988.2545, half
+      // is 6,994.13. SEP (99,000 - 6,994.13) x .20 = 18,401.17. A SEP is a plan
+      // at work, and modified AGI 73,604.70 is under 77,000, so the IRA's 7,000
+      // still counts. Taxable 73,604.70 - 7,000 - 14,600 = 52,004.70:
+      // 5,426 + 22% x 4,854.70 = 6,494.03. Before: 12,286.75 + 14,129.55.
+      // 26,416.30 - 6,494.03 - 13,988.25 = 5,934.01
+      const { total } = await find(homeOffice, "SEP_IRA");
+      expect(total).toBeCloseTo(5934.01, 1);
+    });
+
+    it("drops the IRA deduction from the total when the 401(k) advice ends it", async () => {
+      // 2024, 115,000 of wages. With 23,000 in a 401(k) the person is covered
+      // and modified AGI is 92,000, above 87,000. Only the 401(k) saves tax:
+      // taxable 100,400 to 77,400 at 22% = 5,060.
+      const { total, opportunity } = await find(
+        { grossIncome: 115000, w2Income: 115000 },
+        "MAX_IRA",
+      );
+      expect(opportunity?.potentialTaxSavings).toBeCloseTo(1540, 2);
+      expect(total).toBeCloseTo(5060, 2);
+    });
+  });
+
+  it("scores asset location only when there are accounts to score", async () => {
+    const none = await engine.analyzeAndRecommend(
+      "test-user",
+      createMockProfile(),
+    );
+    expect(none.assetLocationScore).toBeNull();
+
+    const some = await engine.analyzeAndRecommend(
+      "test-user",
+      createMockProfile({
+        accounts: [{ accountType: "hsa" }] as unknown as TaxProfile["accounts"],
+      }),
+    );
+    expect(some.assetLocationScore).toEqual(expect.any(Number));
   });
 });

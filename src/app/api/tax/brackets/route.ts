@@ -5,7 +5,7 @@
  * Returns the federal bracket table for a filing status, the bracket a given
  * taxable income falls in, and the resulting marginal and effective rates.
  *
- * WHY THIS EXISTS. TaxBracketCalculator has held the real IRS 2024 tables all
+ * WHY THIS EXISTS. TaxBracketCalculator has held the real IRS tables all
  * along, and the mobile bracket screen has been calling /tax/brackets all
  * along. Nothing connected them, so the screen 404'd and rendered an empty
  * state — a feature that looked built from either end and worked from neither.
@@ -19,22 +19,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { TaxBracketCalculator } from "@/lib/tax/services/TaxBracketCalculator";
 import { FilingStatus } from "@/lib/tax/types/tax-profile.types";
-import { FEDERAL_TAX_BRACKETS_2024 } from "@/lib/tax/types/tax-jurisdiction.types";
+import {
+  getFederalTaxFigures,
+  isSupportedTaxYear,
+  SUPPORTED_FEDERAL_TAX_YEARS,
+  toFederalFilingKey,
+} from "@/lib/tax/federal-tax-figures";
 
 const FILING_STATUSES = Object.values(FilingStatus) as string[];
 
 /** Ceiling on a single call's income, so one request cannot ask for nonsense. */
 const MAX_TAXABLE_INCOME = 1_000_000_000;
-
-/**
- * The tax years this codebase actually holds bracket data for.
- *
- * Only 2024 exists (FEDERAL_TAX_BRACKETS_2024 is the sole table). Accepting
- * `taxYear: 2023`, echoing it back, and silently applying 2024 brackets would
- * hand someone a confidently wrong number for a prior-year return. Rejecting is
- * the honest answer until another year is loaded.
- */
-const SUPPORTED_TAX_YEARS = [2024];
 
 interface BracketRequest {
   taxYear?: number;
@@ -102,11 +97,13 @@ export const POST = withAuth(
       );
     }
 
-    const year = typeof taxYear === "number" ? taxYear : SUPPORTED_TAX_YEARS[0];
-    if (!SUPPORTED_TAX_YEARS.includes(year)) {
+    // Applying one year's brackets to another gives a confidently wrong number,
+    // so a year with no table is refused.
+    const year = taxYear ?? new Date().getFullYear();
+    if (!isSupportedTaxYear(year)) {
       return NextResponse.json(
         {
-          error: `No bracket data for tax year ${year}. Supported: ${SUPPORTED_TAX_YEARS.join(", ")}`,
+          error: `No bracket data for tax year ${year}. Supported: ${SUPPORTED_FEDERAL_TAX_YEARS.join(", ")}`,
         },
         { status: 400 },
       );
@@ -115,8 +112,8 @@ export const POST = withAuth(
     const calculator = new TaxBracketCalculator(year);
 
     const brackets =
-      FEDERAL_TAX_BRACKETS_2024[
-        filingStatus as keyof typeof FEDERAL_TAX_BRACKETS_2024
+      getFederalTaxFigures(year).brackets[
+        toFederalFilingKey(filingStatus as FilingStatus)
       ];
 
     const marginalRate = calculator.getMarginalRate(

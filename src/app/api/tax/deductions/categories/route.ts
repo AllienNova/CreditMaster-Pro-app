@@ -14,12 +14,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 import { DEDUCTION_CATEGORIES } from "@/lib/tax/deduction-categories";
-
-/** SALT is capped by statute; surfacing it lets the UI show a ceiling. */
-const CATEGORY_CAPS: Record<string, number> = {
-  state_local_tax: 10_000,
-  student_loan_interest: 2_500,
-};
+import {
+  getFederalTaxFigures,
+  isSupportedTaxYear,
+  toFederalFilingKey,
+} from "@/lib/tax/federal-tax-figures";
+import { categoryLimit } from "@/lib/tax/itemized-deductions";
+import { fetchTaxProfile } from "@/lib/tax/tax-profile-repository";
+import { FilingStatus } from "@/lib/tax/types/tax-profile.types";
 
 interface DeductionRow {
   id: string;
@@ -82,6 +84,16 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
     const rows = ((data ?? []) as DeductionRow[]).map(toDeduction);
 
+    // The entries are the user's own and are shown for any year. Only the limit
+    // needs that year's figures, so an unsupported year shows no limit.
+    const figures = isSupportedTaxYear(year)
+      ? getFederalTaxFigures(year)
+      : null;
+    const profile = figures ? await fetchTaxProfile(user.id, year) : null;
+    const filingKey = toFederalFilingKey(
+      profile?.filingStatus ?? FilingStatus.SINGLE,
+    );
+
     const categories = DEDUCTION_CATEGORIES.map((category) => {
       const items = rows.filter((r) => r.category === category.id);
       return {
@@ -89,7 +101,9 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
         name: category.name,
         description: category.description,
         icon: category.icon,
-        maxDeductible: CATEGORY_CAPS[category.id],
+        maxDeductible: figures
+          ? categoryLimit(figures, filingKey, category.id, profile?.grossIncome)
+          : undefined,
         currentTotal: items.reduce((sum, i) => sum + i.amount, 0),
         items,
       };

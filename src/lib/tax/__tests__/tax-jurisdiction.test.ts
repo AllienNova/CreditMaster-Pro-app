@@ -1,20 +1,27 @@
 /**
  * Tax Jurisdiction Types & Helpers Test Suite
  *
- * Covers: FEDERAL_TAX_BRACKETS_2024, LTCG_BRACKETS_2024, STATE_TAX_INFO,
- *         FICA_RATES_2024, getStateTaxInfo, hasStateTax, getStateTopRate
+ * Covers: the 2024 federal brackets, gains brackets and FICA rates,
+ *         STATE_TAX_INFO, getStateTaxInfo, hasStateTax, getStateTopRate
  */
 
 import {
-  FEDERAL_TAX_BRACKETS_2024,
-  LTCG_BRACKETS_2024,
   STATE_TAX_INFO,
-  FICA_RATES_2024,
   getStateTaxInfo,
   hasStateTax,
   getStateTopRate,
 } from "../types/tax-jurisdiction.types";
 import { FilingStatus } from "../types/tax-profile.types";
+import {
+  ADDITIONAL_MEDICARE_THRESHOLDS,
+  getFederalTaxFigures,
+} from "../federal-tax-figures";
+
+const {
+  brackets: FEDERAL_TAX_BRACKETS_2024,
+  ltcgBrackets: LTCG_BRACKETS_2024,
+  fica: FICA_RATES_2024,
+} = getFederalTaxFigures(2024);
 
 describe("Tax Jurisdiction Types & Helpers", () => {
   // =========================================================================
@@ -199,11 +206,11 @@ describe("Tax Jurisdiction Types & Helpers", () => {
     });
 
     it("should have Additional Medicare threshold $200k for single", () => {
-      expect(FICA_RATES_2024.additionalMedicareThresholdSingle).toBe(200000);
+      expect(ADDITIONAL_MEDICARE_THRESHOLDS.single).toBe(200000);
     });
 
     it("should have Additional Medicare threshold $250k for married", () => {
-      expect(FICA_RATES_2024.additionalMedicareThresholdMarried).toBe(250000);
+      expect(ADDITIONAL_MEDICARE_THRESHOLDS.married_filing_jointly).toBe(250000);
     });
 
     it("should have Additional Medicare rate of 0.9%", () => {

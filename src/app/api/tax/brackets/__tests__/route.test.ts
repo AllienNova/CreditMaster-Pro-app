@@ -162,7 +162,7 @@ describe("POST /api/tax/brackets", () => {
 
   it("rejects a tax year it has no bracket data for", async () => {
     const { POST } = await import("../route");
-    // 2024 is the ONLY year in the codebase. Echoing back taxYear: 2023 while
+    // There are no 2023 figures in the codebase. Echoing back taxYear: 2023 while
     // silently applying 2024 brackets would hand a user a confidently wrong
     // number for a prior-year return — the exact silent-wrong-answer shape
     // this route was built to avoid.
@@ -184,5 +184,28 @@ describe("POST /api/tax/brackets", () => {
 
     expect(body.data.filingStatus).toBe("single");
     expect(body.data.taxYear).toBe(2024);
+  });
+
+  it.each([
+    // 5,800 at $50,400, then 22%: Rev. Proc. 2025-32.
+    [2026, 22, 5800 + 0.22 * 9600],
+    // 5,426 at $47,150, then 22%: Rev. Proc. 2023-34.
+    [2024, 22, 5426 + 0.22 * 12850],
+  ])("uses the %i brackets", async (taxYear, marginal, tax) => {
+    const { POST } = await import("../route");
+    const { data } = await (
+      await POST(post({ taxYear, filingStatus: "single", taxableIncome: 60000 }))
+    ).json();
+
+    expect(data.marginalRate * 100).toBeCloseTo(marginal, 6);
+    expect(data.effectiveRate * 60000).toBeCloseTo(tax, 2);
+  });
+
+  it("uses the current year when none is given", async () => {
+    const { POST } = await import("../route");
+    const { data } = await (
+      await POST(post({ filingStatus: "single", taxableIncome: 60000 }))
+    ).json();
+    expect(data.taxYear).toBe(new Date().getFullYear());
   });
 });

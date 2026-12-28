@@ -11,13 +11,25 @@
  * - No tax data stored in logs
  *
  * LEGISLATION AWARENESS:
- * - Tax tables loaded from versioned configuration
- * - Easy to update when tax law changes
- * - Supports multiple tax years
+ * - Federal figures come from ../federal-tax-figures for the profile's tax year
+ * - An unsupported tax year throws rather than using another year's figures
  *
  * @module TaxOptimizationEngine
  */
 
+import { getEstimatedTaxDueDates } from "../estimated-tax-due-dates";
+import { calculateInstallmentPenalty } from "../estimated-tax-penalty";
+import {
+  getDeductibleIraLimit,
+  getHsaCoverageNote,
+  getHsaLimit,
+  getIraLimit,
+  getPlanAssumptionNote,
+  getRothCatchUpNote,
+  getSpousalPayNote,
+  getWorkplaceDeferralLimit,
+} from "../contribution-limits";
+import { calculateSepIraLimit } from "../self-employment-tax";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 const supabase = getServiceRoleClient();
@@ -34,16 +46,15 @@ import {
   FilingStatus,
   OptimizationGoal,
   TaxAccountType,
-  CONTRIBUTION_LIMITS_2024,
 } from "../types/tax-profile.types";
 import {
   TaxRecommendation,
   RecommendationPriority,
   RecommendationStatus,
-  TAX_STRATEGIES,
+  getTaxStrategies,
   StrategyCategory,
 } from "../types/tax-strategy.types";
-import { FICA_RATES_2024 } from "../types/tax-jurisdiction.types";
+import { getFederalTaxFigures } from "../federal-tax-figures";
 import type { TaxOptimizationResult, TaxSavingsOpportunity } from "../types";
 
 // ============================================================================
@@ -62,7 +73,7 @@ export interface QuarterlyEstimate {
   periodStart: Date;
   /** Period end date covered by this quarter */
   periodEnd: Date;
-  /** Federal estimated tax payment for this quarter */
+  /** Income tax still to pay for this quarter, after payments already made */
   federalPayment: number;
   /** State estimated tax payment for this quarter */
   statePayment: number;
@@ -70,7 +81,7 @@ export interface QuarterlyEstimate {
   selfEmploymentTaxPayment: number;
   /** Total payment due for this quarter (federal + state + SE) */
   totalPayment: number;
-  /** Cumulative payments through this quarter */
+  /** Still to pay through this quarter, after payments already made */
   cumulativePayment: number;
   /** Whether this payment has passed its due date */
   isPastDue: boolean;
@@ -104,24 +115,21 @@ export interface SafeHarborResult {
 }
 
 /**
- * Estimated underpayment penalty calculation based on IRS Form 2210
- * simplified method.
+ * Estimated underpayment penalty, following the Form 2210 worksheet.
  */
 export interface UnderpaymentPenalty {
   /** Whether an underpayment exists */
   hasUnderpayment: boolean;
-  /** Total tax owed for the year */
+  /** Federal tax for the year that estimated payments must cover */
   totalTaxOwed: number;
-  /** Total payments made (withholding + estimated payments) */
+  /** Federal withholding plus estimated payments */
   totalPaymentsMade: number;
-  /** Amount of underpayment */
+  /** Required annual payment (Form 2210 line 9) not covered by payments */
   underpaymentAmount: number;
-  /** IRS penalty rate (federal short-term rate + 3%) */
-  penaltyRate: number;
+  /** Rate in each of the four rate periods, in date order. Empty if no penalty */
+  penaltyRates: number[];
   /** Estimated penalty amount */
   estimatedPenalty: number;
-  /** Number of days of underpayment (simplified) */
-  underpaymentDays: number;
   /** Whether a penalty exception may apply */
   exceptionMayApply: boolean;
   /** Reason for possible exception */
@@ -176,25 +184,34 @@ const AUDIT_ACTION_TYPES = {
   QUARTERLY_ESTIMATE: "quarterly_estimate",
 } as const;
 
-// Self-employment tax rates
-const SE_TAX = {
-  /** Combined SS + Medicare rate for self-employed */
-  combinedRate: 0.153,
-  /** Social Security portion rate */
-  socialSecurityRate: 0.124,
-  /** Medicare portion rate */
-  medicareRate: 0.029,
-  /** Net earnings factor (92.35% of gross SE income) */
-  netEarningsFactor: 0.9235,
-} as const;
-
-// IRS underpayment penalty rate (federal short-term rate + 3%)
-// Updated quarterly by IRS; using 2024 Q1 rate as default
-const IRS_UNDERPAYMENT_PENALTY_RATE = 0.08;
+// Form 2210 line 7: no penalty when less than this is due after withholding
+const MINIMUM_TAX_FOR_PENALTY = 1000;
 
 // Safe harbor AGI thresholds
 const SAFE_HARBOR_HIGH_INCOME_THRESHOLD_JOINT = 150000;
 const SAFE_HARBOR_HIGH_INCOME_THRESHOLD_MFS = 75000;
+
+const present = (notes: (string | null)[]): string[] =>
+  notes.filter((note): note is string => note !== null);
+
+const roundToCents = (amount: number) => Math.round(amount * 100) / 100;
+
+/** HSA money taken from pay before tax is also free of payroll tax (Pub. 969). */
+const withPayrollHsa = (profile: TaxProfile, amount: number): TaxProfile => ({
+  ...profile,
+  ytdHsaContribution: profile.ytdHsaContribution + amount,
+  w2Income: Math.max(0, profile.w2Income - amount),
+});
+
+/** A business expense lowers profit, so it lowers self-employment tax too. */
+const withBusinessExpense = (
+  profile: TaxProfile,
+  amount: number,
+): TaxProfile => ({
+  ...profile,
+  grossIncome: profile.grossIncome - amount,
+  selfEmploymentIncome: profile.selfEmploymentIncome - amount,
+});
 
 // ============================================================================
 // TAX OPTIMIZATION ENGINE CLASS
@@ -235,15 +252,16 @@ export class TaxOptimizationEngine {
       profile,
       opportunities,
       retirementAnalysis,
+      currentProjection.federalBreakdown.marginalRate,
     );
 
     // Step 5: Calculate year-end actions
     const yearEndActions = this.getYearEndActions(profile, opportunities);
 
     // Step 6: Calculate totals
-    const totalPotentialSavings = opportunities.reduce(
-      (sum, opp) => sum + opp.potentialTaxSavings,
-      0,
+    const totalPotentialSavings = this.calculateCombinedSavings(
+      profile,
+      opportunities,
     );
 
     // Step 7: Asset location analysis
@@ -288,20 +306,26 @@ export class TaxOptimizationEngine {
     taxCalc: TaxCalculationResult,
   ): TaxSavingsOpportunity[] {
     const opportunities: TaxSavingsOpportunity[] = [];
-    const marginalRate = taxCalc.marginalRate;
+    const figures = getFederalTaxFigures(profile.taxYear);
+    const savingsFrom = (amount: number) =>
+      this.taxCalculator.calculateContributionSavings(profile, amount)
+        .federalSavings;
 
     // 1. 401(k) Contribution Opportunity
-    const remaining401k =
-      CONTRIBUTION_LIMITS_2024.traditional401k - profile.ytd401kContribution;
+    const { total: max401k, beforeTax: maxBeforeTax } =
+      getWorkplaceDeferralLimit(profile, figures);
+    const remaining401k = max401k - profile.ytd401kContribution;
     if (remaining401k > 0) {
       opportunities.push({
         strategyCode: "MAX_401K",
         strategyName: "Maximize 401(k) Contributions",
         category: "retirement",
         currentContribution: profile.ytd401kContribution,
-        maxContribution: CONTRIBUTION_LIMITS_2024.traditional401k,
+        maxContribution: max401k,
         remainingCapacity: remaining401k,
-        potentialTaxSavings: remaining401k * marginalRate,
+        potentialTaxSavings: savingsFrom(
+          Math.max(0, maxBeforeTax - profile.ytd401kContribution),
+        ),
         recommendedAction: `Increase 401(k) contributions by $${remaining401k.toLocaleString()}`,
         deadline: new Date(profile.taxYear, 11, 31),
         priority: remaining401k > 10000 ? "high" : "medium",
@@ -309,30 +333,52 @@ export class TaxOptimizationEngine {
           "Log into your employer benefits portal",
           "Increase your contribution percentage",
           "Consider front-loading contributions if cash flow allows",
+          ...present([getRothCatchUpNote(profile, figures)]),
         ],
         complexity: "easy",
         requiresProfessional: false,
       });
     }
 
-    // 2. IRA Contribution Opportunity
+    // 2. IRA Contribution Opportunity. The limit is shared with Roth IRA
+    // contributions already made. Left out when none of it is deductible.
+    const maxIra = getIraLimit(profile, figures);
     const remainingIra =
-      CONTRIBUTION_LIMITS_2024.traditionalIra - profile.ytdIraContribution;
-    if (remainingIra > 0) {
+      maxIra - profile.ytdIraContribution - profile.ytdRothIraContribution;
+    const modifiedAgi = this.taxCalculator.getModifiedAgi(profile);
+    const deductibleIra = Math.min(
+      remainingIra,
+      getDeductibleIraLimit(profile, figures, modifiedAgi) -
+        profile.ytdIraContribution,
+    );
+    if (deductibleIra > 0) {
       opportunities.push({
         strategyCode: "MAX_IRA",
         strategyName: "Maximize IRA Contributions",
         category: "retirement",
         currentContribution: profile.ytdIraContribution,
-        maxContribution: CONTRIBUTION_LIMITS_2024.traditionalIra,
+        maxContribution: maxIra,
         remainingCapacity: remainingIra,
-        potentialTaxSavings: remainingIra * marginalRate,
+        potentialTaxSavings: this.taxCalculator.calculateSavingsBetween(
+          profile,
+          {
+            ...profile,
+            ytdIraContribution: profile.ytdIraContribution + deductibleIra,
+          },
+        ).federalSavings,
         recommendedAction: `Contribute $${remainingIra.toLocaleString()} to your IRA`,
         deadline: new Date(profile.taxYear + 1, 3, 15), // April 15 of next year
         priority: "medium",
         steps: [
           "Open or access your IRA account",
           "Make a lump-sum or monthly contributions",
+          ...present([
+            deductibleIra < remainingIra
+              ? `Only $${deductibleIra.toLocaleString()} of this is deductible, because you have a plan at work and your income is in the phase-out range`
+              : null,
+            getPlanAssumptionNote(profile, figures, modifiedAgi),
+            getSpousalPayNote(profile, figures),
+          ]),
           "Deadline is April 15 of the following year",
         ],
         complexity: "easy",
@@ -342,14 +388,14 @@ export class TaxOptimizationEngine {
 
     // 3. HSA Opportunity (if eligible)
     if (profile.hasHdhp) {
-      const hsaLimit =
-        profile.dependents.length > 0
-          ? CONTRIBUTION_LIMITS_2024.hsaFamily
-          : CONTRIBUTION_LIMITS_2024.hsaIndividual;
+      const hsaLimit = getHsaLimit(profile, figures);
       const remainingHsa = hsaLimit - profile.ytdHsaContribution;
 
       if (remainingHsa > 0) {
-        const hsaSavings = remainingHsa * (marginalRate + 0.0765); // Include FICA savings
+        const hsaSavings = this.calculateFederalAndPayrollSavings(
+          profile,
+          withPayrollHsa(profile, remainingHsa),
+        );
         opportunities.push({
           strategyCode: "HSA_TRIPLE_TAX",
           strategyName: "HSA Triple Tax Advantage",
@@ -362,6 +408,7 @@ export class TaxOptimizationEngine {
           deadline: new Date(profile.taxYear + 1, 3, 15),
           priority: "high",
           steps: [
+            getHsaCoverageNote(profile, figures),
             "Contribute through payroll for FICA tax savings",
             "Or make direct contributions and claim on tax return",
             "Keep receipts for future tax-free reimbursement",
@@ -373,13 +420,18 @@ export class TaxOptimizationEngine {
     }
 
     // 4. Charitable Giving Opportunity
+    // Giving only lowers tax once itemized deductions pass the standard
+    // deduction, so the saving is worked out rather than assumed.
+    const potentialDonation = Math.min(5000, profile.grossIncome * 0.05);
+    const charitableSavings = this.calculateCharitableSavings(
+      profile,
+      taxCalc,
+      potentialDonation,
+    );
     if (
       profile.charitableDonations < profile.grossIncome * 0.1 &&
-      taxCalc.taxableIncome > 0
+      charitableSavings > 0
     ) {
-      const potentialDonation = Math.min(5000, profile.grossIncome * 0.05);
-      const savings = potentialDonation * marginalRate;
-
       opportunities.push({
         strategyCode: "CHARITABLE_BUNCHING",
         strategyName: "Charitable Contribution Bunching",
@@ -387,7 +439,7 @@ export class TaxOptimizationEngine {
         currentContribution: profile.charitableDonations,
         maxContribution: profile.grossIncome * 0.6, // 60% AGI limit
         remainingCapacity: potentialDonation,
-        potentialTaxSavings: savings,
+        potentialTaxSavings: charitableSavings,
         recommendedAction: "Consider charitable donations before year-end",
         deadline: new Date(profile.taxYear, 11, 31),
         priority: "low",
@@ -403,9 +455,10 @@ export class TaxOptimizationEngine {
 
     // 5. Self-Employment Tax Strategies
     if (profile.isSelfEmployed && profile.selfEmploymentIncome > 0) {
-      const sepLimit = Math.min(
-        profile.selfEmploymentIncome * 0.25,
-        CONTRIBUTION_LIMITS_2024.sepIra,
+      const sepLimit = calculateSepIraLimit(
+        profile.selfEmploymentIncome,
+        profile.w2Income,
+        figures,
       );
 
       opportunities.push({
@@ -415,13 +468,13 @@ export class TaxOptimizationEngine {
         currentContribution: 0,
         maxContribution: sepLimit,
         remainingCapacity: sepLimit,
-        potentialTaxSavings: sepLimit * marginalRate,
+        potentialTaxSavings: savingsFrom(sepLimit),
         recommendedAction: `Contribute up to $${sepLimit.toLocaleString()} to a SEP IRA`,
         deadline: new Date(profile.taxYear + 1, 3, 15),
         priority: "high",
         steps: [
           "Open a SEP IRA if you don't have one",
-          "Calculate 25% of net self-employment income",
+          "Subtract half of your self-employment tax from your net profit, then take 20%",
           "Contribute before tax filing deadline (including extensions)",
         ],
         complexity: "moderate",
@@ -430,7 +483,12 @@ export class TaxOptimizationEngine {
 
       // Home office deduction
       if (profile.homeOfficeSqft && profile.homeOfficeSqft > 0) {
-        const homeOfficeDeduction = Math.min(profile.homeOfficeSqft * 5, 1500);
+        // The simplified method cannot turn a profit into a loss.
+        const homeOfficeDeduction = Math.min(
+          profile.homeOfficeSqft * 5,
+          1500,
+          profile.selfEmploymentIncome,
+        );
         opportunities.push({
           strategyCode: "HOME_OFFICE",
           strategyName: "Home Office Deduction",
@@ -438,7 +496,10 @@ export class TaxOptimizationEngine {
           currentContribution: 0,
           maxContribution: 1500,
           remainingCapacity: homeOfficeDeduction,
-          potentialTaxSavings: homeOfficeDeduction * marginalRate,
+          potentialTaxSavings: this.calculateFederalAndPayrollSavings(
+            profile,
+            withBusinessExpense(profile, homeOfficeDeduction),
+          ),
           recommendedAction: "Claim home office deduction on Schedule C",
           priority: "medium",
           steps: [
@@ -458,6 +519,82 @@ export class TaxOptimizationEngine {
     return opportunities;
   }
 
+  private calculateFederalAndPayrollSavings(
+    current: TaxProfile,
+    changed: TaxProfile,
+  ): number {
+    const { federalSavings, payrollSavings } =
+      this.taxCalculator.calculateSavingsBetween(current, changed);
+    return federalSavings + payrollSavings;
+  }
+
+  private calculateCharitableSavings(
+    profile: TaxProfile,
+    current: TaxCalculationResult,
+    donation: number,
+  ): number {
+    const withDonation = this.taxCalculator.calculateTaxes({
+      ...profile,
+      charitableDonations: profile.charitableDonations + donation,
+    });
+    return current.federalTax - withDonation.federalTax;
+  }
+
+  /**
+   * Saving from doing everything at once. Adding the separate savings together
+   * counts the top bracket several times over, and misses that one step changes
+   * another: a home office lowers the SEP limit, and money in a 401(k) or SEP
+   * can end the IRA deduction.
+   */
+  private calculateCombinedSavings(
+    profile: TaxProfile,
+    opportunities: TaxSavingsOpportunity[],
+  ): number {
+    const figures = getFederalTaxFigures(profile.taxYear);
+    const roomFor = (code: string) =>
+      opportunities.find(({ strategyCode }) => strategyCode === code)
+        ?.remainingCapacity ?? 0;
+
+    const afterHomeOffice = withBusinessExpense(
+      profile,
+      roomFor("HOME_OFFICE"),
+    );
+    const sep =
+      roomFor("SEP_IRA") > 0
+        ? calculateSepIraLimit(
+            afterHomeOffice.selfEmploymentIncome,
+            profile.w2Income,
+            figures,
+          )
+        : 0;
+    const beforeTax401k = Math.max(
+      0,
+      getWorkplaceDeferralLimit(profile, figures).beforeTax -
+        profile.ytd401kContribution,
+    );
+    // A SEP lowers income the same way and also counts as a plan at work.
+    const afterPlans: TaxProfile = {
+      ...withPayrollHsa(afterHomeOffice, roomFor("HSA_TRIPLE_TAX")),
+      ytd401kContribution: profile.ytd401kContribution + beforeTax401k + sep,
+      charitableDonations:
+        profile.charitableDonations + roomFor("CHARITABLE_BUNCHING"),
+    };
+    const ira =
+      roomFor("MAX_IRA") > 0
+        ? Math.max(
+            0,
+            getIraLimit(afterPlans, figures) -
+              profile.ytdIraContribution -
+              profile.ytdRothIraContribution,
+          )
+        : 0;
+
+    return this.calculateFederalAndPayrollSavings(profile, {
+      ...afterPlans,
+      ytdIraContribution: profile.ytdIraContribution + ira,
+    });
+  }
+
   /**
    * Generate personalized recommendations
    */
@@ -465,13 +602,15 @@ export class TaxOptimizationEngine {
     profile: TaxProfile,
     opportunities: TaxSavingsOpportunity[],
     retirementAnalysis: RetirementOptimizationResult,
+    marginalRate: number,
   ): Promise<TaxRecommendation[]> {
     const recommendations: TaxRecommendation[] = [];
     const now = new Date();
+    const strategies = getTaxStrategies(profile.taxYear);
 
     // Convert opportunities to recommendations
     for (const opp of opportunities.slice(0, 10)) {
-      const strategy = TAX_STRATEGIES.find((s) => s.code === opp.strategyCode);
+      const strategy = strategies.find((s) => s.code === opp.strategyCode);
 
       recommendations.push({
         id: crypto.randomUUID(),
@@ -504,7 +643,7 @@ export class TaxOptimizationEngine {
 
         status: RecommendationStatus.PENDING,
 
-        aiReasoning: this.generateAIReasoning(opp, profile),
+        aiReasoning: this.generateAIReasoning(opp, profile, marginalRate),
         aiModelVersion: "tax-optimizer-v1.0",
 
         createdAt: now,
@@ -521,10 +660,10 @@ export class TaxOptimizationEngine {
           taxYear: profile.taxYear,
           strategyId: "EMPLOYER_MATCH",
 
-          title: "Missing Free Money: Employer Match",
+          title: "Employer match not fully used",
           summary: `You're missing $${rec.employerMatchMissed.toLocaleString()} in employer 401(k) match!`,
           description:
-            "Your employer offers matching contributions to your 401(k), but you're not contributing enough to get the full match. This is essentially free money with an immediate 50-100% return.",
+            "Your employer offers matching contributions to your 401(k), but you're not contributing enough to get the full match. Check your plan document for the match formula and vesting rules.",
           actionSteps: [
             {
               stepNumber: 1,
@@ -557,7 +696,7 @@ export class TaxOptimizationEngine {
           status: RecommendationStatus.PENDING,
 
           aiReasoning:
-            "Employer match is guaranteed return. Not capturing it is leaving money on the table.",
+            "Your contributions are below the level your employer matches.",
           aiModelVersion: "tax-optimizer-v1.0",
 
           createdAt: now,
@@ -624,9 +763,13 @@ export class TaxOptimizationEngine {
    * Analyze asset location optimization
    */
   private analyzeAssetLocation(profile: TaxProfile): {
-    score: number;
+    score: number | null;
     suggestions: string[];
   } {
+    // A score describes how the user's own accounts are arranged. With no
+    // accounts on file there is nothing to score.
+    if (profile.accounts.length === 0) return { score: null, suggestions: [] };
+
     const suggestions: string[] = [];
     let score = 70; // Base score
 
@@ -746,12 +889,8 @@ export class TaxOptimizationEngine {
   private generateAIReasoning(
     opp: TaxSavingsOpportunity,
     profile: TaxProfile,
+    marginalRate: number,
   ): string {
-    const marginalRate = this.taxCalculator.getMarginalRate(
-      profile.grossIncome,
-      profile.filingStatus,
-    );
-
     return (
       `Based on your ${(marginalRate * 100).toFixed(0)}% marginal tax rate and ${profile.filingStatus.replace("_", " ")} filing status, ` +
       `implementing this strategy could save you approximately $${opp.potentialTaxSavings.toLocaleString()} in taxes. ` +
@@ -790,9 +929,9 @@ export class TaxOptimizationEngine {
    * Calculate quarterly estimated tax payments for the given tax year.
    *
    * Computes federal income tax, state income tax, and self-employment tax,
-   * then divides into four equal quarterly installments. Accounts for
-   * withholding already taken from W-2 wages to determine the remaining
-   * estimated tax obligation.
+   * takes off withholding, and divides the rest into four equal installments.
+   * Estimated payments already made pay the earliest installments first
+   * (Instructions for Form 2210).
    *
    * @param profile       The user's tax profile for the current year
    * @param priorYearTax  Total tax liability from the prior year (for safe harbor)
@@ -805,23 +944,6 @@ export class TaxOptimizationEngine {
     const taxCalc = this.taxCalculator.calculateTaxes(profile);
     const now = new Date();
 
-    // Total annual tax liability
-    const federalTaxOwed = taxCalc.federalTax;
-    const stateTaxOwed = taxCalc.stateTax;
-    const selfEmploymentTax =
-      this.calculateSelfEmploymentTaxForEstimate(profile);
-
-    // Subtract withholding already paid through W-2
-    const remainingFederalTax = Math.max(
-      0,
-      federalTaxOwed - profile.federalWithheld,
-    );
-    const remainingStateTax = Math.max(0, stateTaxOwed - profile.stateWithheld);
-
-    // Self-employment tax is not withheld, so full amount is owed via estimates
-    const totalEstimatedTaxNeeded =
-      remainingFederalTax + remainingStateTax + selfEmploymentTax;
-
     // Safe harbor check: determine minimum required payment
     const safeHarbor = this.calculateSafeHarborAmount(
       profile,
@@ -829,25 +951,20 @@ export class TaxOptimizationEngine {
       taxCalc,
     );
 
-    // Use the higher of: estimated tax needed or safe harbor requirement
-    // (minus withholding already applied to safe harbor)
-    const safeHarborRemaining = Math.max(
+    // Federal withholding covers income tax first, then self-employment tax.
+    // It never pays state tax, and state withholding never pays federal tax.
+    const federalTaxDue = Math.max(
       0,
-      safeHarbor.safeHarborAmount -
-        profile.federalWithheld -
-        profile.stateWithheld,
+      Math.max(
+        taxCalc.federalTax + taxCalc.selfEmploymentTax,
+        safeHarbor.safeHarborAmount,
+      ) - profile.federalWithheld,
     );
-
-    const annualEstimatedPayment = Math.max(
-      totalEstimatedTaxNeeded,
-      safeHarborRemaining,
-    );
-
-    // Split into quarterly payments (equal installments)
-    const quarterlyFederal = remainingFederalTax / 4;
-    const quarterlyState = remainingStateTax / 4;
-    const quarterlySE = selfEmploymentTax / 4;
-    const quarterlyTotal = annualEstimatedPayment / 4;
+    const federalInstallment = federalTaxDue / 4;
+    const selfEmploymentInstallment =
+      Math.min(taxCalc.selfEmploymentTax, federalTaxDue) / 4;
+    const stateInstallment =
+      Math.max(0, taxCalc.stateTax - profile.stateWithheld) / 4;
 
     // Get quarterly due dates
     const dueDates = this.getQuarterlyDueDates(profile.taxYear);
@@ -873,14 +990,24 @@ export class TaxOptimizationEngine {
     ];
 
     const quarters: QuarterlyEstimate[] = [];
+    let unusedPayments = profile.estimatedPayments;
+    let cumulativePayment = 0;
 
     for (let i = 0; i < 4; i++) {
       const quarterNum = (i + 1) as 1 | 2 | 3 | 4;
-      const cumulativePayment = quarterlyTotal * (i + 1);
+      const paid = Math.min(unusedPayments, federalInstallment);
+      unusedPayments -= paid;
+      const federalLeft = federalInstallment - paid;
+      const selfEmploymentLeft = Math.min(
+        selfEmploymentInstallment,
+        federalLeft,
+      );
+      const totalPayment = federalLeft + stateInstallment;
+      cumulativePayment += totalPayment;
 
-      const roundedFederal = Math.round(quarterlyFederal * 100) / 100;
-      const roundedState = Math.round(quarterlyState * 100) / 100;
-      const roundedSE = Math.round(quarterlySE * 100) / 100;
+      const roundedFederal = roundToCents(federalLeft - selfEmploymentLeft);
+      const roundedState = roundToCents(stateInstallment);
+      const roundedSE = roundToCents(selfEmploymentLeft);
 
       quarters.push({
         quarter: quarterNum,
@@ -890,8 +1017,8 @@ export class TaxOptimizationEngine {
         federalPayment: roundedFederal,
         statePayment: roundedState,
         selfEmploymentTaxPayment: roundedSE,
-        totalPayment: Math.round(quarterlyTotal * 100) / 100,
-        cumulativePayment: Math.round(cumulativePayment * 100) / 100,
+        totalPayment: roundToCents(totalPayment),
+        cumulativePayment: roundToCents(cumulativePayment),
         isPastDue: now > dueDates[i],
         quarterlyTaxBreakdown: {
           federal: roundedFederal,
@@ -925,13 +1052,8 @@ export class TaxOptimizationEngine {
     // Calculate current year tax if not provided
     const taxCalc = currentCalc ?? this.taxCalculator.calculateTaxes(profile);
 
-    // Current year total tax including SE tax
-    const selfEmploymentTax =
-      this.calculateSelfEmploymentTaxForEstimate(profile);
-    const currentYearTotalTax = taxCalc.totalTax + selfEmploymentTax;
-
-    // 90% of current year estimated tax
-    const currentYearNinetyPercent = currentYearTotalTax * 0.9;
+    // 90% of current year estimated tax (Form 2210 line 5)
+    const currentYearNinetyPercent = this.getForm2210Tax(taxCalc) * 0.9;
 
     // Determine if high-income threshold applies
     const highIncomeThreshold =
@@ -982,87 +1104,66 @@ export class TaxOptimizationEngine {
   }
 
   /**
-   * Estimate the underpayment penalty using the IRS Form 2210 simplified method.
+   * Estimate the underpayment penalty with the Form 2210 worksheet.
    *
-   * The simplified method calculates penalty as:
-   *   penalty = underpayment_amount * penalty_rate * (days_of_underpayment / 365)
-   *
-   * Exception: No penalty if total tax owed is under $1,000, or if
-   * withholding covers at least 90% of current year tax or 100% (110% for
-   * high income) of prior year tax.
+   * Nobody gives this function payment dates, so it assumes all payments,
+   * withholding included, were spread evenly over the four due dates and that
+   * the rest was paid on April 15. The IRS treats withholding the same way
+   * unless the taxpayer elects otherwise.
    *
    * @param profile          The user's tax profile
    * @param priorYearTax     Prior year total tax liability
-   * @param paymentsMade     Total estimated payments made during the year
-   * @param penaltyRate      IRS penalty rate (defaults to current rate)
+   * @param paymentsMade     Estimated payments not already in the profile
+   * @param penaltyRate      One annual rate to use instead of the published ones
    * @returns UnderpaymentPenalty with penalty estimate and exception info
+   * @throws TaxFigureUnavailableError when a penalty is due and the IRS has not
+   * published every rate it needs
    */
   estimateUnderpaymentPenalty(
     profile: TaxProfile,
     priorYearTax: number = 0,
     paymentsMade: number = 0,
-    penaltyRate: number = IRS_UNDERPAYMENT_PENALTY_RATE,
+    penaltyRate?: number,
   ): UnderpaymentPenalty {
     const taxCalc = this.taxCalculator.calculateTaxes(profile);
-    const selfEmploymentTax =
-      this.calculateSelfEmploymentTaxForEstimate(profile);
-    const totalTaxOwed = taxCalc.totalTax + selfEmploymentTax;
-
-    // Total payments = withholding + estimated payments made
+    const totalTaxOwed = this.getForm2210Tax(taxCalc);
     const totalPaymentsMade =
-      profile.federalWithheld +
-      profile.stateWithheld +
-      profile.estimatedPayments +
-      paymentsMade;
-
-    const underpaymentAmount = Math.max(0, totalTaxOwed - totalPaymentsMade);
-
-    // Check exceptions
-    let exceptionMayApply = false;
-    let exceptionReason: string | null = null;
-
-    // Exception 1: Total tax owed is less than $1,000
-    const remainingTaxAfterWithholding = Math.max(
-      0,
-      totalTaxOwed - profile.federalWithheld - profile.stateWithheld,
+      profile.federalWithheld + profile.estimatedPayments + paymentsMade;
+    const { safeHarborAmount } = this.calculateSafeHarborAmount(
+      profile,
+      priorYearTax,
+      taxCalc,
     );
-    if (remainingTaxAfterWithholding < 1000) {
-      exceptionMayApply = true;
+    const underpaymentAmount = Math.max(
+      0,
+      safeHarborAmount - totalPaymentsMade,
+    );
+
+    let exceptionReason: string | null = null;
+    if (totalTaxOwed - profile.federalWithheld < MINIMUM_TAX_FOR_PENALTY) {
       exceptionReason =
         "Tax owed after withholding is less than $1,000. No penalty applies.";
+    } else if (underpaymentAmount === 0) {
+      exceptionReason =
+        "Payments meet safe harbor threshold. No penalty applies.";
     }
 
-    // Exception 2: Safe harbor met
-    if (!exceptionMayApply) {
-      const safeHarbor = this.calculateSafeHarborAmount(
-        profile,
-        priorYearTax,
-        taxCalc,
-      );
-      if (totalPaymentsMade >= safeHarbor.safeHarborAmount) {
-        exceptionMayApply = true;
-        exceptionReason =
-          "Payments meet safe harbor threshold. No penalty applies.";
-      }
-    }
-
-    // Calculate penalty using simplified method
-    // Assume underpayment spans from April 15 to April 15 (365 days)
-    const underpaymentDays = underpaymentAmount > 0 ? 365 : 0;
-    const estimatedPenalty = exceptionMayApply
-      ? 0
-      : Math.round(
-          underpaymentAmount * penaltyRate * (underpaymentDays / 365) * 100,
-        ) / 100;
+    const exceptionMayApply = exceptionReason !== null;
+    const { penalty, rates } = exceptionMayApply
+      ? { penalty: 0, rates: [] }
+      : calculateInstallmentPenalty(
+          profile.taxYear,
+          underpaymentAmount / 4,
+          penaltyRate,
+        );
 
     return {
-      hasUnderpayment: underpaymentAmount > 0 && !exceptionMayApply,
+      hasUnderpayment: !exceptionMayApply,
       totalTaxOwed: Math.round(totalTaxOwed * 100) / 100,
       totalPaymentsMade: Math.round(totalPaymentsMade * 100) / 100,
       underpaymentAmount: Math.round(underpaymentAmount * 100) / 100,
-      penaltyRate,
-      estimatedPenalty,
-      underpaymentDays,
+      penaltyRates: rates,
+      estimatedPenalty: Math.round(penalty * 100) / 100,
       exceptionMayApply,
       exceptionReason,
     };
@@ -1133,51 +1234,26 @@ export class TaxOptimizationEngine {
   // ==========================================================================
 
   /**
-   * Calculate self-employment tax for estimated tax purposes.
-   * Uses the same IRS methodology: 92.35% of net SE income,
-   * then applies SS (12.4% up to wage base) + Medicare (2.9%).
+   * Form 2210 line 4: income tax plus self-employment tax, Additional Medicare
+   * Tax and net investment income tax. State tax and the Social Security and
+   * Medicare taken from wages are not part of it.
    */
-  private calculateSelfEmploymentTaxForEstimate(profile: TaxProfile): number {
-    if (!profile.isSelfEmployed || profile.selfEmploymentIncome <= 0) {
-      return 0;
-    }
-
-    // Net self-employment earnings = 92.35% of gross SE income
-    const netSE = profile.selfEmploymentIncome * SE_TAX.netEarningsFactor;
-
-    // Social Security: 12.4% up to wage base, accounting for W-2 wages already taxed
-    const remainingSSWageBase = Math.max(
-      0,
-      FICA_RATES_2024.socialSecurityWageBase - profile.w2Income,
+  private getForm2210Tax(taxCalc: TaxCalculationResult): number {
+    return (
+      taxCalc.federalTax +
+      taxCalc.selfEmploymentTax +
+      taxCalc.fica.additionalMedicareTax
     );
-    const ssTaxableIncome = Math.min(netSE, remainingSSWageBase);
-    const ssTax = ssTaxableIncome * SE_TAX.socialSecurityRate;
-
-    // Medicare: 2.9% on all SE income
-    const medicareTax = netSE * SE_TAX.medicareRate;
-
-    return ssTax + medicareTax;
   }
 
   /**
-   * Get the four quarterly estimated tax due dates for a given tax year.
-   * Standard IRS due dates:
-   *   Q1: April 15
-   *   Q2: June 15
-   *   Q3: September 15
-   *   Q4: January 15 of the following year
-   *
-   * Note: In practice, if a due date falls on a weekend or holiday,
-   * the due date moves to the next business day. This method returns
-   * the standard dates; business day adjustments can be layered on.
+   * The four estimated tax due dates, moved off weekends and holidays.
    */
   private getQuarterlyDueDates(taxYear: number): Date[] {
-    return [
-      new Date(taxYear, 3, 15), // Q1: April 15
-      new Date(taxYear, 5, 15), // Q2: June 15
-      new Date(taxYear, 8, 15), // Q3: September 15
-      new Date(taxYear + 1, 0, 15), // Q4: January 15 (next year)
-    ];
+    return getEstimatedTaxDueDates(taxYear).map(({ date }) => {
+      const [year, month, day] = date.split("-").map(Number);
+      return new Date(year, month - 1, day);
+    });
   }
 
   /**

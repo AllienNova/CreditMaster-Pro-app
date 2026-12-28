@@ -16,14 +16,34 @@ import {
   TaxProfile,
   TaxAccountType,
   FilingStatus,
-  CONTRIBUTION_LIMITS_2024,
-  INCOME_THRESHOLDS_2024,
 } from "../types/tax-profile.types";
 import {
-  FEDERAL_TAX_BRACKETS_2024,
-  type TaxBracket,
-} from "../types/tax-jurisdiction.types";
+  getFederalTaxFigures,
+  toFederalFilingKey,
+} from "../federal-tax-figures";
+import {
+  getDeductibleIraLimit,
+  getHsaCatchUp,
+  getHsaCoverageNote,
+  getHsaLimit,
+  getIraCatchUp,
+  getIraLimit,
+  getPlanAssumptionNote,
+  getRothCatchUpNote,
+  getRothIraLimit,
+  getSpousalPayNote,
+  getWorkplaceDeferralLimit,
+} from "../contribution-limits";
+import { calculateSepIraLimit } from "../self-employment-tax";
 import { TaxBracketCalculator } from "./TaxBracketCalculator";
+
+const present = (notes: (string | null)[]): string[] =>
+  notes.filter((note): note is string => note !== null);
+
+const NO_PAY_REASONING =
+  "IRA contributions cannot be more than your pay from work, and none is left to count.";
+
+const roundToCents = (amount: number) => Math.round(amount * 100) / 100;
 
 // ============================================================================
 // TYPES
@@ -97,7 +117,11 @@ export interface RetirementReadinessProjection {
   }[];
 
   // Rating
-  readinessScore: "on_track" | "slightly_behind" | "significantly_behind" | "critical";
+  readinessScore:
+    | "on_track"
+    | "slightly_behind"
+    | "significantly_behind"
+    | "critical";
   readinessPercentage: number; // 0-100
 }
 
@@ -189,14 +213,14 @@ export class RetirementAccountOptimizer {
       0,
     );
 
-    const totalContributionCapacity = recommendations.reduce(
-      (sum, r) => sum + r.maxContribution,
-      0,
+    const totalContributionCapacity = this.sumCountingIraLimitOnce(
+      recommendations,
+      (r) => r.maxContribution,
     );
 
-    const totalUnusedCapacity = recommendations.reduce(
-      (sum, r) => sum + r.remainingCapacity,
-      0,
+    const totalUnusedCapacity = this.sumCountingIraLimitOnce(
+      recommendations,
+      (r) => r.remainingCapacity,
     );
 
     const totalPotentialTaxSavings = recommendations.reduce(
@@ -218,7 +242,8 @@ export class RetirementAccountOptimizer {
 
     // Add income-based warnings
     if (
-      profile.grossIncome > INCOME_THRESHOLDS_2024.rothIraPhaseOutSingle.end &&
+      this.taxCalculator.getModifiedAgi(profile) >=
+        getFederalTaxFigures(profile.taxYear).rothIraPhaseOut.single.end &&
       profile.filingStatus === FilingStatus.SINGLE
     ) {
       warnings.push(
@@ -279,17 +304,20 @@ export class RetirementAccountOptimizer {
    * Analyze 401(k) contributions
    */
   private analyze401k(profile: TaxProfile): ContributionRecommendation | null {
+    const figures = getFederalTaxFigures(profile.taxYear);
+    const {
+      total: maxContribution,
+      beforeTax,
+      catchUp: catchUpAmount,
+    } = getWorkplaceDeferralLimit(profile, figures);
+    // Contributions come out of wages, so without wages there is no 401(k).
+    if (maxContribution === 0 && profile.ytd401kContribution === 0) return null;
     const account = profile.accounts.find(
       (a) => a.accountType === TaxAccountType.TRADITIONAL_401K,
     );
 
     const currentContribution = profile.ytd401kContribution;
     const isCatchUpEligible = (profile.age ?? 0) >= 50;
-    const catchUpAmount = isCatchUpEligible
-      ? CONTRIBUTION_LIMITS_2024.traditional401kCatchUp
-      : 0;
-    const maxContribution =
-      CONTRIBUTION_LIMITS_2024.traditional401k + catchUpAmount;
     const remainingCapacity = Math.max(
       0,
       maxContribution - currentContribution,
@@ -319,12 +347,10 @@ export class RetirementAccountOptimizer {
 
     const employerMatchMissed = employerMatchAvailable - employerMatchCaptured;
 
-    // Calculate tax savings
-    const taxSavings = this.taxCalculator.calculateDeductionSavings(
-      remainingCapacity,
-      profile.grossIncome,
-      profile.filingStatus,
-      profile.stateOfResidence,
+    // Only money put in before tax saves tax this year
+    const taxSavings = this.taxCalculator.calculateContributionSavings(
+      profile,
+      Math.max(0, beforeTax - currentContribution),
     );
 
     // Determine priority
@@ -349,7 +375,8 @@ export class RetirementAccountOptimizer {
 
     if (isCatchUpEligible) {
       warnings.push(
-        `You're eligible for catch-up contributions of $${CONTRIBUTION_LIMITS_2024.traditional401kCatchUp.toLocaleString()}/year (age 50+), raising your 401(k) limit to $${maxContribution.toLocaleString()}.`,
+        `You're eligible for catch-up contributions of $${catchUpAmount.toLocaleString()}/year (age 50+), raising your 401(k) limit to $${maxContribution.toLocaleString()}.`,
+        ...present([getRothCatchUpNote(profile, figures)]),
       );
     }
 
@@ -383,64 +410,62 @@ export class RetirementAccountOptimizer {
    * Analyze Traditional IRA contributions
    */
   private analyzeIRA(profile: TaxProfile): ContributionRecommendation | null {
+    const figures = getFederalTaxFigures(profile.taxYear);
     const currentContribution = profile.ytdIraContribution;
     const isCatchUpEligible = (profile.age ?? 0) >= 50;
-    const catchUpAmount = isCatchUpEligible
-      ? CONTRIBUTION_LIMITS_2024.iraCatchUp
-      : 0;
-    const maxContribution =
-      CONTRIBUTION_LIMITS_2024.traditionalIra + catchUpAmount;
+    const catchUpAmount = getIraCatchUp(profile, figures.limits.iraCatchUp);
+    const maxContribution = getIraLimit(profile, figures);
+    // Traditional and Roth contributions share one limit (IRC 408A(c)(2)).
     const remainingCapacity = Math.max(
       0,
-      maxContribution - currentContribution,
+      maxContribution - currentContribution - profile.ytdRothIraContribution,
     );
 
-    const warnings: string[] = [];
-
-    // Check deductibility (if covered by workplace retirement plan)
-    const hasWorkplacePlan = profile.accounts.some(
-      (a) => a.accountType === TaxAccountType.TRADITIONAL_401K,
+    const modifiedAgi = this.taxCalculator.getModifiedAgi(profile);
+    const deductibleLimit = getDeductibleIraLimit(
+      profile,
+      figures,
+      modifiedAgi,
     );
-
-    let isDeductible = true;
-    if (hasWorkplacePlan) {
-      const phaseOut =
-        profile.filingStatus === FilingStatus.MARRIED_FILING_JOINTLY
-          ? INCOME_THRESHOLDS_2024.traditionalIraPhaseOutMarried
-          : INCOME_THRESHOLDS_2024.traditionalIraPhaseOutSingle;
-
-      if (profile.grossIncome > phaseOut.end) {
-        isDeductible = false;
-        warnings.push(
-          "Your Traditional IRA contributions are NOT deductible due to income and workplace plan coverage.",
-        );
-      } else if (profile.grossIncome > phaseOut.start) {
-        warnings.push(
-          "Your Traditional IRA deduction is partially phased out.",
-        );
-      }
+    const isDeductible = deductibleLimit > 0;
+    const warnings = present([
+      getSpousalPayNote(profile, figures),
+      getPlanAssumptionNote(profile, figures, modifiedAgi),
+    ]);
+    if (maxContribution > 0 && !isDeductible) {
+      warnings.push(
+        "Your Traditional IRA contributions are NOT deductible due to income and workplace plan coverage.",
+      );
+    } else if (deductibleLimit < maxContribution) {
+      warnings.push(
+        `Your Traditional IRA deduction is partially phased out. You can deduct up to $${deductibleLimit.toLocaleString()}.`,
+      );
     }
 
-    // Calculate tax savings
-    const taxSavings = isDeductible
-      ? this.taxCalculator.calculateDeductionSavings(
-          remainingCapacity,
-          profile.grossIncome,
-          profile.filingStatus,
-          profile.stateOfResidence,
-        )
-      : { federalSavings: 0, stateSavings: 0, totalSavings: 0 };
+    const deductibleRoom = Math.max(
+      0,
+      Math.min(remainingCapacity, deductibleLimit - currentContribution),
+    );
+    const { federalSavings, stateSavings } =
+      this.taxCalculator.calculateSavingsBetween(profile, {
+        ...profile,
+        ytdIraContribution: currentContribution + deductibleRoom,
+      });
+    const totalSavings = federalSavings + stateSavings;
 
     let priority: ContributionRecommendation["priority"] = "medium";
     let reasoning = "";
 
-    if (!isDeductible) {
+    if (maxContribution === 0) {
+      priority = "low";
+      reasoning = NO_PAY_REASONING;
+    } else if (!isDeductible) {
       priority = "low";
       reasoning =
         "Traditional IRA contributions are not deductible at your income level. Consider Backdoor Roth instead.";
     } else if (remainingCapacity > 0) {
       priority = "medium";
-      reasoning = `Contributing to your Traditional IRA could save you $${taxSavings.totalSavings.toLocaleString()} in taxes.`;
+      reasoning = `Contributing to your Traditional IRA could save you $${totalSavings.toLocaleString()} in taxes.`;
     } else {
       priority = "low";
       reasoning = "You've maxed out your IRA contributions for the year.";
@@ -448,7 +473,7 @@ export class RetirementAccountOptimizer {
 
     if (isCatchUpEligible) {
       warnings.push(
-        `You're eligible for IRA catch-up contributions of $${CONTRIBUTION_LIMITS_2024.iraCatchUp.toLocaleString()}/year (age 50+), raising your limit to $${maxContribution.toLocaleString()}.`,
+        `You're eligible for IRA catch-up contributions of $${catchUpAmount.toLocaleString()}/year (age 50+), raising your limit to $${maxContribution.toLocaleString()}.`,
       );
     }
 
@@ -468,8 +493,8 @@ export class RetirementAccountOptimizer {
         monthsRemaining > 0
           ? Math.ceil(remainingCapacity / monthsRemaining)
           : 0,
-      estimatedTaxSavings: taxSavings.totalSavings,
-      effectiveCostAfterTax: remainingCapacity - taxSavings.totalSavings,
+      estimatedTaxSavings: totalSavings,
+      effectiveCostAfterTax: remainingCapacity - totalSavings,
       catchUpEligible: isCatchUpEligible,
       catchUpAmount,
       priority,
@@ -484,45 +509,43 @@ export class RetirementAccountOptimizer {
   private analyzeRothIRA(
     profile: TaxProfile,
   ): ContributionRecommendation | null {
+    const figures = getFederalTaxFigures(profile.taxYear);
     const currentContribution = profile.ytdRothIraContribution;
     const isCatchUpEligible = (profile.age ?? 0) >= 50;
-    const catchUpAmount = isCatchUpEligible
-      ? CONTRIBUTION_LIMITS_2024.iraCatchUp
-      : 0;
-    const maxContribution =
-      CONTRIBUTION_LIMITS_2024.rothIra + catchUpAmount;
+    const catchUpAmount = getIraCatchUp(profile, figures.limits.iraCatchUp);
+    const maxContribution = getIraLimit(profile, figures);
+    const effectiveLimit = getRothIraLimit(
+      profile,
+      figures,
+      this.taxCalculator.getModifiedAgi(profile),
+    );
 
-    const warnings: string[] = [];
-
-    // Check eligibility
-    const phaseOut =
-      profile.filingStatus === FilingStatus.MARRIED_FILING_JOINTLY
-        ? INCOME_THRESHOLDS_2024.rothIraPhaseOutMarried
-        : INCOME_THRESHOLDS_2024.rothIraPhaseOutSingle;
-
-    let effectiveLimit: number = maxContribution;
-    if (profile.grossIncome > phaseOut.end) {
-      effectiveLimit = 0;
+    const warnings = present([getSpousalPayNote(profile, figures)]);
+    if (maxContribution > 0 && effectiveLimit === 0) {
       warnings.push(
         "Your income exceeds Roth IRA limits. Consider Backdoor Roth IRA strategy.",
       );
-    } else if (profile.grossIncome > phaseOut.start) {
-      // Calculate phased-out limit
-      const phaseOutRange = phaseOut.end - phaseOut.start;
-      const incomeOverThreshold = profile.grossIncome - phaseOut.start;
-      const reductionRatio = incomeOverThreshold / phaseOutRange;
-      effectiveLimit = Math.round(maxContribution * (1 - reductionRatio));
+    } else if (effectiveLimit < maxContribution) {
       warnings.push(
         `Your Roth IRA contribution limit is reduced to $${effectiveLimit.toLocaleString()} due to income.`,
       );
     }
 
-    const remainingCapacity = Math.max(0, effectiveLimit - currentContribution);
+    const remainingCapacity = Math.max(
+      0,
+      Math.min(
+        effectiveLimit - currentContribution,
+        maxContribution - currentContribution - profile.ytdIraContribution,
+      ),
+    );
 
     let priority: ContributionRecommendation["priority"] = "medium";
     let reasoning = "";
 
-    if (effectiveLimit === 0) {
+    if (maxContribution === 0) {
+      priority = "low";
+      reasoning = NO_PAY_REASONING;
+    } else if (effectiveLimit === 0) {
       priority = "low";
       reasoning =
         "Direct Roth IRA contributions are not allowed at your income level. Use Backdoor Roth instead.";
@@ -567,38 +590,28 @@ export class RetirementAccountOptimizer {
     if (!profile.hasHdhp) {
       return null; // Not eligible for HSA
     }
+    const figures = getFederalTaxFigures(profile.taxYear);
+    const { limits } = figures;
 
     const currentContribution = profile.ytdHsaContribution;
     const isHsaCatchUpEligible = (profile.age ?? 0) >= 55;
-    const hsaCatchUpAmount = isHsaCatchUpEligible
-      ? CONTRIBUTION_LIMITS_2024.hsaCatchUp
-      : 0;
-
-    // Determine limit based on coverage
-    const hasFamily =
-      profile.dependents.length > 0 ||
-      profile.filingStatus === FilingStatus.MARRIED_FILING_JOINTLY;
-    const baseLimit = hasFamily
-      ? CONTRIBUTION_LIMITS_2024.hsaFamily
-      : CONTRIBUTION_LIMITS_2024.hsaIndividual;
-    const maxContribution = baseLimit + hsaCatchUpAmount;
+    const hsaCatchUpAmount = getHsaCatchUp(profile, limits.hsaCatchUp);
+    const maxContribution = getHsaLimit(profile, figures);
 
     const remainingCapacity = Math.max(
       0,
       maxContribution - currentContribution,
     );
 
-    // HSA has triple tax benefit
-    const taxSavings = this.taxCalculator.calculateDeductionSavings(
-      remainingCapacity,
-      profile.grossIncome,
-      profile.filingStatus,
-      profile.stateOfResidence,
-    );
-
-    // Add FICA savings (7.65% if contributed via payroll)
-    const ficaSavings = remainingCapacity * 0.0765;
-    const totalSavings = taxSavings.totalSavings + ficaSavings;
+    // Through payroll the money also skips Social Security and Medicare tax,
+    // so wages fall by the same amount.
+    const { federalSavings, stateSavings, payrollSavings } =
+      this.taxCalculator.calculateSavingsBetween(profile, {
+        ...profile,
+        ytdHsaContribution: currentContribution + remainingCapacity,
+        w2Income: Math.max(0, profile.w2Income - remainingCapacity),
+      });
+    const totalSavings = federalSavings + stateSavings + payrollSavings;
 
     let priority: ContributionRecommendation["priority"] = "high";
     const reasoning = `HSA offers triple tax benefits: deductible contributions, tax-free growth, and tax-free withdrawals for medical expenses. Contributing $${remainingCapacity.toLocaleString()} saves approximately $${totalSavings.toLocaleString()} in taxes.`;
@@ -631,9 +644,10 @@ export class RetirementAccountOptimizer {
       reasoning,
       warnings: [
         "HSA requires a High Deductible Health Plan (HDHP).",
+        getHsaCoverageNote(profile, figures),
         ...(isHsaCatchUpEligible
           ? [
-              `You're eligible for HSA catch-up contributions of $${CONTRIBUTION_LIMITS_2024.hsaCatchUp.toLocaleString()}/year (age 55+), raising your limit to $${maxContribution.toLocaleString()}.`,
+              `You're eligible for HSA catch-up contributions of $${limits.hsaCatchUp.toLocaleString()}/year (age 55+), raising your limit to $${maxContribution.toLocaleString()}.`,
             ]
           : []),
       ],
@@ -650,11 +664,10 @@ export class RetirementAccountOptimizer {
       return null;
     }
 
-    // SEP limit is 25% of net SE income, up to $69,000
-    const netSEIncome = profile.selfEmploymentIncome * 0.9235; // After SE tax adjustment
-    const maxContribution = Math.min(
-      netSEIncome * CONTRIBUTION_LIMITS_2024.sepIraPercentLimit,
-      CONTRIBUTION_LIMITS_2024.sepIra,
+    const maxContribution = calculateSepIraLimit(
+      profile.selfEmploymentIncome,
+      profile.w2Income,
+      getFederalTaxFigures(profile.taxYear),
     );
 
     const currentContribution = 0; // Would come from profile
@@ -663,11 +676,9 @@ export class RetirementAccountOptimizer {
       maxContribution - currentContribution,
     );
 
-    const taxSavings = this.taxCalculator.calculateDeductionSavings(
+    const taxSavings = this.taxCalculator.calculateContributionSavings(
+      profile,
       remainingCapacity,
-      profile.grossIncome,
-      profile.filingStatus,
-      profile.stateOfResidence,
     );
 
     const priority: ContributionRecommendation["priority"] =
@@ -709,10 +720,8 @@ export class RetirementAccountOptimizer {
     recommendation: "roth" | "traditional" | "split";
     reasoning: string;
   } {
-    const marginalRate = this.taxCalculator.getMarginalRate(
-      profile.grossIncome,
-      profile.filingStatus,
-    );
+    const { marginalRate } =
+      this.taxCalculator.calculateTaxes(profile).federalBreakdown;
 
     // General heuristic: Roth if in lower brackets, Traditional if in higher brackets
     if (marginalRate <= 0.22) {
@@ -739,8 +748,10 @@ export class RetirementAccountOptimizer {
   private getContributionPriorityOrder(profile: TaxProfile): TaxAccountType[] {
     const order: TaxAccountType[] = [];
 
-    // 1. 401(k) up to employer match (always first - free money)
-    order.push(TaxAccountType.TRADITIONAL_401K);
+    // 1. 401(k) up to employer match, for anyone with wages to defer
+    if (profile.w2Income > 0) {
+      order.push(TaxAccountType.TRADITIONAL_401K);
+    }
 
     // 2. HSA if eligible (triple tax benefit)
     if (profile.hasHdhp) {
@@ -776,33 +787,32 @@ export class RetirementAccountOptimizer {
    *
    * Calculates how much additional pre-tax contributions (Traditional 401k, IRA, HSA)
    * would be needed to drop the user into a lower marginal tax bracket.
+   * Brackets apply to ordinary taxable income, so deductions come off first and
+   * long-term gains, which have their own rates, are left out.
    */
   analyzeBracketOptimization(profile: TaxProfile): BracketOptimizationResult {
-    const currentMarginalRate = this.taxCalculator.getMarginalRate(
-      profile.grossIncome,
-      profile.filingStatus,
-    );
+    const ordinaryIncome = this.taxCalculator
+      .calculateTaxes(profile)
+      .federalBreakdown.bracketDetails.reduce(
+        (sum, { taxableInBracket }) => sum + taxableInBracket,
+        0,
+      );
 
     // Get the brackets for this filing status
-    const brackets = this.getBracketsForFilingStatus(profile.filingStatus);
+    const brackets = getFederalTaxFigures(profile.taxYear).brackets[
+      toFederalFilingKey(profile.filingStatus)
+    ];
 
     // Find the current bracket
-    let currentBracketIndex = -1;
-    for (let i = 0; i < brackets.length; i++) {
-      if (
-        profile.grossIncome >= brackets[i].min &&
-        profile.grossIncome < brackets[i].max
-      ) {
-        currentBracketIndex = i;
-        break;
-      }
-    }
+    const currentBracketIndex = brackets.findIndex(
+      ({ min, max }) => ordinaryIncome > min && ordinaryIncome <= max,
+    );
 
-    // If in the lowest bracket or not found, there's no lower bracket to target
+    // If in the lowest bracket or without taxable income, there's no lower bracket to target
     if (currentBracketIndex <= 0) {
       return {
-        currentBracket: currentMarginalRate,
-        nextLowerBracket: currentMarginalRate,
+        currentBracket: brackets[0].rate,
+        nextLowerBracket: brackets[0].rate,
         amountToFillCurrentBracket: 0,
         deductionToDropBracket: 0,
         taxSavingsIfDropBracket: 0,
@@ -815,20 +825,23 @@ export class RetirementAccountOptimizer {
     const lowerBracket = brackets[currentBracketIndex - 1];
 
     // How much income is in the current bracket
-    const incomeInCurrentBracket = profile.grossIncome - currentBracket.min;
+    const incomeInCurrentBracket = roundToCents(
+      ordinaryIncome - currentBracket.min,
+    );
 
     // How much room remains in the current bracket
     const amountToFillCurrentBracket =
       currentBracket.max === Infinity
         ? 0
-        : currentBracket.max - profile.grossIncome;
+        : roundToCents(currentBracket.max - ordinaryIncome);
 
     // To drop to the lower bracket, need to reduce taxable income below current bracket min
     const deductionToDropBracket = incomeInCurrentBracket;
 
-    // Tax savings from that deduction = difference in rates * the amount moved
-    const rateDifference = currentBracket.rate - lowerBracket.rate;
-    const taxSavingsIfDropBracket = incomeInCurrentBracket * rateDifference;
+    // Every dollar deducted from this bracket saves the bracket's whole rate
+    const taxSavingsIfDropBracket = roundToCents(
+      incomeInCurrentBracket * currentBracket.rate,
+    );
 
     let recommendedStrategy: string;
     if (deductionToDropBracket <= 5000) {
@@ -840,7 +853,7 @@ export class RetirementAccountOptimizer {
     }
 
     return {
-      currentBracket: currentMarginalRate,
+      currentBracket: currentBracket.rate,
       nextLowerBracket: lowerBracket.rate,
       amountToFillCurrentBracket,
       deductionToDropBracket,
@@ -886,8 +899,7 @@ export class RetirementAccountOptimizer {
     const futureValueOfBalance = currentRetirementBalance * growthFactor;
     const futureValueOfContributions =
       annualReturnRate > 0
-        ? currentAnnualContributions *
-          ((growthFactor - 1) / annualReturnRate)
+        ? currentAnnualContributions * ((growthFactor - 1) / annualReturnRate)
         : currentAnnualContributions * yearsToRetirement;
 
     const projectedBalanceAtRetirement =
@@ -994,21 +1006,20 @@ export class RetirementAccountOptimizer {
   }
 
   /**
-   * Get federal tax brackets for a filing status
+   * Total across accounts. Traditional and Roth IRAs draw on one limit, so the
+   * larger of the two is counted and the other is not added on top.
    */
-  private getBracketsForFilingStatus(filingStatus: FilingStatus): TaxBracket[] {
-    switch (filingStatus) {
-      case FilingStatus.MARRIED_FILING_JOINTLY:
-        return FEDERAL_TAX_BRACKETS_2024.married_filing_jointly;
-      case FilingStatus.MARRIED_FILING_SEPARATELY:
-        return FEDERAL_TAX_BRACKETS_2024.married_filing_separately;
-      case FilingStatus.HEAD_OF_HOUSEHOLD:
-        return FEDERAL_TAX_BRACKETS_2024.head_of_household;
-      case FilingStatus.SINGLE:
-      case FilingStatus.QUALIFYING_SURVIVING_SPOUSE:
-      default:
-        return FEDERAL_TAX_BRACKETS_2024.single;
-    }
+  private sumCountingIraLimitOnce(
+    recommendations: ContributionRecommendation[],
+    amountOf: (recommendation: ContributionRecommendation) => number,
+  ): number {
+    const isIra = ({ accountType }: ContributionRecommendation) =>
+      accountType === TaxAccountType.TRADITIONAL_IRA ||
+      accountType === TaxAccountType.ROTH_IRA;
+    const iraRoom = Math.max(0, ...recommendations.filter(isIra).map(amountOf));
+    return recommendations
+      .filter((recommendation) => !isIra(recommendation))
+      .reduce((sum, recommendation) => sum + amountOf(recommendation), iraRoom);
   }
 
   /**

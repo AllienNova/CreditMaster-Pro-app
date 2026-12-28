@@ -15,6 +15,7 @@
 
 import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { UnsupportedTaxYearError } from "@/lib/tax/federal-tax-figures";
 import { TaxBracketCalculator } from "@/lib/tax/services/TaxBracketCalculator";
 
 const mockValidateFromHeaders = jest.fn();
@@ -81,7 +82,6 @@ function post(body: unknown): NextRequest {
 
 const SCENARIO = {
   name: "Max the 401(k)",
-  grossIncome: 0,
   additional401k: 5000,
   additionalIra: 0,
   additionalHsa: 0,
@@ -245,5 +245,22 @@ describe("POST /api/tax/scenarios/calculate", () => {
     const { POST } = await import("../route");
 
     expect((await POST(post(SCENARIO))).status).toBe(500);
+  });
+
+  it("explains a contribution over the yearly limit", async () => {
+    const { POST } = await import("../route");
+    const res = await POST(post({ name: "Too much", additional401k: 999999 }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/401\(k\)/);
+  });
+
+  it("says when a tax year has no figures", async () => {
+    const { POST } = await import("../route");
+    mockCalculateTaxes.mockImplementation(() => {
+      throw new UnsupportedTaxYearError(1999);
+    });
+    const res = await POST(post({ name: "Any" }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/1999/);
   });
 });

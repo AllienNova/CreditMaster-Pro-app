@@ -8,6 +8,11 @@
  * the two endpoints would then disagree about the same scenario.
  */
 
+import {
+  describeContributionOverLimit,
+  MAX_AMOUNT,
+} from "@/lib/tax/entered-figures";
+import type { TaxBracketCalculator } from "@/lib/tax/services/TaxBracketCalculator";
 import type { TaxProfile } from "@/lib/tax/types/tax-profile.types";
 
 /** Shape the mobile client declares as TaxScenarioInput. */
@@ -43,6 +48,7 @@ export function validateScenario(scenario: ScenarioInput): string | null {
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
       return `${field} must be a non-negative number`;
     }
+    if (value > MAX_AMOUNT) return `${field} is too large`;
   }
   return null;
 }
@@ -55,15 +61,21 @@ export function validateScenario(scenario: ScenarioInput): string | null {
  * the action being modelled. A Roth conversion is ordinary INCOME in the
  * conversion year, not a deduction; booking it the other way would tell
  * someone a conversion saves tax in the year they owe most on it.
+ *
+ * The calculator starts from grossIncome, so gains and conversions must be in
+ * it as well as in their own field. Without that they carried no tax at all.
  */
 export function applyScenario(
   profile: TaxProfile,
   scenario: ScenarioInput,
 ): TaxProfile {
+  const gains = scenario.capitalGainsRealized ?? 0;
+  const conversion = scenario.rothConversion ?? 0;
   return {
     ...profile,
-    grossIncome: scenario.grossIncome || profile.grossIncome,
-    w2Income: scenario.grossIncome ? scenario.grossIncome : profile.w2Income,
+    grossIncome:
+      (scenario.grossIncome ?? profile.grossIncome) + gains + conversion,
+    w2Income: scenario.grossIncome ?? profile.w2Income,
 
     ytd401kContribution:
       profile.ytd401kContribution + (scenario.additional401k ?? 0),
@@ -74,9 +86,55 @@ export function applyScenario(
     charitableDonations:
       profile.charitableDonations + (scenario.additionalCharitable ?? 0),
 
-    capitalGainsLongTerm:
-      profile.capitalGainsLongTerm + (scenario.capitalGainsRealized ?? 0),
+    capitalGainsLongTerm: profile.capitalGainsLongTerm + gains,
+    otherIncome: profile.otherIncome + conversion,
+  };
+}
 
-    otherIncome: profile.otherIncome + (scenario.rothConversion ?? 0),
+/** Shape the mobile client declares as TaxScenarioResult. */
+export interface ScenarioResult {
+  name: string;
+  taxableIncome: number;
+  federalTax: number;
+  stateTax: number;
+  totalTax: number;
+  effectiveRate: number;
+  marginalRate: number;
+  takeHomePay: number;
+}
+
+export class ScenarioLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ScenarioLimitError";
+  }
+}
+
+/**
+ * Work out one scenario from `profile`.
+ *
+ * @throws ScenarioLimitError when it needs a contribution above the legal limit
+ */
+export function runScenario(
+  calculator: TaxBracketCalculator,
+  profile: TaxProfile,
+  scenario: ScenarioInput,
+): ScenarioResult {
+  const hypothetical = applyScenario(profile, scenario);
+  const overLimit = describeContributionOverLimit(hypothetical);
+  if (overLimit) throw new ScenarioLimitError(overLimit);
+
+  const outcome = calculator.calculateTaxes(hypothetical);
+  return {
+    name: scenario.name as string,
+    taxableIncome: outcome.taxableIncome,
+    federalTax: outcome.federalTax,
+    stateTax: outcome.stateTax,
+    totalTax: outcome.totalTax,
+    effectiveRate: outcome.effectiveRate,
+    marginalRate: outcome.marginalRate,
+    // Converted money moves from one retirement account to another. It is
+    // taxed, but it never arrives as cash.
+    takeHomePay: outcome.takeHomePay - (scenario.rothConversion ?? 0),
   };
 }

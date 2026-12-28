@@ -9,28 +9,34 @@
  * - Self-employment tax
  *
  * ARCHITECTURE NOTES:
- * - Tax tables are loaded from configuration, not hardcoded
- * - Designed for easy updates when legislation changes
+ * - Federal figures come from ../federal-tax-figures for the profile's own tax
+ *   year. An unsupported year throws; no other year is substituted.
+ * - State figures are one table for STATE_TAX_TABLE_YEAR, applied to federal
+ *   taxable income, so state tax is a rough estimate.
+ * - Not modelled: credits, the qualified business income deduction, the age 65+
+ *   deductions, and the limits on itemized deductions that start in 2026.
  * - All calculations are auditable with breakdown details
  *
  * @module TaxBracketCalculator
  */
 
+import { FilingStatus, TaxProfile } from "../types/tax-profile.types";
+import { getStateTaxInfo } from "../types/tax-jurisdiction.types";
 import {
-  FilingStatus,
-  TaxProfile,
-  CONTRIBUTION_LIMITS_2024,
-  INCOME_THRESHOLDS_2024,
-} from "../types/tax-profile.types";
+  ADDITIONAL_MEDICARE_THRESHOLDS,
+  NIIT_RATE,
+  NIIT_THRESHOLDS,
+  getFederalTaxFigures,
+  limitStateAndLocalTax,
+  toFederalFilingKey,
+  type FederalTaxFigures,
+  type TaxBracket,
+} from "../federal-tax-figures";
 import {
-  FEDERAL_TAX_BRACKETS_2024,
-  LTCG_BRACKETS_2024,
-  STATE_TAX_INFO,
-  FICA_RATES_2024,
-  TaxBracket,
-  getStateTaxInfo,
-  type StateTaxInfo,
-} from "../types/tax-jurisdiction.types";
+  getDeductibleIraLimit,
+  isCoveredByWorkplacePlan,
+} from "../contribution-limits";
+import { calculateSelfEmploymentTax } from "../self-employment-tax";
 import type { TaxProjection } from "../types";
 
 // ============================================================================
@@ -47,6 +53,14 @@ interface TaxCalculationBreakdown {
   totalTax: number;
   effectiveRate: number;
   marginalRate: number;
+}
+
+interface TaxSavingsByKind {
+  /** Income tax, including tax on gains and the net investment income tax. */
+  federalSavings: number;
+  stateSavings: number;
+  /** Social Security, Medicare and self-employment tax. */
+  payrollSavings: number;
 }
 
 interface FICABreakdown {
@@ -756,40 +770,43 @@ const STATE_NO_INCOME_TAX_CODES: readonly string[] = [
 // ============================================================================
 
 export class TaxBracketCalculator {
-  private taxYear: number;
-  private federalBrackets: typeof FEDERAL_TAX_BRACKETS_2024;
-  private ltcgBrackets: typeof LTCG_BRACKETS_2024;
-
-  constructor(taxYear: number = new Date().getFullYear()) {
-    this.taxYear = taxYear;
-    this.federalBrackets = FEDERAL_TAX_BRACKETS_2024;
-    this.ltcgBrackets = LTCG_BRACKETS_2024;
-  }
+  /**
+   * @param taxYear Year for the methods that take no profile. calculateTaxes
+   *   always uses profile.taxYear.
+   */
+  constructor(private readonly taxYear: number = new Date().getFullYear()) {}
 
   /**
    * Calculate complete tax liability for a user profile
    */
   calculateTaxes(profile: TaxProfile): TaxCalculationResult {
-    const filingStatus = this.mapFilingStatus(profile.filingStatus);
+    const figures = getFederalTaxFigures(profile.taxYear);
+    const filingStatus = toFederalFilingKey(profile.filingStatus);
 
     // Step 1: Calculate Adjusted Gross Income (AGI)
-    const agi = this.calculateAGI(profile);
+    const agi = this.calculateAGI(profile, figures);
 
     // Step 2: Calculate Taxable Income
-    const taxableIncome = this.calculateTaxableIncome(agi, profile);
+    const taxableIncome = this.calculateTaxableIncome(agi, profile, figures);
 
-    // Step 3: Calculate Federal Income Tax on Ordinary Income
-    const ordinaryIncome = taxableIncome - profile.capitalGainsLongTerm;
+    // Step 3: Calculate Federal Income Tax on Ordinary Income.
+    // Deductions reduce ordinary income first and gains with what is left, so
+    // the gain taxed at capital gains rates never exceeds taxable income
+    // (Qualified Dividends and Capital Gain Tax Worksheet).
+    const taxableGain = Math.min(
+      Math.max(0, profile.capitalGainsLongTerm),
+      taxableIncome,
+    );
     const federalBreakdown = this.calculateProgressiveTax(
-      Math.max(0, ordinaryIncome),
-      this.federalBrackets[filingStatus],
+      taxableIncome - taxableGain,
+      figures.brackets[filingStatus],
     );
 
     // Step 4: Calculate Long-Term Capital Gains Tax
     const capitalGainsTax = this.calculateCapitalGainsTax(
-      profile.capitalGainsLongTerm,
+      taxableGain,
       taxableIncome,
-      filingStatus,
+      figures.ltcgBrackets[filingStatus],
     );
 
     // Step 5: Calculate State Tax
@@ -800,13 +817,13 @@ export class TaxBracketCalculator {
     );
 
     // Step 6: Calculate FICA Taxes
-    const fica = this.calculateFICA(profile);
+    const fica = this.calculateFICA(profile, figures);
 
     // Step 7: Calculate Self-Employment Tax
-    const selfEmploymentTax = this.calculateSelfEmploymentTax(profile);
+    const selfEmploymentTax = this.calculateSelfEmploymentTax(profile, figures);
 
     // Step 8: Calculate NIIT
-    const niit = this.calculateNIIT(profile);
+    const niit = this.calculateNIIT(profile, agi);
 
     // Step 9: Sum total taxes
     const totalFederalTax = federalBreakdown.totalTax + capitalGainsTax + niit;
@@ -847,26 +864,53 @@ export class TaxBracketCalculator {
   /**
    * Calculate Adjusted Gross Income
    */
-  private calculateAGI(profile: TaxProfile): number {
+  private calculateAGI(
+    profile: TaxProfile,
+    figures: FederalTaxFigures,
+  ): number {
+    const modifiedAgi = this.calculateModifiedAgi(profile, figures);
+    const iraDeduction = isCoveredByWorkplacePlan(profile)
+      ? Math.min(
+          profile.ytdIraContribution,
+          getDeductibleIraLimit(profile, figures, modifiedAgi),
+        )
+      : profile.ytdIraContribution;
+    const studentLoanInterest = Math.min(
+      profile.studentLoanInterest,
+      figures.studentLoanInterestMax,
+    );
+    return Math.max(0, modifiedAgi - iraDeduction - studentLoanInterest);
+  }
+
+  /** The income that the IRA phase-out ranges are compared with. */
+  getModifiedAgi(profile: TaxProfile): number {
+    return this.calculateModifiedAgi(
+      profile,
+      getFederalTaxFigures(profile.taxYear),
+    );
+  }
+
+  /**
+   * AGI before the deductions for traditional IRA contributions and student
+   * loan interest (Pub. 590-A, Worksheets 1-1 and 2-1).
+   */
+  private calculateModifiedAgi(
+    profile: TaxProfile,
+    figures: FederalTaxFigures,
+  ): number {
     let agi = profile.grossIncome;
 
-    // Above-the-line deductions
-    agi -= Math.min(
-      profile.studentLoanInterest,
-      CONTRIBUTION_LIMITS_2024.studentLoanInterestMax,
-    );
-    agi -= Math.min(
-      profile.educatorExpenses,
-      CONTRIBUTION_LIMITS_2024.educatorExpensesMax,
-    );
+    agi -= Math.min(profile.educatorExpenses, figures.educatorExpensesMax);
     agi -= profile.ytd401kContribution;
-    agi -= profile.ytdIraContribution; // Traditional IRA (if deductible)
     agi -= profile.ytdHsaContribution;
 
     // Self-employment tax deduction (half of SE tax)
     if (profile.isSelfEmployed && profile.selfEmploymentIncome > 0) {
-      const seTax = this.calculateSelfEmploymentTax(profile);
-      agi -= seTax * FICA_RATES_2024.selfEmploymentDeduction;
+      agi -= calculateSelfEmploymentTax(
+        profile.selfEmploymentIncome,
+        profile.w2Income,
+        figures.fica,
+      ).deduction;
     }
 
     return Math.max(0, agi);
@@ -875,33 +919,46 @@ export class TaxBracketCalculator {
   /**
    * Calculate Taxable Income (AGI - Deductions)
    */
-  private calculateTaxableIncome(agi: number, profile: TaxProfile): number {
-    const standardDeduction = this.getStandardDeduction(profile.filingStatus);
+  private calculateTaxableIncome(
+    agi: number,
+    profile: TaxProfile,
+    figures: FederalTaxFigures,
+  ): number {
+    const standardDeduction =
+      figures.standardDeduction[toFederalFilingKey(profile.filingStatus)];
 
-    // Calculate itemized deductions
-    const itemizedDeductions = this.calculateItemizedDeductions(profile);
+    // When itemizing with every dollar of state and local tax still does not
+    // win, its limit cannot matter, and may not be published yet.
+    const taxPaid = this.getStateAndLocalTaxPaid(profile);
+    const highestItemized =
+      taxPaid + this.calculateOtherItemizedDeductions(agi, profile);
+    if (highestItemized <= standardDeduction) {
+      return Math.max(0, agi - standardDeduction);
+    }
 
-    // Use higher of standard or itemized
-    const deduction = Math.max(standardDeduction, itemizedDeductions);
-
-    return Math.max(0, agi - deduction);
+    const allowedTax = limitStateAndLocalTax(
+      figures,
+      toFederalFilingKey(profile.filingStatus),
+      taxPaid,
+      agi,
+    );
+    const itemized = highestItemized - taxPaid + allowedTax;
+    return Math.max(0, agi - Math.max(standardDeduction, itemized));
   }
 
-  /**
-   * Calculate itemized deductions
-   */
-  private calculateItemizedDeductions(profile: TaxProfile): number {
-    let itemized = 0;
+  private getStateAndLocalTaxPaid(profile: TaxProfile): number {
+    return profile.stateOfResidence &&
+      getStateTaxInfo(profile.stateOfResidence)?.hasIncomeTax
+      ? profile.stateTaxesPaid + profile.propertyTaxes
+      : profile.propertyTaxes;
+  }
 
-    // SALT (capped at $10,000)
-    const salt = Math.min(
-      profile.stateOfResidence &&
-        getStateTaxInfo(profile.stateOfResidence)?.hasIncomeTax
-        ? profile.stateTaxesPaid + profile.propertyTaxes
-        : profile.propertyTaxes,
-      CONTRIBUTION_LIMITS_2024.saltCap,
-    );
-    itemized += salt;
+  /** Itemized deductions other than state and local tax */
+  private calculateOtherItemizedDeductions(
+    agi: number,
+    profile: TaxProfile,
+  ): number {
+    let itemized = 0;
 
     // Mortgage interest (no cap for primary residence)
     itemized += profile.mortgageInterest;
@@ -910,7 +967,7 @@ export class TaxBracketCalculator {
     itemized += profile.charitableDonations;
 
     // Medical expenses (only amount exceeding 7.5% of AGI)
-    const agiThreshold = profile.grossIncome * 0.075;
+    const agiThreshold = agi * 0.075;
     if (profile.medicalExpenses > agiThreshold) {
       itemized += profile.medicalExpenses - agiThreshold;
     }
@@ -965,11 +1022,10 @@ export class TaxBracketCalculator {
   private calculateCapitalGainsTax(
     ltcg: number,
     totalTaxableIncome: number,
-    filingStatus: keyof typeof LTCG_BRACKETS_2024,
+    brackets: TaxBracket[],
   ): number {
     if (ltcg <= 0) return 0;
 
-    const brackets = this.ltcgBrackets[filingStatus];
     let tax = 0;
     let remainingGains = ltcg;
 
@@ -1054,26 +1110,26 @@ export class TaxBracketCalculator {
   /**
    * Calculate FICA Taxes (Social Security + Medicare)
    */
-  private calculateFICA(profile: TaxProfile): FICABreakdown {
+  private calculateFICA(
+    profile: TaxProfile,
+    { fica }: FederalTaxFigures,
+  ): FICABreakdown {
     // FICA only applies to W-2 income
     const w2Income = profile.w2Income;
 
     // Social Security (6.2% up to wage base)
-    const ssWages = Math.min(w2Income, FICA_RATES_2024.socialSecurityWageBase);
-    const socialSecurityTax = ssWages * FICA_RATES_2024.socialSecurityEmployee;
+    const ssWages = Math.min(w2Income, fica.socialSecurityWageBase);
+    const socialSecurityTax = ssWages * fica.socialSecurityEmployee;
 
     // Medicare (1.45% on all wages)
-    const medicareTax = w2Income * FICA_RATES_2024.medicareEmployee;
+    const medicareTax = w2Income * fica.medicareEmployee;
 
     // Additional Medicare Tax (0.9% on income over threshold)
-    const threshold =
-      profile.filingStatus === FilingStatus.MARRIED_FILING_JOINTLY
-        ? FICA_RATES_2024.additionalMedicareThresholdMarried
-        : FICA_RATES_2024.additionalMedicareThresholdSingle;
+    const threshold = ADDITIONAL_MEDICARE_THRESHOLDS[profile.filingStatus];
 
     const additionalMedicareTax =
       w2Income > threshold
-        ? (w2Income - threshold) * FICA_RATES_2024.additionalMedicareRate
+        ? (w2Income - threshold) * fica.additionalMedicareRate
         : 0;
 
     return {
@@ -1086,52 +1142,40 @@ export class TaxBracketCalculator {
   }
 
   /**
-   * Calculate Self-Employment Tax
+   * Self-employment tax plus the Additional Medicare Tax on the same income
    */
-  private calculateSelfEmploymentTax(profile: TaxProfile): number {
+  private calculateSelfEmploymentTax(
+    profile: TaxProfile,
+    { fica }: FederalTaxFigures,
+  ): number {
     if (!profile.isSelfEmployed || profile.selfEmploymentIncome <= 0) {
       return 0;
     }
 
-    // Net self-employment income (92.35% of gross)
-    const netSE = profile.selfEmploymentIncome * 0.9235;
-
-    // Social Security portion (12.4% up to wage base, minus W-2 wages)
-    const remainingSSWageBase = Math.max(
-      0,
-      FICA_RATES_2024.socialSecurityWageBase - profile.w2Income,
+    const { netEarnings, tax } = calculateSelfEmploymentTax(
+      profile.selfEmploymentIncome,
+      profile.w2Income,
+      fica,
     );
-    const ssTaxableIncome = Math.min(netSE, remainingSSWageBase);
-    const ssTax = ssTaxableIncome * 0.124;
 
-    // Medicare portion (2.9% on all SE income)
-    const medicareTax = netSE * 0.029;
-
-    // Additional Medicare (0.9% over threshold, considering W-2 income)
-    const threshold =
-      profile.filingStatus === FilingStatus.MARRIED_FILING_JOINTLY
-        ? FICA_RATES_2024.additionalMedicareThresholdMarried
-        : FICA_RATES_2024.additionalMedicareThresholdSingle;
-
-    const totalWages = profile.w2Income + netSE;
+    // Form 8959, Part IV: wages use up the threshold first.
+    const thresholdLeft = Math.max(
+      0,
+      ADDITIONAL_MEDICARE_THRESHOLDS[profile.filingStatus] - profile.w2Income,
+    );
     const additionalMedicare =
-      totalWages > threshold && profile.w2Income < threshold
-        ? Math.min(netSE, totalWages - threshold) * 0.009
-        : 0;
+      Math.max(0, netEarnings - thresholdLeft) * fica.additionalMedicareRate;
 
-    return ssTax + medicareTax + additionalMedicare;
+    return tax + additionalMedicare;
   }
 
   /**
    * Calculate Net Investment Income Tax (3.8%)
    */
-  private calculateNIIT(profile: TaxProfile): number {
-    const threshold =
-      profile.filingStatus === FilingStatus.MARRIED_FILING_JOINTLY
-        ? INCOME_THRESHOLDS_2024.niitThresholdMarried
-        : INCOME_THRESHOLDS_2024.niitThresholdSingle;
+  private calculateNIIT(profile: TaxProfile, agi: number): number {
+    const threshold = NIIT_THRESHOLDS[profile.filingStatus];
 
-    if (profile.grossIncome <= threshold) {
+    if (agi <= threshold) {
       return 0;
     }
 
@@ -1142,58 +1186,22 @@ export class TaxBracketCalculator {
       profile.capitalGainsLongTerm +
       profile.capitalGainsShortTerm;
 
-    const excessAGI = profile.grossIncome - threshold;
+    const excessAGI = agi - threshold;
     const niitBase = Math.min(nii, excessAGI);
 
-    return niitBase * INCOME_THRESHOLDS_2024.niitRate;
-  }
-
-  /**
-   * Get standard deduction for filing status
-   */
-  private getStandardDeduction(filingStatus: FilingStatus): number {
-    switch (filingStatus) {
-      case FilingStatus.SINGLE:
-        return CONTRIBUTION_LIMITS_2024.standardDeductionSingle;
-      case FilingStatus.MARRIED_FILING_JOINTLY:
-      case FilingStatus.QUALIFYING_SURVIVING_SPOUSE:
-        return CONTRIBUTION_LIMITS_2024.standardDeductionMarriedJoint;
-      case FilingStatus.MARRIED_FILING_SEPARATELY:
-        return CONTRIBUTION_LIMITS_2024.standardDeductionMarriedSeparate;
-      case FilingStatus.HEAD_OF_HOUSEHOLD:
-        return CONTRIBUTION_LIMITS_2024.standardDeductionHeadOfHousehold;
-      default:
-        return CONTRIBUTION_LIMITS_2024.standardDeductionSingle;
-    }
-  }
-
-  /**
-   * Map FilingStatus enum to bracket key
-   */
-  private mapFilingStatus(
-    status: FilingStatus,
-  ): keyof typeof FEDERAL_TAX_BRACKETS_2024 {
-    switch (status) {
-      case FilingStatus.SINGLE:
-        return "single";
-      case FilingStatus.MARRIED_FILING_JOINTLY:
-      case FilingStatus.QUALIFYING_SURVIVING_SPOUSE:
-        return "married_filing_jointly";
-      case FilingStatus.MARRIED_FILING_SEPARATELY:
-        return "married_filing_separately";
-      case FilingStatus.HEAD_OF_HOUSEHOLD:
-        return "head_of_household";
-      default:
-        return "single";
-    }
+    return niitBase * NIIT_RATE;
   }
 
   /**
    * Calculate marginal rate at a given income level
    */
-  getMarginalRate(income: number, filingStatus: FilingStatus): number {
-    const status = this.mapFilingStatus(filingStatus);
-    const brackets = this.federalBrackets[status];
+  getMarginalRate(
+    income: number,
+    filingStatus: FilingStatus,
+    taxYear: number = this.taxYear,
+  ): number {
+    const brackets =
+      getFederalTaxFigures(taxYear).brackets[toFederalFilingKey(filingStatus)];
 
     for (const bracket of brackets) {
       if (income >= bracket.min && income < (bracket.max || Infinity)) {
@@ -1202,6 +1210,47 @@ export class TaxBracketCalculator {
     }
 
     return brackets[brackets.length - 1].rate;
+  }
+
+  /**
+   * Income tax saved by putting `amount` more into a pre-tax account, found by
+   * working out the tax twice. Multiplying by the marginal rate overstates it
+   * when the amount crosses into a lower bracket or below zero taxable income.
+   */
+  calculateContributionSavings(
+    profile: TaxProfile,
+    amount: number,
+  ): { federalSavings: number; stateSavings: number; totalSavings: number } {
+    const { federalSavings, stateSavings } = this.calculateSavingsBetween(
+      profile,
+      {
+        ...profile,
+        ytd401kContribution: profile.ytd401kContribution + amount,
+      },
+    );
+    return {
+      federalSavings,
+      stateSavings,
+      totalSavings: federalSavings + stateSavings,
+    };
+  }
+
+  /** Tax saved, by kind, when a person's figures change from one to the other. */
+  calculateSavingsBetween(
+    current: TaxProfile,
+    changed: TaxProfile,
+  ): TaxSavingsByKind {
+    const before = this.calculateTaxes(current);
+    const after = this.calculateTaxes(changed);
+    return {
+      federalSavings: before.federalTax - after.federalTax,
+      stateSavings: before.stateTax - after.stateTax,
+      payrollSavings:
+        before.fica.totalFICA +
+        before.selfEmploymentTax -
+        after.fica.totalFICA -
+        after.selfEmploymentTax,
+    };
   }
 
   /**

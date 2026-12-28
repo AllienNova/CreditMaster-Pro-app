@@ -66,7 +66,7 @@ describe("TaxBracketCalculator — Advanced Scenarios", () => {
   let calculator: TaxBracketCalculator;
 
   beforeEach(() => {
-    calculator = new TaxBracketCalculator();
+    calculator = new TaxBracketCalculator(2024);
   });
 
   // =========================================================================
@@ -200,6 +200,64 @@ describe("TaxBracketCalculator — Advanced Scenarios", () => {
   // =========================================================================
   // NIIT (Net Investment Income Tax)
   // =========================================================================
+  describe("Additional Medicare Tax on self-employment income (Form 8959, Part IV)", () => {
+    it("applies to all of it once wages have used up the threshold", () => {
+      // Wages 250,000 are above both the 200,000 threshold and the 168,600
+      // wage base. 50,000 x .9235 = 46,175. x .029 = 1,339.075, x .009 = 415.575
+      const result = calculator.calculateTaxes(
+        createMockProfile({
+          grossIncome: 300000,
+          w2Income: 250000,
+          selfEmploymentIncome: 50000,
+          isSelfEmployed: true,
+        }),
+      );
+      expect(result.selfEmploymentTax).toBeCloseTo(1754.65, 2);
+      // Schedule SE line 13 halves line 12, which has no Additional Medicare
+      // Tax in it: 300,000 - 669.5375
+      expect(result.adjustedGrossIncome).toBeCloseTo(299330.46, 2);
+    });
+  });
+
+  describe("IRA deduction with a plan at work (Pub. 590-A, Worksheet 1-2)", () => {
+    it("leaves the IRA in income above the range", () => {
+      // 2024: 100,000 - 5,000 = 95,000, above 87,000.
+      const result = calculator.calculateTaxes(
+        createMockProfile({
+          grossIncome: 100000,
+          w2Income: 100000,
+          ytd401kContribution: 5000,
+          ytdIraContribution: 7000,
+        }),
+      );
+      expect(result.adjustedGrossIncome).toBe(95000);
+    });
+  });
+
+  describe("2027, before the state and local tax limit is published", () => {
+    const filer = (overrides: object) =>
+      new TaxBracketCalculator(2027).calculateTaxes(
+        createMockProfile({
+          taxYear: 2027,
+          stateOfResidence: "CA",
+          grossIncome: 100000,
+          w2Income: 100000,
+          ...overrides,
+        }),
+      );
+
+    it("uses the standard deduction when the full tax paid cannot beat it", () => {
+      const withTax = filer({ stateTaxesPaid: 12000 });
+      expect(withTax.taxableIncome).toBe(filer({}).taxableIncome);
+    });
+
+    it("still refuses when the limit could change the answer", () => {
+      expect(() =>
+        filer({ stateTaxesPaid: 12000, mortgageInterest: 9000 }),
+      ).toThrow("not available yet");
+    });
+  });
+
   describe("Net Investment Income Tax (NIIT)", () => {
     it("should apply NIIT for single filer over $200k with investment income", () => {
       const result = calculator.calculateTaxes(

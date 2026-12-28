@@ -49,6 +49,9 @@
  *             type: object
  *             required: [grossIncome, filingStatus]
  *             properties:
+ *               stateOfResidence:
+ *                 type: string
+ *                 description: Two-letter state code. Required when no tax profile is stored.
  *               grossIncome:
  *                 type: number
  *               filingStatus:
@@ -93,6 +96,8 @@ import {
   mapDatabaseToProfile,
   ACCOUNT_LEVEL_DATA_AVAILABLE,
 } from "@/lib/tax/tax-profile-repository";
+import { taxFigureErrorResponse } from "@/lib/tax/tax-error-response";
+import { getStateTaxInfo } from "@/lib/tax/types/tax-jurisdiction.types";
 import {
   FilingStatus,
   OptimizationGoal,
@@ -130,6 +135,10 @@ function checkRateLimit(userId: string): boolean {
 // ============================================================================
 
 const VALID_FILING_STATUSES = new Set(Object.values(FilingStatus));
+
+function isKnownState(value: unknown): boolean {
+  return typeof value === "string" && getStateTaxInfo(value) !== null;
+}
 
 function validatePostBody(body: Record<string, unknown>): {
   valid: boolean;
@@ -232,14 +241,15 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       },
     });
   } catch (error) {
-    const errorMessage =
-      error instanceof Error ? error.message : "Failed to analyze retirement contributions";
+    const figureError = taxFigureErrorResponse(error);
+    if (figureError) return figureError;
+    console.error("Retirement analysis error:", error);
 
     return NextResponse.json(
       {
         success: false,
         error: "Analysis failed",
-        message: errorMessage,
+        message: "Unable to analyze retirement contributions. Please try again.",
         _meta: { timestamp: new Date().toISOString() },
       },
       { status: 500 },
@@ -299,6 +309,16 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
     // Check if stored profile exists to merge with
     const storedProfile = await fetchTaxProfile(user.id, taxYear);
+    if (!storedProfile && !isKnownState(body.stateOfResidence)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Validation error",
+          message: "stateOfResidence is required and must be a two-letter state code",
+        },
+        { status: 400 },
+      );
+    }
     const profile = buildProfileFromBody(user.id, taxYear, body, storedProfile);
 
     // 5. Run retirement optimization
@@ -322,14 +342,15 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       },
     });
   } catch (error) {
-    const errorMessage =
-      error instanceof Error ? error.message : "Failed to analyze retirement contributions";
+    const figureError = taxFigureErrorResponse(error);
+    if (figureError) return figureError;
+    console.error("Retirement analysis error:", error);
 
     return NextResponse.json(
       {
         success: false,
         error: "Analysis failed",
-        message: errorMessage,
+        message: "Unable to analyze retirement contributions. Please try again.",
         _meta: { timestamp: new Date().toISOString() },
       },
       { status: 500 },
@@ -399,11 +420,11 @@ function buildProfileFromBody(
     userId,
     taxYear,
 
-    filingStatus: (body.filingStatus as FilingStatus) || FilingStatus.SINGLE,
-    stateOfResidence: (body.stateOfResidence as string) || "CA",
+    filingStatus: body.filingStatus as FilingStatus,
+    stateOfResidence: body.stateOfResidence as string,
 
-    grossIncome: Number(body.grossIncome) || 100000,
-    w2Income: Number(body.w2Income) || Number(body.grossIncome) || 100000,
+    grossIncome: body.grossIncome as number,
+    w2Income: Number(body.w2Income ?? body.grossIncome) || 0,
     selfEmploymentIncome: Number(body.selfEmploymentIncome) || 0,
     investmentIncome: Number(body.investmentIncome) || 0,
     dividendIncome: Number(body.dividendIncome) || 0,

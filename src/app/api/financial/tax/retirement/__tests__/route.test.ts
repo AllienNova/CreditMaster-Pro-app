@@ -197,6 +197,37 @@ describe("/api/financial/tax/retirement", () => {
     });
   });
 
+  describe("GET failures", () => {
+    const getWith = (row: object | null, url = "http://localhost:3000/api/financial/tax/retirement") => {
+      mockValidateFromHeaders.mockResolvedValue({ valid: true, user: mockUser });
+      const client = buildMockClient({ data: row, error: null });
+      (supabaseAdmin.from as jest.Mock).mockImplementation(client.from);
+      return GET(createMockRequest(url));
+    };
+
+    it("names an unsupported year as a bad request", async () => {
+      const response = await getWith(
+        { ...mockTaxProfileRow, tax_year: 1999 },
+        "http://localhost:3000/api/financial/tax/retirement?taxYear=1999",
+      );
+      expect(response.status).toBe(400);
+    });
+
+    it("answers 500 when the read itself breaks", async () => {
+      const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      mockValidateFromHeaders.mockResolvedValue({ valid: true, user: mockUser });
+      (supabaseAdmin.from as jest.Mock).mockImplementation(() => {
+        throw new Error("secret relation detail");
+      });
+      const response = await GET(
+        createMockRequest("http://localhost:3000/api/financial/tax/retirement"),
+      );
+      expect(response.status).toBe(500);
+      expect(JSON.stringify(await response.json())).not.toMatch(/secret relation/);
+      log.mockRestore();
+    });
+  });
+
   describe("POST", () => {
     it("returns 401 when the request is not authenticated", async () => {
       mockValidateFromHeaders.mockResolvedValue({ valid: false, user: null });
@@ -251,6 +282,52 @@ describe("/api/financial/tax/retirement", () => {
       expect(client.from).not.toHaveBeenCalledWith("tax_accounts");
       expect(body.metadata.profileSource).toBe("merged");
       expect(body.metadata.accountLevelDataAvailable).toBe(false);
+    });
+
+    describe("without a stored profile", () => {
+      const post = (body: Record<string, unknown>, error: unknown = { message: "no rows", code: "PGRST116" }) => {
+        mockValidateFromHeaders.mockResolvedValue({
+          valid: true,
+          user: { id: `user-${Math.random()}`, email: "test@example.com" },
+        });
+        const client = buildMockClient({ data: null, error });
+        (supabaseAdmin.from as jest.Mock).mockImplementation(client.from);
+        return POST(
+          createMockRequest("http://localhost:3000/api/financial/tax/retirement", {
+            method: "POST",
+            body,
+          }),
+        );
+      };
+      const figures = { grossIncome: 90000, filingStatus: "single", taxYear: 2026 };
+
+      it.each([undefined, "", "ZZ", 5])("asks for the state instead of assuming one (%p)", async (stateOfResidence) => {
+        const response = await post({ ...figures, stateOfResidence });
+        expect(response.status).toBe(400);
+        expect((await response.json()).message).toMatch(/stateOfResidence/);
+      });
+
+      it("analyzes the figures sent", async () => {
+        const response = await post({ ...figures, stateOfResidence: "TX" });
+        expect(response.status).toBe(200);
+        expect((await response.json()).metadata.profileSource).toBe("provided");
+      });
+
+      it("names an unsupported year as a bad request", async () => {
+        const response = await post({ ...figures, stateOfResidence: "TX", taxYear: 1999 });
+        expect(response.status).toBe(400);
+      });
+
+      it("does not repeat a database error to the caller", async () => {
+        const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        const response = await post(
+          { ...figures, stateOfResidence: "TX" },
+          { message: "secret relation detail", code: "XX000" },
+        );
+        expect(response.status).toBe(500);
+        expect(JSON.stringify(await response.json())).not.toMatch(/secret relation/);
+        log.mockRestore();
+      });
     });
   });
 });

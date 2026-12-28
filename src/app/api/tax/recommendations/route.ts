@@ -17,6 +17,7 @@ import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { createClient } from "@/lib/supabase/server";
 import { taxOptimizationEngine } from "@/lib/tax";
 import { fetchTaxProfile } from "@/lib/tax/tax-profile-repository";
+import { taxFigureErrorResponse } from "@/lib/tax/tax-error-response";
 
 export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
   const raw = request.nextUrl.searchParams.get("taxYear");
@@ -71,6 +72,8 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       },
     });
   } catch (error) {
+    const figureError = taxFigureErrorResponse(error);
+    if (figureError) return figureError;
     // A failure must NOT degrade into an empty list: "no recommendations" and
     // "we could not compute recommendations" lead a user to opposite actions.
     console.error("Tax recommendations failed:", error);
