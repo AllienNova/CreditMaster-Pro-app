@@ -31,8 +31,9 @@ export interface GoalProgress {
 
   // Timeline metrics
   daysElapsed: number;
-  daysRemaining: number;
-  timeElapsedPercentage: number;
+  /** Both null when the goal has no target date. */
+  daysRemaining: number | null;
+  timeElapsedPercentage: number | null;
 
   // Performance
   performanceScore: PerformanceScore;

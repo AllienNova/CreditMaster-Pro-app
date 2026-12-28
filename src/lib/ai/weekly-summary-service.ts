@@ -99,7 +99,7 @@ export interface GoalsSummary {
     goalName: string;
     progress: number;
     milestone?: string;
-    daysToTarget: number;
+    daysToTarget: number | null;
   }[];
 }
 
@@ -556,6 +556,8 @@ export class WeeklySummaryService {
 
     const activeGoals = (goals || []).length;
     const goalsOnTrack = (goals || []).filter((g) => {
+      // With no date there is no schedule to be behind.
+      if (!g.target_date) return true;
       const progress =
         g.target_amount > 0 ? (g.current_amount / g.target_amount) * 100 : 0;
       const daysTotal = Math.ceil(
@@ -576,10 +578,12 @@ export class WeeklySummaryService {
       goalName: g.name,
       progress:
         g.target_amount > 0 ? (g.current_amount / g.target_amount) * 100 : 0,
-      daysToTarget: Math.ceil(
-        (new Date(g.target_date).getTime() - Date.now()) /
-          (1000 * 60 * 60 * 24),
-      ),
+      daysToTarget: g.target_date
+        ? Math.ceil(
+            (new Date(g.target_date).getTime() - Date.now()) /
+              (1000 * 60 * 60 * 24),
+          )
+        : null,
     }));
 
     return {

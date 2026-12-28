@@ -128,15 +128,16 @@ class GoalTracker {
       0,
       Math.floor((now.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)),
     );
-    const daysRemaining = Math.max(
-      0,
-      Math.floor(
-        (targetDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-      ),
-    );
-    const totalDays = daysElapsed + daysRemaining;
+    const daysRemaining = targetDate
+      ? Math.max(0, Math.floor((targetDate.getTime() - now.getTime()) / DAY_MS))
+      : null;
+    const totalDays = daysElapsed + (daysRemaining ?? 0);
     const timeElapsedPercentage =
-      totalDays > 0 ? (daysElapsed / totalDays) * 100 : 0;
+      daysRemaining === null
+        ? null
+        : totalDays > 0
+          ? (daysElapsed / totalDays) * 100
+          : 0;
 
     // Calculate velocity metrics
     const velocity = await this.calculateVelocity(userId, goalId, goal);
@@ -225,9 +226,11 @@ class GoalTracker {
   }
 
   /**
-   * Calculate required monthly velocity to meet goal
+   * Calculate required monthly velocity to meet goal. A goal with no target
+   * date requires no particular pace.
    */
   private calculateRequiredVelocity(goal: FinancialGoalPlan): number {
+    if (!goal.targetDate) return 0;
     const remaining = goal.targetAmount - goal.currentAmount;
     const now = new Date();
     const monthsRemaining = Math.max(
@@ -244,10 +247,11 @@ class GoalTracker {
   private calculatePerformanceScore(
     goal: FinancialGoalPlan,
     velocity: VelocityMetrics,
-    timeElapsedPercentage: number,
+    timeElapsedPercentage: number | null,
   ): PerformanceScore {
     // Time performance: how well progress matches time elapsed
-    const progressVsTime = goal.progress - timeElapsedPercentage;
+    const progressVsTime =
+      timeElapsedPercentage === null ? 0 : goal.progress - timeElapsedPercentage;
     let timePerformance = 50;
     if (progressVsTime >= 10) timePerformance = 90;
     else if (progressVsTime >= 5) timePerformance = 75;
@@ -369,7 +373,10 @@ class GoalTracker {
     const now = new Date();
 
     // Timeline risk
-    if (predictions.projectedCompletionDate > goal.targetDate) {
+    if (
+      goal.targetDate &&
+      predictions.projectedCompletionDate > goal.targetDate
+    ) {
       const daysBehind = Math.floor(
         (predictions.projectedCompletionDate.getTime() -
           goal.targetDate.getTime()) /
@@ -415,7 +422,10 @@ class GoalTracker {
       const context = await financialContextEngine.getFinancialContext(userId);
       const requiredMonthly = velocity.requiredVelocity;
 
-      if (requiredMonthly > context.transactions.netCashFlow * 0.5) {
+      if (
+        requiredMonthly > 0 &&
+        requiredMonthly > context.transactions.netCashFlow * 0.5
+      ) {
         risks.push({
           type: "financial",
           severity: "high",

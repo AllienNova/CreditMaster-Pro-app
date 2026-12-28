@@ -336,7 +336,8 @@ class GoalPlanner {
     const goals = await this.getUserGoals(userId);
     const goal = goals.find((g) => g.id === goalId);
 
-    if (!goal) return [];
+    // With no date there is no schedule to be behind.
+    if (!goal?.targetDate) return [];
 
     const adjustments: GoalAdjustment[] = [];
     const monthsRemaining = this.calculateMonthsToDate(goal.targetDate);
@@ -394,11 +395,12 @@ class GoalPlanner {
   private calculateGoalStatus(
     currentAmount: number,
     targetAmount: number,
-    targetDate: Date,
+    targetDate: Date | null,
     startDate: Date,
   ): GoalStatus {
     if (currentAmount >= targetAmount) return "completed";
     if (currentAmount === 0) return "not_started";
+    if (!targetDate) return "on_track";
 
     const progress = currentAmount / targetAmount;
     const timeElapsed = this.calculateTimeElapsed(startDate, targetDate);
@@ -522,7 +524,7 @@ class GoalPlanner {
       target_amount: goal.targetAmount,
       current_amount: goal.currentAmount,
       start_date: goal.startDate.toISOString(),
-      target_date: goal.targetDate.toISOString(),
+      target_date: goal.targetDate?.toISOString() ?? null,
       auto_save_enabled: goal.autoSaveEnabled,
       linked_account_id: goal.linkedAccountId,
       priority: goal.priority,
@@ -546,7 +548,10 @@ class GoalPlanner {
     const targetAmount = Number(row.target_amount);
     const currentAmount = Number(row.current_amount);
     const startDate = new Date((row.start_date ?? row.created_at) as string);
-    const targetDate = new Date(row.target_date as string);
+    // The column is nullable, and new Date(null) is 1970, not "no date".
+    const targetDate = row.target_date
+      ? new Date(row.target_date as string)
+      : null;
     const metadata = (row.metadata ?? {}) as Record<string, unknown>;
     const isFixed = row.status === "completed" || row.status === "paused";
 
@@ -561,7 +566,7 @@ class GoalPlanner {
       startingAmount: Number(metadata.starting_amount) || 0,
       targetDate,
       startDate,
-      projectedCompletionDate: targetDate,
+      projectedCompletionDate: targetDate ?? undefined,
       progress: targetAmount > 0 ? (currentAmount / targetAmount) * 100 : 0,
       status: isFixed
         ? (row.status as GoalStatus)
@@ -573,9 +578,10 @@ class GoalPlanner {
           ),
       milestones: (row.milestones as GoalMilestone[]) || [],
       monthlyContribution: Number(metadata.monthly_contribution) || 0,
-      suggestedContribution:
-        Math.max(0, targetAmount - currentAmount) /
-        this.calculateMonthsToDate(targetDate),
+      suggestedContribution: targetDate
+        ? Math.max(0, targetAmount - currentAmount) /
+          this.calculateMonthsToDate(targetDate)
+        : 0,
       contributionFrequency: "monthly",
       linkedAccountId: row.linked_account_id as string,
       autoSaveEnabled: row.auto_save_enabled as boolean,

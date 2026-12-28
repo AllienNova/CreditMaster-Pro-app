@@ -122,7 +122,8 @@ export interface FinancialGoalPlan {
   startingAmount: number;
 
   // Timeline
-  targetDate: Date;
+  /** Null when the user never chose one. */
+  targetDate: Date | null;
   startDate: Date;
   projectedCompletionDate?: Date;
 

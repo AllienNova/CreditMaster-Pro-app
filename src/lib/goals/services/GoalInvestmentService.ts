@@ -129,6 +129,18 @@ const GOAL_TYPE_DEFAULTS: Record<
   },
 };
 
+/** financial_goals.type uses these names for types planned here under others. */
+const STORED_TYPE_ALIASES: Record<string, GoalType> = {
+  emergency_fund: "emergency",
+  home_purchase: "house",
+};
+
+/** Stored types with no plan of their own ("savings") use the custom one. */
+function toPlanningType(storedType: string): GoalType {
+  if (storedType in GOAL_TYPE_DEFAULTS) return storedType as GoalType;
+  return STORED_TYPE_ALIASES[storedType] ?? "custom";
+}
+
 const RISK_ALLOCATIONS: Record<RiskTolerance, RecommendedAllocation[]> = {
   conservative: [
     {
@@ -298,7 +310,7 @@ export class GoalInvestmentService {
    * Get recommended allocation for a goal based on timeline and risk
    */
   getRecommendedAllocation(
-    goalType: GoalType,
+    goalType: string,
     yearsToGoal: number,
     riskTolerance?: RiskTolerance,
   ): RecommendedAllocation[] {
@@ -311,7 +323,7 @@ export class GoalInvestmentService {
       } else if (yearsToGoal <= 5) {
         risk = "moderate";
       } else {
-        risk = GOAL_TYPE_DEFAULTS[goalType].suggestedRisk;
+        risk = GOAL_TYPE_DEFAULTS[toPlanningType(goalType)].suggestedRisk;
       }
     }
 

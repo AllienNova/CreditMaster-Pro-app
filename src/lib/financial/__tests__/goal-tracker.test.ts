@@ -516,6 +516,26 @@ describe("GoalTracker", () => {
       expect(result?.daysRemaining).toBe(0);
     });
 
+    it("asks no pace of a goal without a date, even when money is tight", async () => {
+      (goalPlanner.getUserGoals as jest.Mock).mockResolvedValue([
+        { ...mockGoal, targetDate: null },
+      ]);
+      (financialContextEngine.getFinancialContext as jest.Mock).mockResolvedValue({
+        ...mockFinancialContext,
+        transactions: { ...mockFinancialContext.transactions, netCashFlow: -200 },
+      });
+
+      const result = await goalTracker.calculateProgressMetrics(mockUserId, mockGoalId);
+
+      expect(result).toMatchObject({
+        daysRemaining: null,
+        timeElapsedPercentage: null,
+        performanceScore: { status: "on_track" },
+        predictions: { requiredMonthlyContribution: 0, shortfallAmount: 0 },
+        risks: [],
+      });
+    });
+
     it("should handle goal with future start date", async () => {
       const futureGoal = { ...mockGoal, startDate: new Date("2030-01-01") };
       (goalPlanner.getUserGoals as jest.Mock).mockResolvedValue([futureGoal]);

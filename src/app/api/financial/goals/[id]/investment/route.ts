@@ -79,6 +79,17 @@ export const GET = withPermission(
       );
     }
 
+    if (!goal.target_date) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Add a target date to this goal to see an investment plan.",
+          code: "NO_TARGET_DATE",
+        },
+        { status: 422 },
+      );
+    }
+
     const targetDate = new Date(goal.target_date);
     const now = new Date();
     const yearsToGoal = Math.max(

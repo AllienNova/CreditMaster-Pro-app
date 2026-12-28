@@ -144,6 +144,18 @@ describe("reading goals", () => {
     expect(goals[1]).toMatchObject({ monthlyContribution: 0, startingAmount: 0 });
   });
 
+  it("never calls a goal without a date late", async () => {
+    mockRows.mockResolvedValue({ data: [row({ target_date: null })], error: null });
+    const [goal] = await goalPlanner.getUserGoals("u1");
+    expect(goal).toMatchObject({
+      targetDate: null,
+      projectedCompletionDate: undefined,
+      status: "on_track",
+      suggestedContribution: 0,
+    });
+    expect(await goalPlanner.getAdjustmentSuggestions("u1", "g1")).toEqual([]);
+  });
+
   it("does not turn a failed read into an empty list", async () => {
     mockRows.mockResolvedValue({ data: null, error: { message: "down" } });
     await expect(goalPlanner.getUserGoals("u1")).rejects.toThrow("Could not load goals");
