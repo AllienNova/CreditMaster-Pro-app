@@ -6,6 +6,7 @@
  * Individual goal display with progress visualization, milestones, and actions.
  */
 
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import GoalProgressBar from "./GoalProgressBar";
 import MilestoneTimeline from "./MilestoneTimeline";
@@ -128,12 +129,16 @@ export default function GoalCard({
             onClick={() => onEdit(goal)}
             className="p-2 text-gray-600 dark:text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
             aria-label="Edit goal"
-          ></button>
+          >
+            <Pencil className="w-5 h-5" aria-hidden="true" />
+          </button>
           <button
             onClick={() => onDelete(goal.id)}
             className="p-2 text-gray-600 dark:text-slate-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
             aria-label="Delete goal"
-          ></button>
+          >
+            <Trash2 className="w-5 h-5" aria-hidden="true" />
+          </button>
         </div>
       </div>
 
@@ -172,7 +177,10 @@ export default function GoalCard({
               </div>
             </div>
             <button
+              type="button"
               onClick={() => onToggleAutoSave(goal.id, !goal.autoSaveEnabled)}
+              aria-label={`Auto-save for ${goal.name}`}
+              aria-pressed={Boolean(goal.autoSaveEnabled)}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                 goal.autoSaveEnabled ? "bg-blue-600" : "bg-gray-300"
               }`}

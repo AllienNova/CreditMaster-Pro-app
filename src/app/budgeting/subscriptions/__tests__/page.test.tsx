@@ -7,7 +7,7 @@
  * (withPermission("financial:read"), Bearer-authenticated) and maps the
  * response to the page's view models:
  *   - data.subscriptions   (RecurringCharge[])          → the main list
- *   - data.recommendations (SubscriptionRecommendation[]) → the "AI Insights" cards
+ *   - data.recommendations (SubscriptionRecommendation[]) → the "Suggestions" cards
  *   - data.recurringCharges (RecurringCharge[])          → the "Detected" modal
  * These tests assert real data renders, honest empty/error/sign-in states show,
  * the former hardcoded rows never appear, and the MOCK_* arrays are gone.
@@ -209,7 +209,7 @@ describe("Subscription Tracker Page — real /api/financial/savings/subscription
     expect(screen.queryByText("iCloud Storage")).not.toBeInTheDocument();
   });
 
-  it("renders real AI insights from recommendations (not the removed MOCK_INSIGHTS copy)", async () => {
+  it("renders real suggestions from recommendations (not the removed MOCK_INSIGHTS copy)", async () => {
     mockFetch.mockResolvedValue(jsonResponse(apiResponse()));
 
     render(<SubscriptionTrackerPage />);
@@ -299,7 +299,7 @@ describe("Subscription Tracker Page — real /api/financial/savings/subscription
 
     render(<SubscriptionTrackerPage />);
 
-    // Monthly Spend card (and Spending Trend) both render the normalized total.
+    // The Monthly Spend card renders the normalized total.
     await waitFor(() => {
       expect(screen.getAllByText("$95.00").length).toBeGreaterThan(0);
     });
@@ -421,5 +421,32 @@ describe("Subscription Tracker Page — real /api/financial/savings/subscription
       ).toBeInTheDocument();
     });
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("shows what a cancellation saves, and no figure for a guess", async () => {
+    const body = apiResponse();
+    body.data.recommendations.push({
+      ...body.data.recommendations[0],
+      id: "rec-2",
+      merchantName: "Zenith Cloud",
+      type: "downgrade",
+      potentialMonthlySavings: 3,
+    });
+    mockFetch.mockImplementation(async () => jsonResponse(body));
+    render(<SubscriptionTrackerPage />);
+
+    expect(await screen.findByText("Costs $12.50/mo")).toBeInTheDocument();
+    expect(screen.queryByText(/\$3\.00/)).not.toBeInTheDocument();
+    expect(screen.getByText("Suggested to cancel")).toBeInTheDocument();
+    expect(screen.queryByText(/vs last month/i)).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /detect subscriptions/i }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Detected Subscriptions" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/confidence/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/6 charges found/)).toBeInTheDocument();
   });
 });

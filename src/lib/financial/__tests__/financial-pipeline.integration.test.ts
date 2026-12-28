@@ -587,7 +587,9 @@ describe("Pipeline 1: Budget -> Transaction Categorization -> Spending Forecast"
       const mockAnalysis = createMockSpendingAnalysis({ totalSpending: 1000 });
       (spendingAnalysisService.analyzeSpending as jest.Mock)
         .mockResolvedValueOnce(mockAnalysis)
-        .mockRejectedValue(new Error("No data"));
+        .mockResolvedValue(
+          createMockSpendingAnalysis({ totalSpending: 0, byCategory: [] }),
+        );
 
       const forecast = await spendingForecastService.generateForecast(
         "user-123",
@@ -690,26 +692,17 @@ describe("Pipeline 1: Budget -> Transaction Categorization -> Spending Forecast"
     });
 
     it("should handle errors from spending analysis service", async () => {
-      // All calls fail — getHistoricalData catches errors and returns empty entries
       (spendingAnalysisService.analyzeSpending as jest.Mock).mockRejectedValue(
         new Error("Service unavailable"),
       );
 
-      const forecast = await spendingForecastService.generateForecast(
-        "user-123",
-        {
+      // A failed read is not "$0 predicted".
+      await expect(
+        spendingForecastService.generateForecast("user-123", {
           months: 3,
           historicalMonths: 6,
-        },
-      );
-
-      // Should still return a forecast (with 0 data entries)
-      expect(forecast).toBeDefined();
-      expect(forecast.predictions).toHaveLength(3);
-      // All predictions should be 0 since no historical data
-      for (const pred of forecast.predictions) {
-        expect(pred.predictedSpending).toBe(0);
-      }
+        }),
+      ).rejects.toThrow("Service unavailable");
     });
   });
 
@@ -1155,10 +1148,10 @@ describe("Pipeline 2: Income Tracking -> Financial Health Score", () => {
       expect(score.overallScore).toBeGreaterThanOrEqual(70);
       expect(score.grade).toMatch(/^[A-F]$/);
       expect(score.breakdown).toBeDefined();
-      expect(score.breakdown.savings.score).toBeGreaterThan(0);
-      expect(score.breakdown.debt.score).toBe(100); // No debt
-      expect(score.breakdown.debt.status).toBe("excellent");
-      expect(score.breakdown.credit.score).toBeGreaterThanOrEqual(80);
+      expect(score.breakdown.savings?.score).toBeGreaterThan(0);
+      expect(score.breakdown.debt?.score).toBe(100); // No debt
+      expect(score.breakdown.debt?.status).toBe("excellent");
+      expect(score.breakdown.credit?.score).toBeGreaterThanOrEqual(80);
       expect(score.calculatedAt).toBeInstanceOf(Date);
     });
 
@@ -1241,7 +1234,7 @@ describe("Pipeline 2: Income Tracking -> Financial Health Score", () => {
           totalDebt: 20000,
           debtToIncomeRatio: 50,
           averageInterestRate: 22,
-          monthlyPayments: 800,
+          monthlyPayments: 2000, // half of the 4,000 income
           debts: [
             {
               id: "d1",
@@ -1273,92 +1266,9 @@ describe("Pipeline 2: Income Tracking -> Financial Health Score", () => {
 
       expect(score.overallScore).toBeLessThan(60);
       expect(["D", "F"]).toContain(score.grade);
-      expect(score.breakdown.debt.score).toBeLessThan(50);
-      expect(score.breakdown.spending.score).toBeLessThan(70);
-      expect(score.breakdown.savings.factors.length).toBeGreaterThan(0);
-    });
-
-    it("should save health score to database", async () => {
-      const insertChain = createMockChain({ data: null, error: null });
-      (supabase.from as jest.Mock).mockReturnValue(insertChain);
-
-      const score = {
-        overallScore: 85,
-        grade: "B" as const,
-        breakdown: {
-          savings: {
-            score: 80,
-            weight: 0.25,
-            status: "good" as const,
-            factors: ["Good savings"],
-          },
-          debt: {
-            score: 100,
-            weight: 0.25,
-            status: "excellent" as const,
-            factors: ["No debt"],
-          },
-          spending: {
-            score: 75,
-            weight: 0.2,
-            status: "good" as const,
-            factors: ["Good spending"],
-          },
-          credit: {
-            score: 85,
-            weight: 0.2,
-            status: "good" as const,
-            factors: ["Good credit"],
-          },
-          insurance: {
-            score: 70,
-            weight: 0.1,
-            status: "fair" as const,
-            factors: ["Coverage tracked"],
-          },
-        },
-        trend: "stable" as const,
-        calculatedAt: new Date(),
-      };
-
-      await expect(
-        healthCalculator.saveScore("user-123", score),
-      ).resolves.toBeUndefined();
-
-      expect(supabase.from).toHaveBeenCalledWith("financial_health_scores");
-    });
-
-    it("should get historical scores for trend analysis", async () => {
-      const historicalData = [
-        {
-          overall_score: 80,
-          breakdown: {},
-          calculated_at: "2026-01-15T00:00:00Z",
-        },
-        {
-          overall_score: 82,
-          breakdown: {},
-          calculated_at: "2026-02-01T00:00:00Z",
-        },
-        {
-          overall_score: 85,
-          breakdown: {},
-          calculated_at: "2026-02-15T00:00:00Z",
-        },
-      ];
-
-      const selectChain = createMockChain({
-        data: historicalData,
-        error: null,
-      });
-      (supabase.from as jest.Mock).mockReturnValue(selectChain);
-
-      const scores = await healthCalculator.getHistoricalScores("user-123", 30);
-
-      expect(scores).toHaveLength(3);
-      expect(scores[0].overallScore).toBe(80);
-      expect(scores[2].overallScore).toBe(85);
-      expect(scores[0].grade).toBe("B");
+      expect(score.breakdown.debt?.score).toBeLessThan(50);
+      expect(score.breakdown.spending?.score).toBeLessThan(70);
+      expect(score.breakdown.savings?.factors.length).toBeGreaterThan(0);
     });
   });
 
@@ -1484,9 +1394,9 @@ describe("Pipeline 2: Income Tracking -> Financial Health Score", () => {
 
       expect(score.overallScore).toBeGreaterThanOrEqual(60);
       // With high income and low expenses, savings score should be good
-      expect(score.breakdown.savings.score).toBeGreaterThanOrEqual(50);
-      // No debt should yield excellent debt score
-      expect(score.breakdown.debt.score).toBe(100);
+      expect(score.breakdown.savings?.score).toBeGreaterThanOrEqual(50);
+      // No credit or loan account is linked, so debt is unknown, not zero
+      expect(score.breakdown.debt).toBeNull();
     });
   });
 });
@@ -1611,10 +1521,10 @@ describe("Cross-Pipeline Integration", () => {
     expect(score).toBeDefined();
     expect(score.overallScore).toBeGreaterThanOrEqual(40);
     expect(score.overallScore).toBeLessThanOrEqual(100);
-    expect(score.breakdown.spending.factors).toBeInstanceOf(Array);
-    expect(score.breakdown.spending.factors.length).toBeGreaterThan(0);
+    expect(score.breakdown.spending?.factors).toBeInstanceOf(Array);
+    expect(score.breakdown.spending?.factors.length).toBeGreaterThan(0);
     // Credit utilization is 2000/10000 = 20% which is good
-    expect(score.breakdown.credit.score).toBeGreaterThanOrEqual(60);
+    expect(score.breakdown.credit?.score).toBeGreaterThanOrEqual(60);
   });
 
   it("should connect forecast data to budget recommendations", async () => {
@@ -1732,10 +1642,8 @@ describe("Edge Cases and Error Handling", () => {
 
     const score = await healthCalculator.calculateScore(emptyInput);
 
-    expect(score).toBeDefined();
-    expect(score.overallScore).toBeGreaterThanOrEqual(0);
-    expect(score.overallScore).toBeLessThanOrEqual(100);
-    expect(score.grade).toMatch(/^[A-F]$/);
+    expect(score.overallScore).toBeNull();
+    expect(score.grade).toBeNull();
   });
 
   it("should handle concurrent pipeline operations", async () => {
@@ -1914,9 +1822,9 @@ describe("Edge Cases and Error Handling", () => {
     expect(score.overallScore).toBeLessThan(50);
     expect(score.grade).toBe("F");
     // Credit utilization is 95% — should severely impact credit score
-    expect(score.breakdown.credit.score).toBeLessThan(30);
-    expect(score.breakdown.credit.factors).toEqual(
-      expect.arrayContaining([expect.stringContaining("credit utilization")]),
+    expect(score.breakdown.credit?.score).toBeLessThan(30);
+    expect(score.breakdown.credit?.factors).toEqual(
+      expect.arrayContaining([expect.stringContaining("Credit utilization")]),
     );
   });
 });

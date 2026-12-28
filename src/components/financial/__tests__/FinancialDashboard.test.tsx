@@ -38,11 +38,6 @@ jest.mock("../AIInsightsPanel", () => ({
   default: () => <div data-testid="ai-insights-panel" />,
 }));
 
-jest.mock("../HealthScoreCard", () => ({
-  __esModule: true,
-  default: () => <div data-testid="health-score-card" />,
-}));
-
 jest.mock("../BudgetStatusCard", () => ({
   __esModule: true,
   default: () => <div data-testid="budget-status-card" />,
@@ -141,7 +136,7 @@ describe("FinancialDashboard", () => {
     fireEvent.click(screen.getByText("Try Again"));
 
     await waitFor(() => {
-      expect(screen.getByText("Financial Dashboard")).toBeInTheDocument();
+      expect(screen.getByText("Monthly Income")).toBeInTheDocument();
     });
   });
 
@@ -179,11 +174,10 @@ describe("FinancialDashboard", () => {
     render(<FinancialDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText("Financial Dashboard")).toBeInTheDocument();
+      expect(screen.getByText("Monthly Income")).toBeInTheDocument();
     });
 
     // Check child components are rendered
-    expect(screen.getByTestId("health-score-card")).toBeInTheDocument();
     expect(screen.getByTestId("budget-status-card")).toBeInTheDocument();
     expect(screen.getByTestId("quick-actions-bar")).toBeInTheDocument();
     expect(screen.getByTestId("ai-insights-panel")).toBeInTheDocument();
@@ -201,7 +195,7 @@ describe("FinancialDashboard", () => {
     render(<FinancialDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText("Financial Dashboard")).toBeInTheDocument();
+      expect(screen.getByText("Monthly Income")).toBeInTheDocument();
     });
 
     expect(screen.getByText("Net Worth")).toBeInTheDocument();
@@ -227,5 +221,52 @@ describe("FinancialDashboard", () => {
 
     // Should render nothing when dashboard is null
     expect(container.innerHTML).toBe("");
+  });
+
+  it("renders transactions whose dates arrive as JSON strings", async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            data: {
+              ...mockDashboardData.data,
+              recentTransactions: [
+                {
+                  id: "t-1",
+                  name: "Grocer",
+                  date: "2026-01-05T00:00:00.000Z",
+                  amount: 40,
+                  category: ["Food"],
+                },
+              ],
+            },
+          }),
+      }),
+    ) as jest.Mock;
+
+    render(<FinancialDashboard />);
+
+    expect(await screen.findByText("Grocer")).toBeInTheDocument();
+    expect(screen.getByText(/1\/5\/2026/)).toBeInTheDocument();
+  });
+
+  it("draws a month with no money moving as an empty bar, not NaN", async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        data: {
+          ...mockDashboardData.data,
+          monthlyTrend: [{ month: "2026-01", income: 0, expenses: 0 }],
+        },
+      }),
+    })) as unknown as typeof fetch;
+    const { container } = render(<FinancialDashboard />);
+    await screen.findByText("2026-01");
+    for (const bar of container.querySelectorAll<HTMLElement>(
+      ".bg-green-500.h-2, .bg-red-500.h-2",
+    )) {
+      expect(bar.style.width).toBe("0%");
+    }
   });
 });

@@ -5,7 +5,7 @@
  */
 
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import BudgetStatusCard from "../BudgetStatusCard";
 
 // Mock the useAuth hook
@@ -27,14 +27,18 @@ jest.mock("next/link", () => {
   return MockLink;
 });
 
+const EIGHT_DAYS_MS = 8 * 86_400_000;
+
+/** BudgetAnalysis (src/lib/financial/types/budget.types.ts) as JSON. */
 const mockBudgetStatus = {
-  totalBudgeted: 5000,
-  totalSpent: 3500,
-  totalRemaining: 1500,
-  percentUsed: 70,
-  categoriesOverBudget: 0,
-  categoriesNearLimit: 0,
-  topCategories: [
+  periodEnd: new Date(Date.now() + EIGHT_DAYS_MS).toISOString(),
+  summary: {
+    totalBudgeted: 5000,
+    totalSpent: 3500,
+    totalRemaining: 1500,
+    percentUsed: 70,
+  },
+  categoryAnalysis: [
     {
       category: "housing",
       budgeted: 2000,
@@ -60,7 +64,6 @@ const mockBudgetStatus = {
       status: "under_budget" as const,
     },
   ],
-  daysRemaining: 8,
 };
 
 describe("BudgetStatusCard", () => {
@@ -130,8 +133,11 @@ describe("BudgetStatusCard", () => {
   it("shows alerts when categories are over budget", async () => {
     const statusWithAlerts = {
       ...mockBudgetStatus,
-      categoriesOverBudget: 2,
-      categoriesNearLimit: 1,
+      categoryAnalysis: [
+        { ...mockBudgetStatus.categoryAnalysis[0], status: "near_limit" },
+        { ...mockBudgetStatus.categoryAnalysis[1], status: "over_budget" },
+        { ...mockBudgetStatus.categoryAnalysis[2], status: "over_budget" },
+      ],
     };
 
     (global.fetch as jest.Mock).mockResolvedValueOnce({
@@ -186,5 +192,25 @@ describe("BudgetStatusCard", () => {
         "/financial/smart-budget",
       );
     });
+  });
+
+  it("does not report a failed request as having no budget", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ data: mockBudgetStatus }),
+      });
+
+    render(<BudgetStatusCard />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We could not load your budget.",
+    );
+    expect(
+      screen.queryByText("No budget set for this month"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Overall Budget")).toBeInTheDocument();
   });
 });

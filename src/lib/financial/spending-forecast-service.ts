@@ -127,45 +127,31 @@ class SpendingForecastService {
       const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
 
-      try {
-        const analysis = await spendingAnalysisService.analyzeSpending(userId, {
-          startDate: monthStart,
-          endDate: monthEnd,
-        });
+      const analysis = await spendingAnalysisService.analyzeSpending(userId, {
+        startDate: monthStart,
+        endDate: monthEnd,
+      });
 
-        const byCategory: Record<string, number> = {};
-        analysis.byCategory.forEach((cat) => {
-          byCategory[cat.category] = cat.amount;
-        });
+      const byCategory: Record<string, number> = {};
+      analysis.byCategory.forEach((cat) => {
+        byCategory[cat.category] = cat.amount;
+      });
 
-        data.push({
-          month: monthStart.toISOString().slice(0, 7),
-          totalSpending: analysis.totalSpending,
-          totalIncome: analysis.totalIncome,
-          netFlow: analysis.netCashFlow,
-          byCategory,
-          transactionCount: analysis.byCategory.reduce(
-            (sum, c) => sum + c.transactionCount,
-            0,
-          ),
-          dayOfWeekPattern: this.calculateDayOfWeekPattern(analysis.byCategory),
-          weekOfMonthPattern: this.calculateWeekOfMonthPattern(
-            analysis.byCategory,
-          ),
-        });
-      } catch {
-        // If no data for a month, add empty entry
-        data.push({
-          month: monthStart.toISOString().slice(0, 7),
-          totalSpending: 0,
-          totalIncome: 0,
-          netFlow: 0,
-          byCategory: {},
-          transactionCount: 0,
-          dayOfWeekPattern: [0, 0, 0, 0, 0, 0, 0],
-          weekOfMonthPattern: [0, 0, 0, 0, 0],
-        });
-      }
+      data.push({
+        month: monthStart.toISOString().slice(0, 7),
+        totalSpending: analysis.totalSpending,
+        totalIncome: analysis.totalIncome,
+        netFlow: analysis.netCashFlow,
+        byCategory,
+        transactionCount: analysis.byCategory.reduce(
+          (sum, c) => sum + c.transactionCount,
+          0,
+        ),
+        dayOfWeekPattern: this.calculateDayOfWeekPattern(analysis.byCategory),
+        weekOfMonthPattern: this.calculateWeekOfMonthPattern(
+          analysis.byCategory,
+        ),
+      });
     }
 
     return data;

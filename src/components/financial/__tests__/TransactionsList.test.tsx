@@ -210,4 +210,100 @@ describe("TransactionsList", () => {
       ).toBeInTheDocument();
     });
   });
+
+  describe("with the JSON the API really sends", () => {
+    const second = {
+      ...mockAccounts[0],
+      id: "acc-2",
+      accountId: "plaid-acc-2",
+      accountName: "Savings",
+    };
+    const txn = { ...mockTransactions[0], date: "2026-02-20T00:00:00.000Z" };
+
+    function serve(
+      accounts: unknown[] | null,
+      byAccount: Record<string, unknown[] | null>,
+    ) {
+      const reply = (rows: unknown[] | null) => ({
+        ok: rows !== null,
+        json: async () => ({ data: rows }),
+      });
+      global.fetch = jest.fn(async (url: string) => {
+        const id = new URL(url, "http://localhost").searchParams.get(
+          "accountId",
+        );
+        return reply(id ? byAccount[id] : accounts);
+      }) as unknown as typeof fetch;
+    }
+
+    it("shows the day the bank recorded, from a date string", async () => {
+      serve(mockAccounts, { "plaid-acc-1": [txn] });
+      render(<TransactionsList />);
+      expect(
+        await screen.findByText(new Date(2026, 1, 20).toLocaleDateString()),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText(/search/i)).toBeInTheDocument();
+    });
+
+    it("says which account is missing from the totals, and retries", async () => {
+      serve([mockAccounts[0], second], {
+        "plaid-acc-1": [txn],
+        "plaid-acc-2": null,
+      });
+      render(<TransactionsList />);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "We could not load Savings.",
+      );
+      expect(screen.getByText("Coffee Shop")).toBeInTheDocument();
+
+      serve([mockAccounts[0], second], {
+        "plaid-acc-1": [txn],
+        "plaid-acc-2": [],
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
+      );
+    });
+
+    it("does not call a failed load an empty account", async () => {
+      serve(mockAccounts, { "plaid-acc-1": null });
+      const { unmount } = render(<TransactionsList />);
+      expect(
+        await screen.findByText("We could not load your transactions."),
+      ).toBeInTheDocument();
+      unmount();
+
+      serve(null, {});
+      render(<TransactionsList />);
+      expect(
+        await screen.findByText("We could not load your accounts."),
+      ).toBeInTheDocument();
+    });
+
+    it("tells no accounts apart from a quiet period", async () => {
+      serve([], {});
+      const { unmount } = render(<TransactionsList />);
+      expect(
+        await screen.findByText("No transactions found"),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Go to accounts" })).toHaveAttribute(
+        "href",
+        "/financial/accounts",
+      );
+      unmount();
+
+      serve(mockAccounts, { "plaid-acc-1": [] });
+      render(<TransactionsList />);
+      expect(
+        await screen.findByText(/No transactions in the last \d+ days/),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Show the last year" }),
+      );
+      expect(
+        await screen.findByText("No transactions in the last 365 days"),
+      ).toBeInTheDocument();
+    });
+  });
 });

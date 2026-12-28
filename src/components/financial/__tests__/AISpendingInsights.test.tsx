@@ -1,202 +1,105 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import AISpendingInsights from "../AISpendingInsights";
 
-const mockUser = { id: "user-1", email: "test@test.com" };
+const mockUser = { id: "user-1" };
 jest.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ user: mockUser }),
 }));
 
-const mockError = jest.fn();
-const mockSuccess = jest.fn();
-const mockToast = { error: mockError, success: mockSuccess };
-jest.mock("@/components/ui/Toast", () => ({
-  useToast: () => mockToast,
-}));
-
-const mockData = {
+const insights = {
   data: {
+    anomalyScore: 37,
     anomalies: [
       {
-        id: "anomaly-1",
-        type: "unusual_large" as const,
-        severity: "high" as const,
-        description: "Unusually large purchase at Electronics Store",
-        amount: 500,
-        expectedAmount: 100,
-        category: "Shopping",
-        merchant: "BestBuy",
-        date: "2026-02-15",
-        actionable: true,
+        id: "a1",
+        severity: "high",
+        description: "Larger than your usual grocery trip",
+        amount: 412.5,
+        expectedAmount: 120,
+        category: "Groceries",
+        merchant: "Corner Market",
       },
     ],
     categoryInsights: [
       {
-        category: "Food & Dining",
+        category: "Dining",
         currentSpending: 600,
-        averageSpending: 450,
-        trend: "increasing" as const,
-        percentChange: 33.3,
-        recommendation: "Consider meal prepping",
-        potentialSavings: 150,
+        averageSpending: 500,
+        percentChange: 20,
       },
-    ],
-    reductionRecommendations: [
       {
-        id: "red-1",
-        title: "Reduce dining out",
-        description: "Switch to home cooking 3 days a week",
-        category: "Food & Dining",
-        currentAmount: 600,
-        targetAmount: 400,
-        monthlySavings: 200,
-        difficulty: "easy" as const,
-        impact: "high" as const,
+        category: "Travel",
+        currentSpending: 90,
+        averageSpending: 100,
+        percentChange: -10,
+      },
+      {
+        category: "Gifts",
+        currentSpending: 40,
+        averageSpending: 0,
+        percentChange: 0,
       },
     ],
-    totalPotentialSavings: 350,
-    anomalyScore: 45,
   },
+};
+const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+const respondWith = (...responses: unknown[]) => {
+  const fetchMock = jest.fn();
+  responses.forEach((response) => fetchMock.mockResolvedValueOnce(response));
+  global.fetch = fetchMock as unknown as typeof fetch;
 };
 
 describe("AISpendingInsights", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("renders loading skeleton initially", () => {
-    global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
-
+  it("lists unusual charges against the usual amount", async () => {
+    respondWith(ok(insights));
     render(<AISpendingInsights />);
-    expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
-  });
-
-  it("renders null when data is null", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({ ok: false, status: 500 }),
-    ) as jest.Mock;
-
-    const { container } = render(<AISpendingInsights />);
-
-    await waitFor(() => {
-      expect(container.innerHTML).toBe("");
-    });
-  });
-
-  it("displays anomaly score and savings after loading", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
-
-    render(<AISpendingInsights />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("AI Spending Intelligence"),
-      ).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("45/100")).toBeInTheDocument();
-    expect(screen.getByText("$350")).toBeInTheDocument();
-  });
-
-  it("displays detected anomalies", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
-
-    render(<AISpendingInsights />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Anomalies Detected")).toBeInTheDocument();
-    });
-
+    expect(await screen.findByText("Unusual charges (1)")).toBeInTheDocument();
     expect(
-      screen.getByText("Unusually large purchase at Electronics Store"),
+      screen.getByText("$412.50, usually about $120.00, Corner Market, Groceries"),
     ).toBeInTheDocument();
-    expect(screen.getByText("high severity")).toBeInTheDocument();
   });
 
-  it("displays category insights", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
-
+  it("describes each category against the previous period", async () => {
+    respondWith(ok(insights));
     render(<AISpendingInsights />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Category Trends")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("Food & Dining")).toBeInTheDocument();
-    expect(screen.getByText("+33.3%")).toBeInTheDocument();
-  });
-
-  it("displays reduction recommendations", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
-
-    render(<AISpendingInsights />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Smart Reduction Recommendations"),
-      ).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("Reduce dining out")).toBeInTheDocument();
-    expect(screen.getByText("high impact")).toBeInTheDocument();
-  });
-
-  it("toggles collapse/expand", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      }),
-    ) as jest.Mock;
-
-    render(<AISpendingInsights />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("AI Spending Intelligence"),
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Collapse"));
     expect(
-      screen.queryByText("Anomalies Detected"),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Expand"));
-    expect(screen.getByText("Anomalies Detected")).toBeInTheDocument();
+      await screen.findByText("Up 20.0% from $500 in the previous 90 days"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Down 10.0% from $100 in the previous 90 days"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Nothing in the previous 90 days to compare with."),
+    ).toBeInTheDocument();
   });
 
-  it("calls toast.error when fetch fails", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
+  it("shows no score and no invented savings", async () => {
+    respondWith(ok(insights));
     render(<AISpendingInsights />);
+    await screen.findByText("Unusual charges (1)");
+    expect(screen.queryByText(/37|score/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/potential savings/i)).not.toBeInTheDocument();
+  });
 
-    await waitFor(() => {
-      expect(mockError).toHaveBeenCalledWith(
-        "Failed to load AI insights",
-        "Please try again later",
-      );
-    });
+  it("says when nothing has been recorded", async () => {
+    respondWith(ok({ data: { anomalies: [], categoryInsights: [] } }));
+    render(<AISpendingInsights />);
+    expect(
+      await screen.findByText("No spending recorded in the last 90 days yet."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an error and retries", async () => {
+    respondWith({ ok: false, status: 503, json: async () => ({}) }, ok(insights));
+    render(<AISpendingInsights />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Spending insights could not be loaded.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Unusual charges (1)")).toBeInTheDocument();
   });
 });

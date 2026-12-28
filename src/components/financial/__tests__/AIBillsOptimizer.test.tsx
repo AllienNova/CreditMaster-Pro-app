@@ -145,16 +145,16 @@ describe("AIBillsOptimizer", () => {
     expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
   });
 
-  it("renders null when data is null after fetch error", async () => {
+  it("shows an error, not a blank space, when the read fails", async () => {
     global.fetch = jest.fn(() =>
       Promise.resolve({ ok: false, status: 500 }),
     ) as jest.Mock;
 
-    const { container } = render(<AIBillsOptimizer />);
+    render(<AIBillsOptimizer />);
 
-    await waitFor(() => {
-      expect(container.innerHTML).toBe("");
-    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your bill analysis could not be loaded.",
+    );
   });
 
   it("shows the monthly total, not an invented score", async () => {
@@ -189,7 +189,7 @@ describe("AIBillsOptimizer", () => {
     expect(increases.getByText("Internet Service")).toBeInTheDocument();
     expect(
       increases.getByText(
-        /Last charged \$89\.99, against an average of \$80 — up \$9\.99 \(12\.5%\)\./,
+        /Last charged \$89\.99, against an average of \$80\. Up \$9\.99 \(12\.5%\)\./,
       ),
     ).toBeInTheDocument();
 
@@ -273,5 +273,27 @@ describe("AIBillsOptimizer", () => {
         "Please try again later",
       );
     });
+  });
+
+  it("leaves out a monthly figure it cannot work out, and says when empty", async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ...mockData,
+        data: {
+          ...mockData.data,
+          bills: [],
+          byCategory: [],
+          variableBills: [
+            { ...mockData.data.bills[0], id: "v1", name: "Water", monthlyAmount: null },
+          ],
+        },
+      }),
+    })) as unknown as typeof fetch;
+    render(<AIBillsOptimizer />);
+    expect(await screen.findByText("Water")).toBeInTheDocument();
+    expect(
+      screen.getByText(/No recurring bills are recorded yet/),
+    ).toBeInTheDocument();
   });
 });

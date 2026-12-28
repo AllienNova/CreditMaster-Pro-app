@@ -15,6 +15,8 @@ import {
   ChartContainer,
 } from "@/components/charts";
 import AISpendingInsights from "./AISpendingInsights";
+import { StatTile } from "./AccountRows";
+import { EmptyPanel, LoadError, LoadingPanel } from "./LoadStates";
 import { CHART_COLORS } from "@/lib/design-tokens/chart-colors";
 
 // The category, merchant, month and view shapes now live with the adapter in
@@ -43,11 +45,6 @@ interface CashFlowData {
     income: "increasing" | "decreasing" | "stable";
     expenses: "increasing" | "decreasing" | "stable";
     netFlow: "increasing" | "decreasing" | "stable";
-  };
-  health: {
-    status: "excellent" | "good" | "fair" | "poor";
-    score: number;
-    message: string;
   };
   recommendations: string[];
 }
@@ -99,8 +96,17 @@ interface ForecastData {
   recommendations: string[];
 }
 
+/** Below this the service returns a flat average with a made-up 30% range. */
+const MIN_FORECAST_MONTHS = 3;
+
+const CARD = "bg-white dark:bg-slate-800 rounded-lg shadow p-6";
+const HEADING = "text-xl font-bold text-gray-900 dark:text-white mb-4";
+const LIST =
+  "list-disc list-inside space-y-2 text-gray-700 dark:text-slate-200";
+
 export default function SpendingAnalysis() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
+  const userId = user?.id;
   // The validated server response, kept separate from the view the screen
   // renders. Spending and cash flow are two independent requests; deriving the
   // view from both means neither arrival order leaves a field undefined.
@@ -110,7 +116,9 @@ export default function SpendingAnalysis() {
   const [cashFlowData, setCashFlowData] = useState<CashFlowData | null>(null);
   const [forecastData, setForecastData] = useState<ForecastData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [cashFlowFailed, setCashFlowFailed] = useState(false);
+  const [forecastFailed, setForecastFailed] = useState(false);
   const [dateRange, setDateRange] = useState<"30" | "90" | "180" | "365">("90");
   const [activeTab, setActiveTab] = useState<
     "spending" | "cashflow" | "forecast"
@@ -128,7 +136,7 @@ export default function SpendingAnalysis() {
   );
 
   const fetchSpendingData = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
 
     try {
       setLoading(true);
@@ -145,18 +153,17 @@ export default function SpendingAnalysis() {
       // zeroes — and a missing array now defaults to empty instead of reaching
       // the render tree as undefined and throwing on .slice().
       setSpending(spendingAnalysisResponseSchema.parse(result.data));
-      setError(null);
+      setFailed(false);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load spending data",
-      );
+      console.error("Failed to load spending:", err);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [user, dateRange]);
+  }, [userId, dateRange]);
 
   const fetchCashFlowData = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
 
     try {
       const months =
@@ -172,21 +179,22 @@ export default function SpendingAnalysis() {
       );
 
       if (!response.ok) {
-        // Cash flow endpoint may not exist yet, silently fail
-        return;
+        throw new Error(`Cash flow: ${response.status}`);
       }
 
       const result = await response.json();
-      if (result.success) {
-        setCashFlowData(result.data);
-      }
-    } catch {
-      // Silently fail for cash flow - it's an enhancement
+      if (!result.success) throw new Error("Cash flow was not returned");
+      setCashFlowData(result.data);
+      setCashFlowFailed(false);
+    } catch (err) {
+      console.error("Failed to load cash flow:", err);
+      setCashFlowData(null);
+      setCashFlowFailed(true);
     }
-  }, [user, dateRange]);
+  }, [userId, dateRange]);
 
   const fetchForecastData = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
 
     try {
       const months =
@@ -201,27 +209,22 @@ export default function SpendingAnalysis() {
         `/api/financial/spending/forecast?months=${Math.min(months, 6)}&includeCategories=true`,
       );
 
-      if (!response.ok) {
-        return;
-      }
+      if (!response.ok) throw new Error(`Forecast: ${response.status}`);
 
-      const result = await response.json();
-      setForecastData(result);
-    } catch {
-      // Silently fail for forecast - it's an enhancement
+      setForecastData(await response.json());
+      setForecastFailed(false);
+    } catch (err) {
+      console.error("Failed to load forecast:", err);
+      setForecastData(null);
+      setForecastFailed(true);
     }
-  }, [user, dateRange]);
+  }, [userId, dateRange]);
 
   useEffect(() => {
-    if (!authLoading && user) {
-      void fetchSpendingData();
-      void fetchCashFlowData();
-      void fetchForecastData();
-    }
+    void fetchSpendingData();
+    void fetchCashFlowData();
+    void fetchForecastData();
   }, [
-    dateRange,
-    authLoading,
-    user,
     fetchSpendingData,
     fetchCashFlowData,
     fetchForecastData,
@@ -234,25 +237,6 @@ export default function SpendingAnalysis() {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(amount);
-  };
-
-  const getCategoryIcon = (category: string): string => {
-    const icons: Record<string, string> = {
-      "Food and Drink": "",
-      Restaurants: "",
-      Groceries: "",
-      Shopping: "",
-      Transportation: "",
-      Travel: "",
-      Entertainment: "",
-      Bills: "",
-      Healthcare: "",
-      Education: "",
-      Personal: "",
-      Transfer: "",
-      Payment: "",
-    };
-    return icons[category] || "";
   };
 
   const getCategoryColor = (index: number): string => {
@@ -270,6 +254,9 @@ export default function SpendingAnalysis() {
     ];
     return colors[index % colors.length];
   };
+
+  const hasForecast =
+    (forecastData?.accuracy.historicalMonths ?? 0) >= MIN_FORECAST_MONTHS;
 
   // Prepare chart data
   const pieChartData =
@@ -313,67 +300,17 @@ export default function SpendingAnalysis() {
     },
   ];
 
-  const getTrendIcon = (trend: "increasing" | "decreasing" | "stable") => {
-    if (trend === "increasing") return "";
-    if (trend === "decreasing") return "";
-    return "";
-  };
-
-  const getHealthColor = (status: string) => {
-    switch (status) {
-      case "excellent":
-        return "text-green-600 bg-green-100 dark:bg-green-900/30";
-      case "good":
-        return "text-blue-600 bg-blue-100 dark:bg-blue-900/30";
-      case "fair":
-        return "text-yellow-600 bg-yellow-100 dark:bg-yellow-900/30";
-      case "poor":
-        return "text-red-600 bg-red-100 dark:bg-red-900/30";
-      default:
-        return "text-gray-600 dark:text-slate-300 bg-gray-100 dark:bg-slate-900/30";
-    }
-  };
-
-  if (loading) {
+  if (loading) return <LoadingPanel label="Loading your spending" />;
+  if (failed) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
-            >
-              <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2 mb-4" />
-              <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-3/4" />
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 h-80" />
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 h-80" />
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-            Error Loading Data
-          </h3>
-          <p className="text-gray-600 dark:text-slate-400 mb-4">{error}</p>
-          <button
-            type="button"
-            onClick={() => void fetchSpendingData()}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
+      <LoadError
+        message="Your spending could not be loaded."
+        onRetry={() => {
+          void fetchSpendingData();
+          void fetchCashFlowData();
+          void fetchForecastData();
+        }}
+      />
     );
   }
 
@@ -383,7 +320,6 @@ export default function SpendingAnalysis() {
 
   return (
     <div className="space-y-6">
-      {/* AI Spending Insights - NEW */}
       <AISpendingInsights />
 
       {/* Tab Selector and Date Range */}
@@ -393,22 +329,25 @@ export default function SpendingAnalysis() {
           <div className="flex gap-2 border-b border-gray-200 dark:border-slate-700 pb-4">
             <button
               type="button"
+              aria-pressed={activeTab === "spending"}
               onClick={() => setActiveTab("spending")}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${activeTab === "spending" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${activeTab === "spending" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
             >
               Spending Analysis
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === "cashflow"}
               onClick={() => setActiveTab("cashflow")}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${activeTab === "cashflow" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${activeTab === "cashflow" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
             >
               Cash Flow
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === "forecast"}
               onClick={() => setActiveTab("forecast")}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${activeTab === "forecast" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${activeTab === "forecast" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
             >
               Forecast
             </button>
@@ -416,16 +355,17 @@ export default function SpendingAnalysis() {
 
           {/* Date Range Selector */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
               Time Period
-            </h3>
+            </h2>
             <div className="flex flex-wrap gap-2">
               {(["30", "90", "180", "365"] as const).map((days) => (
                 <button
                   key={days}
                   type="button"
+                  aria-pressed={dateRange === days}
                   onClick={() => setDateRange(days)}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${dateRange === days ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${dateRange === days ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
                 >
                   {days === "30"
                     ? "30 Days"
@@ -442,7 +382,7 @@ export default function SpendingAnalysis() {
                   window.location.href = `/api/financial/export?type=spending&format=csv&days=${dateRange}`;
                 }}
                 className="px-3 py-2 bg-gray-100 text-gray-700 dark:text-slate-300 rounded-lg hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600 flex items-center gap-2 text-sm"
-                title="Export to CSV"
+                aria-label="Export to CSV"
               >
                 <svg
                   className="w-4 h-4"
@@ -467,75 +407,31 @@ export default function SpendingAnalysis() {
       {/* Cash Flow Tab Content */}
       {activeTab === "cashflow" && cashFlowData && (
         <>
-          {/* Cash Flow Stats */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-lg shadow p-6 text-white">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold opacity-90">
-                  Avg Monthly Income
-                </h3>
-                <span className="text-2xl">
-                  {getTrendIcon(cashFlowData.trends.income)}
-                </span>
-              </div>
-              <div className="text-3xl font-bold">
-                {formatCurrency(cashFlowData.summary.avgMonthlyIncome)}
-              </div>
-              <div className="text-sm opacity-90 mt-1">
-                Trend: {cashFlowData.trends.income}
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-red-500 to-red-600 rounded-lg shadow p-6 text-white">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold opacity-90">
-                  Avg Monthly Expenses
-                </h3>
-                <span className="text-2xl">
-                  {getTrendIcon(cashFlowData.trends.expenses)}
-                </span>
-              </div>
-              <div className="text-3xl font-bold">
-                {formatCurrency(cashFlowData.summary.avgMonthlyExpenses)}
-              </div>
-              <div className="text-sm opacity-90 mt-1">
-                Trend: {cashFlowData.trends.expenses}
-              </div>
-            </div>
-
-            <div
-              className={`bg-gradient-to-br ${cashFlowData.summary.totalNetFlow >= 0 ? "from-emerald-500 to-emerald-600" : "from-orange-500 to-orange-600"} rounded-lg shadow p-6 text-white`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold opacity-90">
-                  Net Cash Flow
-                </h3>
-                <span className="text-2xl">
-                  {getTrendIcon(cashFlowData.trends.netFlow)}
-                </span>
-              </div>
-              <div className="text-3xl font-bold">
-                {formatCurrency(cashFlowData.summary.totalNetFlow)}
-              </div>
-              <div className="text-sm opacity-90 mt-1">Total for period</div>
-            </div>
-
-            <div
-              className={`rounded-lg shadow p-6 ${getHealthColor(cashFlowData.health.status)}`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold opacity-90">
-                  Savings Rate
-                </h3>
-                <span className="text-2xl"></span>
-              </div>
-              <div className="text-3xl font-bold">
-                {cashFlowData.summary.avgSavingsRate.toFixed(1)}%
-              </div>
-              <div className="text-sm opacity-90 mt-1 capitalize">
-                {cashFlowData.health.status}
-              </div>
-            </div>
+            <StatTile
+              label="Average Monthly Income"
+              value={formatCurrency(cashFlowData.summary.avgMonthlyIncome)}
+              note={`Trend: ${cashFlowData.trends.income}`}
+            />
+            <StatTile
+              label="Average Monthly Expenses"
+              value={formatCurrency(cashFlowData.summary.avgMonthlyExpenses)}
+              note={`Trend: ${cashFlowData.trends.expenses}`}
+            />
+            <StatTile
+              label="Net Cash Flow"
+              value={formatCurrency(cashFlowData.summary.totalNetFlow)}
+              note="Total for period"
+            />
+            <StatTile
+              label="Savings Rate"
+              value={
+                cashFlowData.summary.totalIncome > 0
+                  ? `${cashFlowData.summary.avgSavingsRate.toFixed(1)}%`
+                  : "Needs income"
+              }
+              note="Average share of income left"
+            />
           </div>
 
           {/* Cash Flow Chart */}
@@ -547,263 +443,180 @@ export default function SpendingAnalysis() {
             />
           </ChartContainer>
 
-          {/* Cash Flow Health & Recommendations */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <span></span>
-                Cash Flow Health
-              </h3>
-              <div
-                className={`p-4 rounded-lg ${getHealthColor(cashFlowData.health.status)}`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg font-bold capitalize">
-                    {cashFlowData.health.status}
-                  </span>
-                  <span className="text-2xl font-bold">
-                    {cashFlowData.health.score}/100
-                  </span>
-                </div>
-                <p className="text-sm">{cashFlowData.health.message}</p>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-blue-50 to-blue-50 dark:from-blue-900/20 dark:to-blue-900/20 rounded-lg shadow p-6">
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <span></span>
-                Recommendations
-              </h3>
-              <div className="space-y-3">
-                {cashFlowData.recommendations.map((rec, index) => (
-                  <div
-                    key={index}
-                    className="flex items-start gap-3 bg-white dark:bg-slate-800 rounded-lg p-3"
-                  >
-                    <div className="w-6 h-6 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
-                      {index + 1}
-                    </div>
-                    <p className="text-sm text-gray-700 dark:text-slate-300">
-                      {rec}
-                    </p>
-                  </div>
+          {cashFlowData.recommendations.length > 0 && (
+            <section className={CARD}>
+              <h2 className={HEADING}>Things to consider</h2>
+              <ul className={LIST}>
+                {cashFlowData.recommendations.map((rec) => (
+                  <li key={rec}>{rec}</li>
                 ))}
-              </div>
-            </div>
-          </div>
+              </ul>
+            </section>
+          )}
         </>
       )}
 
       {/* Spending Tab Content */}
       {activeTab === "spending" && (
         <>
-          {/* Stats Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-gradient-to-br from-red-500 to-red-600 rounded-lg shadow p-6 text-white">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold opacity-90">
-                  Total Spending
-                </h3>
-                <span className="text-2xl"></span>
-              </div>
-              <div className="text-3xl font-bold">
-                {formatCurrency(data.totalSpending)}
-              </div>
-              <div className="text-sm opacity-90 mt-1">
-                Last {dateRange} days
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-lg shadow p-6 text-white">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold opacity-90">Income</h3>
-                <span className="text-2xl"></span>
-              </div>
-              <div className="text-3xl font-bold">
-                {formatCurrency(data.income || 0)}
-              </div>
-              <div className="text-sm opacity-90 mt-1">
-                Last {dateRange} days
-              </div>
-            </div>
-
-            <div
-              className={`bg-gradient-to-br ${(data.cashFlow || 0) >= 0 ? "from-emerald-500 to-emerald-600" : "from-orange-500 to-orange-600"} rounded-lg shadow p-6 text-white`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold opacity-90">Cash Flow</h3>
-                <span className="text-2xl">
-                  {(data.cashFlow || 0) >= 0 ? "" : ""}
-                </span>
-              </div>
-              <div className="text-3xl font-bold">
-                {formatCurrency(data.cashFlow || 0)}
-              </div>
-              <div className="text-sm opacity-90 mt-1">
-                {(data.cashFlow || 0) >= 0 ? "Positive" : "Negative"}
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 border border-gray-200 dark:border-slate-700">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-400">
-                  Transactions
-                </h3>
-                <span className="text-2xl"></span>
-              </div>
-              <div className="text-3xl font-bold text-gray-900 dark:text-white">
-                {data.transactionCount}
-              </div>
-              <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-                Avg: {formatCurrency(data.averageTransaction)}
-              </div>
-            </div>
+            <StatTile
+              label="Total Spending"
+              value={formatCurrency(data.totalSpending)}
+              note={`Last ${dateRange} days`}
+            />
+            <StatTile
+              label="Income"
+              value={
+                data.income === undefined
+                  ? "Not available"
+                  : formatCurrency(data.income)
+              }
+              note={`Last ${dateRange} days`}
+            />
+            <StatTile
+              label="Left after spending"
+              value={
+                data.cashFlow === undefined
+                  ? "Not available"
+                  : formatCurrency(data.cashFlow)
+              }
+              note={`Last ${dateRange} days`}
+            />
+            <StatTile
+              label="Transactions"
+              value={String(data.transactionCount)}
+              note={`Average ${formatCurrency(data.averageTransaction)}`}
+            />
           </div>
 
-          {/* Charts Row */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Spending by Category - Pie Chart */}
-            <ChartContainer title="Spending by Category" height={350}>
-              <PieChartComponent data={pieChartData} showLegend showLabels />
+          {data.transactionCount === 0 ? (
+            <EmptyPanel title="No spending in this period">
+              <p className="text-gray-600 dark:text-slate-300">
+                Choose a longer period, or connect an account to see where your
+                money goes.
+              </p>
+            </EmptyPanel>
+          ) : (
+            <>
+            {/* Charts Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Spending by Category - Pie Chart */}
+              <ChartContainer title="Spending by Category" height={350}>
+                <PieChartComponent data={pieChartData} showLegend showLabels />
+              </ChartContainer>
+
+              {/* Monthly Trend - Line Chart */}
+              <ChartContainer title="Monthly Spending Trend" height={350}>
+                <LineChartComponent
+                  data={lineChartData}
+                  lines={lineConfig}
+                  currency
+                />
+              </ChartContainer>
+            </div>
+
+            {/* Category Breakdown List */}
+            <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
+                Category Breakdown
+              </h2>
+              <div className="space-y-4">
+                {data.byCategory.slice(0, 8).map((cat, index) => {
+                  const widthPercent = Math.min(100, Math.max(0, cat.percentage));
+                  return (
+                    <div key={cat.category}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-gray-900 dark:text-white">
+                            {cat.category}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-bold text-gray-900 dark:text-white">
+                            {formatCurrency(cat.amount)}
+                          </div>
+                          <div className="text-sm text-gray-500 dark:text-slate-400">
+                            {cat.percentage.toFixed(1)}%
+                          </div>
+                        </div>
+                      </div>
+                      <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3 overflow-hidden">
+                        <div
+                          className={`${getCategoryColor(index)} h-3 rounded-full transition-all duration-500`}
+                          style={{ width: `${widthPercent}%` }}
+                        />
+                      </div>
+                      <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                        {cat.transactionCount} transactions
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Top Merchants - Bar Chart */}
+            <ChartContainer title="Top Merchants" height={300}>
+              <BarChartComponent data={barChartData} useCategyColors />
             </ChartContainer>
 
-            {/* Monthly Trend - Line Chart */}
-            <ChartContainer title="Monthly Spending Trend" height={350}>
-              <LineChartComponent
-                data={lineChartData}
-                lines={lineConfig}
-                currency
-              />
-            </ChartContainer>
-          </div>
-
-          {/* Category Breakdown List */}
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
-              Category Breakdown
-            </h3>
-            <div className="space-y-4">
-              {data.byCategory.slice(0, 8).map((cat, index) => {
-                const widthPercent = Math.min(100, Math.max(0, cat.percentage));
-                return (
-                  <div key={cat.category}>
+            {/* Top Merchants List */}
+            <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
+                Top Merchants
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {data.topMerchants.slice(0, 6).map((merchant, index) => (
+                  <div
+                    key={merchant.name}
+                    className="border-2 border-gray-200 dark:border-slate-700 rounded-lg p-4 hover:border-emerald-500 transition-colors"
+                  >
                     <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">
-                          {getCategoryIcon(cat.category)}
-                        </span>
-                        <span className="font-semibold text-gray-900 dark:text-white">
-                          {cat.category}
-                        </span>
+                      <div className="w-10 h-10 bg-emerald-600 rounded-full flex items-center justify-center text-white font-bold text-lg">
+                        #{index + 1}
                       </div>
                       <div className="text-right">
-                        <div className="font-bold text-gray-900 dark:text-white">
-                          {formatCurrency(cat.amount)}
+                        <div className="text-xl font-bold text-gray-900 dark:text-white">
+                          {formatCurrency(merchant.amount)}
                         </div>
-                        <div className="text-sm text-gray-500 dark:text-slate-400">
-                          {cat.percentage.toFixed(1)}%
+                        <div className="text-xs text-gray-500 dark:text-slate-400">
+                          {merchant.transactionCount} transactions
                         </div>
                       </div>
                     </div>
-                    <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3 overflow-hidden">
-                      <div
-                        className={`${getCategoryColor(index)} h-3 rounded-full transition-all duration-500`}
-                        style={{ width: `${widthPercent}%` }}
-                      />
-                    </div>
-                    <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                      {cat.transactionCount} transactions
+                    <div className="font-semibold text-gray-900 dark:text-white truncate">
+                      {merchant.name}
                     </div>
                   </div>
-                );
-              })}
+                ))}
+              </div>
             </div>
-          </div>
+            </>
+          )}
 
-          {/* Top Merchants - Bar Chart */}
-          <ChartContainer title="Top Merchants" height={300}>
-            <BarChartComponent data={barChartData} useCategyColors />
-          </ChartContainer>
-
-          {/* Top Merchants List */}
-          <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
-              Top Merchants
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {data.topMerchants.slice(0, 6).map((merchant, index) => (
-                <div
-                  key={merchant.name}
-                  className="border-2 border-gray-200 dark:border-slate-700 rounded-lg p-4 hover:border-blue-500 dark:hover:border-blue-400 transition-colors"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-500 rounded-full flex items-center justify-center text-white font-bold text-lg">
-                      #{index + 1}
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xl font-bold text-gray-900 dark:text-white">
-                        {formatCurrency(merchant.amount)}
-                      </div>
-                      <div className="text-xs text-gray-500 dark:text-slate-400">
-                        {merchant.transactionCount} transactions
-                      </div>
-                    </div>
-                  </div>
-                  <div className="font-semibold text-gray-900 dark:text-white truncate">
-                    {merchant.name}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Insights */}
-          <div className="bg-gradient-to-br from-blue-50 to-blue-50 dark:from-blue-900/20 dark:to-blue-900/20 rounded-lg shadow p-6">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <span></span>
-              Spending Insights
-            </h3>
-            <div className="space-y-3">
-              {data.insights.map((insight, index) => (
-                <div
-                  key={index}
-                  className="flex items-start gap-3 bg-white dark:bg-slate-800 rounded-lg p-4"
-                >
-                  <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0">
-                    {index + 1}
-                  </div>
-                  <p className="text-gray-700 dark:text-slate-300 flex-1">
-                    {insight}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+          {data.insights.length > 0 && (
+            <section className={CARD}>
+              <h2 className={HEADING}>What stands out</h2>
+              <ul className={LIST}>
+                {data.insights.map((insight) => (
+                  <li key={insight}>{insight}</li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
 
       {/* Forecast Tab Content */}
-      {activeTab === "forecast" && forecastData && (
+      {activeTab === "forecast" && forecastData && hasForecast && (
         <>
-          {/* Forecast Accuracy Banner */}
-          <div
-            className={`rounded-lg shadow p-4 ${forecastData.accuracy.dataQuality === "excellent" ? "bg-green-50" : forecastData.accuracy.dataQuality === "good" ? "bg-blue-50" : forecastData.accuracy.dataQuality === "fair" ? "bg-yellow-50" : "bg-red-50 dark:bg-red-900/20"}`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl"></span>
-                <div>
-                  <h3 className="font-semibold text-gray-900 dark:text-white">
-                    Forecast Accuracy: {forecastData.accuracy.overallScore}%
-                  </h3>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Based on {forecastData.accuracy.historicalMonths} months of
-                    data ({forecastData.accuracy.dataQuality} quality)
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+          <p className="text-gray-700 dark:text-slate-200">
+            An estimate that extends the trend in your last{" "}
+            {forecastData.accuracy.historicalMonths} months. November and
+            December are adjusted upward for holiday spending. Actual months can
+            fall outside the range.
+          </p>
 
           {/* Forecast Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -813,16 +626,9 @@ export default function SpendingAnalysis() {
                 className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-400">
+                  <h2 className="text-sm font-semibold text-gray-600 dark:text-slate-400">
                     {pred.monthLabel}
-                  </h3>
-                  <span className="text-lg">
-                    {pred.trend === "increasing"
-                      ? ""
-                      : pred.trend === "decreasing"
-                        ? ""
-                        : ""}
-                  </span>
+                  </h2>
                 </div>
                 <div className="text-2xl font-bold text-gray-900 dark:text-white mb-1">
                   {formatCurrency(pred.predictedSpending)}
@@ -880,9 +686,9 @@ export default function SpendingAnalysis() {
           {/* Category Forecasts */}
           {forecastData.categoryForecasts.length > 0 && (
             <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
                 Category Forecasts
-              </h3>
+              </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {forecastData.categoryForecasts.slice(0, 6).map((cat) => (
                   <div
@@ -918,81 +724,50 @@ export default function SpendingAnalysis() {
             </div>
           )}
 
-          {/* Forecast Insights */}
           {forecastData.insights.length > 0 && (
-            <div className="bg-gradient-to-br from-blue-50 to-emerald-50 dark:from-blue-900/20 dark:to-emerald-900/20 rounded-lg shadow p-6">
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <span></span>
-                Forecast Insights
-              </h3>
-              <div className="space-y-3">
-                {forecastData.insights.map((insight) => (
-                  <div
-                    key={insight.id}
-                    className={`flex items-start gap-3 rounded-lg p-4 ${insight.impact === "positive" ? "bg-green-50" : insight.impact === "negative" ? "bg-red-50" : "bg-white dark:bg-slate-800"}`}
-                  >
-                    <span className="text-xl">
-                      {insight.impact === "positive"
-                        ? ""
-                        : insight.impact === "negative"
-                          ? ""
-                          : "ℹ️"}
-                    </span>
-                    <div>
-                      <h4 className="font-semibold text-gray-900 dark:text-white">
-                        {insight.title}
-                      </h4>
-                      <p className="text-sm text-gray-600 dark:text-slate-400">
-                        {insight.description}
-                      </p>
-                      {insight.potentialSavings && (
-                        <p className="text-sm text-green-600 dark:text-green-400 mt-1">
-                          Potential savings:{" "}
-                          {formatCurrency(insight.potentialSavings)}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Recommendations */}
-          {forecastData.recommendations.length > 0 && (
-            <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <span></span>
-                Recommendations
-              </h3>
-              <ul className="space-y-2">
-                {forecastData.recommendations.map((rec, index) => (
-                  <li
-                    key={index}
-                    className="flex items-start gap-2 text-gray-700 dark:text-slate-300"
-                  >
-                    <span className="text-blue-500">•</span>
-                    {rec}
-                  </li>
-                ))}
+            <section className={CARD}>
+              <h2 className={HEADING}>What the estimate shows</h2>
+              <ul className={LIST}>
+                {forecastData.insights
+                  // "You're on track to save": a falling estimate is not a saving.
+                  .filter((insight) => !insight.potentialSavings)
+                  .map((insight) => (
+                    <li key={insight.id}>
+                      <strong>{insight.title}.</strong> {insight.description}
+                    </li>
+                  ))}
               </ul>
-            </div>
+            </section>
           )}
         </>
       )}
 
-      {/* Forecast Tab - No Data State */}
-      {activeTab === "forecast" && !forecastData && (
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-12 text-center">
-          <div className="text-4xl mb-4"></div>
-          <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-            Spending Forecast
-          </h3>
-          <p className="text-gray-600 dark:text-slate-400 mb-4">
-            We need more transaction history to generate accurate spending
-            forecasts. Keep tracking your spending and check back soon!
+      {activeTab === "cashflow" && cashFlowFailed && (
+        <LoadError
+          message="Your cash flow could not be loaded."
+          onRetry={() => void fetchCashFlowData()}
+        />
+      )}
+      {activeTab === "cashflow" && !cashFlowFailed && !cashFlowData && (
+        <LoadingPanel label="Loading your cash flow" />
+      )}
+
+      {activeTab === "forecast" && forecastFailed && (
+        <LoadError
+          message="Your forecast could not be loaded."
+          onRetry={() => void fetchForecastData()}
+        />
+      )}
+      {activeTab === "forecast" && !forecastFailed && !forecastData && (
+        <LoadingPanel label="Loading your forecast" />
+      )}
+      {activeTab === "forecast" && forecastData && !hasForecast && (
+        <EmptyPanel title="Not enough history for a forecast yet">
+          <p className="text-gray-600 dark:text-slate-300">
+            A forecast needs at least {MIN_FORECAST_MONTHS} months of
+            transactions. You have {forecastData.accuracy.historicalMonths}.
           </p>
-        </div>
+        </EmptyPanel>
       )}
     </div>
   );

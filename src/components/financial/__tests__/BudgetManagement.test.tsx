@@ -316,6 +316,21 @@ describe("BudgetManagement", () => {
     expect(mockSuccess).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  it("says the account is the reason when the server refuses", async () => {
+    fetchMock.mockResolvedValueOnce(list()).mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      json: async () => ({ success: false, error: "Forbidden" }),
+    });
+    render(<BudgetManagement />);
+    const dialog = within(await openCreate());
+    const amount = dialog.getByLabelText("Budget amount ($)");
+    fireEvent.change(amount, { target: { value: "300" } });
+    fireEvent.submit(amount.closest("form")!);
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Your account does not include this budget feature.",
+    );
+  });
   it("rejects fractional cents before making a request", async () => {
     render(<BudgetManagement />);
     const dialog = within(await openCreate());

@@ -1,411 +1,213 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useAuth } from "@/hooks/useAuth";
+import Link from "next/link";
+import {
+  ACTION_CLASS,
+  EmptyPanel,
+  LoadError,
+  LoadingPanel,
+  formatUsd,
+} from "./LoadStates";
+import { StatTile } from "./AccountRows";
+import { fetchJson, useLoad } from "./useLoad";
 
-interface CashFlowData {
-  monthlyIncome: number;
-  monthlyExpenses: number;
-  netCashFlow: number;
-  savingsRate: number;
-  monthlyTrend: Array<{
-    month: string;
-    income: number;
-    expenses: number;
-    cashFlow: number;
-  }>;
-  projections: Array<{
-    month: string;
-    projected: number;
-  }>;
-  financialHealth: {
-    score: number;
-    status: "excellent" | "good" | "fair" | "poor";
-    insights: string[];
-  };
+interface MonthRow {
+  month: string;
+  income: number;
+  expenses: number;
 }
 
-interface CashFlowDashboardResponse {
+interface CashFlowDashboard {
   monthlyIncome: number;
   monthlyExpenses: number;
   cashFlow: number;
   savingsRate: number;
-  monthlyTrend: Array<{
-    month: string;
-    income: number;
-    expenses: number;
-  }>;
+  monthlyTrend: MonthRow[];
+}
+
+const PROJECTION_MONTHS = 6;
+const HIGH_EXPENSE_SHARE = 0.9;
+const CARD = "bg-white dark:bg-slate-800 rounded-lg shadow p-6";
+const HEADING = "text-xl font-bold text-gray-900 dark:text-white";
+
+async function loadCashFlow(): Promise<CashFlowDashboard> {
+  const body = await fetchJson<{ data: CashFlowDashboard }>(
+    "/api/financial/dashboard",
+  );
+  return body.data;
+}
+
+/** Running total if every coming month matches the recent monthly average. */
+function projectSteadyMonths(monthlyCashFlow: number) {
+  return Array.from({ length: PROJECTION_MONTHS }, (_, index) => {
+    // Day 1, so adding months from the 31st never skips a short month.
+    const today = new Date();
+    const date = new Date(today.getFullYear(), today.getMonth() + index + 1, 1);
+    return {
+      month: date.toLocaleDateString("en-US", {
+        month: "short",
+        year: "numeric",
+      }),
+      total: monthlyCashFlow * (index + 1),
+    };
+  });
+}
+
+function describeCashFlow(data: CashFlowDashboard): string[] {
+  const notes: string[] = [];
+  if (data.cashFlow < 0) {
+    notes.push(
+      `You spend ${formatUsd(Math.abs(data.cashFlow))} a month more than comes in, on average.`,
+    );
+  } else if (data.monthlyExpenses > data.monthlyIncome * HIGH_EXPENSE_SHARE) {
+    notes.push("Spending takes up more than 90% of what comes in each month.");
+  }
+  if (data.cashFlow > 0) {
+    notes.push(
+      `About ${formatUsd(data.cashFlow)} a month is left after spending.`,
+    );
+  }
+  return notes;
+}
+
+function MonthBar({ income, expenses }: MonthRow) {
+  const total = income + expenses;
+  const incomeShare = total > 0 ? (income / total) * 100 : 0;
+  return (
+    <div
+      className="flex gap-1 h-8 bg-gray-100 dark:bg-slate-700 rounded overflow-hidden"
+      aria-hidden="true"
+    >
+      {total > 0 && (
+        <>
+          <div className="bg-green-500" style={{ width: `${incomeShare}%` }} />
+          <div
+            className="bg-red-500"
+            style={{ width: `${100 - incomeShare}%` }}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+function MonthlyTrend({ months }: { months: MonthRow[] }) {
+  return (
+    <section className={CARD}>
+      <h2 className={`${HEADING} mb-6`}>Money in and out by month</h2>
+      <ul className="space-y-4">
+        {months.map((row) => (
+          <li key={row.month}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-gray-900 dark:text-white">
+              <span className="font-semibold">{row.month}</span>
+              <span className="text-sm">
+                In {formatUsd(row.income)}, out {formatUsd(row.expenses)}, net{" "}
+                <strong>{formatUsd(row.income - row.expenses)}</strong>
+              </span>
+            </div>
+            <MonthBar {...row} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function SteadyProjection({ cashFlow }: { cashFlow: number }) {
+  return (
+    <section className={CARD}>
+      <h2 className={HEADING}>If the next six months match your average</h2>
+      <p className="mt-1 mb-6 text-sm text-gray-600 dark:text-slate-300">
+        Adds up {formatUsd(cashFlow)} for each month. This is arithmetic, not a
+        forecast: it does not know about bills or income that will change.
+      </p>
+      <ul className="space-y-3">
+        {projectSteadyMonths(cashFlow).map((row) => (
+          <li
+            key={row.month}
+            className="flex justify-between text-gray-900 dark:text-white"
+          >
+            <span>{row.month}</span>
+            <span className="font-semibold">{formatUsd(row.total)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 export default function CashFlowAnalysis() {
-  const { user, loading: authLoading } = useAuth();
-  const [data, setData] = useState<CashFlowData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, failed, reload } = useLoad(loadCashFlow);
 
-  const fetchCashFlowData = useCallback(async () => {
-    if (!user) return;
-
-    try {
-      setLoading(true);
-
-      const response = await fetch(`/api/financial/dashboard`);
-      if (!response.ok) throw new Error("Failed to fetch data");
-
-      const result = await response.json();
-      const dashboard = result.data as CashFlowDashboardResponse;
-
-      // Calculate projections (simple linear projection)
-      const avgCashFlow = dashboard.cashFlow;
-      const projections = [];
-      for (let i = 1; i <= 6; i++) {
-        const date = new Date();
-        date.setMonth(date.getMonth() + i);
-        projections.push({
-          month: date.toLocaleDateString("en-US", {
-            month: "short",
-            year: "numeric",
-          }),
-          projected: avgCashFlow * i,
-        });
-      }
-
-      // Calculate financial health score
-      const savingsRate = dashboard.savingsRate;
-      let score = 0;
-      let status: "excellent" | "good" | "fair" | "poor" = "poor";
-      const insights: string[] = [];
-
-      if (savingsRate >= 20) {
-        score = 90 + Math.min(savingsRate - 20, 10);
-        status = "excellent";
-        insights.push(
-          "Excellent savings rate! You're building wealth effectively.",
-        );
-      } else if (savingsRate >= 10) {
-        score = 70 + (savingsRate - 10);
-        status = "good";
-        insights.push(
-          "Good savings rate. Consider increasing to 20% for optimal wealth building.",
-        );
-      } else if (savingsRate >= 5) {
-        score = 50 + (savingsRate - 5) * 4;
-        status = "fair";
-        insights.push(
-          "Fair savings rate. Try to increase your savings to at least 10%.",
-        );
-      } else {
-        score = Math.max(savingsRate * 10, 20);
-        status = "poor";
-        insights.push(
-          "Low savings rate. Focus on reducing expenses and increasing income.",
-        );
-      }
-
-      if (dashboard.cashFlow < 0) {
-        insights.push(
-          "Negative cash flow detected. Review your expenses immediately.",
-        );
-      }
-
-      if (dashboard.monthlyExpenses > dashboard.monthlyIncome * 0.9) {
-        insights.push(
-          "Your expenses are high relative to income. Look for areas to cut back.",
-        );
-      }
-
-      setData({
-        monthlyIncome: dashboard.monthlyIncome,
-        monthlyExpenses: dashboard.monthlyExpenses,
-        netCashFlow: dashboard.cashFlow,
-        savingsRate: dashboard.savingsRate,
-        monthlyTrend: dashboard.monthlyTrend.map((m) => ({
-          month: m.month,
-          income: m.income,
-          expenses: m.expenses,
-          cashFlow: m.income - m.expenses,
-        })),
-        projections,
-        financialHealth: {
-          score,
-          status,
-          insights,
-        },
-      });
-
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load cash flow data",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (!authLoading && user) {
-      void fetchCashFlowData();
-    }
-  }, [authLoading, user, fetchCashFlowData]);
-
-  const formatCurrency = (amount: number): string => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const getHealthBgColor = (status: string): string => {
-    switch (status) {
-      case "excellent":
-        return "from-green-500 to-green-600";
-      case "good":
-        return "from-blue-500 to-blue-600";
-      case "fair":
-        return "from-yellow-500 to-yellow-600";
-      case "poor":
-        return "from-red-500 to-red-600";
-      default:
-        return "from-gray-500 to-gray-600";
-    }
-  };
-
-  if (loading) {
+  if (loading) return <LoadingPanel label="Loading your cash flow" />;
+  if (failed || !data) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
-            >
-              <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2 mb-4"></div>
-              <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-3/4"></div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <LoadError
+        message="Your cash flow could not be loaded."
+        onRetry={() => void reload()}
+      />
     );
   }
 
-  if (error) {
+  if (data.monthlyIncome === 0 && data.monthlyExpenses === 0) {
     return (
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-            Error Loading Data
-          </h3>
-          <p className="text-gray-600 dark:text-slate-300 mb-4">{error}</p>
-          <button
-            type="button"
-            onClick={fetchCashFlowData}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
+      <EmptyPanel title="No income or spending recorded yet">
+        <p className="text-gray-600 dark:text-slate-300 mb-4">
+          Connect an account and your monthly cash flow will appear here.
+        </p>
+        <Link href="/financial/accounts" className={ACTION_CLASS}>
+          Connect an account
+        </Link>
+      </EmptyPanel>
     );
   }
 
-  if (!data) return null;
+  const notes = describeCashFlow(data);
 
   return (
     <div className="space-y-6">
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Monthly Income
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-green-600">
-            {formatCurrency(data.monthlyIncome)}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Average per month
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Monthly Expenses
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-red-600">
-            {formatCurrency(data.monthlyExpenses)}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Average per month
-          </div>
-        </div>
-
-        <div className={`bg-white dark:bg-slate-800 rounded-lg shadow p-6`}>
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Net Cash Flow
-            </h3>
-            <span className="text-2xl">{data.netCashFlow >= 0 ? "" : ""}</span>
-          </div>
-          <div
-            className={`text-3xl font-bold ${data.netCashFlow >= 0 ? "text-green-600" : "text-red-600"}`}
-          >
-            {formatCurrency(data.netCashFlow)}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Per month
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Savings Rate
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div
-            className={`text-3xl font-bold ${data.savingsRate >= 20 ? "text-green-600" : data.savingsRate >= 10 ? "text-blue-600" : "text-orange-600"}`}
-          >
-            {data.savingsRate.toFixed(1)}%
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Of income
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <StatTile
+          label="Monthly Income"
+          value={formatUsd(data.monthlyIncome)}
+          note="Average per month"
+        />
+        <StatTile
+          label="Monthly Expenses"
+          value={formatUsd(data.monthlyExpenses)}
+          note="Average per month"
+        />
+        <StatTile
+          label="Net Cash Flow"
+          value={formatUsd(data.cashFlow)}
+          note="Average per month"
+        />
+        <StatTile
+          label="Savings Rate"
+          value={
+            data.monthlyIncome > 0
+              ? `${data.savingsRate.toFixed(1)}%`
+              : "Needs income"
+          }
+          note="Share of income left after spending"
+        />
       </div>
 
-      {/* Financial Health Score */}
-      <div
-        className={`bg-gradient-to-br ${getHealthBgColor(data.financialHealth.status)} rounded-lg shadow p-8 text-white`}
-      >
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h3 className="text-2xl font-bold mb-2">Financial Health Score</h3>
-            <p className="text-lg opacity-90 capitalize">
-              {data.financialHealth.status}
-            </p>
-          </div>
-          <div className="text-6xl font-bold">{data.financialHealth.score}</div>
-        </div>
-        <div className="w-full bg-white dark:bg-slate-800 bg-opacity-30 rounded-full h-4">
-          <div
-            className="bg-white dark:bg-slate-800 h-4 rounded-full transition-all duration-500"
-            style={{ width: `${data.financialHealth.score}%` }}
-          ></div>
-        </div>
-      </div>
+      {data.monthlyTrend.length > 0 && (
+        <MonthlyTrend months={data.monthlyTrend} />
+      )}
+      <SteadyProjection cashFlow={data.cashFlow} />
 
-      {/* Monthly Trend */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
-          Monthly Cash Flow Trend
-        </h3>
-        <div className="space-y-4">
-          {data.monthlyTrend.map((month) => (
-            <div key={month.month}>
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-semibold text-gray-900 dark:text-white">
-                  {month.month}
-                </span>
-                <div className="flex items-center gap-4">
-                  <span className="text-sm text-green-600">
-                    +{formatCurrency(month.income)}
-                  </span>
-                  <span className="text-sm text-red-600">
-                    -{formatCurrency(month.expenses)}
-                  </span>
-                  <span
-                    className={`font-bold ${month.cashFlow >= 0 ? "text-green-600" : "text-red-600"}`}
-                  >
-                    {formatCurrency(month.cashFlow)}
-                  </span>
-                </div>
-              </div>
-              <div className="flex gap-1 h-8">
-                <div
-                  className="bg-green-500 rounded-l"
-                  style={{
-                    width: `${(month.income / (month.income + month.expenses)) * 100}%`,
-                  }}
-                ></div>
-                <div
-                  className="bg-red-500 rounded-r"
-                  style={{
-                    width: `${(month.expenses / (month.income + month.expenses)) * 100}%`,
-                  }}
-                ></div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Projections */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
-          6-Month Cash Flow Projection
-        </h3>
-        <div className="space-y-3">
-          {data.projections.map((proj, index) => {
-            const maxAmount = Math.max(
-              ...data.projections.map((p) => Math.abs(p.projected)),
-            );
-            const percentage = (Math.abs(proj.projected) / maxAmount) * 100;
-
-            return (
-              <div key={index}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-semibold text-gray-900 dark:text-white">
-                    {proj.month}
-                  </span>
-                  <span
-                    className={`font-bold ${proj.projected >= 0 ? "text-green-600" : "text-red-600"}`}
-                  >
-                    {formatCurrency(proj.projected)}
-                  </span>
-                </div>
-                <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3">
-                  <div
-                    className={`${proj.projected >= 0 ? "bg-green-500" : "bg-red-500"} h-3 rounded-full transition-all duration-500`}
-                    style={{ width: `${percentage}%` }}
-                  ></div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Insights */}
-      <div className="bg-gradient-to-br from-blue-50 to-blue-50 rounded-lg shadow p-6">
-        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-          <span></span>
-          Financial Insights
-        </h3>
-        <div className="space-y-3">
-          {data.financialHealth.insights.map((insight, index) => (
-            <div
-              key={index}
-              className="flex items-start gap-3 bg-white dark:bg-slate-800 rounded-lg p-4"
-            >
-              <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0">
-                {index + 1}
-              </div>
-              <p className="text-gray-700 dark:text-slate-200 flex-1">
-                {insight}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
+      {notes.length > 0 && (
+        <section className={CARD}>
+          <h2 className={`${HEADING} mb-4`}>What this shows</h2>
+          <ul className="space-y-2 text-gray-700 dark:text-slate-200">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

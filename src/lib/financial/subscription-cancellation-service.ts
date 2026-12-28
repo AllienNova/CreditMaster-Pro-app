@@ -37,7 +37,8 @@ export interface Subscription {
   frequency: "weekly" | "monthly" | "quarterly" | "yearly";
   category: string;
   status: SubscriptionStatus;
-  nextBillingDate: Date;
+  /** Null when no date is on record. */
+  nextBillingDate: Date | null;
   detectedFromBillId?: string;
   logoUrl?: string;
   annualCost: number;
@@ -97,8 +98,6 @@ export interface SubscriptionStats {
   activeCount: number;
   pendingCancellationCount: number;
   cancelledCount: number;
-  potentialMonthlySavings: number;
-  potentialAnnualSavings: number;
   categoryBreakdown: {
     category: string;
     count: number;
@@ -341,9 +340,6 @@ class SubscriptionCancellationService {
       activeCount: activeSubscriptions.length,
       pendingCancellationCount: pendingCancellation.length,
       cancelledCount: cancelled.length,
-      potentialMonthlySavings: Math.round(totalMonthlySpend * 0.3 * 100) / 100, // Estimate 30% can be saved
-      potentialAnnualSavings:
-        Math.round(totalMonthlySpend * 0.3 * 12 * 100) / 100,
       categoryBreakdown,
     };
   }
@@ -645,7 +641,9 @@ class SubscriptionCancellationService {
       frequency: row.frequency as Subscription["frequency"],
       category: row.category as string,
       status: row.status as SubscriptionStatus,
-      nextBillingDate: new Date(row.next_billing_date as string),
+      nextBillingDate: row.next_billing_date
+        ? new Date(row.next_billing_date as string)
+        : null,
       detectedFromBillId: row.detected_from_bill_id as string | undefined,
       logoUrl: row.logo_url as string | undefined,
       annualCost: row.annual_cost as number,

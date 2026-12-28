@@ -11,6 +11,12 @@ import { z } from "zod";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 import { goalTracker } from "@/lib/financial/goal-tracker";
+import {
+  GOAL_PRIORITIES,
+  goalPriorityFromRow,
+  goalPriorityToNumber,
+  goalTypeFromRow,
+} from "@/lib/financial/goal-columns";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 const supabase = getServiceRoleClient();
@@ -27,7 +33,7 @@ const updateGoalSchema = z.object({
       return targetDate > new Date();
     }, "Target date must be in the future")
     .optional(),
-  priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+  priority: z.enum(GOAL_PRIORITIES).optional(),
   description: z.string().max(1000).optional(),
   status: z.enum(["active", "completed", "paused", "cancelled"]).optional(),
 });
@@ -85,14 +91,15 @@ export const GET = withPermission(
       success: true,
       data: {
         id: goal.id,
-        type: goal.type,
+        type: goalTypeFromRow(goal),
         name: goal.name,
         description: goal.description,
         targetAmount: goal.target_amount,
         currentAmount: goal.current_amount,
         targetDate: goal.target_date,
         status: goal.status,
-        priority: goal.priority,
+        priority: goalPriorityFromRow(goal.priority),
+        monthlyContribution: goal.metadata?.monthly_contribution || null,
         createdAt: goal.created_at,
         updatedAt: goal.updated_at,
         progress: progress
@@ -202,7 +209,8 @@ export const PATCH = withPermission(
       updateData.current_amount = updates.currentAmount;
     if (updates.targetDate !== undefined)
       updateData.target_date = updates.targetDate;
-    if (updates.priority !== undefined) updateData.priority = updates.priority;
+    if (updates.priority !== undefined)
+      updateData.priority = goalPriorityToNumber(updates.priority);
     if (updates.description !== undefined)
       updateData.description = updates.description;
     if (updates.status !== undefined) updateData.status = updates.status;
@@ -236,14 +244,14 @@ export const PATCH = withPermission(
       success: true,
       data: {
         id: updatedGoal.id,
-        type: updatedGoal.type,
+        type: goalTypeFromRow(updatedGoal),
         name: updatedGoal.name,
         description: updatedGoal.description,
         targetAmount: updatedGoal.target_amount,
         currentAmount: updatedGoal.current_amount,
         targetDate: updatedGoal.target_date,
         status: updatedGoal.status,
-        priority: updatedGoal.priority,
+        priority: goalPriorityFromRow(updatedGoal.priority),
         createdAt: updatedGoal.created_at,
         updatedAt: updatedGoal.updated_at,
         progress: progress
@@ -281,7 +289,7 @@ export const PATCH = withPermission(
 
 /**
  * DELETE /api/financial/goals/[id]
- * Delete goal (soft delete by setting status to 'cancelled')
+ * Delete goal permanently
  */
 export const DELETE = withPermission(
   // Gating deletion on the PREMIUM create permission meant a user who created
@@ -312,7 +320,6 @@ export const DELETE = withPermission(
       );
     }
 
-    // Soft delete using goal tracker
     await goalTracker.deleteGoal(userId, goalId);
 
     return NextResponse.json({

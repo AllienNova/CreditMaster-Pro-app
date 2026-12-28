@@ -54,7 +54,6 @@ export { vitalityScoreService } from "./vitality-score-service";
 
 // Health Score Calculator
 export { HealthScoreCalculator } from "./health-score-calculator";
-export { HealthScoreCalculatorV2 } from "./health-score-calculator-v2";
 
 // Financial Aggregation
 export { FinancialAggregationService } from "./financial-aggregation-service";

@@ -221,16 +221,16 @@ describe("SubscriptionCancellationWizard", () => {
       expect(screen.getByText("$191.88")).toBeInTheDocument();
     });
 
-    it("renders cancellation difficulty badge when info available", async () => {
+    it("lists ways to cancel without a made-up difficulty or duration", async () => {
       await act(async () => { renderWizard(); });
-      // badge renders as "easy to cancel" after async fetch resolves
-      await waitFor(() => expect(screen.getByText(/easy to cancel/i)).toBeInTheDocument());
+      expect(await screen.findByText("website")).toBeInTheDocument();
+      expect(screen.queryByText(/easy to cancel/i)).not.toBeInTheDocument();
+      expect(screen.queryByText("2 minutes")).not.toBeInTheDocument();
     });
 
-    it("renders average time from cancellation info", async () => {
-      await act(async () => { renderWizard(); });
-      // "2 minutes" is rendered inside a <strong> element after async fetch
-      await waitFor(() => expect(screen.getByText("2 minutes")).toBeInTheDocument());
+    it("works out a missing annual cost from the billing frequency", () => {
+      renderWizard({ frequency: "yearly", amount: 139, annualCost: undefined });
+      expect(screen.getAllByText("$139.00")).toHaveLength(2);
     });
 
     it("renders warning about savings", () => {
@@ -252,6 +252,13 @@ describe("SubscriptionCancellationWizard", () => {
       clickContinue();
       expect(screen.getByText("Free tier")).toBeInTheDocument();
       expect(screen.getByText("Library streaming")).toBeInTheDocument();
+    });
+
+    it("does not offer streaming alternatives for an unknown category", () => {
+      renderWizard({ category: "insurance" });
+      clickContinue();
+      expect(screen.getByText("Lower plan")).toBeInTheDocument();
+      expect(screen.queryByText("Library streaming")).not.toBeInTheDocument();
     });
   });
 

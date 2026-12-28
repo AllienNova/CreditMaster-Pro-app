@@ -39,7 +39,6 @@ describe("VitalityScoreWidget", () => {
     grade: "B" as const,
     trend: "improving" as const,
     trendPercentage: 5,
-    percentile: 75,
   };
 
   it("renders without crashing", () => {
@@ -61,13 +60,6 @@ describe("VitalityScoreWidget", () => {
     render(<VitalityScoreWidget {...defaultProps} />);
     expect(
       screen.getByText("Financial Vitality Score"),
-    ).toBeInTheDocument();
-  });
-
-  it("displays percentile text", () => {
-    render(<VitalityScoreWidget {...defaultProps} />);
-    expect(
-      screen.getByText("You're doing better than 75% of users"),
     ).toBeInTheDocument();
   });
 
@@ -103,9 +95,9 @@ describe("VitalityScoreWidget", () => {
     expect(screen.queryByText("82")).not.toBeInTheDocument();
   });
 
-  it("renders View full breakdown link", () => {
+  it("renders View your score link", () => {
     render(<VitalityScoreWidget {...defaultProps} />);
-    const link = screen.getByText(/View full breakdown/);
+    const link = screen.getByText(/View your score/);
     expect(link.closest("a")).toHaveAttribute(
       "href",
       "/dashboard/vitality",

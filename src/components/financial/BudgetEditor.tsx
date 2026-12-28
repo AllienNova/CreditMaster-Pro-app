@@ -158,7 +158,10 @@ export default function BudgetEditor({
 
             <div className="flex items-center gap-4">
               <div className="flex-1">
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+                <label
+                  htmlFor={`budget-amount-${category.category}`}
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+                >
                   Budget Amount
                 </label>
                 <div className="relative">
@@ -166,6 +169,7 @@ export default function BudgetEditor({
                     $
                   </span>
                   <input
+                    id={`budget-amount-${category.category}`}
                     type="number"
                     value={category.budgeted}
                     onChange={(e) =>

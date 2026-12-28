@@ -1,217 +1,75 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import ActionPlanManager from "../ActionPlanManager";
 
-const mockUser = { id: "user-1", email: "test@test.com" };
+const mockUser = { id: "user-1" };
 jest.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ user: mockUser }),
 }));
 
-const mockError = jest.fn();
-const mockSuccess = jest.fn();
-const mockToast = { error: mockError, success: mockSuccess };
-jest.mock("@/components/ui/Toast", () => ({
-  useToast: () => mockToast,
-}));
-
-jest.mock("@/components/ui", () => ({
-  Modal: ({
-    isOpen,
-    onClose,
-    title,
-    children,
-  }: {
-    isOpen: boolean;
-    onClose: () => void;
-    title: string;
-    children: React.ReactNode;
-  }) =>
-    isOpen ? (
-      <div data-testid="modal">
-        <div data-testid="modal-title">{title}</div>
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-}));
-
-const mockRecommendations = {
-  recommendations: [
-    {
-      id: "plan-1",
-      title: "Build Emergency Fund",
-      description: "Save 3 months of expenses",
-      priority: "high",
-      category: "savings",
-      impact: "High",
-      timeframe: "3 months",
-      steps: ["Open savings account", "Set up auto-transfer"],
-    },
-    {
-      id: "plan-2",
-      title: "Pay Off Credit Card",
-      description: "Eliminate high-interest debt",
-      priority: "critical",
-      category: "debt",
-      impact: "Very High",
-      timeframe: "6 months",
-      steps: ["List all debts", "Create payment plan"],
-    },
+const plan = {
+  id: "p1",
+  title: "Pay down the card",
+  description: "The card has your highest rate.",
+  rationale: "Interest adds up fastest there.",
+  priority: "high",
+  timeframe: "short_term",
+  actionSteps: [
+    { id: "b", order: 2, title: "Set a payment", description: "" },
+    { id: "a", order: 1, title: "Check the balance", description: "On the app" },
   ],
 };
 
+const respondWith = (...responses: unknown[]) => {
+  const fetchMock = jest.fn();
+  responses.forEach((response) => fetchMock.mockResolvedValueOnce(response));
+  global.fetch = fetchMock as unknown as typeof fetch;
+};
+const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+
 describe("ActionPlanManager", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("renders loading skeleton initially", () => {
-    global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
-
+  it("lists each recommendation with its steps in order", async () => {
+    respondWith(ok({ recommendations: [plan] }));
     render(<ActionPlanManager />);
-    expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
-  });
-
-  it("displays action plans after loading", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockRecommendations),
-      }),
-    ) as jest.Mock;
-
-    render(<ActionPlanManager />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Build Emergency Fund"),
-      ).toBeInTheDocument();
-    });
-
     expect(
-      screen.getByText("Pay Off Credit Card"),
+      await screen.findByRole("heading", { name: "Pay down the card" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("High priority, Short term")).toBeInTheDocument();
+    const first = screen.getByText("Check the balance");
+    const second = screen.getByText("Set a payment");
+    expect(
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
-  it("displays filter tabs with correct counts", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockRecommendations),
-      }),
-    ) as jest.Mock;
-
+  it("does not offer progress it cannot save", async () => {
+    respondWith(ok({ recommendations: [plan] }));
     render(<ActionPlanManager />);
-
-    await waitFor(() => {
-      expect(screen.getByText("All Plans (2)")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("Active (2)")).toBeInTheDocument();
-    expect(screen.getByText("Completed (0)")).toBeInTheDocument();
+    await screen.findByText("Pay down the card");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByText(/completed/i)).not.toBeInTheDocument();
   });
 
-  it("shows empty state for completed filter", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockRecommendations),
-      }),
-    ) as jest.Mock;
-
+  it("shows a next action when there are no steps", async () => {
+    respondWith(ok({ recommendations: [] }));
     render(<ActionPlanManager />);
-
-    await waitFor(() => {
-      expect(screen.getByText("All Plans (2)")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Completed (0)"));
-
-    expect(screen.getByText("No action plans")).toBeInTheDocument();
-    expect(screen.getByText("No completed plans yet")).toBeInTheDocument();
+    expect(await screen.findByText("No steps yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Link an account" })).toBeInTheDocument();
   });
 
-  it("opens plan detail modal on click", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockRecommendations),
-      }),
-    ) as jest.Mock;
-
+  it("shows an error and retries", async () => {
+    respondWith(
+      { ok: false, status: 500, json: async () => ({}) },
+      ok({ recommendations: [plan] }),
+    );
     render(<ActionPlanManager />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Build Emergency Fund"),
-      ).toBeInTheDocument();
-    });
-
-    // Click on the plan card
-    fireEvent.click(screen.getByText("Build Emergency Fund"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("modal")).toBeInTheDocument();
-    });
-
-    // Steps are rendered as "{idx + 1}. {step.description}" in the same span
-    expect(screen.getByText("1. Open savings account")).toBeInTheDocument();
-    expect(screen.getByText("2. Set up auto-transfer")).toBeInTheDocument();
-  });
-
-  it("shows empty state when no recommendations returned", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ recommendations: [] }),
-      }),
-    ) as jest.Mock;
-
-    render(<ActionPlanManager />);
-
-    await waitFor(() => {
-      expect(screen.getByText("No action plans")).toBeInTheDocument();
-    });
-  });
-
-  it("shows error toast when fetch fails", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
-    render(<ActionPlanManager />);
-
-    await waitFor(() => {
-      expect(mockError).toHaveBeenCalledWith(
-        "Failed to load action plans",
-        "Please try again later",
-      );
-    });
-  });
-
-  it("switches between all/active/completed filters", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockRecommendations),
-      }),
-    ) as jest.Mock;
-
-    render(<ActionPlanManager />);
-
-    await waitFor(() => {
-      expect(screen.getByText("All Plans (2)")).toBeInTheDocument();
-    });
-
-    // Default filter is "active" - both plans show since none are completed
-    expect(screen.getByText("Build Emergency Fund")).toBeInTheDocument();
-    expect(screen.getByText("Pay Off Credit Card")).toBeInTheDocument();
-
-    // Switch to "completed" - no plans should show
-    fireEvent.click(screen.getByText("Completed (0)"));
-    expect(screen.getByText("No action plans")).toBeInTheDocument();
-
-    // Switch to "all" - both plans should show again
-    fireEvent.click(screen.getByText("All Plans (2)"));
-    expect(screen.getByText("Build Emergency Fund")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your action plan could not be loaded.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Pay down the card")).toBeInTheDocument();
   });
 });

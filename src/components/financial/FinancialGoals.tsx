@@ -5,13 +5,8 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { EmptyState } from "@/components/ui/EmptyState";
 import AIGoalsOptimizer from "./AIGoalsOptimizer";
-import GoalInvestmentDashboard, {
-  type GoalSummary,
-  type GoalProjectionData,
-  type AllocationSummary,
-  type GoalStatus as InvestmentGoalStatus,
-  type GoalType as InvestmentGoalType,
-} from "@/components/goals/GoalInvestmentDashboard";
+import { StatTile } from "./AccountRows";
+import { ACTION_CLASS, LoadError, LoadingPanel } from "./LoadStates";
 
 interface FinancialGoal {
   id: string;
@@ -25,15 +20,13 @@ interface FinancialGoal {
 }
 
 export default function FinancialGoals() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [goals, setGoals] = useState<FinancialGoal[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showInvestmentView, setShowInvestmentView] = useState(false);
-  const [selectedGoalId, setSelectedGoalId] = useState<string | undefined>();
-  const [investmentProjection, setInvestmentProjection] = useState<GoalProjectionData | undefined>();
-  const [investmentAllocations, setInvestmentAllocations] = useState<AllocationSummary[] | undefined>();
+  const [createError, setCreateError] = useState<string | null>(null);
   const [newGoal, setNewGoal] = useState({
     type: "savings" as FinancialGoal["type"],
     name: "",
@@ -43,7 +36,7 @@ export default function FinancialGoals() {
   });
 
   const fetchGoals = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
 
     try {
       setLoading(true);
@@ -53,76 +46,28 @@ export default function FinancialGoals() {
 
       const data = await response.json();
       setGoals(data.data);
-      setError(null);
+      setFailed(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load goals");
+      console.error("Failed to load goals:", err);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [user]);
-
-  const fetchGoalInvestmentData = useCallback(async (goalId: string) => {
-    try {
-      const response = await fetch(`/api/financial/goals/${goalId}/investment`);
-      if (!response.ok) return;
-      const data = await response.json();
-      if (!data.success) return;
-
-      const inv = data.data;
-      setInvestmentProjection({
-        goalId,
-        currentAmount: inv.currentAmount,
-        targetAmount: inv.targetAmount,
-        projectedAmount: inv.projection.projectedAmount,
-        scenarios: inv.projection.scenarios,
-        monthlyDataPoints: inv.projection.monthlyDataPoints,
-        requiredMonthlyContribution: inv.projection.requiredMonthlyContribution,
-        shortfall: inv.projection.shortfall,
-      });
-
-      setInvestmentAllocations(
-        inv.allocation.map((a: { assetClass: string; label: string; percent: number; value: number; color: string }) => ({
-          assetClass: a.assetClass,
-          label: a.label,
-          percent: a.percent,
-          value: a.value,
-          color: a.color,
-        })),
-      );
-    } catch {
-      // Investment data is supplementary; silently ignore fetch failures
-    }
-  }, []);
-
-  const handleSelectGoal = useCallback(
-    (goalId: string) => {
-      setSelectedGoalId(goalId);
-      void fetchGoalInvestmentData(goalId);
-    },
-    [fetchGoalInvestmentData],
-  );
+  }, [userId]);
 
   useEffect(() => {
-    if (!authLoading && user) {
-      void fetchGoals();
-    }
-  }, [authLoading, user, fetchGoals]);
+    void fetchGoals();
+  }, [fetchGoals]);
 
   const handleCreateGoal = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    setCreateError(null);
     try {
-      // Use authenticated user ID from context
-      const userId = user?.id || "";
-      if (!userId) {
-        throw new Error("Authentication required");
-      }
-
       const response = await fetch("/api/financial/goals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId,
           type: newGoal.type,
           name: newGoal.name,
           targetAmount: parseFloat(newGoal.targetAmount),
@@ -133,6 +78,11 @@ export default function FinancialGoals() {
         }),
       });
 
+      // 403 is about the account, so changing the form would not help.
+      if (response.status === 403) {
+        setCreateError("Your account does not include creating goals.");
+        return;
+      }
       if (!response.ok) throw new Error("Failed to create goal");
 
       await fetchGoals();
@@ -145,7 +95,10 @@ export default function FinancialGoals() {
         targetDate: "",
       });
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to create goal");
+      console.error("Failed to create goal:", err);
+      setCreateError(
+        "The goal could not be created. Check the target date is in the future and try again.",
+      );
     }
   };
 
@@ -158,7 +111,7 @@ export default function FinancialGoals() {
   };
 
   const getProgress = (current: number, target: number): number => {
-    return Math.min((current / target) * 100, 100);
+    return target > 0 ? Math.min((current / target) * 100, 100) : 0;
   };
 
   const getDaysRemaining = (targetDate: string | null): number | null => {
@@ -168,17 +121,6 @@ export default function FinancialGoals() {
     const now = new Date();
     const diff = targetTime - now.getTime();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
-  };
-
-  const getGoalIcon = (type: string): string => {
-    const icons: Record<string, string> = {
-      emergency_fund: "",
-      debt_payoff: "",
-      savings: "",
-      investment: "",
-      custom: "",
-    };
-    return icons[type] || "";
   };
 
   const getStatusColor = (status: string): string => {
@@ -194,42 +136,13 @@ export default function FinancialGoals() {
     }
   };
 
-  if (loading) {
+  if (loading) return <LoadingPanel label="Loading your goals" />;
+  if (failed) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
-            >
-              <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2 mb-4"></div>
-              <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-3/4"></div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-            Error Loading Goals
-          </h3>
-          <p className="text-gray-600 dark:text-slate-300 mb-4">{error}</p>
-          <button
-            type="button"
-            onClick={fetchGoals}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
+      <LoadError
+        message="Your goals could not be loaded."
+        onRetry={() => void fetchGoals()}
+      />
     );
   }
 
@@ -240,97 +153,39 @@ export default function FinancialGoals() {
 
   return (
     <div className="space-y-6">
-      {/* AI Goals Optimizer - NEW */}
       <AIGoalsOptimizer />
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Total Goals
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-gray-900 dark:text-white">
-            {goals.length}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            {activeGoals.length} active
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Target Amount
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-gray-900 dark:text-white">
-            {formatCurrency(totalTarget)}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Total target
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Current Progress
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-blue-600">
-            {formatCurrency(totalCurrent)}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            {totalTarget > 0
-              ? `${((totalCurrent / totalTarget) * 100).toFixed(1)}%`
-              : "0%"}{" "}
-            complete
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Completed
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-green-600">
-            {completedGoals.length}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Goals achieved
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <StatTile
+          label="Total Goals"
+          value={String(goals.length)}
+          note={`${activeGoals.length} active`}
+        />
+        <StatTile
+          label="Target Amount"
+          value={formatCurrency(totalTarget)}
+          note="Across all goals"
+        />
+        <StatTile
+          label="Current Progress"
+          value={formatCurrency(totalCurrent)}
+          note={`${getProgress(totalCurrent, totalTarget).toFixed(1)}% of your targets`}
+        />
+        <StatTile
+          label="Completed"
+          value={String(completedGoals.length)}
+          note="Goals reached"
+        />
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex justify-end gap-3">
-        {goals.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowInvestmentView(!showInvestmentView)}
-            className={`px-6 py-3 rounded-lg transition-colors font-semibold ${
-              showInvestmentView
-                ? "bg-purple-600 text-white hover:bg-purple-700"
-                : "border border-purple-300 dark:border-purple-600 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-900/20"
-            }`}
-          >
-            {showInvestmentView ? "Hide Investment View" : "Investment View"}
-          </button>
-        )}
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={() => setShowCreateModal(true)}
           data-testid="create-goal-button"
-          className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold"
+          className={ACTION_CLASS}
         >
-          + Create Goal
+          Create goal
         </button>
       </div>
 
@@ -352,7 +207,10 @@ export default function FinancialGoals() {
           {goals.map((goal) => {
             const progress = getProgress(goal.currentAmount, goal.targetAmount);
             const daysRemaining = getDaysRemaining(goal.targetDate);
-            const remaining = goal.targetAmount - goal.currentAmount;
+            const remaining = Math.max(
+              0,
+              goal.targetAmount - goal.currentAmount,
+            );
 
             return (
               <div
@@ -361,21 +219,20 @@ export default function FinancialGoals() {
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="text-4xl">{getGoalIcon(goal.type)}</div>
                     <div>
                       {/*
                         /financial/coach/goal-detail/[id] existed with nothing
                         linking to it, so a goal could be listed but never
                         opened. The name is the affordance a user reaches for.
                       */}
-                      <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                      <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
                         <Link
                           href={`/financial/coach/goal-detail/${goal.id}`}
                           className="hover:text-emerald-700 hover:underline dark:hover:text-emerald-400"
                         >
                           {goal.name}
                         </Link>
-                      </h3>
+                      </h2>
                       <div className="flex items-center gap-2 mt-1">
                         <span
                           className={`px-2 py-1 rounded text-xs font-semibold capitalize ${getStatusColor(goal.status)}`}
@@ -383,7 +240,7 @@ export default function FinancialGoals() {
                           {goal.status}
                         </span>
                         <span className="text-xs text-gray-500 dark:text-slate-400 capitalize">
-                          {goal.type.replace("_", " ")}
+                          {goal.type.replaceAll("_", " ")}
                         </span>
                       </div>
                     </div>
@@ -402,7 +259,7 @@ export default function FinancialGoals() {
                     </div>
                     <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-4">
                       <div
-                        className="bg-gradient-to-r from-blue-500 to-blue-500 h-4 rounded-full transition-all duration-500"
+                        className="bg-emerald-600 h-4 rounded-full transition-all duration-500"
                         style={{ width: `${progress}%` }}
                       ></div>
                     </div>
@@ -460,73 +317,31 @@ export default function FinancialGoals() {
         </div>
       )}
 
-      {/* Goal Investment Dashboard */}
-      {showInvestmentView && goals.length > 0 && (
-        <GoalInvestmentDashboard
-          goals={goals.map((g): GoalSummary => {
-            const progress = getProgress(g.currentAmount, g.targetAmount);
-            const daysRemaining = getDaysRemaining(g.targetDate);
-            const isOnTrack =
-              daysRemaining !== null && daysRemaining > 0 && progress >= 25;
-            const goalTypeMap: Record<string, InvestmentGoalType> = {
-              emergency_fund: "emergency",
-              debt_payoff: "custom",
-              savings: "custom",
-              investment: "custom",
-              custom: "custom",
-            };
-            const statusMap: Record<string, InvestmentGoalStatus> = {
-              active: isOnTrack ? "on_track" : "behind",
-              completed: "ahead",
-              paused: "at_risk",
-            };
-            return {
-              id: g.id,
-              name: g.name,
-              type: goalTypeMap[g.type] || "custom",
-              color: g.type === "investment" ? "#8B5CF6" : g.type === "savings" ? "#3B82F6" : g.type === "emergency_fund" ? "#22C55E" : g.type === "debt_payoff" ? "#EF4444" : "#6B7280",
-              targetAmount: g.targetAmount,
-              currentAmount: g.currentAmount,
-              targetDate:
-                g.targetDate && daysRemaining !== null
-                  ? new Date(g.targetDate)
-                  : null,
-              percentComplete: progress,
-              status: statusMap[g.status] || "on_track",
-              monthlyContribution: 0,
-              projectedAmount: g.currentAmount,
-              isOnTrack,
-            };
-          })}
-          totalInvested={totalCurrent}
-          totalProjected={totalCurrent}
-          projectionData={investmentProjection}
-          allocations={investmentAllocations}
-          selectedGoalId={selectedGoalId}
-          onSelectGoal={handleSelectGoal}
-          onAddGoal={() => setShowCreateModal(true)}
-          onEditGoal={() => {}}
-          onViewDetails={(goalId) => handleSelectGoal(goalId)}
-        />
-      )}
-
       {/* Create Goal Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div
-            className="bg-white dark:bg-slate-800 rounded-lg max-w-md w-full p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-goal-title"
+            className="bg-white dark:bg-slate-800 rounded-lg max-w-md w-full max-h-full overflow-y-auto p-6"
             data-testid="goal-modal"
           >
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
+            <h2
+              id="create-goal-title"
+              className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
               Create Financial Goal
             </h2>
 
             <form onSubmit={handleCreateGoal} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+                <label
+                  htmlFor="goal-type"
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
                   Goal Type
                 </label>
                 <select
+                  id="goal-type"
                   value={newGoal.type}
                   onChange={(e) =>
                     setNewGoal({
@@ -534,7 +349,7 @@ export default function FinancialGoals() {
                       type: e.target.value as FinancialGoal["type"],
                     })
                   }
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                 >
                   <option value="emergency_fund">Emergency Fund</option>
                   <option value="debt_payoff">Debt Payoff</option>
@@ -545,10 +360,13 @@ export default function FinancialGoals() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+                <label
+                  htmlFor="goal-name"
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
                   Goal Name
                 </label>
                 <input
+                  id="goal-name"
                   type="text"
                   value={newGoal.name}
                   onChange={(e) =>
@@ -558,15 +376,18 @@ export default function FinancialGoals() {
                   data-testid="goal-name-input"
                   required
                   placeholder="e.g., Save for vacation"
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+                <label
+                  htmlFor="goal-target-amount"
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
                   Target Amount
                 </label>
                 <input
+                  id="goal-target-amount"
                   type="number"
                   value={newGoal.targetAmount}
                   onChange={(e) =>
@@ -578,15 +399,18 @@ export default function FinancialGoals() {
                   min="0"
                   step="0.01"
                   placeholder="0.00"
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+                <label
+                  htmlFor="goal-current-amount"
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
                   Current Amount
                 </label>
                 <input
+                  id="goal-current-amount"
                   type="number"
                   value={newGoal.currentAmount}
                   onChange={(e) =>
@@ -597,15 +421,18 @@ export default function FinancialGoals() {
                   min="0"
                   step="0.01"
                   placeholder="0.00"
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+                <label
+                  htmlFor="goal-target-date"
+                  className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
                   Target Date
                 </label>
                 <input
+                  id="goal-target-date"
                   type="date"
                   value={newGoal.targetDate}
                   onChange={(e) =>
@@ -614,22 +441,28 @@ export default function FinancialGoals() {
                   name="targetDate"
                   data-testid="goal-target-date-input"
                   required
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                 />
               </div>
+
+              {createError && (
+                <p role="alert" className="text-red-700 dark:text-red-300">
+                  {createError}
+                </p>
+              )}
 
               <div className="flex gap-3 pt-4">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="flex-1 px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
+                  className="flex-1 px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   data-testid="save-goal-button"
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
                 >
                   Create Goal
                 </button>

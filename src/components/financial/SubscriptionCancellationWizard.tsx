@@ -15,7 +15,6 @@ import {
   Mail,
   Lightbulb,
   TrendingDown,
-  Clock,
   Shield,
 } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -35,7 +34,7 @@ interface Subscription {
   frequency: "weekly" | "monthly" | "quarterly" | "yearly";
   category: string;
   status: SubscriptionStatus;
-  nextBillingDate: Date;
+  nextBillingDate: Date | null;
   detectedFromBillId?: string;
   logoUrl?: string;
   annualCost: number;
@@ -43,6 +42,20 @@ interface Subscription {
   cancelledAt?: Date;
   createdAt: Date;
   updatedAt: Date;
+}
+
+const PAYMENTS_PER_YEAR: Record<Subscription["frequency"], number> = {
+  weekly: 52,
+  monthly: 12,
+  quarterly: 4,
+  yearly: 1,
+};
+
+function annualCostOf(subscription: Subscription): number {
+  return (
+    subscription.annualCost ??
+    subscription.amount * PAYMENTS_PER_YEAR[subscription.frequency]
+  );
 }
 
 type CancellationMethod = "phone" | "email" | "website" | "chat" | "in_app" | "mail";
@@ -54,8 +67,6 @@ interface CancellationInfo {
   email?: string;
   websiteUrl?: string;
   chatUrl?: string;
-  difficulty: "easy" | "medium" | "hard";
-  averageTime: string;
   tips: string[];
   retentionOffers: string[];
 }
@@ -132,7 +143,7 @@ function generateCancellationInstructions(subscription: Subscription, info: Canc
 
   return {
     steps: steps.length > 1 ? steps : [`Contact ${subscription.merchantName} to cancel`, "Request confirmation"],
-    warnings: info.retentionOffers.length > 0 ? ["This service is known for retention offers — stay firm if you want to cancel"] : [],
+    warnings: info.retentionOffers.length > 0 ? ["You may be offered a deal to stay. You can say no."] : [],
     tips: info.tips.length > 0 ? info.tips : ["Save your cancellation confirmation"],
   };
 }
@@ -208,14 +219,19 @@ const ALTERNATIVES: Record<string, { name: string; price: string; note: string }
     { name: "Outdoor exercise", price: "$0/mo", note: "Running, cycling, bodyweight training" },
   ],
   food: [
-    { name: "Cook at home", price: "Groceries only", note: "Meal prepping cuts food costs significantly" },
-    { name: "Grocery delivery", price: "~$5-10/order", note: "Pay per order instead of monthly" },
+    { name: "Cook at home", price: "Groceries only", note: "Plan a few meals at a time" },
+    { name: "Grocery delivery", price: "Per order", note: "Pay per order instead of monthly" },
   ],
   shopping: [
-    { name: "Standard shipping", price: "$0/mo", note: "Free shipping thresholds often work" },
+    { name: "Standard shipping", price: "$0/mo", note: "Some shops ship free above a minimum order" },
     { name: "Local stores", price: "$0/mo", note: "Shop local and skip membership fees" },
   ],
 };
+
+const GENERAL_ALTERNATIVES = [
+  { name: "Lower plan", price: "Varies", note: "Ask whether a cheaper plan covers what you use" },
+  { name: "Pause", price: "Varies", note: "Some services let you pause instead of cancelling" },
+];
 
 const slideVariants = {
   enter: (direction: number) => ({
@@ -270,19 +286,6 @@ function StepDots({ current, total }: { current: Step; total: number }) {
   );
 }
 
-function DifficultyBadge({ difficulty }: { difficulty: CancellationInfo["difficulty"] }) {
-  const map = {
-    easy: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
-    medium: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-    hard: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  };
-  return (
-    <span className={`px-2 py-0.5 rounded text-xs font-semibold capitalize ${map[difficulty]}`}>
-      {difficulty} to cancel
-    </span>
-  );
-}
-
 // ============================================================================
 // Step 1: Review
 // ============================================================================
@@ -318,7 +321,6 @@ function StepReview({ subscription }: { subscription: Subscription }) {
               {subscription.merchantName}
             </p>
           </div>
-          {info && <DifficultyBadge difficulty={info.difficulty} />}
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -331,7 +333,7 @@ function StepReview({ subscription }: { subscription: Subscription }) {
           <div className="rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-3">
             <p className="text-xs text-gray-500 dark:text-slate-400">Annual cost</p>
             <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-              {formatCurrency(subscription.annualCost ?? subscription.amount * 12)}
+              {formatCurrency(annualCostOf(subscription))}
             </p>
           </div>
         </div>
@@ -339,12 +341,6 @@ function StepReview({ subscription }: { subscription: Subscription }) {
 
       {info && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-gray-400" />
-            <span className="text-sm text-gray-600 dark:text-slate-300">
-              Average cancellation time: <strong>{info.averageTime}</strong>
-            </span>
-          </div>
           <div className="flex flex-wrap gap-2">
             {info.cancellationMethods.map((method) => {
               const icons: Record<string, ReactElement> = {
@@ -373,8 +369,8 @@ function StepReview({ subscription }: { subscription: Subscription }) {
           <AlertTriangle className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" />
           <p className="text-sm text-amber-700 dark:text-amber-400">
             Cancelling will save you{" "}
-            <strong>{formatCurrency(subscription.annualCost ?? subscription.amount * 12)}/year</strong>. Your access
-            continues until the end of the current billing period.
+            <strong>{formatCurrency(annualCostOf(subscription))}/year</strong>. Check
+            whether your access continues until the end of the period you have paid for.
           </p>
         </div>
       </div>
@@ -387,7 +383,7 @@ function StepReview({ subscription }: { subscription: Subscription }) {
 // ============================================================================
 
 function StepAlternatives({ subscription }: { subscription: Subscription }) {
-  const alts = ALTERNATIVES[subscription.category] ?? ALTERNATIVES.streaming;
+  const alts = ALTERNATIVES[subscription.category] ?? GENERAL_ALTERNATIVES;
   const formatCurrency = (amount: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
 
@@ -402,7 +398,7 @@ function StepAlternatives({ subscription }: { subscription: Subscription }) {
         </h3>
         <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
           Consider these alternatives to{" "}
-          <strong>{formatCurrency(subscription.annualCost ?? subscription.amount * 12)}/year</strong>
+          <strong>{formatCurrency(annualCostOf(subscription))}/year</strong>
         </p>
       </div>
 
@@ -632,6 +628,7 @@ function StepConfirm({
           <button
             key={option.value}
             type="button"
+            aria-pressed={selectedOutcome === option.value}
             onClick={() => onSelectOutcome(option.value)}
             className={`w-full text-left rounded-xl border-2 p-3.5 transition-all duration-150 ${
               selectedOutcome === option.value
@@ -666,7 +663,7 @@ function StepConfirm({
             You&apos;re saving
           </p>
           <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-            {formatCurrency(subscription.annualCost ?? subscription.amount * 12)}/year
+            {formatCurrency(annualCostOf(subscription))}/year
           </p>
         </motion.div>
       )}

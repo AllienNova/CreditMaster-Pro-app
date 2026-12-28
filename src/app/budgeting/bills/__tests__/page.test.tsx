@@ -11,7 +11,13 @@
 
 import fs from "fs";
 import path from "path";
-import { render, screen, waitFor, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  waitFor,
+  cleanup,
+  fireEvent,
+} from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 const mockGetSession = jest.fn();
@@ -196,5 +202,54 @@ describe("Bill Calendar Page — real /api/financial/bills wiring", () => {
       ).toBeInTheDocument();
     });
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("switches views, and adds a bill through the real form", async () => {
+    const soon = apiBills().map((bill) => ({
+      ...bill,
+      nextDueDate: new Date(Date.now() + 2 * DAY_MS).toISOString(),
+    }));
+    mockFetch.mockImplementation(async () => jsonResponse({ bills: soon }));
+    render(<BillCalendarPage />);
+    await screen.findAllByText("Acme Power Co");
+    expect(screen.getAllByText(/^Due in \d days?$/).length).toBeGreaterThan(0);
+
+    const list = screen.getByRole("button", { name: "List" });
+    fireEvent.click(list);
+    expect(list).toHaveAttribute("aria-pressed", "true");
+    const calendar = screen.getByRole("button", { name: "Calendar" });
+    expect(calendar).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(calendar);
+
+    const open = () =>
+      fireEvent.click(screen.getByRole("button", { name: /^add bill$/i }));
+    open();
+    expect(
+      screen.getByRole("dialog", { name: "Add New Bill" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    open();
+    fireEvent.change(screen.getByLabelText("Biller"), {
+      target: { value: "New Co" },
+    });
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "10" },
+    });
+    fireEvent.change(screen.getByLabelText("Next due date"), {
+      target: { value: "2027-01-15" },
+    });
+    const callsBefore = mockFetch.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Save bill" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    // One write, then the list is read again.
+    await waitFor(() =>
+      expect(mockFetch.mock.calls.length).toBe(callsBefore + 2),
+    );
   });
 });

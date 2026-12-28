@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
+import { ACTION_CLASS, LoadError, LoadingPanel } from "./LoadStates";
 import Link from "next/link";
 
 /**
@@ -156,31 +157,21 @@ export default function AIBillsOptimizer() {
       maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     }).format(amount);
 
-  if (loading) {
-    return (
-      <div className="bg-gradient-to-br from-teal-500 to-blue-600 rounded-lg shadow-lg p-6 animate-pulse">
-        <div className="h-6 bg-white/20 rounded w-1/3 mb-4"></div>
-        <div className="space-y-3">
-          <div className="h-4 bg-white/20 rounded w-full"></div>
-          <div className="h-4 bg-white/20 rounded w-5/6"></div>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingPanel label="Loading your bill analysis" />;
 
   if (degraded) {
     return (
       <div className="bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-lg shadow-lg p-6">
-        <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">
+        <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-1">
           Bill Analysis
-        </h3>
+        </h2>
         <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
           Your bills could not be loaded just now, so nothing here would be
           accurate. This is not a reading of your account.
         </p>
         <button
           onClick={fetchOptimizations}
-          className="px-4 py-2 bg-teal-600 text-white rounded-lg font-semibold hover:bg-teal-700 transition-colors text-sm"
+          className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 transition-colors text-sm"
         >
           Try again
         </button>
@@ -189,22 +180,26 @@ export default function AIBillsOptimizer() {
   }
 
   if (!data) {
-    return null;
+    return (
+      <LoadError message="Your bill analysis could not be loaded." onRetry={fetchOptimizations} />
+    );
   }
 
   return (
-    <div className="bg-gradient-to-br from-teal-500 to-blue-600 rounded-lg shadow-lg p-6 text-white">
+    <div className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-xl font-bold">Bill Analysis</h3>
-          <p className="text-sm opacity-90">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Bill Analysis</h2>
+          <p className="text-sm text-gray-600 dark:text-slate-300">
             What your recurring bills cost, and where they land in the month
           </p>
         </div>
         <button
+          type="button"
+          aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className="px-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg transition-colors text-sm font-medium"
+          className="px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors text-sm font-medium"
         >
           {expanded ? "Collapse" : "Expand"}
         </button>
@@ -215,14 +210,14 @@ export default function AIBillsOptimizer() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             {/* Monthly total — a sum, not a score. The old card showed an
                 "Optimization Score" out of 100 that nothing computed. */}
-            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
-              <div className="text-sm font-medium opacity-90 mb-2">
+            <div className="bg-gray-50 dark:bg-slate-900 rounded-lg p-4">
+              <div className="text-sm font-medium text-gray-600 dark:text-slate-300 mb-2">
                 Recurring bills, per month
               </div>
-              <div className="text-4xl font-bold">
+              <div className="text-4xl font-bold text-gray-900 dark:text-white">
                 {formatCurrency(data.monthlyTotal)}
               </div>
-              <div className="text-xs opacity-75 mt-2">
+              <div className="text-xs text-gray-600 dark:text-slate-300 mt-2">
                 {`Across ${data.bills.length} active bill${
                   data.bills.length === 1 ? "" : "s"
                 }, each normalised to a month.`}
@@ -232,23 +227,23 @@ export default function AIBillsOptimizer() {
             {/* The user's own negotiation record, or an honest absence. The
                 old card promised "Total Monthly Savings" from bills nobody
                 had and negotiations nobody had made. */}
-            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
-              <div className="text-sm font-medium opacity-90 mb-2">
+            <div className="bg-gray-50 dark:bg-slate-900 rounded-lg p-4">
+              <div className="text-sm font-medium text-gray-600 dark:text-slate-300 mb-2">
                 Your negotiation record
               </div>
               {data.negotiation === null ? (
                 <>
-                  <div className="text-2xl font-bold">No attempts yet</div>
-                  <div className="text-xs opacity-75 mt-2">
+                  <div className="text-2xl font-bold text-gray-900 dark:text-white">No attempts yet</div>
+                  <div className="text-xs text-gray-600 dark:text-slate-300 mt-2">
                     Once you record a negotiation, its outcome appears here.
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="text-4xl font-bold">
+                  <div className="text-4xl font-bold text-gray-900 dark:text-white">
                     {formatCurrency(data.negotiation.totalMonthlySaved)}
                   </div>
-                  <div className="text-xs opacity-75 mt-2">
+                  <div className="text-xs text-gray-600 dark:text-slate-300 mt-2">
                     {`Saved per month across ${data.negotiation.successes} successful attempt${
                       data.negotiation.successes === 1 ? "" : "s"
                     } of ${data.negotiation.attempts}.`}
@@ -261,25 +256,25 @@ export default function AIBillsOptimizer() {
           {/* Charged above its own average */}
           {data.amountIncreases.length > 0 && (
             <section aria-labelledby="bills-increases" className="mb-6">
-              <h4
+              <h3
                 id="bills-increases"
-                className="text-sm font-semibold mb-3 opacity-90"
+                className="text-sm font-semibold mb-3 text-gray-900 dark:text-white"
               >
                 Charged more than usual
-              </h4>
+              </h3>
               <div className="space-y-2">
                 {data.amountIncreases.slice(0, 4).map((bill) => (
                   <div
                     key={bill.id}
-                    className="bg-white dark:bg-slate-800 rounded-lg p-3 text-gray-900 dark:text-white"
+                    className="bg-gray-50 dark:bg-slate-900 rounded-lg p-3 text-gray-900 dark:text-white"
                   >
-                    <div className="font-medium text-sm mb-1">{bill.name}</div>
+                    <div className="font-medium text-sm text-gray-900 dark:text-white mb-1">{bill.name}</div>
                     {/* Compared against the bill's own rolling average — not
                         against a market rate this system does not have. */}
                     <div className="text-xs text-gray-600 dark:text-slate-300">
                       {`Last charged ${formatCurrency(bill.lastPaidAmount)}, against an average of ${formatCurrency(
                         bill.averageAmount,
-                      )} — up ${formatCurrency(bill.increase)} (${bill.increasePercent}%).`}
+                      )}. Up ${formatCurrency(bill.increase)} (${bill.increasePercent}%).`}
                     </div>
                   </div>
                 ))}
@@ -290,19 +285,19 @@ export default function AIBillsOptimizer() {
           {/* Where bills bunch up */}
           {data.dueDateClusters.length > 0 && (
             <section aria-labelledby="bills-clusters" className="mb-6">
-              <h4
+              <h3
                 id="bills-clusters"
-                className="text-sm font-semibold mb-3 opacity-90"
+                className="text-sm font-semibold mb-3 text-gray-900 dark:text-white"
               >
                 Days your bills land together
-              </h4>
+              </h3>
               <div className="space-y-2">
                 {data.dueDateClusters.slice(0, 3).map((cluster) => (
                   <div
                     key={cluster.dayOfMonth}
-                    className="bg-white/10 backdrop-blur-sm rounded-lg p-3"
+                    className="bg-gray-50 dark:bg-slate-900 rounded-lg p-3"
                   >
-                    <div className="font-medium text-sm mb-1">
+                    <div className="font-medium text-sm text-gray-900 dark:text-white mb-1">
                       {`${formatCurrency(cluster.monthlyAmount)} due on the ${ordinal(
                         cluster.dayOfMonth,
                       )}`}
@@ -310,8 +305,8 @@ export default function AIBillsOptimizer() {
                     {/* No recommended date: nothing here knows when the user
                         is paid. The old card claimed to, and named a
                         "paycheck schedule (1st and 15th)" for everyone. */}
-                    <div className="text-xs opacity-75">
-                      {`${cluster.billCount} bills — ${cluster.billNames.join(", ")}`}
+                    <div className="text-xs text-gray-600 dark:text-slate-300">
+                      {`${cluster.billCount} bills: ${cluster.billNames.join(", ")}`}
                     </div>
                   </div>
                 ))}
@@ -322,21 +317,21 @@ export default function AIBillsOptimizer() {
           {/* Variable bills */}
           {data.variableBills.length > 0 && (
             <section aria-labelledby="bills-variable" className="mb-6">
-              <h4
+              <h3
                 id="bills-variable"
-                className="text-sm font-semibold mb-3 opacity-90"
+                className="text-sm font-semibold mb-3 text-gray-900 dark:text-white"
               >
                 Bills that change month to month
-              </h4>
+              </h3>
               <div className="flex flex-wrap gap-2">
                 {data.variableBills.slice(0, 6).map((bill) => (
                   <span
                     key={bill.id}
-                    className="bg-white/10 backdrop-blur-sm rounded-full px-3 py-1 text-xs"
+                    className="bg-gray-50 dark:bg-slate-900 rounded-full px-3 py-1 text-xs"
                   >
                     {bill.monthlyAmount === null
                       ? bill.name
-                      : `${bill.name} — ${formatCurrency(bill.monthlyAmount)}/mo`}
+                      : `${bill.name}, ${formatCurrency(bill.monthlyAmount)}/mo`}
                   </span>
                 ))}
               </div>
@@ -346,22 +341,22 @@ export default function AIBillsOptimizer() {
           {/* By category */}
           {data.byCategory.length > 0 && (
             <section aria-labelledby="bills-categories">
-              <h4
+              <h3
                 id="bills-categories"
-                className="text-sm font-semibold mb-3 opacity-90"
+                className="text-sm font-semibold mb-3 text-gray-900 dark:text-white"
               >
                 Where the money goes
-              </h4>
+              </h3>
               <div className="space-y-2">
                 {data.byCategory.slice(0, 5).map((row) => (
                   <div
                     key={row.category}
-                    className="flex items-center justify-between bg-white/10 backdrop-blur-sm rounded-lg px-3 py-2"
+                    className="flex items-center justify-between bg-gray-50 dark:bg-slate-900 rounded-lg px-3 py-2"
                   >
                     <span className="text-sm capitalize">{row.category}</span>
                     <span className="text-sm font-semibold">
                       {`${formatCurrency(row.monthlyAmount)}/mo`}
-                      <span className="opacity-75 font-normal">
+                      <span className="text-gray-600 dark:text-slate-300 font-normal">
                         {` (${row.billCount})`}
                       </span>
                     </span>
@@ -372,7 +367,7 @@ export default function AIBillsOptimizer() {
           )}
 
           {data.bills.length === 0 && (
-            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4 text-sm">
+            <div className="bg-gray-50 dark:bg-slate-900 rounded-lg p-4 text-sm">
               No recurring bills are recorded yet. Once bills are added or
               detected, their cost and timing appear here.
             </div>
@@ -382,13 +377,13 @@ export default function AIBillsOptimizer() {
           <div className="mt-6 flex gap-3 justify-center">
             <Link
               href="/budgeting/bills"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-teal-600 rounded-lg font-semibold hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 dark:text-white transition-colors"
+              className={ACTION_CLASS}
             >
               Manage bills
             </Link>
             <button
               onClick={fetchOptimizations}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white/20 text-white rounded-lg font-semibold hover:bg-white/30 dark:bg-slate-800/30 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg font-semibold transition-colors"
             >
               Refresh
             </button>

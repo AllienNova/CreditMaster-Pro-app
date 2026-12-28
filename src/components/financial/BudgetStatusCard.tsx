@@ -10,6 +10,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
+import { LoadError } from "./LoadStates";
 
 interface BudgetCategory {
   category: string;
@@ -31,30 +32,63 @@ interface BudgetStatusData {
   daysRemaining: number;
 }
 
+/** What /api/financial/budgets/analyze sends (BudgetAnalysis, as JSON). */
+interface BudgetAnalysisResponse {
+  periodEnd: string;
+  summary: Pick<
+    BudgetStatusData,
+    "totalBudgeted" | "totalSpent" | "totalRemaining" | "percentUsed"
+  >;
+  categoryAnalysis: BudgetCategory[];
+}
+
+const MS_PER_DAY = 86_400_000;
+
+function toBudgetStatus(analysis: BudgetAnalysisResponse): BudgetStatusData {
+  const categories = analysis.categoryAnalysis;
+  const msLeft = new Date(analysis.periodEnd).getTime() - Date.now();
+
+  return {
+    ...analysis.summary,
+    categoriesOverBudget: categories.filter((c) => c.status === "over_budget")
+      .length,
+    categoriesNearLimit: categories.filter((c) => c.status === "near_limit")
+      .length,
+    topCategories: [...categories].sort((a, b) => b.spent - a.spent),
+    daysRemaining: Math.max(0, Math.ceil(msLeft / MS_PER_DAY)),
+  };
+}
+
 export default function BudgetStatusCard() {
   const { user } = useAuth();
+  const userId = user?.id;
   const [budgetStatus, setBudgetStatus] = useState<BudgetStatusData | null>(
     null,
   );
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const fetchBudgetStatus = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
 
+    setFailed(false);
     try {
       const response = await fetch(
         "/api/financial/budgets/analyze?period=monthly",
       );
       if (!response.ok) throw new Error("Failed to fetch budget status");
 
-      const data = await response.json();
-      setBudgetStatus(data.data);
+      const { data } = (await response.json()) as {
+        data: BudgetAnalysisResponse | null;
+      };
+      setBudgetStatus(data ? toBudgetStatus(data) : null);
     } catch (error) {
       console.error("Error fetching budget status:", error);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     void fetchBudgetStatus();
@@ -108,14 +142,22 @@ export default function BudgetStatusCard() {
     );
   }
 
+  if (failed) {
+    return (
+      <LoadError
+        message="We could not load your budget."
+        onRetry={() => void fetchBudgetStatus()}
+      />
+    );
+  }
+
   if (!budgetStatus) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Budget Status
-        </h3>
+        </h2>
         <div className="text-center py-8">
-          <div className="text-4xl mb-3"></div>
           <p className="text-gray-600 dark:text-slate-300 mb-4">
             No budget set for this month
           </p>
@@ -133,9 +175,9 @@ export default function BudgetStatusCard() {
   return (
     <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
           Budget Status
-        </h3>
+        </h2>
         <span className="text-sm text-gray-500 dark:text-slate-400">
           {budgetStatus.daysRemaining} days left
         </span>
@@ -173,7 +215,6 @@ export default function BudgetStatusCard() {
         budgetStatus.categoriesNearLimit > 0) && (
         <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
           <div className="flex items-start gap-2">
-            <span className="text-lg"></span>
             <div className="flex-1 text-sm">
               {budgetStatus.categoriesOverBudget > 0 && (
                 <div className="text-red-700 font-medium">
@@ -200,9 +241,9 @@ export default function BudgetStatusCard() {
 
       {/* Top Categories */}
       <div className="space-y-3">
-        <h4 className="text-sm font-medium text-gray-700 dark:text-slate-200 mb-3">
+        <h3 className="text-sm font-medium text-gray-700 dark:text-slate-200 mb-3">
           Top Categories
-        </h4>
+        </h3>
         {budgetStatus.topCategories.slice(0, 3).map((category) => (
           <div key={category.category} className="space-y-2">
             <div className="flex items-center justify-between">

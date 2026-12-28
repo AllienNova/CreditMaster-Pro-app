@@ -62,7 +62,9 @@ function subRow(overrides: Record<string, any> = {}) {
     category: overrides.category ?? "streaming",
     status: overrides.status ?? "active",
     next_billing_date:
-      overrides.next_billing_date ?? "2024-02-15T00:00:00.000Z",
+      overrides.next_billing_date === undefined
+        ? "2024-02-15T00:00:00.000Z"
+        : overrides.next_billing_date,
     detected_from_bill_id: overrides.detected_from_bill_id ?? null,
     logo_url: overrides.logo_url ?? null,
     annual_cost: overrides.annual_cost ?? 191.88,
@@ -103,6 +105,12 @@ describe("SubscriptionCancellationService", () => {
   // ========================================================================
   // getSubscriptions
   // ========================================================================
+
+  it("leaves an unknown next charge unknown, not 1970", async () => {
+    sb().from.mockReturnValue(chainMock({ data: [subRow({ next_billing_date: null })], error: null }));
+    const [subscription] = await subscriptionCancellationService.getSubscriptions("u1");
+    expect(subscription.nextBillingDate).toBeNull();
+  });
 
   describe("getSubscriptions", () => {
     it("returns mapped subscriptions for a user", async () => {
@@ -199,7 +207,7 @@ describe("SubscriptionCancellationService", () => {
       expect(stats.totalMonthlySpend).toBeCloseTo(41.65, 2);
     });
 
-    it("estimates potential savings as 30% of monthly spend", async () => {
+    it("reports no savings figure, because nothing measures one", async () => {
       const rows = [
         subRow({ id: "s1", amount: 100, frequency: "monthly", status: "active" }),
       ];
@@ -208,8 +216,8 @@ describe("SubscriptionCancellationService", () => {
 
       const stats = await subscriptionCancellationService.getSubscriptionStats("u1");
 
-      expect(stats.potentialMonthlySavings).toBeCloseTo(30, 2);
-      expect(stats.potentialAnnualSavings).toBeCloseTo(360, 2);
+      expect(stats.totalMonthlySpend).toBe(100);
+      expect(Object.keys(stats).filter((key) => /saving/i.test(key))).toEqual([]);
     });
 
     it("groups categories correctly in breakdown", async () => {

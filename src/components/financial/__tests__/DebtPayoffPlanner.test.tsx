@@ -1,304 +1,221 @@
-import { render, screen, waitFor } from "@testing-library/react";
+/**
+ * The fixture is built by the same service the route uses, so it cannot drift
+ * from the real response. The earlier fixture hand-wrote a `timeline` the
+ * strategy endpoint never returned, which hid a crash on every real answer.
+ */
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import DebtPayoffPlanner from "../DebtPayoffPlanner";
+import { debtPayoffService } from "@/lib/financial/debt-payoff-service";
+import type { Debt } from "@/lib/financial/types/debt-payoff.types";
 
 const mockUser = { id: "user-1", email: "test@test.com" };
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: mockUser,
-    loading: false,
-  }),
+  useAuth: () => ({ user: mockUser, loading: false }),
 }));
-
-const mockShowError = jest.fn();
-const mockToast = { error: mockShowError, success: jest.fn() };
-jest.mock("@/components/ui/Toast", () => ({
-  useToast: () => mockToast,
-}));
-
 jest.mock("@/components/charts/AreaChart", () => ({
   __esModule: true,
   default: () => <div data-testid="area-chart" />,
 }));
 
-jest.mock("@/components/ui/Icon", () => ({
-  Icon: ({ name }: { name: string }) => <span data-testid={`icon-${name}`} />,
-}));
+function debt(over: Partial<Debt>): Debt {
+  return {
+    id: "d1",
+    userId: "user-1",
+    name: "Store card",
+    type: "credit_card",
+    balance: 5000,
+    originalBalance: 8000,
+    interestRate: 22.99,
+    minimumPayment: 250,
+    isActive: true,
+    createdAt: "2026-01-01",
+    updatedAt: "2026-01-01",
+    ...over,
+  };
+}
+const TWO_DEBTS = [
+  debt({}),
+  debt({
+    id: "d2",
+    name: "Tuition",
+    type: "student_loan",
+    balance: 2000,
+    originalBalance: 0,
+    interestRate: 5.5,
+    minimumPayment: 100,
+  }),
+];
 
-jest.mock("@/lib/financial/types/debt-payoff.types", () => ({}));
+function answer(debts: Debt[]) {
+  const overview = debtPayoffService.calculateOverview(debts, 500);
+  const currentPlan = debtPayoffService.calculatePayoffPlan(
+    debts,
+    "avalanche",
+    0,
+  );
+  const data = {
+    overview,
+    debts,
+    currentPlan,
+    comparison: debtPayoffService.compareStrategies(debts, 0),
+    milestones: debtPayoffService.generateMilestones(currentPlan, debts),
+    insights: debtPayoffService.generateInsights(overview, currentPlan),
+  };
+  return { ok: true, json: async () => JSON.parse(JSON.stringify({ data })) };
+}
 
-const mockDebtsResponse = {
-  data: {
-    debts: [
-      {
-        id: "debt-1",
-        name: "Chase Visa",
-        type: "credit_card",
-        balance: 5000,
-        interestRate: 22.99,
-        minimumPayment: 100,
-        dueDate: "2026-03-15",
-      },
-      {
-        id: "debt-2",
-        name: "Student Loan",
-        type: "student_loan",
-        balance: 25000,
-        interestRate: 5.5,
-        minimumPayment: 250,
-        dueDate: "2026-03-01",
-      },
-    ],
-    overview: {
-      totalDebt: 30000,
-      debtCount: 2,
-      totalMinimumPayments: 350,
-      highestRate: 22.99,
-      lowestBalance: 5000,
-      weightedAverageRate: 8.41,
-    },
-    insights: [
-      {
-        id: "insight-1",
-        type: "tip",
-        title: "Focus on high interest",
-        description: "Pay off credit card first",
-        priority: "high",
-      },
-    ],
-  },
-};
-
-const mockStrategyResponse = {
-  success: true,
-  data: {
-    strategies: [
-      {
-        method: "avalanche",
-        totalMonths: 48,
-        totalInterest: 8500,
-        interestSaved: 3500,
-        monthsSaved: 12,
-        payoffDate: "2030-03-01",
-        monthlyPayments: [],
-        milestones: [
-          {
-            id: "m1",
-            debtId: "debt-1",
-            debtName: "Chase Visa",
-            date: "2028-01-01",
-            type: "payoff",
-            amount: 5000,
-          },
-        ],
-        timeline: [
-          {
-            month: 1,
-            date: "2026-04-01",
-            totalBalance: 29500,
-            totalPaid: 500,
-            totalInterest: 150,
-            debtBalances: { "debt-1": 4700, "debt-2": 24800 },
-            debtsPaidOff: [],
-          },
-          {
-            month: 12,
-            date: "2027-03-01",
-            totalBalance: 24000,
-            totalPaid: 6000,
-            totalInterest: 1500,
-            debtBalances: { "debt-1": 2000, "debt-2": 22000 },
-            debtsPaidOff: [],
-          },
-        ],
-        debtOrder: [
-          {
-            debtId: "debt-1",
-            debtName: "Chase Visa",
-            balance: 5000,
-            interestRate: 22.99,
-            payoffMonth: 24,
-          },
-          {
-            debtId: "debt-2",
-            debtName: "Student Loan",
-            balance: 25000,
-            interestRate: 5.5,
-            payoffMonth: 48,
-          },
-        ],
-      },
-      {
-        method: "snowball",
-        totalMonths: 50,
-        totalInterest: 9000,
-        interestSaved: 3000,
-        monthsSaved: 10,
-        payoffDate: "2030-05-01",
-        monthlyPayments: [],
-        milestones: [],
-        timeline: [
-          {
-            month: 1,
-            date: "2026-04-01",
-            totalBalance: 29500,
-            totalPaid: 500,
-            totalInterest: 150,
-            debtBalances: { "debt-1": 4700, "debt-2": 24800 },
-            debtsPaidOff: [],
-          },
-        ],
-        debtOrder: [
-          {
-            debtId: "debt-1",
-            debtName: "Chase Visa",
-            balance: 5000,
-            interestRate: 22.99,
-            payoffMonth: 26,
-          },
-          {
-            debtId: "debt-2",
-            debtName: "Student Loan",
-            balance: 25000,
-            interestRate: 5.5,
-            payoffMonth: 50,
-          },
-        ],
-      },
-    ],
-  },
-};
+function respondWith(debts: Debt[]) {
+  global.fetch = jest.fn().mockResolvedValue(answer(debts));
+}
 
 describe("DebtPayoffPlanner", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("renders loading skeleton initially", () => {
+  it("announces that it is loading", () => {
     global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
-
     render(<DebtPayoffPlanner />);
-    expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your debts");
   });
 
-  it("displays debt data after loading", async () => {
-    global.fetch = jest.fn((url: string) => {
-      if (typeof url === "string" && url.includes("debt-strategy")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve(mockStrategyResponse),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDebtsResponse),
+  it("shows a failed load as an error, not as having no debt", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 });
+    render(<DebtPayoffPlanner />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your debts could not be loaded.",
+    );
+    expect(screen.queryByText("No debts added yet")).not.toBeInTheDocument();
+
+    respondWith(TWO_DEBTS);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Total Debt")).toBeInTheDocument();
+  });
+
+  it("shows totals from the entered debts and says how they are worked out", async () => {
+    respondWith(TWO_DEBTS);
+    render(<DebtPayoffPlanner />);
+    expect(await screen.findByText("$7,000")).toBeInTheDocument();
+    expect(screen.getByText("$350")).toBeInTheDocument();
+    expect(
+      screen.getByText(/calculated from the balances, rates and minimum/),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the debt-to-income warning, which uses an assumed income", async () => {
+    respondWith(TWO_DEBTS);
+    render(<DebtPayoffPlanner />);
+    expect(await screen.findByText("High Interest Alert")).toBeInTheDocument();
+    expect(screen.queryByText(/Debt-to-Income/)).not.toBeInTheDocument();
+  });
+
+  it("does not give a payoff date when payments never clear the debt", async () => {
+    respondWith([debt({ minimumPayment: 50 })]);
+    render(<DebtPayoffPlanner />);
+    expect(await screen.findByText("Over 30 years")).toBeInTheDocument();
+    expect(screen.getByText("Not available")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Timeline"));
+    expect(screen.getByText(/No debt is paid off within/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Milestones"));
+    expect(screen.getByText(/Try a higher extra payment/)).toBeInTheDocument();
+  });
+
+  it("lists debts, and progress only when a starting balance is known", async () => {
+    respondWith(TWO_DEBTS);
+    render(<DebtPayoffPlanner />);
+    fireEvent.click(await screen.findByText("My Debts"));
+    expect(screen.getByText("Store card")).toBeInTheDocument();
+    expect(screen.getByText("Tuition")).toBeInTheDocument();
+    expect(screen.getAllByText(/of the starting balance/)).toHaveLength(1);
+    expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
+  });
+
+  it("asks for the chosen strategy", async () => {
+    respondWith(TWO_DEBTS);
+    render(<DebtPayoffPlanner />);
+    fireEvent.click(await screen.findByText("Strategies"));
+    fireEvent.click(screen.getByRole("button", { name: /Snowball/ }));
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenLastCalledWith(
+        expect.stringContaining("strategy=snowball"),
+      ),
+    );
+    expect(screen.getByRole("button", { name: /Snowball/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("recalculates once the extra payment settles", async () => {
+    respondWith(TWO_DEBTS);
+    render(<DebtPayoffPlanner />);
+    fireEvent.change(await screen.findByLabelText("Extra Monthly Payment"), {
+      target: { value: "200" },
+    });
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenLastCalledWith(
+        expect.stringContaining("extraPayment=200"),
+      ),
+    );
+    expect(await screen.findByText("Includes $200 extra")).toBeInTheDocument();
+  });
+
+  it("shows payoff order and milestones", async () => {
+    respondWith(TWO_DEBTS);
+    render(<DebtPayoffPlanner />);
+    fireEvent.click(await screen.findByText("Timeline"));
+    expect(screen.getByText("Payoff Order (Avalanche)")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Milestones"));
+    expect(screen.getByText("50% of debt paid off")).toBeInTheDocument();
+  });
+
+  describe("adding a debt", () => {
+    async function openAndFill() {
+      respondWith([]);
+      render(<DebtPayoffPlanner />);
+      fireEvent.click(await screen.findByRole("button", { name: "Add debt" }));
+      const values: Record<string, string> = {
+        Name: "Store card",
+        "Balance owed ($)": "900",
+        "Interest rate (APR %)": "19.5",
+        "Minimum monthly payment ($)": "45",
+      };
+      Object.entries(values).forEach(([label, value]) =>
+        fireEvent.change(screen.getByLabelText(label), { target: { value } }),
+      );
+    }
+
+    it("saves what was typed and reloads", async () => {
+      await openAndFill();
+      respondWith([debt({ balance: 900 })]);
+      fireEvent.click(screen.getByRole("button", { name: "Save debt" }));
+      expect(await screen.findByText("Total Debt")).toBeInTheDocument();
+      const post = (global.fetch as jest.Mock).mock.calls.find(
+        ([, init]) => init?.method === "POST",
+      );
+      expect(JSON.parse(post[1].body)).toEqual({
+        name: "Store card",
+        type: "credit_card",
+        balance: 900,
+        interestRate: 19.5,
+        minimumPayment: 45,
       });
-    }) as jest.Mock;
-
-    render(<DebtPayoffPlanner />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Total Debt")).toBeInTheDocument();
-    });
-  });
-
-  it("displays summary cards with correct data", async () => {
-    global.fetch = jest.fn((url: string) => {
-      if (typeof url === "string" && url.includes("debt-strategy")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve(mockStrategyResponse),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDebtsResponse),
-      });
-    }) as jest.Mock;
-
-    render(<DebtPayoffPlanner />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Total Debt")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Monthly Payments")).toBeInTheDocument();
-    expect(screen.getByText("Payoff Date")).toBeInTheDocument();
-    expect(screen.getByText("Interest Saved")).toBeInTheDocument();
-  });
-
-  it("shows no data message when data is null after error", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({ ok: false, status: 500 }),
-    ) as jest.Mock;
-
-    render(<DebtPayoffPlanner />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("No debt data available"),
-      ).toBeInTheDocument();
-    });
-  });
-
-  it("calls showError on fetch failure", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
-    render(<DebtPayoffPlanner />);
-
-    await waitFor(() => {
-      expect(mockShowError).toHaveBeenCalledWith("Failed to load debt data");
-    });
-  });
-
-  it("displays tab navigation", async () => {
-    global.fetch = jest.fn((url: string) => {
-      if (typeof url === "string" && url.includes("debt-strategy")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve(mockStrategyResponse),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDebtsResponse),
-      });
-    }) as jest.Mock;
-
-    render(<DebtPayoffPlanner />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Total Debt")).toBeInTheDocument();
+    it("keeps the form open and says so when saving fails", async () => {
+      await openAndFill();
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 });
+      fireEvent.click(screen.getByRole("button", { name: "Save debt" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The debt could not be saved.",
+      );
+      expect(screen.getByLabelText("Name")).toHaveValue("Store card");
     });
 
-    expect(screen.getByText("Overview")).toBeInTheDocument();
-    expect(screen.getByText("My Debts")).toBeInTheDocument();
-    expect(screen.getByText("Strategies")).toBeInTheDocument();
-    expect(screen.getByText("Timeline")).toBeInTheDocument();
-    expect(screen.getByText("Milestones")).toBeInTheDocument();
-  });
-
-  it("displays extra payment slider section", async () => {
-    global.fetch = jest.fn((url: string) => {
-      if (typeof url === "string" && url.includes("debt-strategy")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve(mockStrategyResponse),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDebtsResponse),
-      });
-    }) as jest.Mock;
-
-    render(<DebtPayoffPlanner />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Total Debt")).toBeInTheDocument();
+    it("can be cancelled", async () => {
+      await openAndFill();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.getByText("No debts added yet")).toBeInTheDocument();
     });
-
-    expect(screen.getByText("Extra Monthly Payment")).toBeInTheDocument();
   });
 });

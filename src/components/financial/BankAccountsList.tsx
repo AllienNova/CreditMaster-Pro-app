@@ -5,6 +5,7 @@ import { PlaidAccount } from "@/lib/financial/plaid-service";
 import PlaidLinkButton from "./PlaidLinkButton";
 import AccountDetailsModal from "./AccountDetailsModal";
 import { useAuth } from "@/hooks/useAuth";
+import { formatSyncTime } from "./calendarDate";
 
 export default function BankAccountsList() {
   const { user, loading: authLoading } = useAuth();
@@ -52,21 +53,6 @@ export default function BankAccountsList() {
     }).format(amount);
   };
 
-  const getAccountTypeIcon = (type: string): string => {
-    switch (type) {
-      case "depository":
-        return "";
-      case "credit":
-        return "";
-      case "loan":
-        return "";
-      case "investment":
-        return "";
-      default:
-        return "";
-    }
-  };
-
   const getAccountTypeColor = (type: string): string => {
     switch (type) {
       case "depository":
@@ -84,7 +70,8 @@ export default function BankAccountsList() {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
+      <div className="space-y-6 animate-pulse" role="status">
+        <span className="sr-only">Loading your accounts</span>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {[1, 2, 3].map((i) => (
             <div
@@ -103,11 +90,10 @@ export default function BankAccountsList() {
   if (error) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+        <div className="text-center py-12" role="alert">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
             Error Loading Accounts
-          </h3>
+          </h2>
           <p className="text-gray-600 dark:text-slate-300 mb-4">{error}</p>
           <button
             type="button"
@@ -125,10 +111,9 @@ export default function BankAccountsList() {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-12">
         <div className="text-center max-w-md mx-auto">
-          <div className="text-6xl mb-6"></div>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
             No Accounts Connected
-          </h3>
+          </h2>
           <p className="text-gray-600 dark:text-slate-300 mb-8">
             Connect your bank accounts to start tracking your finances.
           </p>
@@ -159,12 +144,9 @@ export default function BankAccountsList() {
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Total Accounts
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
+          <p className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-2">
+            Total Accounts
+          </p>
           <div className="text-3xl font-bold text-gray-900 dark:text-white">
             {accounts.length}
           </div>
@@ -174,12 +156,9 @@ export default function BankAccountsList() {
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Total Balance
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
+          <p className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-2">
+            Total Balance
+          </p>
           <div className="text-3xl font-bold text-green-600">
             {formatCurrency(totalBalance)}
           </div>
@@ -189,12 +168,9 @@ export default function BankAccountsList() {
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
-              Total Debt
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
+          <p className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-2">
+            Total Debt
+          </p>
           <div className="text-3xl font-bold text-red-600">
             {formatCurrency(totalDebt)}
           </div>
@@ -215,6 +191,7 @@ export default function BankAccountsList() {
               <button
                 key={type}
                 type="button"
+                aria-pressed={filter === type}
                 onClick={() => setFilter(type)}
                 className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${filter === type ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
               >
@@ -253,25 +230,30 @@ export default function BankAccountsList() {
           {filteredAccounts.map((account) => (
             <div
               key={account.id}
-              className="p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors cursor-pointer"
-              onClick={() => setSelectedAccount(account)}
+              className="relative p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
             >
               <div className="flex items-center justify-between">
                 {/* Account Info */}
                 <div className="flex items-center gap-4 flex-1">
-                  <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold shadow-lg">
+                  <div className="w-16 h-16 bg-blue-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold">
                     {account.institutionName.charAt(0)}
                   </div>
 
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-1">
                       <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                        {account.accountName}
+                        {/* The stretched ::after keeps the whole row clickable. */}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAccount(account)}
+                          className="text-left after:absolute after:inset-0 after:content-['']"
+                        >
+                          {account.accountName}
+                        </button>
                       </h3>
                       <span
                         className={`px-2 py-1 rounded text-xs font-semibold ${getAccountTypeColor(account.accountType)}`}
                       >
-                        {getAccountTypeIcon(account.accountType)}{" "}
                         {account.accountType}
                       </span>
                     </div>
@@ -281,7 +263,7 @@ export default function BankAccountsList() {
                       <span>{account.accountSubtype}</span>
                     </div>
                     <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                      Last synced: {account.lastSynced.toLocaleString()}
+                      Last synced: {formatSyncTime(account.lastSynced)}
                     </div>
                   </div>
                 </div>

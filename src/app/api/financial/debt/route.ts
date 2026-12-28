@@ -27,7 +27,7 @@ export const GET = withAuth(
       const compare = searchParams.get("compare") === "true";
 
       const debts = await debtService.listDebts(user.id);
-      const overview = debtPayoffService.calculateOverview(debts, 5000);
+      const overview = debtPayoffService.calculateOverview(debts);
 
       const currentPlan = debtPayoffService.calculatePayoffPlan(
         debts,

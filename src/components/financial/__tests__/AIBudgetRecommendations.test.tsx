@@ -1,173 +1,80 @@
-/**
- * AIBudgetRecommendations Component Tests
- *
- * Tests for the AI-generated budget suggestions with apply action.
- */
-
-import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AIBudgetRecommendations from "../AIBudgetRecommendations";
 
-// Mock the useAuth hook
+const mockUser = { id: "user-1" };
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: { id: "user-1", email: "test@example.com" },
-    loading: false,
-  }),
+  useAuth: () => ({ user: mockUser }),
 }));
 
-const mockRecommendations = [
-  {
-    category: "food_dining",
-    currentBudget: 500,
-    suggestedBudget: 400,
-    reason: "Spending trend decreasing",
-    impact: "medium" as const,
-    confidence: 0.85,
-  },
-  {
-    category: "entertainment",
-    currentBudget: 200,
-    suggestedBudget: 150,
-    reason: "Seasonal adjustment",
-    impact: "low" as const,
-    confidence: 0.72,
-  },
-];
+const suggestions = {
+  data: [
+    {
+      id: "s1",
+      category: "dining_out",
+      currentAmount: 300,
+      suggestedAmount: 420,
+      reason: "You spent $410 of $300.",
+      confidence: 0.85,
+    },
+  ],
+};
+const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+const respondWith = (...responses: unknown[]) => {
+  const fetchMock = jest.fn();
+  responses.forEach((response) => fetchMock.mockResolvedValueOnce(response));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+};
 
 describe("AIBudgetRecommendations", () => {
-  const defaultProps = {
-    onApply: jest.fn(() => Promise.resolve()),
-    period: "monthly",
-  };
-
   beforeEach(() => {
-    global.fetch = jest.fn();
-    defaultProps.onApply = jest.fn(() => Promise.resolve());
+    jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("renders loading state initially", () => {
-    (global.fetch as jest.Mock).mockImplementation(
-      () => new Promise(() => {}),
+  it("shows the current and suggested amounts without a confidence", async () => {
+    respondWith(ok(suggestions));
+    render(<AIBudgetRecommendations onApply={jest.fn()} />);
+    expect(await screen.findByText("Now $300, suggested $420")).toBeInTheDocument();
+    expect(screen.getByText("dining out")).toBeInTheDocument();
+    expect(screen.queryByText(/85|confidence/i)).not.toBeInTheDocument();
+  });
+
+  it("applies the suggestions, then reads them again", async () => {
+    const fetchMock = respondWith(ok(suggestions), ok({ data: [] }));
+    const onApply = jest.fn().mockResolvedValue(undefined);
+    render(<AIBudgetRecommendations onApply={onApply} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Apply all suggestions" }),
     );
+    expect(await screen.findByText(/No suggestions right now/)).toBeInTheDocument();
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 
-    const { container } = render(
-      <AIBudgetRecommendations {...defaultProps} />,
+  it("says so when applying fails", async () => {
+    respondWith(ok(suggestions));
+    const onApply = jest.fn().mockRejectedValue(new Error("no"));
+    render(<AIBudgetRecommendations onApply={onApply} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Apply all suggestions" }),
     );
-    expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
-  });
-
-  it("renders recommendations after fetch", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: mockRecommendations }),
-    });
-
-    render(<AIBudgetRecommendations {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByText("AI Recommendations")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("food dining")).toBeInTheDocument();
-    expect(screen.getByText("Spending trend decreasing")).toBeInTheDocument();
-  });
-
-  it("displays current and suggested budgets", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: mockRecommendations }),
-    });
-
-    render(<AIBudgetRecommendations {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByText("$500")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("$400")).toBeInTheDocument();
-  });
-
-  it("displays impact badges", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: mockRecommendations }),
-    });
-
-    render(<AIBudgetRecommendations {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByText("medium")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("low")).toBeInTheDocument();
-  });
-
-  it("shows Apply button when recommendations exist", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: mockRecommendations }),
-    });
-
-    render(<AIBudgetRecommendations {...defaultProps} />);
-
-    await waitFor(() => {
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "could not be applied",
+    );
+    await waitFor(() =>
       expect(
-        screen.getByText("Apply AI Recommendations"),
-      ).toBeInTheDocument();
-    });
+        screen.getByRole("button", { name: "Apply all suggestions" }),
+      ).toBeEnabled(),
+    );
   });
 
-  it("calls onApply when Apply button is clicked", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: mockRecommendations }),
-    });
-
-    render(<AIBudgetRecommendations {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Apply AI Recommendations"),
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Apply AI Recommendations"));
-
-    await waitFor(() => {
-      expect(defaultProps.onApply).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it("shows empty state when no recommendations", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: [] }),
-    });
-
-    render(<AIBudgetRecommendations {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("No recommendations available"),
-      ).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("Your budget looks good!")).toBeInTheDocument();
-  });
-
-  it("displays confidence percentages", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: mockRecommendations }),
-    });
-
-    render(<AIBudgetRecommendations {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Confidence: 85%")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("Confidence: 72%")).toBeInTheDocument();
+  it("shows an error and retries", async () => {
+    respondWith({ ok: false, status: 500, json: async () => ({}) }, ok(suggestions));
+    render(<AIBudgetRecommendations onApply={jest.fn()} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Budget suggestions could not be loaded.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Now $300, suggested $420")).toBeInTheDocument();
   });
 });

@@ -74,16 +74,18 @@ const AI_BODY = {
     insights: [
       {
         id: "i-1",
-        type: "recommendation",
+        type: "tip",
         title: "Move idle cash to savings",
         description: "Your checking balance has exceeded one month of expenses.",
-        confidence: 0.81,
+        impact: "medium",
         actionable: true,
+        actionUrl: "/financial/savings",
+        actionLabel: "Open savings",
       },
     ],
     predictions: [],
     healthScore: 83,
-    healthTrend: "up",
+    healthTrend: "improving",
     topRecommendation: "Move idle cash to savings",
   },
 };
@@ -233,7 +235,7 @@ describe("Financial Intelligence — real data", () => {
         data: {
           insights: [],
           predictions: [],
-          healthScore: 0,
+          healthScore: null,
           healthTrend: "stable",
         },
       }),
@@ -242,11 +244,91 @@ describe("Financial Intelligence — real data", () => {
     render(<FinancialIntelligencePage />);
 
     expect(await screen.findByText(/reduced mode/i)).toBeInTheDocument();
+    expect(screen.getByText("Score unavailable")).toBeInTheDocument();
+  });
+
+  it("links an insight to its action and claims no confidence figure", async () => {
+    serveRoutes();
+
+    render(<FinancialIntelligencePage />);
+
+    expect(
+      await screen.findByRole("link", { name: "Open savings" }),
+    ).toHaveAttribute("href", "/financial/savings");
+    expect(screen.queryByText(/confidence/i)).not.toBeInTheDocument();
+  });
+
+  it.each(["opportunity", "warning", "tip", "prediction"])(
+    "renders a %s insight, every type the route sends",
+    async (type) => {
+      serveRoutes({
+        insights: ok({
+          success: true,
+          data: {
+            ...AI_BODY.data,
+            insights: [{ ...AI_BODY.data.insights[0], type }],
+          },
+        }),
+      });
+
+      render(<FinancialIntelligencePage />);
+
+      expect(
+        await screen.findByText("Move idle cash to savings"),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["improving", "Improving"],
+    ["declining", "Declining"],
+  ])("says when the score is %s", async (healthTrend, text) => {
+    serveRoutes({
+      insights: ok({ success: true, data: { ...AI_BODY.data, healthTrend } }),
+    });
+
+    render(<FinancialIntelligencePage />);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("shows no score, grade or substitute when there is too little data", async () => {
+    // The aggregate still carries 83 here. It must not stand in.
+    serveRoutes({
+      insights: ok({
+        success: true,
+        data: { ...AI_BODY.data, healthScore: null, healthTrend: "stable" },
+      }),
+    });
+
+    render(<FinancialIntelligencePage />);
+
+    expect(
+      await screen.findByText("No vitality score yet"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("83")).not.toBeInTheDocument();
+    expect(screen.queryByText("F")).not.toBeInTheDocument();
+  });
+
+  it("does not show a 0% savings rate when no income is known", async () => {
+    serveRoutes({
+      aggregated: ok({
+        success: true,
+        data: {
+          snapshot: { ...apiSnapshot(), monthlyIncome: 0, savingsRate: 0 },
+        },
+      }),
+    });
+
+    render(<FinancialIntelligencePage />);
+
+    expect(await screen.findByText("Needs income")).toBeInTheDocument();
+    expect(screen.queryByText("0.0%")).not.toBeInTheDocument();
   });
 });
 
 describe("Financial Intelligence — grade bands", () => {
-  // The bands mirror HealthScoreCalculatorV2.getGrade. Boundary values are the
+  // The bands mirror vitality-score-service's getGrade. Boundary values are the
   // point: 80 is a B and 79 is a C, and an off-by-one here silently misgrades
   // every user in the band.
   it.each([

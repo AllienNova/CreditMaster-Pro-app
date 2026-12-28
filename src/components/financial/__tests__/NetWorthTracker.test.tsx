@@ -1,166 +1,125 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { rest } from "msw";
+import { server } from "@/__tests__/mocks/server";
 import NetWorthTracker from "../NetWorthTracker";
 
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: { id: "user-1", email: "test@test.com" },
-    loading: false,
-  }),
-}));
-
-const mockShowSuccess = jest.fn();
-const mockShowError = jest.fn();
-jest.mock("@/components/ui/Toast", () => ({
-  useToast: () => ({ success: mockShowSuccess, error: mockShowError }),
+  useAuth: () => ({ user: { id: "user-1" }, loading: false }),
 }));
 
 jest.mock("@/components/charts/AreaChart", () => ({
   __esModule: true,
-  default: () => <div data-testid="area-chart" />,
+  default: ({ data }: { data: unknown[] }) => (
+    <div data-testid="area-chart">{data.length} points</div>
+  ),
 }));
 
-jest.mock("@/components/charts/PieChart", () => ({
-  __esModule: true,
-  default: () => <div data-testid="pie-chart" />,
-}));
-
-jest.mock("@/components/ui/Icon", () => ({
-  Icon: ({ name }: { name: string }) => <span data-testid={`icon-${name}`} />,
-}));
-
-const mockDashboardData = {
-  data: {
-    netWorth: 75000,
-    totalAssets: 120000,
-    totalLiabilities: 45000,
-    accounts: [
-      { id: "acc-1", name: "Checking", type: "depository", balance: 5000 },
-    ],
-    monthlyIncome: 6000,
-    monthlyExpenses: 4000,
-    monthlyChange: 5.2,
-    savingsRate: 33.3,
-    transactions: [],
-    budgets: [],
+const ACCOUNTS = [
+  {
+    id: "a1",
+    accountName: "Everyday",
+    institutionName: "First Bank",
+    accountType: "depository",
+    mask: "1111",
+    currentBalance: 5000,
   },
-};
+  {
+    id: "a2",
+    accountName: "Card",
+    institutionName: "First Bank",
+    accountType: "credit",
+    mask: "",
+    currentBalance: 1200,
+  },
+];
+
+function answerDashboard(accounts: unknown[], status = 200) {
+  server.use(
+    rest.get("http://localhost/api/financial/dashboard", (_req, res, ctx) =>
+      res(
+        ctx.status(status),
+        ctx.json({
+          data: {
+            netWorth: 3800,
+            totalAssets: 5000,
+            totalLiabilities: 1200,
+            accounts,
+          },
+        }),
+      ),
+    ),
+  );
+}
+
+function answerTrend(values: unknown[], status = 200) {
+  server.use(
+    rest.get("http://localhost/api/financial/aggregated", (_req, res, ctx) =>
+      res(
+        ctx.status(status),
+        ctx.json({ data: { trends: { netWorthTrend: { values } } } }),
+      ),
+    ),
+  );
+}
 
 describe("NetWorthTracker", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("renders loading skeleton initially", () => {
-    global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
-
-    render(<NetWorthTracker />);
-    expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
-  });
-
-  it("displays net worth data after loading", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
-      }),
-    ) as jest.Mock;
-
+  it("shows only the linked accounts and their totals", async () => {
+    answerDashboard(ACCOUNTS);
+    answerTrend([]);
     render(<NetWorthTracker />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Net Worth")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("$3,800")).toBeInTheDocument();
+    expect(screen.getByText("Everyday")).toBeInTheDocument();
+    expect(screen.getByText("Card")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(await screen.findByText(/No history yet/)).toBeInTheDocument();
   });
 
-  it("displays summary cards", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
-      }),
-    ) as jest.Mock;
-
+  it("charts stored snapshots", async () => {
+    answerDashboard(ACCOUNTS);
+    answerTrend([
+      { date: "2026-01-01", value: 3000 },
+      { date: "2026-01-02", value: 3100 },
+    ]);
     render(<NetWorthTracker />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Net Worth")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("Total Assets")).toBeInTheDocument();
-    expect(screen.getByText("Total Liabilities")).toBeInTheDocument();
+    expect(await screen.findByTestId("area-chart")).toHaveTextContent(
+      "2 points",
+    );
+    expect(screen.getByText(/From \$3,000 to \$3,100/)).toBeInTheDocument();
   });
 
-  it("displays tab navigation", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
-      }),
-    ) as jest.Mock;
-
+  it("keeps the balances when only the history fails, and can retry it", async () => {
+    answerDashboard(ACCOUNTS);
+    answerTrend([], 500);
     render(<NetWorthTracker />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Net Worth")).toBeInTheDocument();
-    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/history/);
+    expect(await screen.findByText("$3,800")).toBeInTheDocument();
 
-    expect(screen.getByText("Overview")).toBeInTheDocument();
-    expect(screen.getByText("Assets")).toBeInTheDocument();
-    expect(screen.getByText("Liabilities")).toBeInTheDocument();
-    expect(screen.getByText("History")).toBeInTheDocument();
+    answerTrend([]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/No history yet/)).toBeInTheDocument();
   });
 
-  it("calls showError on fetch failure", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
+  it("invites linking when there are no accounts", async () => {
+    answerDashboard([]);
     render(<NetWorthTracker />);
 
-    await waitFor(() => {
-      expect(mockShowError).toHaveBeenCalledWith(
-        "Failed to load net worth data",
-      );
-    });
+    expect(
+      await screen.findByRole("link", { name: "Link an account" }),
+    ).toHaveAttribute("href", "/financial/accounts");
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
   });
 
-  it("returns null when data is null after error", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({ ok: false, status: 500 }),
-    ) as jest.Mock;
-
-    const { container } = render(<NetWorthTracker />);
-
-    await waitFor(() => {
-      expect(
-        document.querySelector(".animate-pulse"),
-      ).not.toBeInTheDocument();
-    });
-
-    // Returns null when data is null (after error)
-    expect(container.innerHTML).toBe("");
-  });
-
-  it("switches tabs when clicked", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
-      }),
-    ) as jest.Mock;
-
+  it("shows an error and retries", async () => {
+    answerDashboard([], 500);
     render(<NetWorthTracker />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByText("Net Worth")).toBeInTheDocument();
-    });
-
-    // Click Assets tab
-    fireEvent.click(screen.getByText("Assets"));
-
-    // Assets tab content should be visible
-    await waitFor(() => {
-      expect(screen.getByText("Checking Account")).toBeInTheDocument();
-    });
+    answerDashboard(ACCOUNTS);
+    answerTrend([]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("$3,800")).toBeInTheDocument();
   });
 });

@@ -5,21 +5,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   CreditCard,
   Search,
-  Plus,
-  TrendingUp,
-  TrendingDown,
   AlertTriangle,
   Lightbulb,
   RefreshCw,
   Calendar,
   DollarSign,
   BarChart3,
-  Sparkles,
   X,
-  ExternalLink,
-  Trash2,
-  Eye,
 } from "lucide-react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type {
   RecurringCharge,
@@ -42,7 +36,8 @@ interface SubscriptionInsight {
   id: string;
   title: string;
   description: string;
-  potentialSavings: number;
+  /** Monthly cost of the subscription itself; null unless the suggestion is to cancel. */
+  monthlyCost: number | null;
   priority: "low" | "medium" | "high";
 }
 
@@ -50,7 +45,6 @@ interface DetectedSubscription {
   merchantName: string;
   amount: number;
   frequency: string;
-  confidence: number;
   chargeCount: number;
   category: string;
 }
@@ -139,10 +133,13 @@ function mapRecurringChargeToSubscription(rc: RecurringCharge): Subscription {
 }
 
 /**
- * Map a real cancellation/optimization recommendation to the "AI Insights"
- * card. Title is composed from the action verb + merchant (e.g. "Cancel
- * Netflix"); `description` ← `reason`; savings ← `potentialMonthlySavings`;
+ * Map a recommendation to a "Suggestions" card. Title is composed from the
+ * action verb + merchant (e.g. "Cancel Netflix"); `description` ← `reason`;
  * priority ← `importance`.
+ *
+ * Only a cancellation carries an amount: cancelling saves what the user
+ * already pays. For the other types the server multiplies the price by an
+ * assumed 30%, which is not the user's figure, so none is shown.
  */
 function mapRecommendationToInsight(
   rec: SubscriptionRecommendation,
@@ -151,7 +148,7 @@ function mapRecommendationToInsight(
     id: rec.id,
     title: `${RECOMMENDATION_ACTION_LABEL[rec.type]} ${rec.merchantName}`,
     description: rec.reason,
-    potentialSavings: rec.potentialMonthlySavings,
+    monthlyCost: rec.type === "cancel" ? rec.potentialMonthlySavings : null,
     priority: IMPORTANCE_PRIORITY[rec.importance],
   };
 }
@@ -169,7 +166,6 @@ function mapRecurringChargeToDetected(
     merchantName: rc.merchantName,
     amount: rc.amount,
     frequency: rc.frequency,
-    confidence: rc.confidence,
     chargeCount: rc.transactionCount,
     category: rc.category,
   };
@@ -274,8 +270,8 @@ export default function SubscriptionTrackerPage() {
     );
 
   const totalAnnual = totalMonthly * 12;
-  const potentialSavings = insights.reduce(
-    (sum, i) => sum + i.potentialSavings,
+  const costToReview = insights.reduce(
+    (sum, i) => sum + (i.monthlyCost ?? 0),
     0,
   );
 
@@ -345,8 +341,8 @@ export default function SubscriptionTrackerPage() {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-slate-400">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4" />
+          <p role="status" className="text-gray-600 dark:text-slate-400">
             Loading your subscriptions...
           </p>
         </div>
@@ -361,13 +357,15 @@ export default function SubscriptionTrackerPage() {
           <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-full w-fit mx-auto mb-4">
             <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400" />
           </div>
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
             Couldn&apos;t load your subscriptions
-          </h2>
-          <p className="text-gray-600 dark:text-slate-400 mb-6">{error}</p>
+          </h1>
+          <p role="alert" className="text-gray-600 dark:text-slate-400 mb-6">
+            {error}
+          </p>
           <button
             onClick={loadSubscriptions}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
+            className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
           >
             Retry
           </button>
@@ -391,7 +389,7 @@ export default function SubscriptionTrackerPage() {
               </h1>
             </div>
             <p className="text-gray-600 dark:text-slate-400">
-              Monitor and optimize your recurring subscriptions
+              Recurring charges found in your transactions
             </p>
           </div>
 
@@ -412,10 +410,6 @@ export default function SubscriptionTrackerPage() {
                   Detect Subscriptions
                 </>
               )}
-            </button>
-            <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors">
-              <Plus className="w-4 h-4" />
-              Add Subscription
             </button>
           </div>
         </div>
@@ -477,10 +471,10 @@ export default function SubscriptionTrackerPage() {
               </div>
               <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-slate-400">
-                  Potential Savings
+                  Suggested to cancel
                 </p>
                 <p className="text-xl font-bold text-amber-600">
-                  {formatCurrency(potentialSavings)}/mo
+                  {formatCurrency(costToReview)}/mo
                 </p>
               </div>
             </div>
@@ -509,7 +503,8 @@ export default function SubscriptionTrackerPage() {
                     <button
                       key={cat}
                       onClick={() => setSelectedCategory(cat)}
-                      className={`px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${selectedCategory === cat ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600 dark:text-slate-400 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
+                      aria-pressed={selectedCategory === cat}
+                      className={`px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${selectedCategory === cat ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600 dark:text-slate-400 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
                     >
                       {getCategoryLabel(cat)}
                     </button>
@@ -524,14 +519,20 @@ export default function SubscriptionTrackerPage() {
                 <div className="p-3 bg-blue-100 dark:bg-blue-900/30 rounded-full w-fit mx-auto mb-4">
                   <CreditCard className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                 </div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
                   No subscriptions detected
-                </h3>
+                </h2>
                 <p className="text-gray-600 dark:text-slate-400">
                   We didn&apos;t find any recurring subscriptions in your recent
                   transactions. Connect more accounts or check back after your
                   next billing cycle.
                 </p>
+                <Link
+                  href="/financial/accounts"
+                  className="mt-6 inline-flex rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700"
+                >
+                  Connect an account
+                </Link>
               </div>
             ) : (
               <div className="space-y-3">
@@ -549,11 +550,11 @@ export default function SubscriptionTrackerPage() {
                           <CreditCard className="w-6 h-6 text-gray-500 dark:text-slate-400" />
                         </div>
                         <div>
-                          <h3 className="font-semibold text-gray-900 dark:text-white">
+                          <h2 className="font-semibold text-gray-900 dark:text-white">
                             {sub.name}
-                          </h3>
+                          </h2>
                           <p className="text-sm text-gray-500 dark:text-slate-400">
-                            {sub.merchantName} • Next:{" "}
+                            Next charge expected:{" "}
                             {sub.nextBillingDate.toLocaleDateString()}
                           </p>
                         </div>
@@ -568,29 +569,6 @@ export default function SubscriptionTrackerPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-100 dark:border-slate-700">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`px-2 py-1 rounded text-xs font-medium ${sub.status === "active" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-slate-300"}`}
-                        >
-                          {sub.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          className="p-2 text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-300 transition-colors"
-                          aria-label="View details"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button
-                          className="p-2 text-gray-400 dark:text-slate-500 hover:text-red-600 transition-colors"
-                          aria-label="Cancel subscription"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
                   </motion.div>
                 ))}
               </div>
@@ -599,20 +577,19 @@ export default function SubscriptionTrackerPage() {
 
           {/* Sidebar - Insights */}
           <div className="space-y-6">
-            {/* AI Insights */}
+            {/* Suggestions */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-4">
               <div className="flex items-center gap-2 mb-4">
-                <Sparkles className="w-5 h-5 text-blue-500" />
-                <h3 className="font-semibold text-gray-900 dark:text-white">
-                  AI Insights
-                </h3>
+                <Lightbulb className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                <h2 className="font-semibold text-gray-900 dark:text-white">
+                  Suggestions
+                </h2>
               </div>
 
               <div className="space-y-3">
                 {insights.length === 0 ? (
                   <p className="text-sm text-gray-500 dark:text-slate-400">
-                    No savings opportunities found yet. We&apos;ll surface
-                    optimizations here as we learn your spending.
+                    No savings opportunities found in your recent transactions.
                   </p>
                 ) : (
                   insights.map((insight) => (
@@ -626,95 +603,52 @@ export default function SubscriptionTrackerPage() {
                         >
                           {insight.priority}
                         </span>
-                        <span className="text-sm font-semibold text-green-600">
-                          Save {formatCurrency(insight.potentialSavings)}/mo
-                        </span>
+                        {insight.monthlyCost !== null && (
+                          <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                            Costs {formatCurrency(insight.monthlyCost)}/mo
+                          </span>
+                        )}
                       </div>
-                      <h4 className="font-medium text-gray-900 dark:text-white text-sm">
+                      <h3 className="font-medium text-gray-900 dark:text-white text-sm">
                         {insight.title}
-                      </h4>
+                      </h3>
                       <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
                         {insight.description}
                       </p>
-                      <button className="mt-2 text-xs text-blue-600 dark:text-blue-400 font-medium hover:underline">
-                        Take Action →
-                      </button>
                     </div>
                   ))
                 )}
               </div>
             </div>
 
-            {/* Spending Trend */}
-            <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-4 text-white">
-              <div className="flex items-center gap-2 mb-3">
-                <TrendingUp className="w-5 h-5" />
-                <h3 className="font-semibold">Spending Trend</h3>
-              </div>
-              <div className="flex items-end gap-4">
-                <div>
-                  <p className="text-3xl font-bold">
-                    {formatCurrency(totalMonthly)}
-                  </p>
-                  <p className="text-blue-200 text-sm">This month</p>
-                </div>
-                <div className="flex items-center gap-1 text-green-300">
-                  <TrendingDown className="w-4 h-4" />
-                  <span className="text-sm font-medium">-5% vs last month</span>
-                </div>
-              </div>
-              <button className="w-full mt-4 py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg font-medium transition-colors">
-                View Full Report
-              </button>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-4">
-              <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
-                Quick Actions
-              </h3>
-              <div className="space-y-2">
-                <button className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors text-left">
-                  <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
-                    <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-gray-900 dark:text-white text-sm">
-                      View Calendar
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                      See upcoming charges
-                    </p>
-                  </div>
-                </button>
-                <button className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors text-left">
-                  <div className="p-2 bg-red-100 dark:bg-red-900 rounded-lg">
-                    <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-gray-900 dark:text-white text-sm">
-                      Cancel Helper
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                      AI-assisted cancellation
-                    </p>
-                  </div>
-                </button>
-                <button className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors text-left">
-                  <div className="p-2 bg-green-100 dark:bg-green-900 rounded-lg">
-                    <ExternalLink className="w-4 h-4 text-green-600 dark:text-green-400" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-gray-900 dark:text-white text-sm">
-                      Export Data
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                      Download subscription list
-                    </p>
-                  </div>
-                </button>
-              </div>
-            </div>
+            {/* Next steps */}
+            <nav
+              aria-label="Related pages"
+              className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-4 space-y-2"
+            >
+              <Link
+                href="/subscriptions"
+                className="block rounded-lg p-3 hover:bg-gray-50 dark:hover:bg-slate-700"
+              >
+                <span className="block text-sm font-medium text-gray-900 dark:text-white">
+                  Cancel a subscription
+                </span>
+                <span className="block text-xs text-gray-500 dark:text-slate-400">
+                  Steps and contact details
+                </span>
+              </Link>
+              <Link
+                href="/budgeting/bills"
+                className="block rounded-lg p-3 hover:bg-gray-50 dark:hover:bg-slate-700"
+              >
+                <span className="block text-sm font-medium text-gray-900 dark:text-white">
+                  Bill calendar
+                </span>
+                <span className="block text-xs text-gray-500 dark:text-slate-400">
+                  See bills by due date
+                </span>
+              </Link>
+            </nav>
           </div>
         </div>
       </div>
@@ -733,16 +667,19 @@ export default function SubscriptionTrackerPage() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-lg w-full p-6"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="detected-title"
+              className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-blue-500" />
-                  <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                    Detected Subscriptions
-                  </h2>
-                </div>
+                <h2
+                  id="detected-title"
+                  className="text-xl font-semibold text-gray-900 dark:text-white"
+                >
+                  Detected Subscriptions
+                </h2>
                 <button
                   onClick={() => setShowDetectedModal(false)}
                   className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg"
@@ -776,12 +713,11 @@ export default function SubscriptionTrackerPage() {
                             <CreditCard className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                           </div>
                           <div>
-                            <h4 className="font-medium text-gray-900 dark:text-white">
+                            <h3 className="font-medium text-gray-900 dark:text-white">
                               {sub.merchantName}
-                            </h4>
+                            </h3>
                             <p className="text-sm text-gray-500 dark:text-slate-400">
-                              {sub.chargeCount} charges • {sub.confidence}%
-                              confidence
+                              {sub.chargeCount} charges found
                             </p>
                           </div>
                         </div>
@@ -799,15 +735,12 @@ export default function SubscriptionTrackerPage() {
                 </>
               )}
 
-              <div className="flex gap-3">
+              <div>
                 <button
                   onClick={() => setShowDetectedModal(false)}
-                  className="flex-1 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
+                  className="w-full py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
                 >
-                  Dismiss
-                </button>
-                <button className="flex-1 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors">
-                  Add All
+                  Close
                 </button>
               </div>
             </motion.div>

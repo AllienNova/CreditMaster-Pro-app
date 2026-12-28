@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { PlaidAccount, PlaidTransaction } from "@/lib/financial/plaid-service";
 import { useAuth } from "@/hooks/useAuth";
+import { formatSyncTime, toCalendarDate } from "./calendarDate";
+import { LoadError } from "./LoadStates";
 
 interface AccountDetailsModalProps {
   account: PlaidAccount;
@@ -19,12 +21,15 @@ export default function AccountDetailsModal({
   const [transactions, setTransactions] = useState<PlaidTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const fetchTransactions = useCallback(async () => {
     if (!user) return;
 
     try {
       setLoading(true);
+      setLoadFailed(false);
 
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
@@ -33,12 +38,11 @@ export default function AccountDetailsModal({
         `/api/financial/transactions?accountId=${account.accountId}&startDate=${thirtyDaysAgo.toISOString()}&endDate=${new Date().toISOString()}`,
       );
 
-      if (response.ok) {
-        const data = await response.json();
-        setTransactions(data.data || []);
-      }
-    } catch (_error) {
-      // Error logged
+      if (!response.ok) throw new Error("Transactions request failed");
+      const data = await response.json();
+      setTransactions(data.data || []);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -52,6 +56,7 @@ export default function AccountDetailsModal({
 
   const handleSync = async () => {
     setSyncing(true);
+    setSyncError(null);
     try {
       // Trigger account sync via Plaid or manual refresh
       const response = await fetch(
@@ -74,8 +79,10 @@ export default function AccountDetailsModal({
 
       await fetchTransactions();
       onRefresh();
-    } catch (_error) {
-      // Error logged
+    } catch {
+      setSyncError(
+        "We could not refresh this account. The figures shown are from the last sync.",
+      );
     } finally {
       setSyncing(false);
     }
@@ -89,40 +96,33 @@ export default function AccountDetailsModal({
     }).format(amount);
   };
 
-  const getAccountTypeIcon = (type: string): string => {
-    switch (type) {
-      case "depository":
-        return "";
-      case "credit":
-        return "";
-      case "loan":
-        return "";
-      case "investment":
-        return "";
-      default:
-        return "";
-    }
-  };
-
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-slate-800 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-details-title"
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-800 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto"
+      >
         {/* Header */}
         <div className="p-6 border-b border-gray-200 dark:border-slate-700 sticky top-0 bg-white dark:bg-slate-800 z-10">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold shadow-lg">
+              <div className="w-16 h-16 bg-blue-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold">
                 {account.institutionName.charAt(0)}
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+                <h2
+                  id="account-details-title"
+                  className="text-2xl font-bold text-gray-900 dark:text-white"
+                >
                   {account.accountName}
                 </h2>
                 <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-slate-300 mt-1">
                   <span>{account.institutionName}</span>
                   <span>••••{account.mask}</span>
                   <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-semibold">
-                    {getAccountTypeIcon(account.accountType)}{" "}
                     {account.accountType}
                   </span>
                 </div>
@@ -131,6 +131,7 @@ export default function AccountDetailsModal({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Dismiss account details"
               className="text-gray-400 hover:text-gray-600 dark:text-slate-300 text-3xl"
             >
               ×
@@ -142,10 +143,10 @@ export default function AccountDetailsModal({
         <div className="p-6 space-y-6">
           {/* Balance Info */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg p-6 text-white">
-              <h3 className="text-sm font-semibold opacity-90 mb-2">
+            <div className="bg-blue-600 rounded-lg p-6 text-white">
+              <p className="text-sm font-semibold opacity-90 mb-2">
                 Current Balance
-              </h3>
+              </p>
               <div className="text-3xl font-bold">
                 {formatCurrency(account.currentBalance)}
               </div>
@@ -153,9 +154,9 @@ export default function AccountDetailsModal({
 
             {account.availableBalance !== undefined && (
               <div className="bg-white dark:bg-slate-800 border-2 border-gray-200 dark:border-slate-700 rounded-lg p-6">
-                <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-2">
+                <p className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-2">
                   Available Balance
-                </h3>
+                </p>
                 <div className="text-3xl font-bold text-gray-900 dark:text-white">
                   {formatCurrency(account.availableBalance)}
                 </div>
@@ -163,9 +164,9 @@ export default function AccountDetailsModal({
             )}
 
             <div className="bg-white dark:bg-slate-800 border-2 border-gray-200 dark:border-slate-700 rounded-lg p-6">
-              <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-2">
+              <p className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-2">
                 Account Type
-              </h3>
+              </p>
               <div className="text-2xl font-bold text-gray-900 dark:text-white capitalize">
                 {account.accountSubtype}
               </div>
@@ -207,19 +208,13 @@ export default function AccountDetailsModal({
                 "Sync Transactions"
               )}
             </button>
-            <button
-              type="button"
-              className="px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
-            >
-              View Reports
-            </button>
-            <button
-              type="button"
-              className="px-4 py-2 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 transition-colors"
-            >
-              Disconnect
-            </button>
           </div>
+
+          {syncError && (
+            <p role="alert" className="text-sm text-red-600">
+              {syncError}
+            </p>
+          )}
 
           {/* Account Details */}
           <div className="bg-gray-50 dark:bg-slate-900 rounded-lg p-6">
@@ -270,7 +265,7 @@ export default function AccountDetailsModal({
                   Last Synced:
                 </span>
                 <span className="ml-2 font-semibold text-gray-900 dark:text-white">
-                  {account.lastSynced.toLocaleString()}
+                  {formatSyncTime(account.lastSynced)}
                 </span>
               </div>
             </div>
@@ -282,7 +277,8 @@ export default function AccountDetailsModal({
               Recent Transactions (Last 30 Days)
             </h3>
             {loading ? (
-              <div className="space-y-3 animate-pulse">
+              <div className="space-y-3 animate-pulse" role="status">
+                <span className="sr-only">Loading transactions</span>
                 {[1, 2, 3, 4, 5].map((i) => (
                   <div
                     key={i}
@@ -290,19 +286,29 @@ export default function AccountDetailsModal({
                   ></div>
                 ))}
               </div>
+            ) : loadFailed ? (
+              <LoadError
+                message="We could not load the transactions for this account."
+                onRetry={() => void fetchTransactions()}
+              />
             ) : transactions.length > 0 ? (
-              <div className="space-y-2 max-h-96 overflow-y-auto">
+              <div
+                className="space-y-2 max-h-96 overflow-y-auto"
+                role="region"
+                aria-label="Recent transactions"
+                tabIndex={0}
+              >
                 {transactions.map((txn) => (
                   <div
                     key={txn.id}
-                    className="flex items-center justify-between p-4 bg-white border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
+                    className="flex items-center justify-between p-4 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
                   >
                     <div className="flex-1">
                       <div className="font-semibold text-gray-900 dark:text-white">
                         {txn.name}
                       </div>
                       <div className="text-sm text-gray-600 dark:text-slate-300 mt-1">
-                        {txn.date.toLocaleDateString()} •{" "}
+                        {toCalendarDate(txn.date).toLocaleDateString()} •{" "}
                         {txn.category[0] || "Uncategorized"}
                       </div>
                       {txn.pending && (
@@ -322,7 +328,6 @@ export default function AccountDetailsModal({
               </div>
             ) : (
               <div className="text-center py-12 bg-gray-50 dark:bg-slate-900 rounded-lg">
-                <div className="text-gray-400 dark:text-slate-500 text-4xl mb-4"></div>
                 <p className="text-gray-600 dark:text-slate-300">
                   No transactions found
                 </p>

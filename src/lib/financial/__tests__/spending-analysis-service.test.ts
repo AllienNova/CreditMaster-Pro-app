@@ -82,6 +82,16 @@ describe("SpendingAnalysisService", () => {
       expect(r.netCashFlow).toBe(1925);
     });
 
+    it("falls back to the bank's own text for a purchase with no merchant or category", async () => {
+      plaid().getTransactions.mockResolvedValue([
+        { ...txn({ name: "POS 4471", amount: 12 }), merchantName: undefined, category: [] },
+      ]);
+      const r = await spendingAnalysisService.analyzeSpending("u1", JAN_PERIOD);
+      expect(r.totalSpending).toBe(12);
+      expect(r.byMerchant[0].merchant).toBe("POS 4471");
+      expect(r.byCategory).toHaveLength(1);
+    });
+
     it("returns zero totals when no accounts exist", async () => {
       plaid().getAccounts.mockResolvedValue([]);
 
@@ -121,12 +131,12 @@ describe("SpendingAnalysisService", () => {
       expect(r.period).toEqual(JAN_PERIOD);
     });
 
-    it("handles plaid error gracefully (returns empty transactions)", async () => {
+    it("fails when transactions cannot be read instead of reporting $0", async () => {
       plaid().getAccounts.mockRejectedValue(new Error("Plaid down"));
 
-      const r = await spendingAnalysisService.analyzeSpending("u1", JAN_PERIOD);
-
-      expect(r.totalSpending).toBe(0);
+      await expect(
+        spendingAnalysisService.analyzeSpending("u1", JAN_PERIOD),
+      ).rejects.toThrow("Plaid down");
     });
 
     it("aggregates transactions across multiple accounts", async () => {

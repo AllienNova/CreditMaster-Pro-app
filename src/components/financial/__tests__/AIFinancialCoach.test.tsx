@@ -1,224 +1,172 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AIFinancialCoach from "../AIFinancialCoach";
 
-const mockUser = { id: "user-1", email: "test@test.com" };
+const mockUser = { id: "user-1" };
 jest.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ user: mockUser }),
 }));
 
-const mockError = jest.fn();
-const mockSuccess = jest.fn();
-const mockToast = { error: mockError, success: mockSuccess };
-jest.mock("@/components/ui/Toast", () => ({
-  useToast: () => mockToast,
-}));
-
-jest.mock("@/components/ui", () => ({
-  Modal: ({
-    isOpen,
-    onClose,
-    title,
-    children,
-  }: {
-    isOpen: boolean;
-    onClose: () => void;
-    title: string;
-    children: React.ReactNode;
-  }) =>
-    isOpen ? (
-      <div data-testid="modal">
-        <div data-testid="modal-title">{title}</div>
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-}));
-
-jest.mock("@/components/charts", () => ({
-  AreaChartComponent: () => <div data-testid="area-chart" />,
-  BarChartComponent: () => <div data-testid="bar-chart" />,
-}));
-
-/**
- * This mock previously described a response GET /api/ai/financial-coach/dashboard
- * has never produced — `babySteps`, `actionPlans`, a flat `recommendations`
- * array and a `snapshot` the endpoint did not send. The suite passed against
- * the fiction while the real screen threw
- * "Cannot read properties of undefined (reading 'healthScore')" on every load.
- *
- * It now mirrors `CoachDashboard` in src/lib/financial/types/ai-coach.types.ts.
- * Keep it that way: if it drifts from the server interface again, these tests
- * stop protecting anything.
- */
-const mockDashboardData = {
+/** Mirrors `coachDashboardResponseSchema` in src/lib/financial/coach-dashboard-view.ts. */
+const dashboard = {
   userId: "user-1",
-  generatedAt: new Date().toISOString(),
-  healthScore: 72,
-  healthTrend: "stable" as const,
+  generatedAt: "2026-12-01T00:00:00.000Z",
   topRecommendations: [
     {
       id: "rec-1",
-      type: "savings_strategy",
-      priority: "medium" as const,
-      status: "pending",
-      title: "Great savings habit",
-      description: "You saved 20% of income this month",
-      rationale: "Your savings rate is above target.",
-      riskLevel: "low",
-      timeframe: "immediate",
-      estimatedEffort: "minimal",
-      actionSteps: [{ order: 1, title: "Keep it up", description: "" }],
-    },
-    {
-      id: "rec-2",
-      type: "budget_adjustment",
-      priority: "low" as const,
-      status: "pending",
-      title: "Automate your savings",
-      description: "Set a standing transfer on payday.",
-      rationale: "Automation beats intention.",
+      type: "emergency_fund",
+      priority: "critical",
+      title: "Build a cash cushion",
+      description: "Your savings cover less than one month of expenses.",
+      rationale: "A cushion keeps a surprise bill off a card.",
       potentialSavings: 1200,
-      riskLevel: "low",
-      timeframe: "short_term",
-      estimatedEffort: "minimal",
-      actionSteps: [],
+      actionSteps: [
+        { id: "s1", order: 1, title: "Open a savings account", description: "" },
+      ],
     },
   ],
-  pendingActionsCount: 2,
-  activeGoals: 2,
-  goalsOnTrack: 1,
-  budgetHealth: "healthy" as const,
-  monthlyUnallocated: 2000,
-  potentialSavings: 1200,
-  currentDebtProgress: 0,
-  coachMessage: "You're making progress!",
-  focusArea: "emergency_fund",
   snapshot: {
     healthScore: 72,
-    healthGrade: "B" as const,
-    netWorth: 50000,
-    totalDebt: 15000,
-    monthlyIncome: 6000,
-    monthlyExpenses: 4000,
-    savingsRate: 33,
-    emergencyFundMonths: 3,
+    healthGrade: "C",
+    netWorth: 25000,
+    totalDebt: 8000,
+    monthlyIncome: 5000,
+    monthlyExpenses: 3000,
+    savingsRate: 20,
+    emergencyFundMonths: 2,
   },
 };
 
+const ok = (body: unknown) => ({
+  ok: true,
+  status: 200,
+  json: async () => body,
+});
+const failure = (status: number) => ({
+  ok: false,
+  status,
+  json: async () => ({ error: "x" }),
+});
+const useResponses = (...responses: unknown[]) => {
+  const fetchMock = jest.fn();
+  responses.forEach((response) => fetchMock.mockResolvedValueOnce(response));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+};
+
+async function askQuestion(text: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Ask your coach" }));
+  fireEvent.change(screen.getByLabelText("What would you like to know?"), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+}
+
 describe("AIFinancialCoach", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("renders loading skeleton initially", () => {
+  it("announces loading", () => {
     global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
-
     render(<AIFinancialCoach />);
-    expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeInTheDocument();
   });
 
-  it("renders no data message when fetch fails", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({ ok: false, status: 500 }),
-    ) as jest.Mock;
-
+  it("shows the account's own figures and the first step", async () => {
+    useResponses(ok(dashboard));
     render(<AIFinancialCoach />);
-
-    await waitFor(() => {
-      expect(mockError).toHaveBeenCalled();
-    });
+    expect(await screen.findByText("$25,000")).toBeInTheDocument();
+    expect(screen.getByText("$8,000")).toBeInTheDocument();
+    expect(screen.getByText("2.0 months of expenses")).toBeInTheDocument();
+    expect(screen.getByText("Build a cash cushion")).toBeInTheDocument();
+    expect(screen.getByText("Look at this first")).toBeInTheDocument();
+    expect(screen.getByText("Open a savings account")).toBeInTheDocument();
   });
 
-  it("displays dashboard data after loading", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
+  it("leaves out the health score and the assumed savings", async () => {
+    useResponses(ok(dashboard));
+    render(<AIFinancialCoach />);
+    await screen.findByText("$25,000");
+    expect(screen.queryByText(/health score/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/72/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/1,200/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/baby steps/i)).not.toBeInTheDocument();
+  });
+
+  it("offers to link an account when there are no figures", async () => {
+    useResponses(
+      ok({
+        ...dashboard,
+        topRecommendations: [],
+        snapshot: {
+          ...dashboard.snapshot,
+          netWorth: 0,
+          totalDebt: 0,
+          monthlyIncome: 0,
+          monthlyExpenses: 0,
+        },
       }),
-    ) as jest.Mock;
-
+    );
     render(<AIFinancialCoach />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Welcome to Your AI Financial Coach"),
-      ).toBeInTheDocument();
-    });
+    expect(await screen.findByText("No account figures yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Link an account" })).toHaveAttribute(
+      "href",
+      "/financial/accounts",
+    );
+    expect(screen.getByText(/No recommendations yet/)).toBeInTheDocument();
   });
 
-  it("displays health score", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
-      }),
-    ) as jest.Mock;
-
+  it("says so when loading fails, and retries", async () => {
+    useResponses(failure(500), ok(dashboard));
     render(<AIFinancialCoach />);
-
-    await waitFor(() => {
-      expect(screen.getByText("72")).toBeInTheDocument();
-    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your coach overview could not be loaded.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("$25,000")).toBeInTheDocument();
   });
 
-  it("displays insights", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
+  it("sends the question and shows the answer", async () => {
+    const fetchMock = useResponses(
+      ok(dashboard),
+      ok({
+        data: {
+          advice: {
+            answer: "Start with the highest rate.",
+            actionSteps: ["List each debt"],
+          },
+        },
       }),
-    ) as jest.Mock;
-
+    );
     render(<AIFinancialCoach />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Great savings habit")).toBeInTheDocument();
-    });
-  });
-
-  it("hides Baby Steps and Action Plans, which no endpoint fills", async () => {
-    // Asserting the honest current state. The screen renders both sections,
-    // but nothing on the server produces their data, so they stay hidden
-    // rather than showing a permanently empty heading. When a server
-    // capability lands, only the adapter changes and this test flips.
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
-      }),
-    ) as jest.Mock;
-
-    render(<AIFinancialCoach />);
-
-    await waitFor(() => {
-      expect(screen.getByText("AI Recommendations")).toBeInTheDocument();
-    });
-    expect(screen.queryByText("Your Baby Steps Progress")).not.toBeInTheDocument();
-    expect(screen.queryByText("Your Action Plan")).not.toBeInTheDocument();
-    // The ask-coach control must survive the hidden section it used to live in.
-    expect(screen.getByText("Ask Your Coach")).toBeInTheDocument();
-  });
-
-  it("displays opportunities", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockDashboardData),
-      }),
-    ) as jest.Mock;
-
-    render(<AIFinancialCoach />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Opportunities")).toBeInTheDocument();
-    });
-
-    // Derived from the recommendation the server attached savings to — the
-    // figure comes from potentialSavings, not from the client.
+    await askQuestion("Which debt should I pay first?");
     expect(
-      screen.getByText(
-        "Automate your savings — $1,200",
-      ),
+      await screen.findByText("Start with the highest rate."),
     ).toBeInTheDocument();
+    expect(screen.getByText("List each debt")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/ai/financial-coach/advice",
+      expect.objectContaining({
+        body: JSON.stringify({ question: "Which debt should I pay first?" }),
+      }),
+    );
+  });
+
+  it.each([
+    [429, /Too many questions/],
+    [500, /could not answer/],
+  ])("shows an error, not an answer, on a %i", async (status, message) => {
+    useResponses(ok(dashboard), failure(status));
+    render(<AIFinancialCoach />);
+    await askQuestion("Which debt should I pay first?");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("does not send a question that is too short", async () => {
+    const fetchMock = useResponses(ok(dashboard));
+    render(<AIFinancialCoach />);
+    await askQuestion("Hi");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
   });
 });

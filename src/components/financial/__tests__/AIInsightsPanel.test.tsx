@@ -81,17 +81,6 @@ describe("AIInsightsPanel", () => {
       // Check for prediction metric
       expect(screen.getByText(/Monthly Savings/i)).toBeInTheDocument();
     });
-
-    it("should display recommendations", async () => {
-      renderWithProviders(<AIInsightsPanel />);
-
-      await waitFor(() => {
-        expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
-      });
-
-      // Check for recommendation
-      expect(screen.getByText(/Optimize Subscriptions/i)).toBeInTheDocument();
-    });
   });
 
   describe("User Interactions", () => {
@@ -133,28 +122,53 @@ describe("AIInsightsPanel", () => {
   });
 
   describe("Error Handling", () => {
-    it("should display error message when API fails", async () => {
-      // Override the handler to return an error
+    function answerInsights(status: number, body: Record<string, unknown>) {
       server.use(
         rest.get(
           "http://localhost/api/financial/ai-insights",
-          (req, res, ctx) => {
-            return res(
-              ctx.status(500),
-              ctx.json({ error: "Internal Server Error" }),
-            );
-          },
+          (_req, res, ctx) => res(ctx.status(status), ctx.json(body)),
         ),
       );
+    }
 
+    const emptyData = {
+      insights: [],
+      predictions: [],
+      healthScore: null,
+      healthTrend: "stable",
+    };
+
+    it("shows an error with a retry when the API fails", async () => {
+      answerInsights(500, { error: "Internal Server Error" });
       renderWithProviders(<AIInsightsPanel />);
 
-      await waitFor(() => {
-        expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
-      });
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
 
-      // Check for error state (implementation dependent)
-      // The component should handle errors gracefully
+      answerInsights(200, { data: { ...emptyData, healthScore: 64 } });
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("64/100")).toBeInTheDocument();
+    });
+
+    it("does not show the zero score of a degraded answer", async () => {
+      answerInsights(200, {
+        degraded: true,
+        data: { ...emptyData, healthScore: 0 },
+      });
+      renderWithProviders(<AIInsightsPanel />);
+
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(screen.queryByText("0/100")).not.toBeInTheDocument();
+    });
+
+    it("says there is not enough data when the score is null", async () => {
+      answerInsights(200, { data: emptyData });
+      renderWithProviders(<AIInsightsPanel />);
+
+      expect(
+        await screen.findByText(/Not enough data yet/),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/No insights yet/)).toBeInTheDocument();
+      expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
     });
   });
 });

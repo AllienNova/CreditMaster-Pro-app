@@ -280,7 +280,7 @@ export class SmartBudgetEngine {
           category: category.category,
           currentAmount: category.budgeted,
           suggestedAmount: suggestedIncrease,
-          reason: `You've consistently overspent in ${category.category} by ${category.variancePercent.toFixed(1)}%. Consider increasing the budget.`,
+          reason: `You are over your ${category.category} budget by ${Math.abs(category.variancePercent).toFixed(1)}% this period. Consider raising it.`,
           confidence: Math.min(95, 70 + Math.abs(category.variancePercent)),
           impact: {
             monthlySavings: -(suggestedIncrease - category.budgeted),

@@ -1,5 +1,6 @@
 "use client";
 
+import { Pencil, Trash2 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
@@ -17,6 +18,22 @@ import type {
   BillFrequency,
 } from "@/lib/financial/types/bill.types";
 import AIBillsOptimizer from "./AIBillsOptimizer";
+import { daysFromToday, describeDueDate, toCalendarDate } from "./calendarDate";
+
+/** Payments per year / 12, so bills on different cycles add up honestly. */
+const PAYMENTS_PER_MONTH: Record<BillFrequency, number> = {
+  weekly: 52 / 12,
+  biweekly: 26 / 12,
+  monthly: 1,
+  quarterly: 1 / 3,
+  yearly: 1 / 12,
+};
+
+const DUE_SOON_DAYS = 7;
+
+function monthlyCost(bill: Bill): number {
+  return bill.amount * PAYMENTS_PER_MONTH[bill.frequency];
+}
 
 // Extended Bill interface for UI display
 interface BillWithStatus extends Bill {
@@ -44,6 +61,28 @@ const initialFormData: BillFormData = {
   isAutoPay: false,
   notes: "",
 };
+
+function StatCard({
+  label,
+  value,
+  note,
+  tone = "text-gray-900 dark:text-white",
+}: {
+  label: string;
+  value: string;
+  note: string;
+  tone?: string;
+}) {
+  return (
+    <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 border border-gray-200 dark:border-slate-700">
+      <p className="text-sm font-semibold text-gray-600 dark:text-slate-400 mb-2">
+        {label}
+      </p>
+      <p className={`text-3xl font-bold ${tone}`}>{value}</p>
+      <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">{note}</p>
+    </div>
+  );
+}
 
 export default function BillsSubscriptions() {
   const { user, loading: authLoading } = useAuth();
@@ -243,23 +282,6 @@ export default function BillsSubscriptions() {
     }).format(amount);
   };
 
-  const getCategoryIcon = (category: string): string => {
-    const icons: Record<string, string> = {
-      utilities: "",
-      rent: "",
-      mortgage: "",
-      insurance: "",
-      subscription: "",
-      loan: "",
-      credit_card: "",
-      phone: "",
-      internet: "",
-      streaming: "",
-      other: "",
-    };
-    return icons[category] || "";
-  };
-
   const getStatusColor = (status: string): string => {
     switch (status) {
       case "active":
@@ -273,20 +295,11 @@ export default function BillsSubscriptions() {
     }
   };
 
-  // Calculate bill status based on due date
-  const getBillDisplayStatus = (bill: Bill): "upcoming" | "overdue" => {
-    const today = new Date();
-    const dueDate = new Date(bill.nextDueDate);
-    return dueDate < today ? "overdue" : "upcoming";
-  };
+  const getDaysUntilDue = (bill: Bill): number =>
+    daysFromToday(bill.nextDueDate);
 
-  const getDaysUntilDue = (bill: Bill): number => {
-    const today = new Date();
-    const dueDate = new Date(bill.nextDueDate);
-    return Math.ceil(
-      (dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-    );
-  };
+  const getBillDisplayStatus = (bill: Bill): "upcoming" | "overdue" =>
+    getDaysUntilDue(bill) < 0 ? "overdue" : "upcoming";
 
   // Filter bills
   const filteredBills = bills.filter((b) => {
@@ -298,41 +311,40 @@ export default function BillsSubscriptions() {
     return true;
   });
 
-  const totalMonthly = bills
-    .filter((b) => b.frequency === "monthly" && b.status === "active")
-    .reduce((sum, b) => sum + b.amount, 0);
-  const upcomingCount = bills.filter(
-    (b) => getBillDisplayStatus(b) === "upcoming" && b.status === "active",
-  ).length;
-  const overdueCount = bills.filter(
-    (b) => getBillDisplayStatus(b) === "overdue" && b.status === "active",
+  const activeBills = bills.filter((b) => b.status === "active");
+  const totalMonthly = activeBills.reduce((sum, b) => sum + monthlyCost(b), 0);
+  const dueSoonCount = activeBills.filter((b) => {
+    const days = getDaysUntilDue(b);
+    return days >= 0 && days <= DUE_SOON_DAYS;
+  }).length;
+  const overdueCount = activeBills.filter(
+    (b) => getBillDisplayStatus(b) === "overdue",
   ).length;
 
   // Chart data
   const categoryChartData = Object.entries(
-    bills.reduce(
+    activeBills.reduce(
       (acc, bill) => {
-        acc[bill.category] = (acc[bill.category] || 0) + bill.amount;
+        acc[bill.category] = (acc[bill.category] || 0) + monthlyCost(bill);
         return acc;
       },
       {} as Record<string, number>,
     ),
   ).map(([name, value]) => ({ name, value }));
 
-  // Bill form component
-  const BillForm = ({
-    onSubmit,
-    submitLabel,
-  }: {
-    onSubmit: () => void;
-    submitLabel: string;
-  }) => (
+  // A render function, not a component: a component defined here would be a new
+  // type on every keystroke, so each field would remount and lose focus.
+  const renderBillForm = (onSubmit: () => void, submitLabel: string) => (
     <div className="space-y-4">
       <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+        <label
+          htmlFor="bill-name"
+          className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+        >
           Bill Name *
         </label>
         <input
+          id="bill-name"
           type="text"
           value={formData.merchantName}
           onChange={(e) =>
@@ -344,10 +356,14 @@ export default function BillsSubscriptions() {
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+          <label
+            htmlFor="bill-category"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+          >
             Category *
           </label>
           <select
+            id="bill-category"
             value={formData.category}
             onChange={(e) =>
               setFormData({
@@ -371,10 +387,14 @@ export default function BillsSubscriptions() {
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+          <label
+            htmlFor="bill-amount"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+          >
             Amount *
           </label>
           <input
+            id="bill-amount"
             type="number"
             step="0.01"
             value={formData.amount}
@@ -388,10 +408,14 @@ export default function BillsSubscriptions() {
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+          <label
+            htmlFor="bill-frequency"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+          >
             Frequency *
           </label>
           <select
+            id="bill-frequency"
             value={formData.frequency}
             onChange={(e) =>
               setFormData({
@@ -409,10 +433,14 @@ export default function BillsSubscriptions() {
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+          <label
+            htmlFor="bill-due-date"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+          >
             Next Due Date *
           </label>
           <input
+            id="bill-due-date"
             type="date"
             value={formData.nextDueDate}
             onChange={(e) =>
@@ -440,10 +468,14 @@ export default function BillsSubscriptions() {
         </label>
       </div>
       <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+        <label
+          htmlFor="bill-notes"
+          className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+        >
           Notes
         </label>
         <textarea
+          id="bill-notes"
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
           rows={2}
@@ -477,7 +509,8 @@ export default function BillsSubscriptions() {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
+      <div className="space-y-6 animate-pulse" role="status">
+        <span className="sr-only">Loading your bills</span>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
             <div
@@ -507,11 +540,10 @@ export default function BillsSubscriptions() {
   if (error) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+        <div className="text-center py-12" role="alert">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
             Error Loading Bills
-          </h3>
+          </h2>
           <p className="text-gray-600 dark:text-slate-400 mb-4">{error}</p>
           <button
             type="button"
@@ -527,86 +559,58 @@ export default function BillsSubscriptions() {
 
   return (
     <div className="space-y-6">
-      {/* AI Bills Optimizer - NEW */}
       <AIBillsOptimizer />
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg shadow p-6 text-white">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold opacity-90">Total Bills</h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold">
-            {bills.filter((b) => b.status === "active").length}
-          </div>
-          <div className="text-sm opacity-90 mt-1">Active bills</div>
-        </div>
-        <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg shadow p-6 text-white">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold opacity-90">Monthly Total</h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold">
-            {formatCurrency(totalMonthly)}
-          </div>
-          <div className="text-sm opacity-90 mt-1">Per month</div>
-        </div>
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 border border-gray-200 dark:border-slate-700">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-400">
-              Upcoming
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div className="text-3xl font-bold text-blue-600">
-            {upcomingCount}
-          </div>
-          <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Due soon
-          </div>
-        </div>
-        <div
-          className={`rounded-lg shadow p-6 ${overdueCount > 0 ? "bg-gradient-to-br from-red-500 to-red-600 text-white" : "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700"}`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3
-              className={`text-sm font-semibold ${overdueCount > 0 ? "opacity-90" : "text-gray-600 dark:text-slate-400"}`}
-            >
-              Overdue
-            </h3>
-            <span className="text-2xl"></span>
-          </div>
-          <div
-            className={`text-3xl font-bold ${overdueCount > 0 ? "" : "text-red-600"}`}
-          >
-            {overdueCount}
-          </div>
-          <div
-            className={`text-sm mt-1 ${overdueCount > 0 ? "opacity-90" : "text-gray-500 dark:text-slate-400"}`}
-          >
-            Need attention
-          </div>
-        </div>
+        <StatCard
+          label="Active Bills"
+          value={String(activeBills.length)}
+          note="Not paused or cancelled"
+        />
+        <StatCard
+          label="Monthly Total"
+          value={formatCurrency(totalMonthly)}
+          note="All active bills, averaged per month"
+        />
+        <StatCard
+          label="Due Soon"
+          value={String(dueSoonCount)}
+          note={`In the next ${DUE_SOON_DAYS} days`}
+        />
+        <StatCard
+          label="Overdue"
+          value={String(overdueCount)}
+          note={
+            overdueCount > 0
+              ? "Past the due date you entered"
+              : "Nothing past due"
+          }
+          tone={overdueCount > 0 ? "text-red-600" : undefined}
+        />
       </div>
 
       {/* Charts Row */}
       {categoryChartData.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <ChartContainer title="Bills by Category" height={300}>
+          <ChartContainer title="Monthly Cost by Category" height={300}>
             <PieChartComponent data={categoryChartData} showLegend />
           </ChartContainer>
           <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
-              Upcoming Bills Timeline
-            </h3>
-            <div className="space-y-3 max-h-64 overflow-y-auto">
-              {bills
-                .filter((b) => b.status === "active")
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
+              Next Bills Due
+            </h2>
+            <div
+              className="space-y-3 max-h-64 overflow-y-auto"
+              role="region"
+              aria-label="Next bills due"
+              tabIndex={0}
+            >
+              {[...activeBills]
                 .sort(
                   (a, b) =>
-                    new Date(a.nextDueDate).getTime() -
-                    new Date(b.nextDueDate).getTime(),
+                    toCalendarDate(a.nextDueDate).getTime() -
+                    toCalendarDate(b.nextDueDate).getTime(),
                 )
                 .slice(0, 5)
                 .map((bill) => {
@@ -614,12 +618,9 @@ export default function BillsSubscriptions() {
                   return (
                     <div
                       key={bill.id}
-                      className={`flex items-center justify-between p-3 rounded-lg ${days < 0 ? "bg-red-50" : days <= 7 ? "bg-yellow-50" : "bg-gray-50 dark:bg-slate-700"}`}
+                      className={`flex items-center justify-between p-3 rounded-lg ${days < 0 ? "bg-red-50 dark:bg-red-900/20" : days <= DUE_SOON_DAYS ? "bg-yellow-50 dark:bg-yellow-900/20" : "bg-gray-50 dark:bg-slate-700"}`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className="text-2xl">
-                          {getCategoryIcon(bill.category)}
-                        </span>
                         <div>
                           <div className="font-semibold text-gray-900 dark:text-white">
                             {bill.merchantName}
@@ -627,11 +628,7 @@ export default function BillsSubscriptions() {
                           <div
                             className={`text-sm ${days < 0 ? "text-red-600" : days <= 7 ? "text-yellow-600" : "text-gray-600 dark:text-slate-400"}`}
                           >
-                            {days < 0
-                              ? `${Math.abs(days)} days overdue`
-                              : days === 0
-                                ? "Due today"
-                                : `Due in ${days} days`}
+                            {describeDueDate(days)}
                           </div>
                         </div>
                       </div>
@@ -655,6 +652,7 @@ export default function BillsSubscriptions() {
                 <button
                   key={status}
                   type="button"
+                  aria-pressed={filter === status}
                   onClick={() => setFilter(status)}
                   className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors capitalize ${filter === status ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
                 >
@@ -722,12 +720,13 @@ export default function BillsSubscriptions() {
         </div>
         {filteredBills.length === 0 ? (
           <div className="p-12 text-center">
-            <div className="text-6xl mb-4"></div>
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               No bills found
             </h3>
             <p className="text-gray-600 dark:text-slate-400 mb-4">
-              Add your first bill or detect bills from your transactions
+              {bills.length === 0
+                ? "Add your first bill or detect bills from your transactions"
+                : "None of your bills match this filter."}
             </p>
             <button
               type="button"
@@ -752,9 +751,6 @@ export default function BillsSubscriptions() {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4 flex-1">
-                      <div className="text-4xl">
-                        {getCategoryIcon(bill.category)}
-                      </div>
                       <div className="flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
                           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
@@ -792,11 +788,7 @@ export default function BillsSubscriptions() {
                                   : ""
                             }
                           >
-                            {days < 0
-                              ? `${Math.abs(days)} days overdue`
-                              : days === 0
-                                ? "Due today"
-                                : `Due in ${days} days`}
+                            {describeDueDate(days)}
                           </span>
                         </div>
                       </div>
@@ -816,8 +808,10 @@ export default function BillsSubscriptions() {
                           onClick={() => openEditModal(bill)}
                           className="p-2 text-gray-500 dark:text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"
                           title="Edit"
-                          aria-label="Edit bill"
-                        ></button>
+                          aria-label={`Edit ${bill.merchantName}`}
+                        >
+                          <Pencil className="w-5 h-5" aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -826,8 +820,10 @@ export default function BillsSubscriptions() {
                           }}
                           className="p-2 text-gray-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
                           title="Delete"
-                          aria-label="Delete bill"
-                        ></button>
+                          aria-label={`Delete ${bill.merchantName}`}
+                        >
+                          <Trash2 className="w-5 h-5" aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -848,10 +844,7 @@ export default function BillsSubscriptions() {
         title="Add New Bill"
         size="md"
       >
-        <BillForm
-          onSubmit={() => void handleCreateBill()}
-          submitLabel="Add Bill"
-        />
+        {renderBillForm(() => void handleCreateBill(), "Add Bill")}
       </Modal>
 
       <Modal
@@ -864,10 +857,7 @@ export default function BillsSubscriptions() {
         title="Edit Bill"
         size="md"
       >
-        <BillForm
-          onSubmit={() => void handleUpdateBill()}
-          submitLabel="Save Changes"
-        />
+        {renderBillForm(() => void handleUpdateBill(), "Save Changes")}
       </Modal>
 
       <ConfirmDialog
@@ -903,15 +893,12 @@ export default function BillsSubscriptions() {
                 className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-700 rounded-lg"
               >
                 <div className="flex items-center gap-3">
-                  <span className="text-2xl">
-                    {getCategoryIcon(detected.category)}
-                  </span>
                   <div>
                     <div className="font-semibold text-gray-900 dark:text-white">
                       {detected.merchantName}
                     </div>
                     <div className="text-sm text-gray-600 dark:text-slate-400">
-                      {detected.frequency} • {detected.confidence}% confidence
+                      Looks like a {detected.frequency} charge
                     </div>
                   </div>
                 </div>

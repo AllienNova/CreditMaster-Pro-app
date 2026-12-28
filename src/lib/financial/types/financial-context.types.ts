@@ -178,7 +178,8 @@ export interface GoalMilestone {
 export interface DebtAnalysis {
   totalDebt: number;
   debtToIncomeRatio: number;
-  averageInterestRate: number;
+  /** Across debts whose rate is known; null when none is. */
+  averageInterestRate: number | null;
   monthlyPayments: number;
   debts: DebtItem[];
   payoffStrategies: PayoffStrategy[];
@@ -202,7 +203,8 @@ export interface DebtItem {
     | "personal_loan"
     | "other";
   balance: number;
-  interestRate: number;
+  /** Percent. Null when the lender's rate is not recorded; never assume one. */
+  interestRate: number | null;
   minimumPayment: number;
   linkedAccountId?: string;
 }
@@ -312,19 +314,19 @@ export interface BureauScore {
 // ============================================================================
 
 export interface FinancialHealthScore {
-  overallScore: number;
-  grade: "A" | "B" | "C" | "D" | "F";
+  /** Null when none of the components could be measured. */
+  overallScore: number | null;
+  grade: "A" | "B" | "C" | "D" | "F" | null;
   breakdown: HealthScoreBreakdown;
-  trend: "improving" | "declining" | "stable";
   calculatedAt: Date;
 }
 
+/** A component is null when the person has no data for it. */
 export interface HealthScoreBreakdown {
-  savings: ComponentScore;
-  debt: ComponentScore;
-  spending: ComponentScore;
-  credit: ComponentScore;
-  insurance: ComponentScore;
+  savings: ComponentScore | null;
+  debt: ComponentScore | null;
+  spending: ComponentScore | null;
+  credit: ComponentScore | null;
 }
 
 export interface ComponentScore {
@@ -585,10 +587,10 @@ export interface FinancialSummary {
   debtToIncomeRatio: number;
   /** Credit score */
   creditScore: number;
-  /** Financial health score */
-  healthScore: number;
-  /** Health grade */
-  healthGrade: "A" | "B" | "C" | "D" | "F";
+  /** Financial health score, null when nothing could be measured */
+  healthScore: number | null;
+  /** Health grade, null with the score */
+  healthGrade: "A" | "B" | "C" | "D" | "F" | null;
   /** Number of active goals */
   activeGoals: number;
   /** Overall goal progress */

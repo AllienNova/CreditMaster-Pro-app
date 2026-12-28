@@ -5,14 +5,12 @@ import {
   PlusIcon,
   PencilIcon,
   TrashIcon,
-  SparklesIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  CheckIcon,
   XMarkIcon,
   ArrowPathIcon,
-  PlayIcon,
 } from "@heroicons/react/24/outline";
+import { LoadError } from "@/components/financial/LoadStates";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 
@@ -52,7 +50,6 @@ interface TransactionRule {
   actions: RuleAction[];
   isActive: boolean;
   priority: number;
-  matchCount: number;
 }
 
 
@@ -84,6 +81,20 @@ const actionLabels: Record<ActionType, string> = {
   mark_tax_deductible: "Mark as tax deductible",
   rename_merchant: "Rename merchant to",
 };
+
+/*
+ * A select with no matching value still displays its first option, so an empty
+ * default would show one choice and save another.
+ */
+function defaultConditionValue(type: ConditionType): string | number {
+  if (type === "category_equals") return categories[0];
+  return type.startsWith("amount") ? 0 : "";
+}
+
+function defaultActionValue(type: ActionType): string | boolean {
+  if (type === "set_category") return categories[0];
+  return type === "mark_tax_deductible" ? true : "";
+}
 
 // ============================================================================
 // Helper Components
@@ -140,19 +151,19 @@ function RuleCard({
         <div className="flex-1">
           <div className="flex items-center gap-3 mb-2">
             <button
+              type="button"
               onClick={onToggle}
+              aria-pressed={rule.isActive}
+              aria-label={`${rule.name} is ${rule.isActive ? "on" : "off"}`}
               className={`w-10 h-6 rounded-full transition-colors relative ${rule.isActive ? "bg-emerald-500" : "bg-gray-300 dark:bg-slate-600"}`}
             >
               <span
                 className={`absolute top-1 w-4 h-4 bg-white dark:bg-slate-800 rounded-full transition-transform ${rule.isActive ? "left-5" : "left-1"}`}
               />
             </button>
-            <h3 className="font-semibold text-gray-900 dark:text-white">
+            <h2 className="font-semibold text-gray-900 dark:text-white">
               {rule.name}
-            </h3>
-            <span className="text-xs text-gray-500 dark:text-slate-400 bg-gray-100 dark:bg-slate-700 px-2 py-0.5 rounded">
-              {rule.matchCount} matches
-            </span>
+            </h2>
           </div>
 
           {rule.description && (
@@ -198,6 +209,7 @@ function RuleCard({
           <div className="flex gap-1">
             <button
               onClick={onMoveUp}
+              aria-label={`Move ${rule.name} up`}
               disabled={isFirst}
               className="p-1.5 text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-300 disabled:opacity-30 disabled:cursor-not-allowed"
             >
@@ -205,6 +217,7 @@ function RuleCard({
             </button>
             <button
               onClick={onMoveDown}
+              aria-label={`Move ${rule.name} down`}
               disabled={isLast}
               className="p-1.5 text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-300 disabled:opacity-30 disabled:cursor-not-allowed"
             >
@@ -213,12 +226,14 @@ function RuleCard({
           </div>
           <button
             onClick={onEdit}
+            aria-label={`Edit ${rule.name}`}
             className="p-1.5 text-gray-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400"
           >
             <PencilIcon className="w-4 h-4" />
           </button>
           <button
             onClick={onDelete}
+            aria-label={`Delete ${rule.name}`}
             className="p-1.5 text-gray-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400"
           >
             <TrashIcon className="w-4 h-4" />
@@ -300,10 +315,14 @@ function RuleBuilder({
       {/* Name & Description */}
       <div className="space-y-4 mb-6">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+          <label
+            htmlFor="rule-name"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+          >
             Rule Name *
           </label>
           <input
+            id="rule-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -312,10 +331,14 @@ function RuleBuilder({
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+          <label
+            htmlFor="rule-description"
+            className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+          >
             Description (optional)
           </label>
           <input
+            id="rule-description"
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -336,6 +359,7 @@ function RuleBuilder({
               Match
             </span>
             <select
+              aria-label="Match all or any condition"
               value={conditionLogic}
               onChange={(e) =>
                 setConditionLogic(e.target.value as "AND" | "OR")
@@ -355,12 +379,15 @@ function RuleBuilder({
               className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
             >
               <select
+                aria-label={`Condition ${index + 1} type`}
                 value={condition.type}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const type = e.target.value as ConditionType;
                   updateCondition(index, {
-                    type: e.target.value as ConditionType,
-                  })
-                }
+                    type,
+                    value: defaultConditionValue(type),
+                  });
+                }}
                 className="px-3 py-2 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg text-sm flex-shrink-0"
               >
                 {Object.entries(conditionLabels).map(([value, label]) => (
@@ -373,6 +400,7 @@ function RuleBuilder({
               <div className="flex items-center gap-2 flex-1 min-w-0">
                 {condition.type === "category_equals" ? (
                   <select
+                    aria-label={`Condition ${index + 1} category`}
                     value={condition.value as string}
                     onChange={(e) =>
                       updateCondition(index, { value: e.target.value })
@@ -387,6 +415,7 @@ function RuleBuilder({
                   </select>
                 ) : (
                   <input
+                    aria-label={`Condition ${index + 1} value`}
                     type={condition.type.includes("amount") ? "number" : "text"}
                     value={condition.value}
                     onChange={(e) =>
@@ -404,6 +433,7 @@ function RuleBuilder({
                 {conditions.length > 1 && (
                   <button
                     onClick={() => removeCondition(index)}
+                    aria-label={`Remove condition ${index + 1}`}
                     className="p-2 text-gray-400 dark:text-slate-500 hover:text-red-600 flex-shrink-0"
                   >
                     <XMarkIcon className="w-4 h-4" />
@@ -433,13 +463,15 @@ function RuleBuilder({
           {actions.map((action, index) => (
             <div key={index} className="flex items-center gap-2">
               <select
+                aria-label={`Action ${index + 1} type`}
                 value={action.type}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const type = e.target.value as ActionType;
                   updateAction(index, {
-                    type: e.target.value as ActionType,
-                    value: "",
-                  })
-                }
+                    type,
+                    value: defaultActionValue(type),
+                  });
+                }}
                 className="px-3 py-2 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg text-sm"
               >
                 {Object.entries(actionLabels).map(([value, label]) => (
@@ -451,6 +483,7 @@ function RuleBuilder({
 
               {action.type === "set_category" ? (
                 <select
+                  aria-label={`Action ${index + 1} category`}
                   value={action.value as string}
                   onChange={(e) =>
                     updateAction(index, { value: e.target.value })
@@ -465,6 +498,7 @@ function RuleBuilder({
                 </select>
               ) : action.type === "mark_tax_deductible" ? (
                 <select
+                  aria-label={`Action ${index + 1} tax deductible`}
                   value={action.value ? "true" : "false"}
                   onChange={(e) =>
                     updateAction(index, { value: e.target.value === "true" })
@@ -476,6 +510,7 @@ function RuleBuilder({
                 </select>
               ) : (
                 <input
+                  aria-label={`Action ${index + 1} value`}
                   type="text"
                   value={action.value as string}
                   onChange={(e) =>
@@ -489,6 +524,7 @@ function RuleBuilder({
               {actions.length > 1 && (
                 <button
                   onClick={() => removeAction(index)}
+                  aria-label={`Remove action ${index + 1}`}
                   className="p-2 text-gray-400 dark:text-slate-500 hover:text-red-600"
                 >
                   <XMarkIcon className="w-4 h-4" />
@@ -531,10 +567,32 @@ function RuleBuilder({
 // Main Component
 // ============================================================================
 
+/** Whether the server accepted the write. A dropped connection is a refusal. */
+async function sendRule(
+  method: "POST" | "PATCH" | "DELETE",
+  ruleId: string | null,
+  body?: unknown,
+): Promise<boolean> {
+  const base = "/api/financial/transaction-rules";
+  try {
+    const res = await fetch(ruleId ? `${base}/${ruleId}` : base, {
+      method,
+      ...(body !== undefined && {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export default function TransactionRulesPage() {
   const [rules, setRules] = useState<TransactionRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingRule, setEditingRule] = useState<TransactionRule | null>(null);
 
@@ -573,19 +631,12 @@ export default function TransactionRulesPage() {
   }, [loadData]);
 
   const handleSave = async (ruleData: Partial<TransactionRule>) => {
-    const res = editingRule
-      ? await fetch(`/api/financial/transaction-rules/${editingRule.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(ruleData),
-        })
-      : await fetch("/api/financial/transaction-rules", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...ruleData, priority: rules.length }),
-        });
-    if (!res.ok) {
-      alert("We could not save that rule. Nothing has changed.");
+    setActionError(null);
+    const saved = editingRule
+      ? await sendRule("PATCH", editingRule.id, ruleData)
+      : await sendRule("POST", null, { ...ruleData, priority: rules.length });
+    if (!saved) {
+      setActionError("We could not save that rule. Nothing has changed.");
       return;
     }
     setShowBuilder(false);
@@ -599,12 +650,10 @@ export default function TransactionRulesPage() {
   };
 
   const handleDelete = async (ruleId: string) => {
-    const res = await fetch(`/api/financial/transaction-rules/${ruleId}`, {
-      method: "DELETE",
-    });
+    setActionError(null);
     // Only drop the row when the server says it is gone.
-    if (!res.ok) {
-      alert("We could not delete that rule. Nothing has changed.");
+    if (!(await sendRule("DELETE", ruleId))) {
+      setActionError("We could not delete that rule. Nothing has changed.");
       return;
     }
     await loadData();
@@ -613,13 +662,9 @@ export default function TransactionRulesPage() {
   const handleToggle = async (ruleId: string) => {
     const rule = rules.find((r) => r.id === ruleId);
     if (!rule) return;
-    const res = await fetch(`/api/financial/transaction-rules/${ruleId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive: !rule.isActive }),
-    });
-    if (!res.ok) {
-      alert("We could not change that rule. Nothing has changed.");
+    setActionError(null);
+    if (!(await sendRule("PATCH", ruleId, { isActive: !rule.isActive }))) {
+      setActionError("We could not change that rule. Nothing has changed.");
       return;
     }
     await loadData();
@@ -635,20 +680,13 @@ export default function TransactionRulesPage() {
     const first = rules[a];
     const second = rules[b];
     if (!first || !second) return;
+    setActionError(null);
     const results = await Promise.all([
-      fetch(`/api/financial/transaction-rules/${first.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priority: b }),
-      }),
-      fetch(`/api/financial/transaction-rules/${second.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priority: a }),
-      }),
+      sendRule("PATCH", first.id, { priority: b }),
+      sendRule("PATCH", second.id, { priority: a }),
     ]);
-    if (results.some((r) => !r.ok)) {
-      alert("We could not reorder those rules. Nothing has changed.");
+    if (results.includes(false)) {
+      setActionError("We could not reorder those rules. The list shows the saved order.");
     }
     await loadData();
   };
@@ -670,7 +708,10 @@ export default function TransactionRulesPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-4 sm:p-6">
-        <div className="max-w-4xl mx-auto animate-pulse space-y-6">
+        <div className="max-w-4xl mx-auto animate-pulse space-y-6"
+          role="status"
+          aria-label="Loading your rules"
+        >
           {/* Header skeleton */}
           <div className="flex items-center justify-between">
             <div>
@@ -703,6 +744,22 @@ export default function TransactionRulesPage() {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-6">
+        <div className="max-w-4xl mx-auto space-y-6">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+            Transaction Rules
+          </h1>
+          <LoadError
+            message="We could not load your rules."
+            onRetry={() => void loadData()}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <PullToRefresh
       onRefresh={handleRefresh}
@@ -716,12 +773,13 @@ export default function TransactionRulesPage() {
               Transaction Rules
             </h1>
             <p className="text-gray-500 dark:text-slate-400">
-              Automatically categorize and tag transactions
+              Save rules for how your transactions should be sorted
             </p>
           </div>
           <div className="flex gap-3">
             <button
               onClick={() => loadData()}
+              aria-label="Refresh rules"
               className="p-2 text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-gray-200"
             >
               <ArrowPathIcon className="w-5 h-5" />
@@ -741,27 +799,13 @@ export default function TransactionRulesPage() {
           </div>
         </div>
 
-        {/* AI Suggestions Banner */}
-        {!showBuilder && (
-          <div className="bg-gradient-to-r from-blue-500 to-blue-500 rounded-xl p-5 mb-6 text-white">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-white/20 rounded-lg">
-                  <SparklesIcon className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-lg">AI-Suggested Rules</h3>
-                  <p className="text-white/80 text-sm">
-                    We found 3 patterns in your transactions that could save you
-                    time
-                  </p>
-                </div>
-              </div>
-              <button className="px-4 py-2 bg-white text-blue-600 rounded-lg font-medium hover:bg-blue-50 dark:bg-slate-800/90 transition-colors">
-                View Suggestions
-              </button>
-            </div>
-          </div>
+        {actionError && (
+          <p
+            role="alert"
+            className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300"
+          >
+            {actionError}
+          </p>
         )}
 
         {/* Rule Builder */}
@@ -786,7 +830,7 @@ export default function TransactionRulesPage() {
                 <EmptyState
                   type="no-rules"
                   title="No rules yet"
-                  description="Create rules to automatically categorize your transactions"
+                  description="Write down how you want transactions sorted. Rules are saved but are not applied to your transactions yet."
                   primaryAction={{
                     label: "Create Your First Rule",
                     onClick: () => setShowBuilder(true),
@@ -815,13 +859,12 @@ export default function TransactionRulesPage() {
         {/* Info */}
         {!showBuilder && rules.length > 0 && (
           <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-            <h4 className="font-medium text-blue-800 dark:text-blue-300 mb-1">
+            <h2 className="font-medium text-blue-800 dark:text-blue-300 mb-1">
               How rules work
-            </h4>
+            </h2>
             <p className="text-sm text-blue-700 dark:text-blue-400">
-              Rules are applied in priority order (top to bottom). The first
-              matching rule wins. Drag rules to reorder them, or use the arrows
-              to adjust priority.
+              Your rules are saved here, but they are not applied to your
+              transactions yet. Use the arrows to set the order you want.
             </p>
           </div>
         )}

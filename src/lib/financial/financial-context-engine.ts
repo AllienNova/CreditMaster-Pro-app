@@ -418,7 +418,7 @@ export class FinancialContextEngine {
     let totalDebt = 0;
     let monthlyPayments = 0;
 
-    // Get credit cards and loans as debts
+    // Linked accounts do not carry a rate, so every rate here is unknown.
     for (const credit of accounts.credit) {
       const balance = Math.abs(credit.currentBalance);
       debts.push({
@@ -426,7 +426,7 @@ export class FinancialContextEngine {
         name: credit.accountName,
         type: "credit_card",
         balance,
-        interestRate: credit.interestRate || 18.99,
+        interestRate: null,
         minimumPayment: Math.max(25, balance * 0.02),
         linkedAccountId: credit.id,
       });
@@ -441,7 +441,7 @@ export class FinancialContextEngine {
         name: loan.accountName,
         type: "personal_loan",
         balance,
-        interestRate: loan.interestRate || 7.5,
+        interestRate: null,
         minimumPayment: balance * 0.03,
         linkedAccountId: loan.id,
       });
@@ -449,16 +449,10 @@ export class FinancialContextEngine {
       monthlyPayments += balance * 0.03;
     }
 
-    // Calculate average interest rate
-    const averageInterestRate =
-      debts.length > 0
-        ? debts.reduce((sum, d) => sum + d.interestRate, 0) / debts.length
-        : 0;
-
     return {
       totalDebt,
       debtToIncomeRatio: 0, // Would need income data
-      averageInterestRate,
+      averageInterestRate: null,
       monthlyPayments,
       debts,
       payoffStrategies: [],

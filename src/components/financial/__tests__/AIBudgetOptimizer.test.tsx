@@ -1,197 +1,107 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { rest } from "msw";
+import { server } from "@/__tests__/mocks/server";
 import AIBudgetOptimizer from "../AIBudgetOptimizer";
 
-const mockUser = { id: "user-1", email: "test@test.com" };
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ user: mockUser }),
+  useAuth: () => ({ user: { id: "user-1" }, loading: false }),
 }));
 
-const mockError = jest.fn();
-const mockSuccess = jest.fn();
-const mockToast = { error: mockError, success: mockSuccess };
-jest.mock("@/components/ui/Toast", () => ({
-  useToast: () => mockToast,
-}));
+const mockToast = { error: jest.fn(), success: jest.fn() };
+jest.mock("@/components/ui/Toast", () => ({ useToast: () => mockToast }));
 
-const mockApiData = {
-  data: [
-    {
-      id: "rec-1",
-      category: "Food & Dining",
-      currentAmount: 500,
-      suggestedAmount: 400,
-      reason: "Spending is above average for your income",
-      potentialSavings: 100,
-      impact: "high" as const,
-    },
-    {
-      id: "rec-2",
-      category: "Entertainment",
-      currentAmount: 200,
-      suggestedAmount: 150,
-      reason: "Can be reduced without significant lifestyle impact",
-      impact: "medium" as const,
-    },
-  ],
-};
+const SUGGESTIONS = [
+  {
+    id: "rec-1",
+    category: "food_dining",
+    currentAmount: 500,
+    suggestedAmount: 650,
+    reason: "Spending has been above this budget.",
+    impact: "medium",
+  },
+  {
+    id: "rec-2",
+    currentAmount: 200,
+    suggestedAmount: 150,
+    reason: "This budget looks high.",
+    impact: "low",
+  },
+];
+
+function answer(data: unknown, status = 200) {
+  server.use(
+    rest.get(
+      "http://localhost/api/financial/budgets/recommendations",
+      (_req, res, ctx) => res(ctx.status(status), ctx.json({ data })),
+    ),
+  );
+}
+
+function answerApply(status: number, onBody?: (body: unknown) => void) {
+  server.use(
+    rest.post(
+      "http://localhost/api/financial/budgets/apply-recommendation",
+      async (req, res, ctx) => {
+        onBody?.(await req.json());
+        return res(ctx.status(status), ctx.json({}));
+      },
+    ),
+  );
+}
 
 describe("AIBudgetOptimizer", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("renders loading skeleton initially", () => {
-    global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
-
-    render(<AIBudgetOptimizer />);
-    expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
-  });
-
-  it("renders null when no recommendations", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ data: [] }),
-      }),
-    ) as jest.Mock;
-
-    const { container } = render(<AIBudgetOptimizer />);
-
-    await waitFor(() => {
-      expect(container.innerHTML).toBe("");
-    });
-  });
-
-  it("displays budget recommendations after loading", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockApiData),
-      }),
-    ) as jest.Mock;
-
+  it("shows the server's suggestions with no score, confidence or prediction", async () => {
+    answer(SUGGESTIONS);
     render(<AIBudgetOptimizer />);
 
-    await waitFor(() => {
-      expect(screen.getByText("AI Budget Optimizer")).toBeInTheDocument();
-    });
-
-    expect(screen.getAllByText("Food & Dining").length).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getByText("Spending is above average for your income"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("food dining")).toBeInTheDocument();
+    expect(screen.getByText(/Now \$500, suggested \$650/)).toBeInTheDocument();
+    expect(screen.queryByText(/confidence|\/100|sav/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Transportation")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Apply" })).toHaveLength(1);
   });
 
-  it("displays optimization score and savings", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockApiData),
-      }),
-    ) as jest.Mock;
-
+  it("applies a suggestion", async () => {
+    const body = jest.fn();
+    answer(SUGGESTIONS);
+    answerApply(200, body);
     render(<AIBudgetOptimizer />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Optimization Score")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
 
-    expect(screen.getByText("Potential Monthly Savings")).toBeInTheDocument();
+    await waitFor(() => expect(mockToast.success).toHaveBeenCalled());
+    expect(body).toHaveBeenCalledWith({ category: "food_dining", amount: 650 });
   });
 
-  it("displays spending predictions", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockApiData),
-      }),
-    ) as jest.Mock;
-
+  it("says the budget was not changed when applying fails", async () => {
+    answer(SUGGESTIONS);
+    answerApply(500);
     render(<AIBudgetOptimizer />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Next Month Predictions")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
 
-    expect(screen.getByText("Transportation")).toBeInTheDocument();
-    expect(screen.getByText("Shopping")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockToast.error).toHaveBeenCalledWith(
+        "Budget not changed",
+        "Please try again",
+      ),
+    );
   });
 
-  it("handles Apply button click", async () => {
-    let fetchCallCount = 0;
-    global.fetch = jest.fn(() => {
-      fetchCallCount++;
-      if (fetchCallCount === 1) {
-        // Initial load
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve(mockApiData),
-        });
-      }
-      // Apply recommendation POST
-      if (fetchCallCount === 2) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true }),
-        });
-      }
-      // Refresh after apply
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockApiData),
-      });
-    }) as jest.Mock;
-
+  it("shows an empty state", async () => {
+    answer([]);
     render(<AIBudgetOptimizer />);
 
-    await waitFor(() => {
-      expect(screen.getAllByText("Food & Dining").length).toBeGreaterThanOrEqual(1);
-    });
-
-    const applyButtons = screen.getAllByText("Apply");
-    fireEvent.click(applyButtons[0]);
-
-    await waitFor(() => {
-      expect(mockSuccess).toHaveBeenCalledWith(
-        "Budget updated!",
-        "Food & Dining budget optimized",
-      );
-    });
+    expect(await screen.findByText("No budget suggestions")).toBeInTheDocument();
   });
 
-  it("toggles collapse/expand", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockApiData),
-      }),
-    ) as jest.Mock;
-
+  it("shows an error and retries", async () => {
+    answer(null, 500);
     render(<AIBudgetOptimizer />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByText("AI Budget Optimizer")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Collapse"));
-    expect(screen.queryByText("Food & Dining")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Expand"));
-    expect(screen.getAllByText("Food & Dining").length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("calls toast.error when fetch fails", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
-    render(<AIBudgetOptimizer />);
-
-    await waitFor(() => {
-      expect(mockError).toHaveBeenCalledWith(
-        "Failed to load AI recommendations",
-        "Please try again later",
-      );
-    });
+    answer(SUGGESTIONS);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("food dining")).toBeInTheDocument();
   });
 });

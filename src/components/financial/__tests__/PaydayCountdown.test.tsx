@@ -5,7 +5,7 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import PaydayCountdown from "../PaydayCountdown";
 
 jest.mock("next/link", () => ({
@@ -20,9 +20,16 @@ jest.mock("next/link", () => ({
 }));
 
 describe("PaydayCountdown", () => {
-  it("renders without crashing with default props", () => {
+  it("does not announce a payday when the date is unknown", () => {
     render(<PaydayCountdown />);
-    expect(screen.getByText("Today's payday!")).toBeInTheDocument();
+    expect(screen.queryByText("Today's payday!")).not.toBeInTheDocument();
+    expect(screen.getByText("Track Your Payday")).toBeInTheDocument();
+  });
+
+  it("says when the amount is unknown instead of showing $0", () => {
+    render(<PaydayCountdown daysUntilPayday={5} />);
+    expect(screen.getByText("Amount not set")).toBeInTheDocument();
+    expect(screen.queryByText(/through pay period/)).not.toBeInTheDocument();
   });
 
   it("shows loading skeleton when isLoading is true", () => {
@@ -93,5 +100,19 @@ describe("PaydayCountdown", () => {
     });
     expect(link).toBeInTheDocument();
     expect(link).toHaveAttribute("href", "/financial/income");
+  });
+
+  it("hands Add Income to the page", () => {
+    const onAddIncome = jest.fn();
+    render(
+      <PaydayCountdown hasIncomeSources={false} onAddIncome={onAddIncome} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add Income" }));
+    expect(onAddIncome).toHaveBeenCalled();
+  });
+
+  it("counts to the number of days left", async () => {
+    render(<PaydayCountdown daysUntilPayday={5} />);
+    expect(await screen.findByText("5")).toBeInTheDocument();
   });
 });

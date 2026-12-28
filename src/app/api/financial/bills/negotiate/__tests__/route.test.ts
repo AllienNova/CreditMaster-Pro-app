@@ -80,14 +80,23 @@ describe("GET /api/financial/bills/negotiate", () => {
     expect(data.insights).toBeDefined();
   });
 
-  it("should return active negotiations when view=active", async () => {
+  it("should return every open negotiation when view=active", async () => {
+    (billNegotiationService.getUserNegotiations as jest.Mock).mockResolvedValueOnce(
+      ["researching", "in_progress", "awaiting_response", "completed", "declined", "cancelled"].map(
+        (status) => ({ status }),
+      ),
+    );
     const req = createMockRequest("http://localhost:3000/api/financial/bills/negotiate?view=active");
     const res = await GET(req);
     const data = await res.json();
 
     expect(res.status).toBe(200);
-    expect(data.negotiations).toBeDefined();
-    expect(billNegotiationService.getUserNegotiations).toHaveBeenCalledWith("user-123", "in_progress");
+    expect(data.negotiations.map((n: { status: string }) => n.status)).toEqual([
+      "researching",
+      "in_progress",
+      "awaiting_response",
+    ]);
+    expect(billNegotiationService.getUserNegotiations).toHaveBeenCalledWith("user-123");
   });
 
   it("should return 401 for unauthenticated request", async () => {

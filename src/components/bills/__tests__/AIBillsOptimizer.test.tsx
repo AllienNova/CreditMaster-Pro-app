@@ -90,7 +90,7 @@ describe("AIBillsOptimizer", () => {
 
       expect(
         regionFor("Charged more than usual").getByText(
-          /Last charged \$140, against an average of \$120 — up \$20 \(16\.7%\)\./,
+          /Last charged \$140, against an average of \$120\. Up \$20 \(16\.7%\)\./,
         ),
       ).toBeInTheDocument();
     });
@@ -102,7 +102,7 @@ describe("AIBillsOptimizer", () => {
       const clusters = regionFor("Days your bills land together");
       expect(clusters.getByText("$229.99 due on the 1st")).toBeInTheDocument();
       expect(
-        clusters.getByText("2 bills — Internet Service, Electricity"),
+        clusters.getByText("2 bills: Internet Service, Electricity"),
       ).toBeInTheDocument();
       // The old card told everyone their "paycheck schedule (1st and 15th)".
       expect(screen.queryByText(/paycheck/i)).not.toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("AIBillsOptimizer", () => {
 
       expect(
         regionFor("Bills that change month to month").getByText(
-          "Electricity — $140/mo",
+          "Electricity, $140/mo",
         ),
       ).toBeInTheDocument();
     });
@@ -241,14 +241,15 @@ describe("AIBillsOptimizer", () => {
       renderWithProviders(<AIBillsOptimizer />);
       await loaded();
 
-      // The card sets `text-white`; `bg-white` hides the label. Enforced
-      // repo-wide by eslint-rules/no-invisible-on-white.js.
+      // White text on a white button hides the label. Enforced repo-wide by
+      // eslint-rules/no-invisible-on-white.js.
       for (const name of [/collapse/i, /refresh/i]) {
         const tokens = screen
           .getByRole("button", { name })
           .className.split(/\s+/);
         expect(tokens).not.toContain("bg-white");
-        expect(tokens).toContain("bg-white/20");
+        expect(tokens).toContain("text-gray-900");
+        expect(tokens).toContain("dark:text-white");
       }
     });
   });

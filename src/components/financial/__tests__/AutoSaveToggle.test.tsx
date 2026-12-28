@@ -25,22 +25,22 @@ describe("AutoSaveToggle", () => {
     expect(container.firstChild).toBeInTheDocument();
   });
 
-  it("shows Auto-Save heading", () => {
+  it("names the plan", () => {
     render(<AutoSaveToggle {...defaultProps} />);
-    expect(screen.getByText("Auto-Save")).toBeInTheDocument();
+    expect(screen.getByText("Monthly saving plan")).toBeInTheDocument();
   });
 
   it("displays enable text when disabled", () => {
     render(<AutoSaveToggle {...defaultProps} enabled={false} />);
     expect(
-      screen.getByText("Enable automatic monthly savings"),
+      screen.getByText("Set an amount to aim for each month"),
     ).toBeInTheDocument();
   });
 
   it("displays formatted amount when enabled", () => {
     render(<AutoSaveToggle {...defaultProps} enabled={true} amount={200} />);
     expect(
-      screen.getByText("$200/month automatically saved"),
+      screen.getByText("Planning to save $200 a month"),
     ).toBeInTheDocument();
   });
 
@@ -75,12 +75,38 @@ describe("AutoSaveToggle", () => {
     expect(screen.getByText("Cancel")).toBeInTheDocument();
   });
 
-  it("shows info text about automatic transfers when enabled", () => {
+  it("says plainly that no money is moved", () => {
     render(<AutoSaveToggle {...defaultProps} enabled={true} amount={100} />);
+    expect(screen.getByText(/no transfer is made for you/)).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /Funds will be automatically transferred on the 1st of each month/,
-      ),
-    ).toBeInTheDocument();
+      screen.queryByText(/automatically (saved|transferred)/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("rejects an amount of zero, then saves a valid one", async () => {
+    render(<AutoSaveToggle {...defaultProps} enabled={true} amount={100} />);
+    fireEvent.click(screen.getByText("Edit"));
+    const amount = screen.getByLabelText("Monthly amount");
+    fireEvent.change(amount, { target: { value: "0" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter an amount");
+    expect(defaultProps.onToggle).not.toHaveBeenCalled();
+
+    fireEvent.change(amount, { target: { value: "150" } });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() =>
+      expect(defaultProps.onToggle).toHaveBeenCalledWith("goal-1", true, 150),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("restores the saved amount on cancel", () => {
+    render(<AutoSaveToggle {...defaultProps} enabled={true} amount={100} />);
+    fireEvent.click(screen.getByText("Edit"));
+    fireEvent.change(screen.getByLabelText("Monthly amount"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(screen.getByText("$100")).toBeInTheDocument();
   });
 });

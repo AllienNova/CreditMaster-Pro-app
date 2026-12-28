@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Wallet,
@@ -115,7 +116,7 @@ export default function ZeroBasedBudgetPage() {
   const [step, setStep] = useState<
     "income" | "priorities" | "allocate" | "review"
   >("income");
-  const [monthlyIncome, setMonthlyIncome] = useState<number>(5000);
+  const [monthlyIncome, setMonthlyIncome] = useState<number>(0);
   const [priorities, setPriorities] = useState<BudgetPriorities>({
     essentials: 50,
     debtPayoff: 10,
@@ -335,12 +336,12 @@ export default function ZeroBasedBudgetPage() {
                 </span>
                 <input
                   type="number"
-                  value={monthlyIncome}
+                  value={monthlyIncome || ""}
                   onChange={(e) =>
                     setMonthlyIncome(parseFloat(e.target.value) || 0)
                   }
                   className="w-full pl-10 pr-4 py-4 text-3xl font-bold border-2 border-gray-200 dark:border-slate-600 rounded-xl bg-transparent text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="5000"
+                  placeholder="0"
                   aria-label="Monthly income"
                 />
               </div>
@@ -385,7 +386,9 @@ export default function ZeroBasedBudgetPage() {
                 Set your spending priorities
               </h2>
               <p className="text-gray-500 dark:text-slate-400 mb-6">
-                Allocate percentages to each category (must total 100%)
+                These percentages are a common starting point, not a
+                recommendation for you. Change them to fit your life. They must
+                total 100%.
               </p>
 
               <div className="space-y-6 mb-6">
@@ -489,7 +492,7 @@ export default function ZeroBasedBudgetPage() {
                       className={`font-medium ${prioritiesTotal === 100 ? "text-green-700" : "text-amber-700 dark:text-amber-300"}`}
                     >
                       {prioritiesTotal === 100
-                        ? "Perfect!"
+                        ? "Total: 100%"
                         : `Total: ${prioritiesTotal}%`}
                     </span>
                   </div>
@@ -504,7 +507,10 @@ export default function ZeroBasedBudgetPage() {
               </div>
 
               {generateError && (
-                <div className="p-4 rounded-lg mb-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+                <div
+                  role="alert"
+                  className="p-4 rounded-lg mb-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800"
+                >
                   <div className="flex items-center gap-2">
                     <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
                     <span className="text-sm font-medium text-red-700 dark:text-red-300">
@@ -668,17 +674,15 @@ export default function ZeroBasedBudgetPage() {
               exit={{ opacity: 0, x: -20 }}
               className="space-y-6"
             >
-              {/* Success Banner */}
-              <div className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-xl p-6 text-white">
-                <div className="flex items-center gap-3 mb-2">
-                  <Check className="w-8 h-8" />
-                  <h2 className="text-2xl font-bold">
-                    Your Zero-Based Budget is Ready!
-                  </h2>
-                </div>
-                <p className="text-green-100">
-                  Every dollar has been assigned a job. Your budget is balanced
-                  and ready to use.
+              {/* The plan is held in this page only; no route stores it. */}
+              <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-800">
+                <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+                  Your plan adds up
+                </h2>
+                <p className="text-gray-600 dark:text-slate-300">
+                  Every dollar of the income you entered has a category. This
+                  plan is not saved to your account, so note the amounts before
+                  you leave this page.
                 </p>
               </div>
 
@@ -688,7 +692,7 @@ export default function ZeroBasedBudgetPage() {
                   Budget Summary
                 </h3>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
                   <div className="p-4 bg-gray-50 dark:bg-slate-700/50 rounded-lg text-center">
                     <DollarSign className="w-6 h-6 mx-auto text-gray-400 dark:text-slate-500 mb-2" />
                     <p className="text-2xl font-bold text-gray-900 dark:text-white">
@@ -709,6 +713,19 @@ export default function ZeroBasedBudgetPage() {
                     </p>
                     <p className="text-sm text-gray-500 dark:text-slate-400">
                       Essentials
+                    </p>
+                  </div>
+                  <div className="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg text-center">
+                    <CreditCard className="w-6 h-6 mx-auto text-red-500 mb-2" />
+                    <p className="text-2xl font-bold text-red-600">
+                      {formatCurrency(
+                        categories
+                          .filter((c) => c.type === "debt")
+                          .reduce((s, c) => s + c.allocated, 0),
+                      )}
+                    </p>
+                    <p className="text-sm text-gray-500 dark:text-slate-400">
+                      Debt
                     </p>
                   </div>
                   <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg text-center">
@@ -781,10 +798,13 @@ export default function ZeroBasedBudgetPage() {
                 >
                   Edit Budget
                 </button>
-                <button className="flex-1 flex items-center justify-center gap-2 py-3 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors">
-                  Save & Start Using
-                  <Check className="w-4 h-4" />
-                </button>
+                <Link
+                  href="/financial/budget"
+                  className="flex-1 flex items-center justify-center gap-2 py-3 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
+                >
+                  Set up budgets
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
               </div>
             </motion.div>
           )}

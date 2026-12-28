@@ -11,23 +11,23 @@ import BarChart from "@/components/charts/BarChart";
 import { useState } from "react";
 
 interface BudgetCategory {
+  id?: string;
   category: string;
   budgeted: number;
   spent: number;
   remaining: number;
   percentUsed: number;
   status: "under_budget" | "on_track" | "near_limit" | "over_budget";
-  transactions: number;
+  /** Left out when the source does not count transactions. */
+  transactions?: number;
 }
 
 interface CategoryBreakdownProps {
   categories: BudgetCategory[];
-  totalBudgeted: number;
 }
 
 export default function CategoryBreakdown({
   categories,
-  totalBudgeted,
 }: CategoryBreakdownProps) {
   const [viewMode, setViewMode] = useState<"list" | "pie" | "bar">("list");
 
@@ -88,25 +88,35 @@ export default function CategoryBreakdown({
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
           Category Breakdown
-        </h3>
-        <div className="flex items-center gap-2">
+        </h2>
+        <div
+          className="flex items-center gap-2"
+          role="group"
+          aria-label="Chart type"
+        >
           <button
+            type="button"
+            aria-pressed={viewMode === "list"}
             onClick={() => setViewMode("list")}
-            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${viewMode === "list" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${viewMode === "list" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
           >
             List
           </button>
           <button
+            type="button"
+            aria-pressed={viewMode === "pie"}
             onClick={() => setViewMode("pie")}
-            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${viewMode === "pie" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${viewMode === "pie" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
           >
             Pie
           </button>
           <button
+            type="button"
+            aria-pressed={viewMode === "bar"}
             onClick={() => setViewMode("bar")}
-            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${viewMode === "bar" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${viewMode === "bar" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
           >
             Bar
           </button>
@@ -117,7 +127,7 @@ export default function CategoryBreakdown({
       {viewMode === "list" && (
         <div className="space-y-4">
           {categories.map((category) => (
-            <div key={category.category} className="space-y-2">
+            <div key={category.id ?? category.category} className="space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-700 dark:text-slate-200 capitalize">
@@ -134,9 +144,11 @@ export default function CategoryBreakdown({
                     {formatCurrency(category.spent)} /{" "}
                     {formatCurrency(category.budgeted)}
                   </div>
-                  <div className="text-xs text-gray-500 dark:text-slate-400">
-                    {category.transactions} transactions
-                  </div>
+                  {category.transactions !== undefined && (
+                    <div className="text-xs text-gray-500 dark:text-slate-400">
+                      {category.transactions} transactions
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3 overflow-hidden">

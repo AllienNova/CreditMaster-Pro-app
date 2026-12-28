@@ -53,11 +53,11 @@ function buildDbMock(
   subscriptionResult: { data: unknown; error: unknown },
 ): DbMock {
   const profileSingle = jest.fn().mockResolvedValue(profileResult);
-  const profileEq = jest.fn().mockReturnValue({ single: profileSingle });
+  const profileEq = jest.fn().mockReturnValue({ maybeSingle: profileSingle });
   const profileSelect = jest.fn().mockReturnValue({ eq: profileEq });
 
   const subSingle = jest.fn().mockResolvedValue(subscriptionResult);
-  const subLimit = jest.fn().mockReturnValue({ single: subSingle });
+  const subLimit = jest.fn().mockReturnValue({ maybeSingle: subSingle });
   const subOrder = jest.fn().mockReturnValue({ limit: subLimit });
   const subIn = jest.fn().mockReturnValue({ order: subOrder });
   const subEq = jest.fn().mockReturnValue({ in: subIn });
@@ -91,11 +91,11 @@ type SubRow = {
 function setupDb(stripeCustomerId: string | null, subRow: SubRow | null): void {
   const profileResult = stripeCustomerId
     ? { data: { stripe_customer_id: stripeCustomerId }, error: null }
-    : { data: null, error: { code: "PGRST116", message: "not found" } };
+    : { data: null, error: null };
 
   const subResult = subRow
     ? { data: subRow, error: null }
-    : { data: null, error: { code: "PGRST116", message: "not found" } };
+    : { data: null, error: null };
 
   dbRegistry.current = buildDbMock(profileResult, subResult);
 }
@@ -228,6 +228,30 @@ describe("getBillingData", () => {
       expect(mockInvoicesList).not.toHaveBeenCalled();
     });
   });
+
+  it("does not call a paid subscription with an unlisted price the free plan", async () => {
+    setupDb(null, {
+      stripe_price_id: "price_retired",
+      status: "active",
+      current_period_start: null,
+      current_period_end: null,
+      cancel_at_period_end: false,
+    });
+    expect((await getBillingData("user-1")).subscription.planId).toBe("unknown");
+  });
+
+  it.each(["profile", "subscription"])(
+    "fails when the %s cannot be read, instead of answering Free",
+    async (which) => {
+      const down = { data: null, error: { code: "08006", message: "down" } };
+      const none = { data: null, error: null };
+      dbRegistry.current = buildDbMock(
+        which === "profile" ? down : none,
+        which === "subscription" ? down : none,
+      );
+      await expect(getBillingData("user-1")).rejects.toThrow("read failed: down");
+    },
+  );
 
   describe("user with Stripe customer but no active subscription", () => {
     const CUSTOMER_ID = "cus_no_sub";

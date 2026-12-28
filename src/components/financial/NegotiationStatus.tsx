@@ -6,6 +6,7 @@
  * Track negotiation progress and outcomes with AI-generated scripts.
  */
 
+import { X } from "lucide-react";
 import { useState } from "react";
 
 interface NegotiationScript {
@@ -133,7 +134,9 @@ export default function NegotiationStatus({
               onClick={onClose}
               className="p-2 text-gray-600 hover:text-gray-900 dark:text-white dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700 dark:bg-slate-800 rounded-lg transition-colors"
               aria-label="Close negotiation status"
-            ></button>
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -141,12 +144,11 @@ export default function NegotiationStatus({
         <div className="p-6 space-y-6">
           {!script && !showOutcomeForm && (
             <div className="text-center py-12">
-              <div className="text-6xl mb-4"></div>
               <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
                 Ready to Negotiate?
               </h3>
               <p className="text-gray-600 dark:text-slate-300 mb-6">
-                Generate an AI-powered negotiation script tailored to your
+                Generate a negotiation script tailored to your
                 situation
               </p>
               <button
@@ -163,18 +165,18 @@ export default function NegotiationStatus({
           {script && !showOutcomeForm && (
             <div className="space-y-6">
               <div className="p-4 bg-gradient-to-br from-blue-50 to-blue-50 rounded-lg border border-blue-200">
-                <h4 className="font-semibold text-gray-900 dark:text-white mb-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white mb-2">
                   Opening Statement
-                </h4>
+                </h3>
                 <p className="text-gray-700 dark:text-slate-200">
                   {script.opening}
                 </p>
               </div>
 
               <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-                <h4 className="font-semibold text-gray-900 dark:text-white mb-3">
+                <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
                   Key Points to Mention
-                </h4>
+                </h3>
                 <ul className="space-y-2">
                   {script.keyPoints.map((point, idx) => (
                     <li
@@ -189,9 +191,9 @@ export default function NegotiationStatus({
               </div>
 
               <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
-                <h4 className="font-semibold text-gray-900 dark:text-white mb-3">
+                <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
                   Counter-Offer Strategies
-                </h4>
+                </h3>
                 <ul className="space-y-2">
                   {script.counterOffers.map((offer, idx) => (
                     <li
@@ -208,9 +210,9 @@ export default function NegotiationStatus({
               </div>
 
               <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                <h4 className="font-semibold text-gray-900 dark:text-white mb-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white mb-2">
                   Closing Statement
-                </h4>
+                </h3>
                 <p className="text-gray-700 dark:text-slate-200">
                   {script.closing}
                 </p>

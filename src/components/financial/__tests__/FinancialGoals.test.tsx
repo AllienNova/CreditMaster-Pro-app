@@ -103,10 +103,12 @@ describe("FinancialGoals", () => {
     render(<FinancialGoals />);
 
     await waitFor(() => {
-      expect(screen.getByText("Error Loading Goals")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Your goals could not be loaded.",
+      );
     });
 
-    expect(screen.getByText("Try Again")).toBeInTheDocument();
+    expect(screen.getByText("Try again")).toBeInTheDocument();
   });
 
   it("shows empty state when no goals exist", async () => {
@@ -178,10 +180,10 @@ describe("FinancialGoals", () => {
     render(<FinancialGoals />);
 
     await waitFor(() => {
-      expect(screen.getByText("Try Again")).toBeInTheDocument();
+      expect(screen.getByText("Try again")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText("Try Again"));
+    fireEvent.click(screen.getByText("Try again"));
 
     await waitFor(() => {
       expect(screen.getByText("Emergency Fund")).toBeInTheDocument();
@@ -237,31 +239,88 @@ describe("FinancialGoals wire-format dates", () => {
     expect(screen.queryByText("Overdue")).not.toBeInTheDocument();
   });
 
-  it.each([null, "invalid-date"])(
-    "keeps deadline %s absent in both investment views",
-    async (targetDate) => {
-      respondWithDate(targetDate);
-      render(<FinancialGoals />);
-      expect(await screen.findByText("Emergency Fund")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Investment View" }));
-      expect(screen.getAllByText("No target date")).toHaveLength(2);
-      expect(screen.queryByText(/Invalid Date|1\/1\/1970/)).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "List" }));
-      expect(screen.getAllByText("No target date")).toHaveLength(2);
-      expect(screen.queryByText(/Invalid Date|1\/1\/1970/)).not.toBeInTheDocument();
-    },
-  );
 
-  it("preserves a valid deadline across investment grid and list views", async () => {
-    const targetDate = "2027-01-01T12:00:00.000Z";
-    const formatted = new Date(targetDate).toLocaleDateString();
-    respondWithDate(targetDate);
+  it("makes no on-track or projected-value claim", async () => {
+    respondWithDate("2030-01-01");
     render(<FinancialGoals />);
     expect(await screen.findByText("Emergency Fund")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Investment View" }));
-    expect(screen.getByText(formatted)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "List" }));
-    expect(screen.getByText(`Due ${formatted}`)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /investment view/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/on track|projected/i)).not.toBeInTheDocument();
   });
 
+  it("shows 0% rather than NaN for a goal with no target amount", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: [
+          { ...mockGoalsData.data[0], targetAmount: 0, currentAmount: 0 },
+        ],
+      }),
+    });
+    render(<FinancialGoals />);
+    expect(await screen.findByText("0.0%")).toBeInTheDocument();
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+  });
 });
+
+describe("creating a goal", () => {
+  async function openAndFill() {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => mockGoalsData,
+    });
+    render(<FinancialGoals />);
+    fireEvent.click(await screen.findByTestId("create-goal-button"));
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type("Goal Type", "investment");
+    type("Goal Name", "House");
+    type("Target Amount", "20000");
+    type("Current Amount", "150");
+    type("Target Date", "2031-05-01");
+  }
+
+  it("sends what was typed and closes the dialog", async () => {
+    await openAndFill();
+    fireEvent.click(screen.getByTestId("save-goal-button"));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    const post = (global.fetch as jest.Mock).mock.calls.find(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(JSON.parse(post[1].body)).toEqual({
+      type: "investment",
+      name: "House",
+      targetAmount: 20000,
+      currentAmount: 150,
+      targetDate: "2031-05-01T00:00:00.000Z",
+    });
+  });
+
+  it("says the account is the reason when the server refuses", async () => {
+    await openAndFill();
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
+    fireEvent.click(screen.getByTestId("save-goal-button"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Your account does not include creating goals.",
+    );
+    expect(alert).not.toHaveTextContent("target date");
+  });
+
+  it("keeps the dialog open and explains a failure", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    await openAndFill();
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 400 });
+    fireEvent.click(screen.getByTestId("save-goal-button"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The goal could not be created.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+

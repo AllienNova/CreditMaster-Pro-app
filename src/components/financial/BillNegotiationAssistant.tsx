@@ -1,77 +1,75 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import { useToast } from "@/components/ui/Toast";
 import type {
   NegotiationSummary,
   NegotiationOpportunity,
-  NegotiationInsight,
   BillNegotiation,
   NegotiationType,
 } from "@/lib/financial/types/bill-negotiation.types";
-
-// ============================================================================
-// TYPES
-// ============================================================================
+import { StatTile } from "./AccountRows";
+import {
+  ACTION_CLASS,
+  EmptyPanel,
+  LoadError,
+  LoadingPanel,
+  formatUsd,
+} from "./LoadStates";
+import { fetchJson, useLoad } from "./useLoad";
+import { ownTalkingPoints, withoutAssumedOffers } from "./negotiationText";
 
 interface NegotiationData {
   summary: NegotiationSummary;
-  insights: NegotiationInsight[];
+  active: BillNegotiation[];
 }
 
-// ============================================================================
-// COMPONENT
-// ============================================================================
+type Tab = "overview" | "opportunities" | "active" | "scripts";
+
+const TAB_LABELS: Record<Tab, string> = {
+  overview: "Overview",
+  opportunities: "Bills to ask about",
+  active: "In progress",
+  scripts: "Scripts",
+};
+
+const CARD = "bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm";
+const HEADING = "text-lg font-semibold text-gray-900 dark:text-white";
+const MUTED = "text-sm text-gray-600 dark:text-slate-300";
+
+const PREPARATION_TIPS = [
+  "Find one current price from another provider, so you can quote it truthfully.",
+  "Have your latest bill and account number to hand.",
+  "If the first person cannot help, ask for the retention team.",
+  "Get any new price in writing, with its end date.",
+];
+
+async function loadNegotiations(): Promise<NegotiationData> {
+  const [overview, active] = await Promise.all([
+    fetchJson<{ summary: NegotiationSummary }>(
+      "/api/financial/bills/negotiate",
+    ),
+    fetchJson<{ negotiations?: BillNegotiation[] }>(
+      "/api/financial/bills/negotiate?view=active",
+    ),
+  ]);
+  return { summary: overview.summary, active: active.negotiations ?? [] };
+}
 
 export default function BillNegotiationAssistant() {
-  const [data, setData] = useState<NegotiationData | null>(null);
-  const [activeNegotiations, setActiveNegotiations] = useState<
-    BillNegotiation[]
-  >([]);
+  const { data, failed, reload } = useLoad(loadNegotiations);
   const [selectedNegotiation, setSelectedNegotiation] =
     useState<BillNegotiation | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "opportunities" | "active" | "scripts"
-  >("overview");
-  const [loading, setLoading] = useState(true);
-  const [showStartModal, setShowStartModal] = useState(false);
+  const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [selectedOpportunity, setSelectedOpportunity] =
     useState<NegotiationOpportunity | null>(null);
   const { error: showError, success: showSuccess } = useToast();
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [summaryRes, activeRes] = await Promise.all([
-        fetch("/api/financial/bills/negotiate"),
-        fetch("/api/financial/bills/negotiate?view=active"),
-      ]);
-
-      if (summaryRes.ok) {
-        const summaryData = await summaryRes.json();
-        setData(summaryData);
-      }
-
-      if (activeRes.ok) {
-        const activeData = await activeRes.json();
-        setActiveNegotiations(activeData.negotiations || []);
-      }
-    } catch (_err) {
-      showError("Failed to load negotiation data");
-      // BillNegotiationAssistant error: Failed to load negotiation data
-      void _err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const startNegotiation = async (
     opportunity: NegotiationOpportunity,
     negotiationType: NegotiationType,
+    targetAmount: number,
   ) => {
     try {
       const response = await fetch("/api/financial/bills/negotiate", {
@@ -80,23 +78,20 @@ export default function BillNegotiationAssistant() {
         body: JSON.stringify({
           billId: opportunity.billId,
           negotiationType,
-          targetAmount:
-            opportunity.currentAmount - opportunity.potentialSavings,
+          targetAmount,
         }),
       });
-
-      if (!response.ok) throw new Error("Failed to start negotiation");
+      if (!response.ok) throw new Error(`Start: ${response.status}`);
 
       const result = await response.json();
       setSelectedNegotiation(result.negotiation);
       setActiveTab("scripts");
-      setShowStartModal(false);
-      showSuccess("Negotiation started! Check out your scripts.");
-      fetchData();
-    } catch (_err) {
+      setSelectedOpportunity(null);
+      showSuccess("Your scripts are ready.");
+      void reload();
+    } catch (error) {
+      console.error("Failed to start negotiation:", error);
       showError("Failed to start negotiation");
-      // BillNegotiationAssistant error: Failed to start negotiation
-      void _err;
     }
   };
 
@@ -116,114 +111,93 @@ export default function BillNegotiationAssistant() {
           body: JSON.stringify({ method, outcome, offeredAmount, notes }),
         },
       );
-
-      if (!response.ok) throw new Error("Failed to record attempt");
+      if (!response.ok) throw new Error(`Record: ${response.status}`);
 
       const result = await response.json();
       setSelectedNegotiation(result.negotiation);
-
-      if (outcome === "success") {
-        showSuccess("Congratulations on your successful negotiation!");
-      }
-      fetchData();
-    } catch (_err) {
+      showSuccess("Attempt recorded.");
+      void reload();
+    } catch (error) {
+      console.error("Failed to record attempt:", error);
       showError("Failed to record attempt");
-      // BillNegotiationAssistant error: Failed to record attempt
-      void _err;
     }
   };
 
-  if (loading) {
+  if (failed) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-      </div>
+      <LoadError
+        message="Your negotiations could not be loaded."
+        onRetry={() => void reload()}
+      />
     );
   }
+  if (!data) return <LoadingPanel label="Loading your negotiations" />;
 
-  const summary = data?.summary;
-  const insights = data?.insights || [];
-  const opportunities = summary?.topOpportunities || [];
+  const { summary, active } = data;
+  const tabs = (Object.keys(TAB_LABELS) as Tab[]).filter(
+    (tab) => tab !== "scripts" || selectedNegotiation,
+  );
 
   return (
     <div className="space-y-6">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <SummaryCard
-          title="Total Savings"
-          value={`$${summary?.totalSavings?.toFixed(2) || "0.00"}`}
-          subtitle="All time"
-          icon=""
-          gradient="from-green-500 to-emerald-600"
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <StatTile
+          label="Monthly Savings"
+          value={formatUsd(summary.monthlySavings, 2)}
+          note="From the new prices you recorded"
         />
-        <SummaryCard
-          title="Monthly Savings"
-          value={`$${summary?.monthlySavings?.toFixed(2) || "0.00"}`}
-          subtitle="Per month"
-          icon=""
-          gradient="from-blue-500 to-blue-600"
+        <StatTile
+          label="Success Rate"
+          value={
+            summary.completedNegotiations > 0
+              ? `${summary.successRate.toFixed(0)}%`
+              : "No results yet"
+          }
+          note={`${summary.completedNegotiations} completed`}
         />
-        <SummaryCard
-          title="Success Rate"
-          value={`${summary?.successRate?.toFixed(0) || "0"}%`}
-          subtitle={`${summary?.completedNegotiations || 0} completed`}
-          icon=""
-          gradient="from-blue-500 to-emerald-600"
-        />
-        <SummaryCard
-          title="Active"
-          value={`${summary?.activeNegotiations || 0}`}
-          subtitle="In progress"
-          icon=""
-          gradient="from-orange-500 to-red-600"
+        <StatTile
+          label="Active"
+          value={String(summary.activeNegotiations)}
+          note="In progress"
         />
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 dark:border-slate-700">
-        <nav className="flex space-x-8">
-          {(["overview", "opportunities", "active", "scripts"] as const).map(
-            (tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`py-4 px-1 border-b-2 font-medium text-sm capitalize ${activeTab === tab ? "border-blue-500 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-gray-300"}`}
-              >
-                {tab}
-              </button>
-            ),
-          )}
-        </nav>
+      <div
+        role="group"
+        aria-label="Negotiation sections"
+        className="flex flex-wrap gap-x-8 border-b border-gray-200 dark:border-slate-700"
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={activeTab === tab}
+            onClick={() => setActiveTab(tab)}
+            className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === tab ? "border-emerald-600 text-emerald-700 dark:text-emerald-300" : "border-transparent text-gray-600 dark:text-slate-300"}`}
+          >
+            {TAB_LABELS[tab]}
+          </button>
+        ))}
       </div>
 
-      {/* Tab Content */}
       {activeTab === "overview" && (
-        <OverviewTab
-          insights={insights}
-          recentSuccesses={summary?.recentSuccesses || []}
-        />
+        <OverviewTab recentSuccesses={summary.recentSuccesses} />
       )}
-
       {activeTab === "opportunities" && (
         <OpportunitiesTab
-          opportunities={opportunities}
-          onStartNegotiation={(opp) => {
-            setSelectedOpportunity(opp);
-            setShowStartModal(true);
-          }}
+          opportunities={summary.topOpportunities}
+          onStartNegotiation={setSelectedOpportunity}
         />
       )}
-
       {activeTab === "active" && (
         <ActiveNegotiationsTab
-          negotiations={activeNegotiations}
-          onSelect={(n) => {
-            setSelectedNegotiation(n);
+          negotiations={active}
+          onSelect={(negotiation) => {
+            setSelectedNegotiation(negotiation);
             setActiveTab("scripts");
           }}
         />
       )}
-
       {activeTab === "scripts" && selectedNegotiation && (
         <ScriptsTab
           negotiation={selectedNegotiation}
@@ -231,129 +205,64 @@ export default function BillNegotiationAssistant() {
         />
       )}
 
-      {/* Start Negotiation Modal */}
-      {showStartModal && selectedOpportunity && (
+      {selectedOpportunity && (
         <StartNegotiationModal
           opportunity={selectedOpportunity}
           onStart={startNegotiation}
-          onClose={() => setShowStartModal(false)}
+          onClose={() => setSelectedOpportunity(null)}
         />
       )}
     </div>
   );
 }
 
-// ============================================================================
-// SUB-COMPONENTS
-// ============================================================================
-
-function SummaryCard({
-  title,
-  value,
-  subtitle,
-  icon,
-  gradient,
-}: {
-  title: string;
-  value: string;
-  subtitle: string;
-  icon: string;
-  gradient: string;
-}) {
-  return (
-    <div className={`bg-gradient-to-r ${gradient} rounded-xl p-6 text-white`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-white/80 text-sm">{title}</p>
-          <p className="text-3xl font-bold mt-1">{value}</p>
-          <p className="text-white/70 text-sm mt-1">{subtitle}</p>
-        </div>
-        <span className="text-4xl">{icon}</span>
-      </div>
-    </div>
-  );
-}
-
 function OverviewTab({
-  insights,
   recentSuccesses,
 }: {
-  insights: NegotiationInsight[];
   recentSuccesses: BillNegotiation[];
 }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {/* Insights */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-          Insights & Tips
-        </h3>
-        <div className="space-y-4">
-          {insights.map((insight, idx) => (
-            <div
-              key={idx}
-              className={`p-4 rounded-lg ${insight.type === "success_story" ? "bg-green-50 border-l-4 border-green-500" : insight.type === "opportunity" ? "bg-blue-50 border-l-4 border-blue-500" : insight.type === "warning" ? "bg-yellow-50 border-l-4 border-yellow-500" : "bg-gray-50 dark:bg-slate-700 border-l-4 border-gray-400"}`}
-            >
-              <h4 className="font-medium text-gray-900 dark:text-white">
-                {insight.title}
-              </h4>
-              <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
-                {insight.description}
-              </p>
-              {insight.potentialSavings && (
-                <p className="text-sm font-medium text-green-600 dark:text-green-400 mt-2">
-                  Potential: ${insight.potentialSavings.toFixed(2)}/month
-                </p>
-              )}
-            </div>
+      <section className={CARD}>
+        <h2 className={`${HEADING} mb-4`}>Before you call</h2>
+        <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-slate-200">
+          {PREPARATION_TIPS.map((tip) => (
+            <li key={tip}>{tip}</li>
           ))}
-        </div>
-      </div>
+        </ul>
+      </section>
 
-      {/* Recent Successes */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-          Recent Wins
-        </h3>
-        {recentSuccesses.length === 0 ? (
-          <p className="text-gray-500 dark:text-slate-400">
-            No successful negotiations yet. Start one today!
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {recentSuccesses.map((success) => (
-              <div
-                key={success.id}
-                className="p-4 bg-green-50 dark:bg-green-900/20 rounded-lg"
-              >
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h4 className="font-medium text-gray-900 dark:text-white">
-                      {success.merchantName}
-                    </h4>
-                    <p className="text-sm text-gray-600 dark:text-slate-300 capitalize">
-                      {success.category}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-green-600 dark:text-green-400">
-                      -${success.actualSavings?.toFixed(2)}/mo
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                      ${success.currentAmount} → $
-                      {success.currentAmount - (success.actualSavings || 0)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+      <section className={CARD}>
+        <h2 className={`${HEADING} mb-4`}>Bills you lowered</h2>
+        {recentSuccesses.length === 0 && (
+          <p className={MUTED}>None recorded yet.</p>
         )}
-      </div>
+        <ul className="space-y-4">
+          {recentSuccesses.map((success) => (
+            <li
+              key={success.id}
+              className="flex justify-between gap-4 text-gray-900 dark:text-white"
+            >
+              <span>{success.merchantName}</span>
+              <span>
+                {formatUsd(success.currentAmount, 2)} to{" "}
+                {formatUsd(
+                  success.currentAmount - (success.actualSavings ?? 0),
+                  2,
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
 
+/**
+ * The response also carries a savings figure, a confidence and a reason for each
+ * bill. All three come from a fixed price table, so only the bill is shown.
+ */
 function OpportunitiesTab({
   opportunities,
   onStartNegotiation,
@@ -363,68 +272,41 @@ function OpportunitiesTab({
 }) {
   if (opportunities.length === 0) {
     return (
-      <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-xl">
-        <p className="text-gray-500 dark:text-slate-400">
-          No negotiation opportunities found.
+      <EmptyPanel title="No bills to ask about yet">
+        <p className={`${MUTED} mb-4`}>
+          Internet, phone and insurance bills you add will appear here.
         </p>
-        <p className="text-sm text-gray-400 dark:text-slate-500 mt-2">
-          Add more bills to discover savings opportunities.
-        </p>
-      </div>
+        <Link href="/financial/bills" className={ACTION_CLASS}>
+          Go to your bills
+        </Link>
+      </EmptyPanel>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      {opportunities.map((opp) => (
-        <div
-          key={opp.billId}
-          className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm"
-        >
-          <div className="flex justify-between items-start mb-4">
-            <div>
-              <h4 className="font-semibold text-gray-900 dark:text-white">
-                {opp.merchantName}
-              </h4>
-              <p className="text-sm text-gray-500 dark:text-slate-400 capitalize">
-                {opp.category}
-              </p>
-            </div>
-            <span className="px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs font-medium rounded-full">
-              {opp.confidence}% match
-            </span>
+    <div className="space-y-4">
+      <p className={MUTED}>
+        Providers sometimes lower bills like these when asked. We do not know
+        what yours will offer.
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {opportunities.map((opp) => (
+          <div key={opp.billId} className={CARD}>
+            <h2 className={HEADING}>{opp.merchantName}</h2>
+            <p className={`${MUTED} capitalize`}>{opp.category}</p>
+            <p className="my-4 text-gray-900 dark:text-white">
+              You pay {formatUsd(opp.currentAmount, 2)}
+            </p>
+            <button
+              type="button"
+              onClick={() => onStartNegotiation(opp)}
+              className={ACTION_CLASS}
+            >
+              Prepare to ask
+            </button>
           </div>
-
-          <div className="space-y-2 mb-4">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500 dark:text-slate-400">Current</span>
-              <span className="text-gray-900 dark:text-white">
-                ${opp.currentAmount}/mo
-              </span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500 dark:text-slate-400">
-                Potential Savings
-              </span>
-              <span className="text-green-600 dark:text-green-400 font-medium">
-                -${opp.potentialSavings.toFixed(2)}/mo
-              </span>
-            </div>
-          </div>
-
-          <p className="text-sm text-gray-600 dark:text-slate-300 mb-4">
-            {opp.reason}
-          </p>
-
-          <button
-            type="button"
-            onClick={() => onStartNegotiation(opp)}
-            className="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
-          >
-            Start Negotiation
-          </button>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -443,7 +325,7 @@ function ActiveNegotiationsTab({
           No active negotiations.
         </p>
         <p className="text-sm text-gray-400 dark:text-slate-500 mt-2">
-          Check the Opportunities tab to start one.
+          Choose one from Bills to ask about.
         </p>
       </div>
     );
@@ -452,35 +334,25 @@ function ActiveNegotiationsTab({
   return (
     <div className="space-y-4">
       {negotiations.map((neg) => (
-        <div
+        <button
           key={neg.id}
-          className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm cursor-pointer hover:shadow-md transition-shadow"
+          type="button"
+          className={`${CARD} block w-full text-left`}
           onClick={() => onSelect(neg)}
         >
-          <div className="flex justify-between items-start">
-            <div>
-              <h4 className="font-semibold text-gray-900 dark:text-white">
-                {neg.merchantName}
-              </h4>
-              <p className="text-sm text-gray-500 dark:text-slate-400 capitalize">
-                {neg.negotiationType.replace("_", " ")}
-              </p>
-            </div>
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-medium ${neg.status === "in_progress" ? "bg-blue-100 text-blue-700" : neg.status === "awaiting_response" ? "bg-yellow-100 text-yellow-700" : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300"}`}
-            >
-              {neg.status.replace("_", " ")}
-            </span>
-          </div>
-          <div className="mt-4 flex justify-between text-sm">
-            <span className="text-gray-500 dark:text-slate-400">
-              Target: ${neg.targetAmount}/mo
-            </span>
-            <span className="text-gray-500 dark:text-slate-400">
-              {neg.attemptHistory.length} attempts
-            </span>
-          </div>
-        </div>
+          <span className="block font-semibold text-gray-900 dark:text-white">
+            {neg.merchantName}
+          </span>
+          <span className={`${MUTED} block capitalize`}>
+            {neg.negotiationType.replaceAll("_", " ")},{" "}
+            {neg.status.replaceAll("_", " ")}
+          </span>
+          <span className={`${MUTED} mt-4 block`}>
+            Your target {formatUsd(neg.targetAmount, 2)},{" "}
+            {neg.attemptHistory.length}{" "}
+            {neg.attemptHistory.length === 1 ? "attempt" : "attempts"}
+          </span>
+        </button>
       ))}
     </div>
   );
@@ -505,17 +377,22 @@ function ScriptsTab({
   const [showRecordModal, setShowRecordModal] = useState(false);
 
   const scripts = negotiation.scripts;
-  const talkingPoints = negotiation.talkingPoints || [];
+  const scriptText = scripts
+    ? withoutAssumedOffers(
+        scripts[`${activeScript}Script`],
+        negotiation.comparisonData?.competitors,
+      )
+    : "";
+  const talkingPoints = ownTalkingPoints(negotiation);
   const contactInfo = negotiation.contactInfo;
 
   return (
     <div className="space-y-6">
-      {/* Contact Info */}
-      {contactInfo && (
-        <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-6">
-          <h3 className="font-semibold text-gray-900 dark:text-white mb-4">
+      {contactInfo?.phone && (
+        <div className={CARD}>
+          <h2 className="font-semibold text-gray-900 dark:text-white mb-4">
             Contact Information
-          </h3>
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {contactInfo.phone && (
               <div>
@@ -537,42 +414,22 @@ function ScriptsTab({
                 </p>
               </div>
             )}
-            {contactInfo.bestTimeToCall && (
-              <div>
-                <p className="text-sm text-gray-500 dark:text-slate-400">
-                  Best Time
-                </p>
-                <p className="font-medium text-gray-900 dark:text-white">
-                  {contactInfo.bestTimeToCall}
-                </p>
-              </div>
-            )}
           </div>
-          {contactInfo.tips && contactInfo.tips.length > 0 && (
-            <div className="mt-4">
-              <p className="text-sm text-gray-500 dark:text-slate-400 mb-2">
-                Tips
-              </p>
-              <ul className="list-disc list-inside text-sm text-gray-700 dark:text-slate-300">
-                {contactInfo.tips.map((tip, idx) => (
-                  <li key={idx}>{tip}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <p className={`${MUTED} mt-4`}>
+            Check the number against your bill before you call.
+          </p>
         </div>
       )}
 
       {/* Talking Points */}
       {talkingPoints.length > 0 && (
         <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm">
-          <h3 className="font-semibold text-gray-900 dark:text-white mb-4">
+          <h2 className="font-semibold text-gray-900 dark:text-white mb-4">
             Key Talking Points
-          </h3>
+          </h2>
           <ul className="space-y-2">
             {talkingPoints.map((point, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="text-green-500 mt-1"></span>
                 <span className="text-gray-700 dark:text-slate-300">
                   {point}
                 </span>
@@ -586,14 +443,15 @@ function ScriptsTab({
       {scripts && (
         <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm overflow-hidden">
           <div className="border-b border-gray-200 dark:border-slate-700">
-            <nav className="flex">
+            <div role="group" aria-label="Script type" className="flex">
               {(["phone", "email", "chat", "retention"] as const).map(
                 (type) => (
                   <button
                     key={type}
                     type="button"
+                    aria-pressed={activeScript === type}
                     onClick={() => setActiveScript(type)}
-                    className={`flex-1 py-3 px-4 text-sm font-medium capitalize ${activeScript === type ? "bg-blue-50 dark:bg-blue-900/20 text-blue-600 border-b-2 border-blue-500" : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700"}`}
+                    className={`flex-1 py-3 px-4 text-sm font-medium capitalize ${activeScript === type ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border-b-2 border-emerald-600" : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700"}`}
                   >
                     {type === "retention"
                       ? "Retention"
@@ -605,28 +463,19 @@ function ScriptsTab({
                   </button>
                 ),
               )}
-            </nav>
+            </div>
           </div>
           <div className="p-6">
+            <p className={`${MUTED} mb-4`}>
+              Replace anything in [brackets]. Only quote a price you have
+              actually found.
+            </p>
             <pre className="whitespace-pre-wrap text-sm text-gray-700 dark:text-slate-300 font-sans leading-relaxed">
-              {activeScript === "phone" && scripts.phoneScript}
-              {activeScript === "email" && scripts.emailScript}
-              {activeScript === "chat" && scripts.chatScript}
-              {activeScript === "retention" && scripts.retentionScript}
+              {scriptText}
             </pre>
             <button
               type="button"
-              onClick={() => {
-                const text =
-                  activeScript === "phone"
-                    ? scripts.phoneScript
-                    : activeScript === "email"
-                      ? scripts.emailScript
-                      : activeScript === "chat"
-                        ? scripts.chatScript
-                        : scripts.retentionScript;
-                navigator.clipboard.writeText(text);
-              }}
+              onClick={() => void navigator.clipboard.writeText(scriptText)}
               className="mt-4 px-4 py-2 text-sm bg-gray-100 text-gray-700 dark:text-slate-300 rounded-lg hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"
             >
               Copy Script
@@ -640,9 +489,9 @@ function ScriptsTab({
         <button
           type="button"
           onClick={() => setShowRecordModal(true)}
-          className="px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium"
+          className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium"
         >
-          Record Negotiation Attempt
+          Record how it went
         </button>
       </div>
 
@@ -692,11 +541,16 @@ function RecordAttemptModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white dark:bg-slate-800 rounded-xl p-6 w-full max-w-md">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Record attempt"
+        className="bg-white dark:bg-slate-800 rounded-xl p-6 w-full max-w-md max-h-full overflow-y-auto"
+      >
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           Record Attempt
-        </h3>
+        </h2>
 
         <div className="space-y-4">
           <div>
@@ -798,7 +652,7 @@ function RecordAttemptModal({
           <button
             type="button"
             onClick={handleSubmit}
-            className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+            className="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
           >
             Save
           </button>
@@ -814,12 +668,20 @@ function StartNegotiationModal({
   onClose,
 }: {
   opportunity: NegotiationOpportunity;
-  onStart: (opp: NegotiationOpportunity, type: NegotiationType) => void;
+  onStart: (
+    opp: NegotiationOpportunity,
+    type: NegotiationType,
+    targetAmount: number,
+  ) => void;
   onClose: () => void;
 }) {
-  const [selectedType, setSelectedType] = useState<NegotiationType>(
-    opportunity.suggestedApproach,
-  );
+  // The suggested approach leans on the fixed price table; start at the plain ask.
+  const [selectedType, setSelectedType] =
+    useState<NegotiationType>("rate_reduction");
+  const [target, setTarget] = useState("");
+  const targetAmount = Number(target);
+  const isTargetValid =
+    targetAmount > 0 && targetAmount < opportunity.currentAmount;
 
   const negotiationTypes: {
     value: NegotiationType;
@@ -843,8 +705,8 @@ function StartNegotiationModal({
     },
     {
       value: "cancellation",
-      label: "Cancellation Threat",
-      description: "Threaten to cancel to get retention offers",
+      label: "Considering Leaving",
+      description: "Say you may leave, and hear what they offer",
     },
     {
       value: "bundle_discount",
@@ -854,14 +716,35 @@ function StartNegotiationModal({
   ];
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white dark:bg-slate-800 rounded-xl p-6 w-full max-w-lg">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-          Start Negotiation
-        </h3>
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Prepare to ask"
+        className="bg-white dark:bg-slate-800 rounded-xl p-6 w-full max-w-lg max-h-full overflow-y-auto"
+      >
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          Prepare to ask
+        </h2>
         <p className="text-gray-500 dark:text-slate-400 mb-4">
-          {opportunity.merchantName} - ${opportunity.currentAmount}/mo
+          {opportunity.merchantName}, {formatUsd(opportunity.currentAmount, 2)} now
         </p>
+
+        <label
+          htmlFor="target-amount"
+          className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
+        >
+          What would you like to pay instead?
+        </label>
+        <input
+          id="target-amount"
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={target}
+          onChange={(event) => setTarget(event.target.value)}
+          className="w-full mb-4 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white"
+        />
 
         <div className="space-y-3 mb-6">
           {negotiationTypes.map((type) => (
@@ -869,7 +752,7 @@ function StartNegotiationModal({
               key={type.value}
               className={`flex items-start gap-3 p-4 rounded-lg border cursor-pointer ${
                 selectedType === type.value
-                  ? "border-blue-500 bg-blue-50 dark:bg-blue-900/20"
+                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-900/20"
                   : "border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700"
               }`}
             >
@@ -889,11 +772,6 @@ function StartNegotiationModal({
                   {type.description}
                 </p>
               </div>
-              {type.value === opportunity.suggestedApproach && (
-                <span className="ml-auto px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs rounded-full">
-                  Recommended
-                </span>
-              )}
             </label>
           ))}
         </div>
@@ -908,10 +786,11 @@ function StartNegotiationModal({
           </button>
           <button
             type="button"
-            onClick={() => onStart(opportunity, selectedType)}
-            className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+            disabled={!isTargetValid}
+            onClick={() => onStart(opportunity, selectedType, targetAmount)}
+            className="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg disabled:opacity-50"
           >
-            Generate Scripts
+            Write my scripts
           </button>
         </div>
       </div>

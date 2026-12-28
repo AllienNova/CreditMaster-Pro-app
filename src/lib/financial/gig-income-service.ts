@@ -6,6 +6,11 @@
  */
 
 import { supabaseAdmin } from "@/lib/supabase/server";
+import {
+  getBusinessMileageRateCents,
+  getFederalTaxFigures,
+} from "@/lib/tax/federal-tax-figures";
+import { calculateSelfEmploymentTax } from "@/lib/tax/self-employment-tax";
 
 // ============================================================================
 // Types
@@ -113,28 +118,8 @@ export interface AggregatedIncomeSummary {
 // Constants
 // ============================================================================
 
-/** Self-employment tax rate: 15.3% (12.4% Social Security + 2.9% Medicare) */
-const SE_TAX_RATE = 0.153;
-
-/** SE tax deduction factor: only 92.35% of net earnings are subject to SE tax */
-const SE_TAX_DEDUCTION_FACTOR = 0.9235;
-
 /** Half of SE tax is deductible from income for income tax calculation */
 const SE_TAX_INCOME_DEDUCTION_FACTOR = 0.5;
-
-/** 2026 federal income tax brackets (single filer) */
-const TAX_BRACKETS: { min: number; max: number; rate: number }[] = [
-  { min: 0, max: 11600, rate: 0.10 },
-  { min: 11600, max: 47150, rate: 0.12 },
-  { min: 47150, max: 100525, rate: 0.22 },
-  { min: 100525, max: 191950, rate: 0.24 },
-  { min: 191950, max: 243725, rate: 0.32 },
-  { min: 243725, max: 609350, rate: 0.35 },
-  { min: 609350, max: Infinity, rate: 0.37 },
-];
-
-/** Standard deduction for single filer (2026) */
-const STANDARD_DEDUCTION = 14600;
 
 /** Known gig platforms with their categories */
 const KNOWN_PLATFORMS: Record<string, GigPlatformCategory> = {
@@ -160,9 +145,6 @@ const KNOWN_PLATFORMS: Record<string, GigPlatformCategory> = {
   thumbtack: "other",
   handy: "other",
 };
-
-/** IRS standard mileage rate for 2026 (cents per mile) */
-const MILEAGE_RATE_CENTS = 67;
 
 // ============================================================================
 // Gig Income Service
@@ -438,33 +420,44 @@ class GigIncomeService {
   // --------------------------------------------------------------------------
 
   /**
-   * Estimate self-employment tax on net income.
-   * SE tax = 15.3% of (net income * 92.35%)
+   * Estimate self-employment tax on net income (Schedule SE).
+   * Assumes no wages, because this service does not know about any.
+   *
+   * @throws UnsupportedTaxYearError when there are no figures for the year
    */
-  estimateSETax(netIncome: number): number {
-    if (netIncome <= 0) return 0;
-    const taxableAmount = netIncome * SE_TAX_DEDUCTION_FACTOR;
-    return Math.round(taxableAmount * SE_TAX_RATE * 100) / 100;
+  estimateSETax(
+    netIncome: number,
+    taxYear: number = new Date().getFullYear(),
+  ): number {
+    const { fica } = getFederalTaxFigures(taxYear);
+    const { tax } = calculateSelfEmploymentTax(netIncome, 0, fica);
+    return Math.round(tax * 100) / 100;
   }
 
   /**
    * Estimate federal income tax using progressive brackets.
    * Accounts for standard deduction and half-SE-tax deduction.
+   * Assumes a single filer, because this service has no filing status.
+   *
+   * @throws UnsupportedTaxYearError when there are no figures for the year
    */
-  estimateIncomeTax(netIncome: number): number {
+  estimateIncomeTax(
+    netIncome: number,
+    taxYear: number = new Date().getFullYear(),
+  ): number {
     if (netIncome <= 0) return 0;
 
     // Half of SE tax is deductible from income
-    const seTax = this.estimateSETax(netIncome);
+    const seTax = this.estimateSETax(netIncome, taxYear);
     const seTaxDeduction = seTax * SE_TAX_INCOME_DEDUCTION_FACTOR;
 
-    // Apply standard deduction
-    const taxableIncome = Math.max(0, netIncome - STANDARD_DEDUCTION - seTaxDeduction);
+    const { brackets, standardDeduction } = getFederalTaxFigures(taxYear);
+    const taxableIncome = Math.max(0, netIncome - standardDeduction.single - seTaxDeduction);
 
     if (taxableIncome <= 0) return 0;
 
     let totalTax = 0;
-    for (const bracket of TAX_BRACKETS) {
+    for (const bracket of brackets.single) {
       if (taxableIncome <= bracket.min) break;
       const taxableInBracket = Math.min(taxableIncome, bracket.max) - bracket.min;
       totalTax += taxableInBracket * bracket.rate;
@@ -479,6 +472,9 @@ class GigIncomeService {
 
   /**
    * Generate a quarterly income report for estimated tax payments.
+   *
+   * @throws UnsupportedTaxYearError, which taxFigureErrorResponse turns into a
+   * 400, when there are no figures for the year
    */
   async generateQuarterlyReport(
     userId: string,
@@ -488,6 +484,8 @@ class GigIncomeService {
     if (quarter < 1 || quarter > 4) {
       throw new Error("Quarter must be between 1 and 4");
     }
+    // Refuses an unsupported year before anything is read.
+    getFederalTaxFigures(year);
 
     const { startDate, endDate } = this.getQuarterDateRange(year, quarter);
 
@@ -514,8 +512,8 @@ class GigIncomeService {
 
     // Annualize the quarterly income for tax bracket purposes
     const annualizedNet = netIncome * 4;
-    const estimatedSETax = Math.round((this.estimateSETax(annualizedNet) / 4) * 100) / 100;
-    const estimatedIncomeTax = Math.round((this.estimateIncomeTax(annualizedNet) / 4) * 100) / 100;
+    const estimatedSETax = Math.round((this.estimateSETax(annualizedNet, year) / 4) * 100) / 100;
+    const estimatedIncomeTax = Math.round((this.estimateIncomeTax(annualizedNet, year) / 4) * 100) / 100;
 
     // Build platform breakdown
     const platformMap = new Map<string, number>();
@@ -700,11 +698,17 @@ class GigIncomeService {
   }
 
   /**
-   * Calculate mileage deduction amount using IRS standard rate
+   * Calculate mileage deduction amount using the IRS standard business rate
+   * for the day the miles were driven. The 2026 rate changed on July 1.
+   *
+   * @throws TaxFigureUnavailableError when no rate is published for the day
    */
-  calculateMileageDeduction(miles: number): number {
+  calculateMileageDeduction(
+    miles: number,
+    drivenOn: string = new Date().toISOString(),
+  ): number {
     if (miles <= 0) return 0;
-    return Math.round((miles * MILEAGE_RATE_CENTS) / 100 * 100) / 100;
+    return Math.round(miles * getBusinessMileageRateCents(drivenOn)) / 100;
   }
 
   // --------------------------------------------------------------------------

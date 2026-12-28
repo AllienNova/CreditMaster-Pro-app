@@ -51,12 +51,12 @@ jest.mock("@/lib/supabase/client", () => ({
 // The gamification hook fetches /api/gamification/progress on mount; stub it so
 // the dashboard's own data fetches are the only ones under test. progress=null
 // keeps the (already-real) gamification block unrendered.
+let mockProgress: object | null = null;
 jest.mock("@/hooks/useGamification", () => ({
   useGamification: () => ({
-    progress: null,
+    progress: mockProgress,
     loading: false,
     error: null,
-    triggerEvent: jest.fn(),
     checkIn: jest.fn(),
     refreshProgress: jest.fn(),
   }),
@@ -270,7 +270,7 @@ describe("Dashboard Page — real-data wiring", () => {
     await waitFor(() => expect(screen.getByText("705")).toBeInTheDocument());
   });
 
-  it("renders the welcome header and navigation when authenticated", async () => {
+  it("greets the user in the page heading and leaves navigation to the shell", async () => {
     allRealRoutes();
     render(<DashboardPage />);
 
@@ -280,9 +280,8 @@ describe("Dashboard Page — real-data wiring", () => {
     expect(
       screen.getByText(/financial health dashboard/i),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Dashboard").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Credit Builder").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Marketplace").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Welcome back/);
+    expect(screen.queryByRole("button", { name: "Sign Out" })).not.toBeInTheDocument();
     // Drain the data load.
     await waitFor(() => expect(screen.getByText("705")).toBeInTheDocument());
   });
@@ -431,8 +430,9 @@ describe("Dashboard Page — real-data wiring", () => {
       ).toBeInTheDocument(); // subs
       // Credit with no history → honest "No score yet".
       expect(screen.getByText("No score yet")).toBeInTheDocument(); // analytics
-      // Savings rate is a real 0% (dashboard returned zeros).
-      expect(screen.getByText("0%")).toBeInTheDocument(); // dashboard
+      // No income means there is no savings rate, not a rate of 0%.
+      expect(screen.getByText("No data yet")).toBeInTheDocument(); // dashboard
+      expect(screen.queryByText("0%")).toBeNull();
     });
 
     // Disputes zeroed honestly.
@@ -481,5 +481,23 @@ describe("Dashboard Page — real-data wiring", () => {
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/auth/login"));
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("shows the level and streak once there is progress to show", async () => {
+    mockProgress = {
+      level: { current: 3, title: "Saver", progress: 40 },
+      xp: { toNextLevel: 120 },
+      streak: { days: 5, multiplier: 1.1 },
+    };
+    setRoutes({
+      dashboard: [{}, 500],
+      income: [{}, 500],
+      subscriptions: [{}, 500],
+      analytics: [{}, 500],
+    });
+    render(<DashboardPage />);
+    expect(await screen.findByText("Level 3")).toBeInTheDocument();
+    expect(screen.getByText("Saver")).toBeInTheDocument();
+    mockProgress = null;
   });
 });

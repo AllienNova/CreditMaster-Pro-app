@@ -43,7 +43,7 @@ function createChainableQuery(data: unknown[] | null, error: unknown = null) {
     from: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     eq: jest.fn().mockReturnThis(),
-    gt: jest.fn().mockReturnThis(),
+    lt: jest.fn().mockReturnThis(),
     gte: jest.fn().mockReturnThis(),
     order: jest.fn().mockReturnThis(),
     limit: jest.fn().mockResolvedValue({ data, error }),
@@ -235,7 +235,7 @@ describe("GET /api/financial/income/detect", () => {
       from: jest.fn().mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            gt: jest.fn().mockReturnValue({
+            lt: jest.fn().mockReturnValue({
               gte: jest.fn().mockReturnValue({
                 order: jest.fn().mockReturnValue({
                   limit: queryChain.limit,
@@ -280,7 +280,7 @@ describe("GET /api/financial/income/detect", () => {
       from: jest.fn().mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            gt: jest.fn().mockReturnValue({
+            lt: jest.fn().mockReturnValue({
               gte: jest.fn().mockReturnValue({
                 order: jest.fn().mockReturnValue({
                   limit: jest.fn().mockResolvedValue({ data: [], error: null }),
@@ -327,7 +327,7 @@ describe("GET /api/financial/income/detect", () => {
       from: jest.fn().mockReturnValue({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            gt: jest.fn().mockReturnValue({
+            lt: jest.fn().mockReturnValue({
               gte: jest.fn().mockReturnValue({
                 order: jest.fn().mockReturnValue({
                   limit: jest.fn().mockResolvedValue({

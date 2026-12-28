@@ -181,4 +181,24 @@ describe("BankAccountsList", () => {
       expect(screen.getByTestId("plaid-link-button")).toBeInTheDocument();
     });
   });
+
+  it("opens an account from a real button and survives a bad sync time", async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        data: [
+          { ...mockAccounts[0], lastSynced: "2026-02-20T10:00:00.000Z" },
+          { ...mockAccounts[1], lastSynced: "" },
+        ],
+      }),
+    })) as unknown as typeof fetch;
+    render(<BankAccountsList />);
+
+    const row = await screen.findByRole("button", { name: "Checking Account" });
+    expect(screen.getByText("Last synced: Unknown")).toBeInTheDocument();
+    expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    expect(screen.getByTestId("account-details-modal")).toBeInTheDocument();
+  });
 });

@@ -36,6 +36,23 @@ jest.mock("@/lib/supabase/client", () => {
   return { getSupabase: () => _client };
 });
 
+const mockDeleteFilters = jest.fn();
+let mockDeleteError: { message: string } | null = null;
+jest.mock("@/lib/supabase/service-role", () => ({
+  getServiceRoleClient: () => {
+    const query = {
+      from: () => query,
+      delete: () => query,
+      eq: (column: string, value: string) => {
+        mockDeleteFilters(column, value);
+        return query;
+      },
+      then: (resolve: (value: unknown) => unknown) => resolve({ error: mockDeleteError }),
+    };
+    return query;
+  },
+}));
+
 describe("GoalTracker", () => {
   const mockUserId = "user-123";
   const mockGoalId = "goal-456";
@@ -140,6 +157,7 @@ describe("GoalTracker", () => {
       expect(goalPlanner.createGoalPlan).toHaveBeenCalledWith({
         userId: mockUserId,
         ...goalData,
+        withAdvice: false,
       });
       expect(result.name).toBe("Vacation Fund");
     });
@@ -196,12 +214,16 @@ describe("GoalTracker", () => {
   });
 
   describe("deleteGoal", () => {
-    it.skip("should delete a goal successfully", async () => {
-      // Skipping due to Supabase mock complexity in test environment
-      // This is a simple pass-through to Supabase delete operation
-      const result = await goalTracker.deleteGoal(mockUserId, mockGoalId);
+    it("deletes only the signed-in user's goal, and reports a refusal", async () => {
+      await goalTracker.deleteGoal(mockUserId, mockGoalId);
+      expect(mockDeleteFilters).toHaveBeenNthCalledWith(1, "id", mockGoalId);
+      expect(mockDeleteFilters).toHaveBeenNthCalledWith(2, "user_id", mockUserId);
 
-      expect(result).toBe(true);
+      mockDeleteError = { message: "rejected" };
+      await expect(goalTracker.deleteGoal(mockUserId, mockGoalId)).rejects.toThrow(
+        "Could not delete the goal",
+      );
+      mockDeleteError = null;
     });
   });
 
@@ -388,6 +410,35 @@ describe("GoalTracker", () => {
       }
     });
 
+    it("reports only the totals on record, never invented weeks between", async () => {
+      const result = await goalTracker.getProgressHistory(
+        mockUserId,
+        mockGoalId,
+      );
+
+      expect(result.map((point) => point.amount)).toEqual([0, 3000]);
+    });
+
+    it("measures pace from what was saved, not from the stated contribution", async () => {
+      const startDate = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+      const result = await goalTracker.calculateVelocity(
+        mockUserId,
+        mockGoalId,
+        { ...mockGoal, startDate },
+      );
+      (goalPlanner.getUserGoals as jest.Mock).mockResolvedValue([
+        { ...mockGoal, startDate, monthlyContribution: 9999 },
+      ]);
+      const paced = await goalTracker.calculateVelocity(
+        mockUserId,
+        mockGoalId,
+        { ...mockGoal, startDate, monthlyContribution: 9999 },
+      );
+
+      expect(result.monthlyVelocity).toBeGreaterThan(0);
+      expect(paced.monthlyVelocity).toBeCloseTo(1500, 0);
+    });
+
     it("should return empty array for non-existent goal", async () => {
       (goalPlanner.getUserGoals as jest.Mock).mockResolvedValue([]);
 
@@ -397,36 +448,6 @@ describe("GoalTracker", () => {
       );
 
       expect(result).toEqual([]);
-    });
-  });
-
-  describe("getGoalComparison", () => {
-    it("should return peer comparison data", async () => {
-      const result = await goalTracker.getGoalComparison(
-        mockUserId,
-        mockGoalId,
-      );
-
-      expect(result).toBeDefined();
-      expect(result?.goalType).toBe("emergency_fund");
-      expect(result?.userProgress).toBe(30);
-      expect(result?.peerAverageProgress).toBeGreaterThan(0);
-      expect(result?.percentile).toBeGreaterThan(0);
-      expect(["above_average", "average", "below_average"]).toContain(
-        result?.comparison,
-      );
-      expect(Array.isArray(result?.insights)).toBe(true);
-    });
-
-    it("should return null for non-existent goal", async () => {
-      (goalPlanner.getUserGoals as jest.Mock).mockResolvedValue([]);
-
-      const result = await goalTracker.getGoalComparison(
-        mockUserId,
-        "invalid-id",
-      );
-
-      expect(result).toBeNull();
     });
   });
 

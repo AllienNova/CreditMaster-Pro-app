@@ -10,7 +10,17 @@ import { withAuth } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 import { billNegotiationService } from "@/lib/financial/bill-negotiation-service";
 import { billDetectionService } from "@/lib/financial/bill-detection-service";
-import type { NegotiationCreateInput } from "@/lib/financial/types/bill-negotiation.types";
+import type {
+  NegotiationCreateInput,
+  NegotiationStatus,
+} from "@/lib/financial/types/bill-negotiation.types";
+
+/** Everything else is still open, from "researching" to "awaiting_response". */
+const CLOSED_STATUSES: ReadonlySet<NegotiationStatus> = new Set([
+  "completed",
+  "declined",
+  "cancelled",
+]);
 
 export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
@@ -30,11 +40,13 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     }
 
     if (view === "active") {
-      const negotiations = await billNegotiationService.getUserNegotiations(
-        userId,
-        "in_progress",
-      );
-      return NextResponse.json({ negotiations });
+      const negotiations =
+        await billNegotiationService.getUserNegotiations(userId);
+      return NextResponse.json({
+        negotiations: negotiations.filter(
+          ({ status }) => !CLOSED_STATUSES.has(status),
+        ),
+      });
     }
 
     // Default: summary view

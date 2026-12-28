@@ -151,7 +151,8 @@ export interface FinancialSnapshot {
   // Ratios and scores
   debtToIncomeRatio: number;
   savingsRate: number;
-  healthScore: number;
+  /** Null when nothing could be measured. */
+  healthScore: number | null;
   creditScore?: number;
 
   // Budget status

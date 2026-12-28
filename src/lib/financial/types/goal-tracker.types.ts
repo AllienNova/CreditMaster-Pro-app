@@ -140,19 +140,6 @@ export interface ProgressHistoryPoint {
 }
 
 /**
- * Comparative analytics with peer benchmarks
- */
-export interface GoalComparison {
-  goalType: GoalType;
-  userProgress: number;
-  peerAverageProgress: number;
-  peerMedianProgress: number;
-  percentile: number; // User's percentile ranking
-  comparison: "above_average" | "average" | "below_average";
-  insights: string[];
-}
-
-/**
  * Goal category for organization
  */
 export enum GoalCategory {

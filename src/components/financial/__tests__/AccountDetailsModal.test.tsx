@@ -187,4 +187,64 @@ describe("AccountDetailsModal", () => {
     );
     expect(screen.getAllByText(/depository/i).length).toBeGreaterThanOrEqual(1);
   });
+
+  const renderModal = () =>
+    render(
+      <AccountDetailsModal
+        account={mockAccount}
+        onClose={mockOnClose}
+        onRefresh={mockOnRefresh}
+      />,
+    );
+
+  it("reports a failed load as a failure, then retries", async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      json: async () => ({}),
+    })) as unknown as typeof fetch;
+    renderModal();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We could not load the transactions for this account.",
+    );
+    expect(screen.queryByText("No transactions found")).not.toBeInTheDocument();
+
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        data: [{ ...mockTransactions[0], date: "2026-02-20T00:00:00.000Z" }],
+      }),
+    })) as unknown as typeof fetch;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Coffee Shop")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        new RegExp(`${new Date(2026, 1, 20).toLocaleDateString()} •`),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says so when the account could not be refreshed", async () => {
+    renderModal();
+    await screen.findByText("Coffee Shop");
+    // The refresh is refused; reading the stored rows still works.
+    global.fetch = jest.fn(async (_url: string, init?: RequestInit) => ({
+      ok: init?.method !== "POST",
+      json: async () => ({ data: mockTransactions }),
+    })) as unknown as typeof fetch;
+    fireEvent.click(screen.getByRole("button", { name: "Sync Transactions" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We could not refresh this account.",
+    );
+  });
+
+  it("is a named dialog with no control that does nothing", async () => {
+    renderModal();
+    expect(screen.getByRole("dialog")).toHaveAccessibleName();
+    expect(
+      await screen.findByRole("region", { name: "Recent transactions" }),
+    ).toHaveAttribute("tabindex", "0");
+    expect(
+      screen.queryByRole("button", { name: /disconnect|view reports/i }),
+    ).not.toBeInTheDocument();
+  });
 });

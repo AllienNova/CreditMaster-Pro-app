@@ -9,15 +9,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
+import type { PlaidAccount } from "@/lib/financial/plaid-service";
+import { LoadError } from "./LoadStates";
 
-interface Account {
-  id: string;
-  name: string;
-  type: "checking" | "savings" | "credit" | "investment" | "loan";
-  balance: number;
-  institution: string;
-  lastUpdated: string;
-}
+type Account = Pick<
+  PlaidAccount,
+  "id" | "accountName" | "accountType" | "currentBalance" | "institutionName"
+>;
 
 interface AccountsSummaryData {
   accounts: Account[];
@@ -28,27 +26,31 @@ interface AccountsSummaryData {
 
 export default function AccountsSummaryCard() {
   const { user } = useAuth();
+  const userId = user?.id;
   const [accountsData, setAccountsData] = useState<AccountsSummaryData | null>(
     null,
   );
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [balancesHidden, setBalancesHidden] = useState(false);
 
   const fetchAccounts = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
 
+    setFailed(false);
     try {
       const response = await fetch("/api/financial/dashboard");
       if (!response.ok) throw new Error("Failed to fetch accounts");
 
       const data = await response.json();
       setAccountsData(data.data);
-    } catch (_error) {
-      // Error logged
+    } catch (error) {
+      console.error("Error fetching accounts:", error);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     void fetchAccounts();
@@ -64,28 +66,9 @@ export default function AccountsSummaryCard() {
     }).format(amount);
   };
 
-  const getAccountIcon = (type: string): string => {
-    switch (type) {
-      case "checking":
-        return "";
-      case "savings":
-        return "";
-      case "credit":
-        return "";
-      case "investment":
-        return "";
-      case "loan":
-        return "";
-      default:
-        return "";
-    }
-  };
-
   const getAccountTypeColor = (type: string): string => {
     switch (type) {
-      case "checking":
-        return "bg-blue-100 text-blue-700";
-      case "savings":
+      case "depository":
         return "bg-green-100 text-green-700";
       case "credit":
         return "bg-blue-100 text-blue-700";
@@ -114,6 +97,15 @@ export default function AccountsSummaryCard() {
     );
   }
 
+  if (failed) {
+    return (
+      <LoadError
+        message="We could not load your accounts."
+        onRetry={() => void fetchAccounts()}
+      />
+    );
+  }
+
   if (!accountsData || accountsData.accounts.length === 0) {
     return null;
   }
@@ -121,10 +113,11 @@ export default function AccountsSummaryCard() {
   return (
     <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
           Accounts Summary
-        </h3>
+        </h2>
         <button
+          type="button"
           onClick={() => setBalancesHidden(!balancesHidden)}
           className="text-sm text-gray-600 hover:text-gray-900 dark:text-white dark:hover:text-white transition-colors"
           aria-label={balancesHidden ? "Show balances" : "Hide balances"}
@@ -134,7 +127,7 @@ export default function AccountsSummaryCard() {
       </div>
 
       {/* Net Worth Summary */}
-      <div className="grid grid-cols-3 gap-4 mb-6 p-4 bg-gradient-to-br from-blue-50 to-blue-50 rounded-lg">
+      <div className="grid grid-cols-3 gap-4 mb-6 p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
         <div>
           <div className="text-xs text-gray-600 dark:text-slate-300 mb-1">
             Assets
@@ -169,24 +162,23 @@ export default function AccountsSummaryCard() {
             className="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 rounded-lg transition-colors"
           >
             <div className="flex items-center gap-3">
-              <span className="text-2xl">{getAccountIcon(account.type)}</span>
               <div>
                 <div className="font-medium text-gray-900 dark:text-white">
-                  {account.name}
+                  {account.accountName}
                 </div>
                 <div className="text-xs text-gray-500 dark:text-slate-400">
-                  {account.institution}
+                  {account.institutionName}
                 </div>
               </div>
             </div>
             <div className="text-right">
               <div className="font-semibold text-gray-900 dark:text-white">
-                {formatCurrency(account.balance)}
+                {formatCurrency(account.currentBalance)}
               </div>
               <span
-                className={`text-xs px-2 py-1 rounded-full ${getAccountTypeColor(account.type)}`}
+                className={`text-xs px-2 py-1 rounded-full ${getAccountTypeColor(account.accountType)}`}
               >
-                {account.type}
+                {account.accountType === "depository" ? "cash" : account.accountType}
               </span>
             </div>
           </div>

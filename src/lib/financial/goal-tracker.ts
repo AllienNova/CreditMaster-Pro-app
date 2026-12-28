@@ -2,14 +2,13 @@
  * Goal Tracker Service
  *
  * Advanced financial goal tracking and progress monitoring system.
- * Provides velocity tracking, predictions, risk assessment, and comparative analytics.
+ * Provides velocity tracking, predictions and risk assessment.
  *
  * Features:
  * - Automatic progress calculation from Financial Context Engine
  * - Velocity metrics and trend analysis
  * - Predictive completion date calculations
  * - Risk identification and mitigation
- * - Peer benchmarking and comparative analytics
  * - Performance scoring and recommendations
  */
 
@@ -29,29 +28,15 @@ import {
   RiskAssessment,
   GoalRecommendation,
   ProgressHistoryPoint,
-  GoalComparison,
   ProgressMetrics,
 } from "./types/goal-tracker.types";
 
-// ============================================================================
-// CONSTANTS
-// ============================================================================
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-const PEER_BENCHMARKS: Record<
-  GoalType,
-  { avgProgress: number; avgMonths: number }
-> = {
-  emergency_fund: { avgProgress: 45, avgMonths: 14 },
-  debt_payoff: { avgProgress: 38, avgMonths: 28 },
-  savings: { avgProgress: 52, avgMonths: 10 },
-  investment: { avgProgress: 35, avgMonths: 40 },
-  major_purchase: { avgProgress: 48, avgMonths: 16 },
-  retirement: { avgProgress: 25, avgMonths: 180 },
-  education: { avgProgress: 40, avgMonths: 50 },
-  vacation: { avgProgress: 65, avgMonths: 5 },
-  home_down_payment: { avgProgress: 32, avgMonths: 42 },
-  custom: { avgProgress: 50, avgMonths: 12 },
-};
+/** Nothing left to save counts as keeping pace. */
+function paceRatio(actual: number, required: number): number {
+  return required > 0 ? actual / required : 1;
+}
 
 // ============================================================================
 // GOAL TRACKER CLASS
@@ -68,6 +53,7 @@ class GoalTracker {
       name: string;
       description?: string;
       targetAmount: number;
+      currentAmount?: number;
       targetDate: Date;
       monthlyContribution?: number;
       linkedAccountId?: string;
@@ -79,6 +65,8 @@ class GoalTracker {
     return goalPlanner.createGoalPlan({
       userId,
       ...goalData,
+      // Goal screens show no tips, so nothing is sent to the AI provider.
+      withAdvice: false,
     });
   }
 
@@ -106,7 +94,7 @@ class GoalTracker {
   /**
    * Delete a goal
    */
-  async deleteGoal(userId: string, goalId: string): Promise<boolean> {
+  async deleteGoal(userId: string, goalId: string): Promise<void> {
     const supabase = getServiceRoleClient();
     const { error } = await supabase
       .from("financial_goals")
@@ -114,7 +102,9 @@ class GoalTracker {
       .eq("id", goalId)
       .eq("user_id", userId);
 
-    return !error;
+    if (error) {
+      throw new Error("Could not delete the goal", { cause: error });
+    }
   }
 
   /**
@@ -203,18 +193,10 @@ class GoalTracker {
         monthlyVelocity,
         averageContribution: monthlyVelocity,
         requiredVelocity,
-        velocityRatio: monthlyVelocity / requiredVelocity,
+        velocityRatio: paceRatio(monthlyVelocity, requiredVelocity),
         trend: "steady",
       };
     }
-
-    // Calculate actual velocity from history
-    const recentHistory = history.slice(-3); // Last 3 data points
-    const totalContributions = recentHistory.reduce(
-      (sum, h) => sum + h.contribution,
-      0,
-    );
-    const avgContribution = totalContributions / recentHistory.length;
 
     const firstPoint = history[0];
     const lastPoint = history[history.length - 1];
@@ -231,27 +213,14 @@ class GoalTracker {
 
     const requiredVelocity = this.calculateRequiredVelocity(goal);
 
-    // Determine trend
-    let trend: "accelerating" | "steady" | "decelerating" = "steady";
-    if (history.length >= 3) {
-      const recent = history.slice(-2);
-      const older = history.slice(-4, -2);
-      if (recent.length === 2 && older.length === 2) {
-        const recentAvg = (recent[0].velocity + recent[1].velocity) / 2;
-        const olderAvg = (older[0].velocity + older[1].velocity) / 2;
-        if (recentAvg > olderAvg * 1.1) trend = "accelerating";
-        else if (recentAvg < olderAvg * 0.9) trend = "decelerating";
-      }
-    }
-
     return {
       dailyVelocity,
       weeklyVelocity,
       monthlyVelocity,
-      averageContribution: avgContribution,
+      averageContribution: monthlyVelocity,
       requiredVelocity,
-      velocityRatio: monthlyVelocity / requiredVelocity,
-      trend,
+      velocityRatio: paceRatio(monthlyVelocity, requiredVelocity),
+      trend: "steady",
     };
   }
 
@@ -564,110 +533,45 @@ class GoalTracker {
   }
 
   /**
-   * Get progress history for a goal
+   * The two totals that are actually on record: where the goal started and
+   * where it is now. Nothing stores the steps between them.
    */
   async getProgressHistory(
     userId: string,
     goalId: string,
   ): Promise<ProgressHistoryPoint[]> {
-    // In a real implementation, this would query a progress_history table
-    // For now, we'll generate synthetic history based on current goal state
     const goals = await goalPlanner.getUserGoals(userId);
     const goal = goals.find((g) => g.id === goalId);
-
     if (!goal) return [];
 
-    const history: ProgressHistoryPoint[] = [];
     const now = new Date();
-    const startDate = goal.startDate;
-    const daysSinceStart = Math.floor(
-      (now.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24),
-    );
+    const days = (now.getTime() - goal.startDate.getTime()) / DAY_MS;
+    const saved = goal.currentAmount - goal.startingAmount;
+    const start = this.historyPoint(goal, goal.startDate, goal.startingAmount);
+    if (days < 1) return [start];
 
-    // Generate weekly data points
-    const weeksElapsed = Math.floor(daysSinceStart / 7);
-    const weeklyContribution = goal.monthlyContribution / 4;
-
-    for (let week = 0; week <= Math.min(weeksElapsed, 52); week++) {
-      const date = new Date(startDate);
-      date.setDate(date.getDate() + week * 7);
-
-      const amount = Math.min(
-        goal.currentAmount,
-        goal.startingAmount + weeklyContribution * week,
-      );
-      const progressPercentage = (amount / goal.targetAmount) * 100;
-
-      history.push({
-        date,
-        amount,
-        contribution: week > 0 ? weeklyContribution : 0,
-        progressPercentage,
-        velocity: weeklyContribution,
-        note: week === 0 ? "Goal started" : undefined,
-      });
-    }
-
-    return history;
+    return [
+      { ...start, note: "Goal started" },
+      {
+        ...this.historyPoint(goal, now, goal.currentAmount),
+        contribution: saved,
+        velocity: (saved / days) * 7,
+      },
+    ];
   }
 
-  /**
-   * Get comparative analytics with peer benchmarks
-   */
-  async getGoalComparison(
-    userId: string,
-    goalId: string,
-  ): Promise<GoalComparison | null> {
-    const goals = await goalPlanner.getUserGoals(userId);
-    const goal = goals.find((g) => g.id === goalId);
-
-    if (!goal) return null;
-
-    const benchmark = PEER_BENCHMARKS[goal.type];
-    const userProgress = goal.progress;
-    const peerAverageProgress = benchmark.avgProgress;
-    const peerMedianProgress = benchmark.avgProgress * 0.95; // Approximate median
-
-    // Calculate percentile (simplified)
-    let percentile = 50;
-    if (userProgress >= peerAverageProgress * 1.5) percentile = 90;
-    else if (userProgress >= peerAverageProgress * 1.2) percentile = 75;
-    else if (userProgress >= peerAverageProgress) percentile = 60;
-    else if (userProgress >= peerAverageProgress * 0.8) percentile = 40;
-    else if (userProgress >= peerAverageProgress * 0.6) percentile = 25;
-    else percentile = 10;
-
-    const comparison: "above_average" | "average" | "below_average" =
-      userProgress >= peerAverageProgress * 1.1
-        ? "above_average"
-        : userProgress >= peerAverageProgress * 0.9
-          ? "average"
-          : "below_average";
-
-    const insights: string[] = [];
-    if (comparison === "above_average") {
-      insights.push(
-        `You're in the top ${100 - percentile}% of users with similar goals`,
-      );
-      insights.push("Your progress is excellent - keep up the great work!");
-    } else if (comparison === "average") {
-      insights.push("Your progress is on par with similar users");
-      insights.push("Consider small optimizations to move ahead of the curve");
-    } else {
-      insights.push("Your progress is below average for this goal type");
-      insights.push(
-        `Increase contributions to match the typical pace of $${((goal.targetAmount * benchmark.avgProgress) / 100 / benchmark.avgMonths).toFixed(0)}/month`,
-      );
-    }
-
+  private historyPoint(
+    goal: FinancialGoalPlan,
+    date: Date,
+    amount: number,
+  ): ProgressHistoryPoint {
     return {
-      goalType: goal.type,
-      userProgress,
-      peerAverageProgress,
-      peerMedianProgress,
-      percentile,
-      comparison,
-      insights,
+      date,
+      amount,
+      contribution: 0,
+      progressPercentage:
+        goal.targetAmount > 0 ? (amount / goal.targetAmount) * 100 : 0,
+      velocity: 0,
     };
   }
 

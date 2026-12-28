@@ -6,11 +6,11 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Bill Negotiation Assistant | Fynvita",
   description:
-    "AI-powered bill negotiation with scripts, talking points, and savings tracking",
+    "Scripts for asking for a lower bill, and a record of how it went",
   openGraph: {
     title: "Bill Negotiation Assistant | Fynvita",
     description:
-      "AI-powered bill negotiation with scripts, talking points, and savings tracking",
+      "Scripts for asking for a lower bill, and a record of how it went",
     type: "website",
   },
 };
@@ -22,7 +22,7 @@ function NegotiationLoadingSkeleton() {
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="bg-gradient-to-r from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-600 rounded-xl h-32"
+            className="bg-gray-200 dark:bg-slate-700 rounded-xl h-32"
           />
         ))}
       </div>
@@ -47,7 +47,7 @@ export default function BillNegotiationPage() {
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-8">
-          <nav className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400 mb-4">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400 mb-4">
             <Link
               href="/financial/bills"
               className="hover:text-blue-600 dark:hover:text-blue-400"
@@ -61,8 +61,7 @@ export default function BillNegotiationPage() {
             Bill Negotiation Assistant
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-400">
-            AI-powered negotiation scripts and tracking to help you save money
-            on your bills
+            Scripts for asking for a lower bill, and a record of how it went
           </p>
         </div>
         <Suspense fallback={<NegotiationLoadingSkeleton />}>

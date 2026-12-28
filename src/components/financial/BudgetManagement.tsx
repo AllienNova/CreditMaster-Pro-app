@@ -102,6 +102,8 @@ function parseBudgets(value: unknown): BudgetView[] {
 }
 
 async function readResponse(response: Response): Promise<unknown> {
+  if (response.status === 403)
+    throw new Error("Your account does not include this budget feature.");
   let result: unknown;
   try {
     result = await response.json();

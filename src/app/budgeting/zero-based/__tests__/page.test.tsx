@@ -149,6 +149,9 @@ function zeroBasedResponse(categories = apiCategories(), status = 201): Response
 // clicked. Defaults (income 5000, priorities 50/10/20/20 → 100%) make the
 // button enabled without extra input.
 async function advanceToGenerate() {
+  fireEvent.change(screen.getByLabelText("Monthly income"), {
+    target: { value: "5000" },
+  });
   fireEvent.click(screen.getByRole("button", { name: /continue/i }));
   const generate = await screen.findByRole("button", {
     name: /generate budget/i,
@@ -239,6 +242,49 @@ describe("Zero-Based Budget Page — real /api/financial/budgets wiring", () => 
     // must never appear — proving the numbers come from the API.
     expect(screen.queryByDisplayValue("1250")).not.toBeInTheDocument();
     expect(screen.queryByText("$1,250")).not.toBeInTheDocument();
+  });
+
+  it("does not start from an invented income", () => {
+    render(<ZeroBasedBudgetPage />);
+    expect(screen.getByLabelText("Monthly income")).toHaveValue(null);
+    expect(screen.getByRole("button", { name: /continue/i })).toBeDisabled();
+  });
+
+  it("says the finished plan is not saved and links to real budgets", async () => {
+    mockFetch.mockResolvedValue(
+      zeroBasedResponse([
+        {
+          id: "c1",
+          budgetId: "",
+          name: "housing",
+          type: "fixed",
+          allocatedAmount: 5000,
+          spentAmount: 0,
+          remainingAmount: 5000,
+          percentUsed: 0,
+          alerts: [],
+          rules: [],
+        },
+      ]),
+    );
+    render(<ZeroBasedBudgetPage />);
+    await advanceToGenerate();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /review budget/i }),
+    );
+
+    expect(await screen.findByText("Your plan adds up")).toBeInTheDocument();
+    expect(
+      screen.getByText(/plan is not saved to your account/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Debt")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /save/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /set up budgets/i })).toHaveAttribute(
+      "href",
+      "/financial/budget",
+    );
   });
 
   it("shows an honest empty state (no fabricated budget) when the API returns no categories", async () => {

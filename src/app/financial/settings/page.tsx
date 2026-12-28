@@ -4,7 +4,7 @@ import FinancialSettings from "@/components/financial/FinancialSettings";
 
 export const metadata: Metadata = {
   title: "Financial Settings | Fynvita",
-  description: "Manage your financial preferences and settings",
+  description: "Choose which money notifications you get",
 };
 
 function SettingsLoadingSkeleton() {
@@ -34,7 +34,7 @@ export default function SettingsPage() {
             Financial Settings
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-300">
-            Manage your financial preferences and settings
+            Choose which money notifications you get
           </p>
         </div>
 

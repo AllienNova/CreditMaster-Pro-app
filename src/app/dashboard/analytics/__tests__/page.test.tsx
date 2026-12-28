@@ -81,9 +81,11 @@ describe("Credit analytics page", () => {
 
     render(<UserAnalyticsPage />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    // The loading skeleton is a status too, so wait for the message itself.
+    const message = await screen.findByText(
       "No credit scores were recorded in this period.",
     );
+    expect(message.closest('[role="status"]')).not.toBeNull();
   });
 
   it.each([
@@ -120,7 +122,7 @@ describe("Credit analytics page", () => {
     await user.selectOptions(screen.getByRole("combobox"), "1y");
     await waitFor(() => expect(release).toHaveLength(2));
     await new Promise((settled) => setTimeout(settled, 50));
-    expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("region", { name: "Credit analytics results" })).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     release[1]();
@@ -131,7 +133,7 @@ describe("Credit analytics page", () => {
     expect(screen.getByText("720")).toBeInTheDocument();
     expect(screen.queryByText("650")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "false");
+    expect(screen.getByRole("region", { name: "Credit analytics results" })).toHaveAttribute("aria-busy", "false");
   });
 
   it("does not show one range's figures while another range loads", async () => {
@@ -152,7 +154,7 @@ describe("Credit analytics page", () => {
     await user.selectOptions(screen.getByRole("combobox"), "1y");
 
     await waitFor(() => expect(screen.queryByText("702")).not.toBeInTheDocument());
-    expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("region", { name: "Credit analytics results" })).toHaveAttribute("aria-busy", "true");
     release();
     expect(await screen.findByText("720")).toBeInTheDocument();
   });
@@ -275,7 +277,7 @@ describe("Credit analytics page", () => {
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("region", { name: "Credit analytics results" })).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     release();
     expect(await screen.findByText("702")).toBeInTheDocument();

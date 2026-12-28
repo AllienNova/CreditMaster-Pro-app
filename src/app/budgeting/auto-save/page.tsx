@@ -1,23 +1,19 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { motion } from "framer-motion";
 import {
   PiggyBank,
-  Plus,
-  Settings,
   Play,
   Pause,
   Trash2,
   TrendingUp,
   ArrowRight,
-  Zap,
   Target,
   DollarSign,
   RefreshCw,
-  ChevronRight,
   AlertTriangle,
 } from "lucide-react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type {
   SavingsRule as ApiSavingsRule,
@@ -241,11 +237,37 @@ async function fetchAutoSaveView(): Promise<AutoSaveView | null> {
   return { rules, summary };
 }
 
+async function requestRule(
+  ruleId: string,
+  method: "PATCH" | "DELETE",
+  body?: { action: "toggle" },
+): Promise<void> {
+  const {
+    data: { session },
+  } = await createClient().auth.getSession();
+  if (!session) throw new Error("Not signed in");
+
+  const res = await fetch(`/api/financial/savings/rules/${ruleId}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error(`Rule update failed (${res.status})`);
+}
+
 export default function AutoSavePage() {
   const [rules, setRules] = useState<SaveRule[]>([]);
   const [summary, setSummary] = useState<RuleSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyRuleId, setBusyRuleId] = useState<string | null>(null);
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(
+    null,
+  );
 
   const loadRules = useCallback(async () => {
     setLoading(true);
@@ -275,20 +297,35 @@ export default function AutoSavePage() {
     loadRules();
   }, [loadRules]);
 
-  // Optimistic local toggle (pause/resume). Persisting the change to the API
-  // is a separate mutation task; this read-wiring page keeps the pre-existing
-  // client-only behavior.
-  const toggleRuleStatus = (ruleId: string) => {
-    setRules((prev) =>
-      prev.map((rule) =>
-        rule.id === ruleId
-          ? {
-              ...rule,
-              status: rule.status === "active" ? "paused" : "active",
-            }
-          : rule,
-      ),
-    );
+  /*
+   * Both changes are written first and the list is re-read afterwards, so the
+   * page never shows a paused or deleted rule the server did not accept.
+   */
+  const changeRule = async (
+    rule: SaveRule,
+    method: "PATCH" | "DELETE",
+  ): Promise<void> => {
+    setBusyRuleId(rule.id);
+    setActionError(null);
+    try {
+      await requestRule(
+        rule.id,
+        method,
+        method === "PATCH" ? { action: "toggle" } : undefined,
+      );
+      const view = await fetchAutoSaveView();
+      if (view) {
+        setRules(view.rules);
+        setSummary(view.summary);
+      }
+    } catch {
+      setActionError(
+        `We could not ${method === "DELETE" ? "delete" : "change"} "${rule.name}". Check the list and try again.`,
+      );
+    } finally {
+      setBusyRuleId(null);
+      setConfirmingDeleteId(null);
+    }
   };
 
   if (loading) {
@@ -296,7 +333,7 @@ export default function AutoSavePage() {
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-slate-400">
+          <p role="status" className="text-gray-600 dark:text-slate-400">
             Loading your auto-save rules...
           </p>
         </div>
@@ -311,10 +348,12 @@ export default function AutoSavePage() {
           <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-full w-fit mx-auto mb-4">
             <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400" />
           </div>
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
             Couldn&apos;t load your auto-save rules
-          </h2>
-          <p className="text-gray-600 dark:text-slate-400 mb-6">{error}</p>
+          </h1>
+          <p role="alert" className="text-gray-600 dark:text-slate-400 mb-6">
+            {error}
+          </p>
           <button
             onClick={loadRules}
             className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
@@ -347,29 +386,25 @@ export default function AutoSavePage() {
               </h1>
             </div>
             <p className="text-gray-600 dark:text-slate-400">
-              Automate your savings with smart rules
+              Rules that work out how much to set aside. No money is moved for you.
             </p>
           </div>
 
-          <button className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors mt-4 sm:mt-0">
-            <Plus className="w-4 h-4" />
-            Create Rule
-          </button>
         </div>
 
         {/* Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-gradient-to-br from-emerald-500 to-green-600 rounded-xl p-4 text-white"
-          >
-            <p className="text-emerald-100 text-sm">Total Saved</p>
-            <p className="text-2xl font-bold">
+          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
+            <p className="text-sm text-gray-500 dark:text-slate-400">
+              Total Saved
+            </p>
+            <p className="text-2xl font-bold text-gray-900 dark:text-white">
               {formatCurrency(summary.totalSavedAllTime)}
             </p>
-            <p className="text-emerald-200 text-sm mt-1">All time</p>
-          </motion.div>
+            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
+              Recorded to date
+            </p>
+          </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
             <p className="text-sm text-gray-500 dark:text-slate-400">
@@ -391,68 +426,21 @@ export default function AutoSavePage() {
               {summary.activeRules}/{summary.totalRules}
             </p>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-              Rules running
+              Not paused
             </p>
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
             <p className="text-sm text-gray-500 dark:text-slate-400">
-              Projected
+              Planned
             </p>
             <p className="text-2xl font-bold text-emerald-600">
               {formatCurrency(summary.projectedMonthlySavings)}
             </p>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-              Per month
+              Per month, from active rules
             </p>
           </div>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          {[
-            {
-              icon: RefreshCw,
-              label: "Round-Up",
-              desc: "Save spare change",
-              type: "round_up" as SavingsRuleType,
-            },
-            {
-              icon: Zap,
-              label: "Paycheck Split",
-              desc: "Auto % from income",
-              type: "percentage" as SavingsRuleType,
-            },
-            {
-              icon: DollarSign,
-              label: "Fixed Transfer",
-              desc: "Recurring amount",
-              type: "fixed" as SavingsRuleType,
-            },
-            {
-              icon: Target,
-              label: "Goal-Based",
-              desc: "Save for a goal",
-              type: "goal_based" as SavingsRuleType,
-            },
-          ].map((action) => (
-            <button
-              key={action.type}
-              className="flex flex-col items-center p-4 bg-white dark:bg-slate-800 rounded-xl shadow-sm hover:shadow-md transition-shadow text-center"
-            >
-              <div
-                className={`p-3 rounded-full ${getRuleColor(action.type)} mb-2`}
-              >
-                <action.icon className="w-5 h-5" />
-              </div>
-              <span className="font-medium text-gray-900 dark:text-white">
-                {action.label}
-              </span>
-              <span className="text-xs text-gray-500 dark:text-slate-400">
-                {action.desc}
-              </span>
-            </button>
-          ))}
         </div>
 
         {/* Rules List */}
@@ -463,6 +451,15 @@ export default function AutoSavePage() {
             </h2>
           </div>
 
+          {actionError && (
+            <p
+              role="alert"
+              className="px-6 pt-4 text-sm text-red-700 dark:text-red-300"
+            >
+              {actionError}
+            </p>
+          )}
+
           {rules.length === 0 ? (
             <div className="p-12 text-center">
               <div className="p-3 bg-emerald-100 dark:bg-emerald-900/30 rounded-full w-fit mx-auto mb-4">
@@ -472,8 +469,14 @@ export default function AutoSavePage() {
                 No auto-save rules yet
               </h3>
               <p className="text-gray-600 dark:text-slate-400">
-                Create your first rule to start saving automatically.
+                Set a savings goal to plan how much to put aside each month.
               </p>
+              <Link
+                href="/financial/goals"
+                className="mt-6 inline-flex rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700"
+              >
+                Set a savings goal
+              </Link>
             </div>
           ) : (
             <div className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -533,7 +536,9 @@ export default function AutoSavePage() {
 
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => toggleRuleStatus(rule.id)}
+                          onClick={() => void changeRule(rule, "PATCH")}
+                          disabled={busyRuleId !== null}
+                          aria-label={`${rule.status === "active" ? "Pause" : "Resume"} ${rule.name}`}
                           className={`p-2 rounded-lg transition-colors ${rule.status === "active" ? "bg-amber-100 text-amber-600 hover:bg-amber-200" : "bg-green-100 text-green-600 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400"}`}
                           title={
                             rule.status === "active"
@@ -548,19 +553,36 @@ export default function AutoSavePage() {
                           )}
                         </button>
                         <button
-                          className="p-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 dark:bg-slate-700 dark:text-slate-400 dark:hover:bg-slate-600"
-                          title="Edit rule"
-                        >
-                          <Settings className="w-4 h-4" />
-                        </button>
-                        <button
+                          onClick={() => setConfirmingDeleteId(rule.id)}
+                          disabled={busyRuleId !== null}
                           className="p-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400"
                           title="Delete rule"
+                          aria-label={`Delete ${rule.name}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
+                    {confirmingDeleteId === rule.id && (
+                      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-gray-50 p-3 dark:bg-slate-700">
+                        <p className="text-sm text-gray-900 dark:text-white">
+                          Delete this rule? This cannot be undone.
+                        </p>
+                        <button
+                          onClick={() => void changeRule(rule, "DELETE")}
+                          disabled={busyRuleId !== null}
+                          className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+                        >
+                          Yes, delete
+                        </button>
+                        <button
+                          onClick={() => setConfirmingDeleteId(null)}
+                          className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 dark:border-slate-600 dark:text-slate-300"
+                        >
+                          Keep it
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -568,27 +590,6 @@ export default function AutoSavePage() {
           )}
         </div>
 
-        {/* Tips Section */}
-        <div className="mt-8 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl p-6">
-          <h3 className="font-semibold text-emerald-900 dark:text-emerald-100 mb-3">
-            Savings Tips
-          </h3>
-          <ul className="space-y-2 text-sm text-emerald-800 dark:text-emerald-200">
-            <li className="flex items-start gap-2">
-              <ChevronRight className="w-4 h-4 mt-0.5 flex-shrink-0" />
-              Round-up savings adds up fast - users save an average of $35/month
-            </li>
-            <li className="flex items-start gap-2">
-              <ChevronRight className="w-4 h-4 mt-0.5 flex-shrink-0" />
-              Set up paycheck splits before you see the money to avoid
-              temptation
-            </li>
-            <li className="flex items-start gap-2">
-              <ChevronRight className="w-4 h-4 mt-0.5 flex-shrink-0" />
-              Start small with 5% and increase by 1% each month
-            </li>
-          </ul>
-        </div>
       </div>
     </div>
   );

@@ -200,11 +200,11 @@ describe("Spending Dashboard — real-data wiring", () => {
 
     // Loading skeleton: real section content not yet present.
     expect(
-      screen.queryByText("Total Spent This Month"),
+      screen.queryByText("Spent in the Last 30 Days"),
     ).not.toBeInTheDocument();
 
     await waitFor(() =>
-      expect(screen.getByText("Total Spent This Month")).toBeInTheDocument(),
+      expect(screen.getByText("Spent in the Last 30 Days")).toBeInTheDocument(),
     );
   });
 
@@ -252,7 +252,7 @@ describe("Spending Dashboard — real-data wiring", () => {
     expect(screen.getByText("Across 2 categories")).toBeInTheDocument();
 
     // Month-over-month change ← /api/financial/spending (comparisonToPreviousMonth)
-    expect(screen.getByText(/12\.5% from last month/)).toBeInTheDocument();
+    expect(screen.getByText(/12\.5% vs the 30 days before/)).toBeInTheDocument();
 
     // Donut chart received the real category slices + total center.
     expect(screen.getByText("center:$1,420")).toBeInTheDocument();
@@ -281,8 +281,15 @@ describe("Spending Dashboard — real-data wiring", () => {
       screen.getByText(/Your top spending category is Groceries/),
     ).toBeInTheDocument();
 
-    // Budget-vs-actual is honestly empty-stated (no fabricated comparison).
-    expect(screen.getByText(/Set up category budgets/)).toBeInTheDocument();
+    // Neither of these has a source, so neither is on the page.
+    expect(screen.queryByText("Budget vs Actual")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: "Trend" }),
+    ).not.toBeInTheDocument();
+    // These buttons changed nothing: the page always loads 30 days.
+    expect(
+      screen.queryByRole("button", { name: "Quarter" }),
+    ).not.toBeInTheDocument();
 
     // Former mock values must never appear.
     expect(screen.queryByText("Housing")).not.toBeInTheDocument();
@@ -305,7 +312,7 @@ describe("Spending Dashboard — real-data wiring", () => {
     render(<SpendingDashboardPage />);
 
     await waitFor(() =>
-      expect(screen.getByText(/8\.4% from last month/)).toBeInTheDocument(),
+      expect(screen.getByText(/8\.4% vs the 30 days before/)).toBeInTheDocument(),
     );
   });
 
@@ -349,8 +356,9 @@ describe("Spending Dashboard — real-data wiring", () => {
     expect(screen.getByText("No trend data yet.")).toBeInTheDocument();
     expect(screen.getByText("No merchant activity yet.")).toBeInTheDocument();
     expect(
-      screen.getByText(/Insights appear as we analyze your spending/),
+      screen.getByText(/They appear once you have spending to review/),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/30 days before/)).not.toBeInTheDocument();
     expect(screen.getByText("No spending data yet.")).toBeInTheDocument(); // table row
 
     // No mock fallback leaked through.
@@ -358,7 +366,7 @@ describe("Spending Dashboard — real-data wiring", () => {
     expect(screen.queryByText("Housing")).not.toBeInTheDocument();
   });
 
-  it("renders category data but empty merchants/insights when the spending API fails (no mock fallback)", async () => {
+  it("says merchants and insights could not load when the spending API fails (no mock fallback)", async () => {
     setRoutes({
       dashboard: [dashboardBody, 200],
       spending: [{ error: "boom" }, 500],
@@ -372,13 +380,17 @@ describe("Spending Dashboard — real-data wiring", () => {
     );
     expect(screen.getByText("$1,420")).toBeInTheDocument();
 
-    // Secondary (spending) sections fall back to honest empty states, not mocks.
-    expect(screen.getByText("No merchant activity yet.")).toBeInTheDocument();
+    // A failed request is not the same as "nothing yet".
     expect(
-      screen.getByText(/Insights appear as we analyze your spending/),
+      screen.getByText(/We could not load your top merchants/),
     ).toBeInTheDocument();
-    // MoM change defaults to 0.0% (no fabricated delta).
-    expect(screen.getByText(/0\.0% from last month/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/We could not load your insights/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No merchant activity yet."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/30 days before/)).not.toBeInTheDocument();
 
     expect(screen.queryByText("Trader Joes")).not.toBeInTheDocument();
   });

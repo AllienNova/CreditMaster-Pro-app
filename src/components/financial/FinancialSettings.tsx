@@ -1,401 +1,198 @@
 "use client";
 
-import { useState } from "react";
-import { useAuth } from "@/hooks/useAuth";
+/**
+ * Notification choices for money alerts, stored in notification_preferences.
+ * Only switches the server stores are offered.
+ */
 
-interface Settings {
-  notifications: {
-    email: boolean;
-    push: boolean;
-    budgetAlerts: boolean;
-    billReminders: boolean;
-    goalMilestones: boolean;
-    largeTransactions: boolean;
-  };
-  privacy: {
-    shareData: boolean;
-    analytics: boolean;
-    marketing: boolean;
-  };
-  sync: {
-    autoSync: boolean;
-    syncFrequency: "daily" | "weekly" | "manual";
-  };
-  display: {
-    currency: "USD" | "EUR" | "GBP";
-    dateFormat: "MM/DD/YYYY" | "DD/MM/YYYY" | "YYYY-MM-DD";
-    theme: "light" | "dark" | "auto";
-  };
+import { useId, useState } from "react";
+import Link from "next/link";
+import { ACTION_CLASS, LoadError, LoadingPanel } from "./LoadStates";
+import { fetchJson, useLoad } from "./useLoad";
+
+const PREFERENCES_URL = "/api/notifications/preferences";
+
+interface Preferences {
+  emailEnabled: boolean;
+  pushEnabled: boolean;
+  channels: { payment_reminder: boolean; promotion: boolean };
 }
 
-export default function FinancialSettings() {
-  const { user } = useAuth();
-  const [settings, setSettings] = useState<Settings>({
-    notifications: {
-      email: true,
-      push: true,
-      budgetAlerts: true,
-      billReminders: true,
-      goalMilestones: true,
-      largeTransactions: true,
-    },
-    privacy: {
-      shareData: false,
-      analytics: true,
-      marketing: false,
-    },
-    sync: {
-      autoSync: true,
-      syncFrequency: "daily",
-    },
-    display: {
-      currency: "USD",
-      dateFormat: "MM/DD/YYYY",
-      theme: "light",
-    },
+type SaveState = "idle" | "saving" | "saved" | "failed";
+
+const loadPreferences = async (): Promise<Preferences> =>
+  (await fetchJson<{ preferences: Preferences }>(PREFERENCES_URL)).preferences;
+
+async function savePreferences(preferences: Preferences): Promise<void> {
+  // Only the fields on this screen: the route merges them into the stored row.
+  const { emailEnabled, pushEnabled, channels } = preferences;
+  const response = await fetch(PREFERENCES_URL, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      emailEnabled,
+      pushEnabled,
+      channels: {
+        payment_reminder: channels.payment_reminder,
+        promotion: channels.promotion,
+      },
+    }),
   });
-  const [saving, setSaving] = useState(false);
+  if (!response.ok) throw new Error(`Save answered ${response.status}`);
+}
+
+function Toggle({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-3 py-3">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        aria-describedby={`${id}-description`}
+        className="mt-1 h-5 w-5 accent-emerald-600"
+      />
+      <div>
+        <label
+          htmlFor={id}
+          className="font-medium text-gray-900 dark:text-white"
+        >
+          {label}
+        </label>
+        <p
+          id={`${id}-description`}
+          className="text-sm text-gray-600 dark:text-slate-300"
+        >
+          {description}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function PreferencesForm({ initial }: { initial: Preferences }) {
+  const [preferences, setPreferences] = useState(initial);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+
+  const change = (patch: Partial<Preferences>) => {
+    setPreferences((current) => ({ ...current, ...patch }));
+    setSaveState("idle");
+  };
 
   const handleSave = async () => {
-    setSaving(true);
-
+    setSaveState("saving");
     try {
-      const userId = user?.id ?? "user_123";
-
-      // Simulate saving settings
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      // FinancialSettings: Settings saved for user
-
-      alert("Settings saved successfully!");
-    } catch (_error) {
-      // FinancialSettings error: Failed to save financial settings
-      void _error;
-      alert("Failed to save settings");
-    } finally {
-      setSaving(false);
+      await savePreferences(preferences);
+      setSaveState("saved");
+    } catch (error) {
+      console.error("Error saving notification preferences:", error);
+      setSaveState("failed");
     }
   };
 
-  const updateNotification = (
-    key: keyof Settings["notifications"],
-    value: boolean,
-  ) => {
-    setSettings({
-      ...settings,
-      notifications: { ...settings.notifications, [key]: value },
-    });
-  };
+  const { channels } = preferences;
 
-  const updatePrivacy = (key: keyof Settings["privacy"], value: boolean) => {
-    setSettings({
-      ...settings,
-      privacy: { ...settings.privacy, [key]: value },
-    });
-  };
-
-  if (!user) {
-    return (
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-slate-300">
-          Please log in to manage your financial settings.
-        </p>
+  return (
+    <section className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+        Notifications
+      </h2>
+      <Toggle
+        label="Email notifications"
+        description="Send notifications to your account email."
+        checked={preferences.emailEnabled}
+        onChange={(emailEnabled) => change({ emailEnabled })}
+      />
+      <Toggle
+        label="Push notifications"
+        description="Send notifications to devices you have allowed."
+        checked={preferences.pushEnabled}
+        onChange={(pushEnabled) => change({ pushEnabled })}
+      />
+      <Toggle
+        label="Bill reminders"
+        description="Tell me before a tracked bill is due."
+        checked={channels.payment_reminder}
+        onChange={(payment_reminder) =>
+          change({ channels: { ...channels, payment_reminder } })
+        }
+      />
+      <Toggle
+        label="Offers and news"
+        description="Product news and promotions."
+        checked={channels.promotion}
+        onChange={(promotion) =>
+          change({ channels: { ...channels, promotion } })
+        }
+      />
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          onClick={() => void handleSave()}
+          disabled={saveState === "saving"}
+          className={`${ACTION_CLASS} disabled:opacity-50`}
+        >
+          {saveState === "saving" ? "Saving..." : "Save settings"}
+        </button>
+        {saveState === "saved" && (
+          <p role="status" className="text-gray-700 dark:text-slate-200">
+            Settings saved.
+          </p>
+        )}
+        {saveState === "failed" && (
+          <p role="alert" className="text-red-700 dark:text-red-400">
+            Your settings were not saved. Try again.
+          </p>
+        )}
       </div>
-    );
-  }
+    </section>
+  );
+}
+
+const LINK_CLASS = "text-emerald-700 dark:text-emerald-400 underline";
+
+export default function FinancialSettings() {
+  const { data, loading, failed, reload } = useLoad(loadPreferences);
 
   return (
     <div className="space-y-6">
-      {/* Notification Settings */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <span></span>
-            Notification Preferences
-          </h2>
-          <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
-            Manage how you receive notifications
-          </p>
-        </div>
-        <div className="p-6 space-y-4">
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Email Notifications
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Receive notifications via email
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifications.email}
-                onChange={(e) => updateNotification("email", e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
+      {loading && <LoadingPanel label="Loading your settings" />}
+      {!loading && (failed || !data) && (
+        <LoadError
+          message="We could not load your settings."
+          onRetry={() => void reload()}
+        />
+      )}
+      {!loading && !failed && data && <PreferencesForm initial={data} />}
 
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Push Notifications
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Receive push notifications in browser
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifications.push}
-                onChange={(e) => updateNotification("push", e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Budget Alerts
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Alert when approaching budget limits
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifications.budgetAlerts}
-                onChange={(e) =>
-                  updateNotification("budgetAlerts", e.target.checked)
-                }
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Bill Reminders
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Remind me about upcoming bills
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifications.billReminders}
-                onChange={(e) =>
-                  updateNotification("billReminders", e.target.checked)
-                }
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Goal Milestones
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Celebrate when reaching financial goals
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifications.goalMilestones}
-                onChange={(e) =>
-                  updateNotification("goalMilestones", e.target.checked)
-                }
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Large Transactions
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Alert for transactions over $500
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifications.largeTransactions}
-                onChange={(e) =>
-                  updateNotification("largeTransactions", e.target.checked)
-                }
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      {/* Sync Settings */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <span></span>
-            Data Sync
-          </h2>
-          <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
-            Manage how your data is synchronized
-          </p>
-        </div>
-        <div className="p-6 space-y-4">
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Auto Sync
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Automatically sync account data
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.sync.autoSync}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    sync: { ...settings.sync, autoSync: e.target.checked },
-                  })
-                }
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          <div className="p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-              Sync Frequency
-            </label>
-            <select
-              value={settings.sync.syncFrequency}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  sync: {
-                    ...settings.sync,
-                    syncFrequency: e.target
-                      .value as Settings["sync"]["syncFrequency"],
-                  },
-                })
-              }
-              disabled={!settings.sync.autoSync}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-200 dark:bg-slate-700"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="manual">Manual Only</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Privacy Settings */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <span></span>
-            Privacy & Data
-          </h2>
-          <p className="text-sm text-gray-600 dark:text-slate-300 mt-1">
-            Control your data and privacy preferences
-          </p>
-        </div>
-        <div className="p-6 space-y-4">
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Share Anonymous Data
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Help improve our service with anonymous usage data
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.privacy.shareData}
-                onChange={(e) => updatePrivacy("shareData", e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Analytics
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Allow analytics to improve your experience
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.privacy.analytics}
-                onChange={(e) => updatePrivacy("analytics", e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-900 rounded-lg">
-            <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Marketing Communications
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                Receive tips and product updates
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.privacy.marketing}
-                onChange={(e) => updatePrivacy("marketing", e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:bg-slate-800 after:border-gray-300 dark:border-slate-600 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      {/* Save Button */}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="px-8 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold disabled:bg-gray-400 disabled:cursor-not-allowed"
-        >
-          {saving ? "Saving..." : "Save Settings"}
-        </button>
-      </div>
+      <section className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
+          Related settings
+        </h2>
+        <ul className="space-y-2">
+          <li>
+            <Link href="/financial/accounts" className={LINK_CLASS}>
+              Linked accounts
+            </Link>
+          </li>
+          <li>
+            <Link href="/settings/privacy" className={LINK_CLASS}>
+              Privacy and data sharing
+            </Link>
+          </li>
+        </ul>
+      </section>
     </div>
   );
 }

@@ -157,8 +157,8 @@ class RecommendationEngine {
 - Monthly Income: $${context.transactions.totalIncome.toFixed(0)}
 - Monthly Expenses: $${context.transactions.totalExpenses.toFixed(0)}
 - Total Debt: $${context.debts.totalDebt.toFixed(0)}
-- Credit Score: ${context.creditProfile.currentScore}
-- Health Score: ${context.healthScore.overallScore}
+- Credit Score: ${context.creditProfile.currentScore || "not known"}
+- Health Score: ${context.healthScore.overallScore ?? "not measured"}
 
 Recommendations to enhance:
 ${recommendations.map((r) => `- ID: ${r.id}, Type: ${r.type}, Title: ${r.title}`).join("\n")}`;
@@ -178,37 +178,10 @@ ${recommendations.map((r) => `- ID: ${r.id}, Type: ${r.type}, Title: ${r.title}`
     return [];
   }
 
-  /**
-   * Get recommendation by ID
-   */
-  async getRecommendation(
-    userId: string,
-    recommendationId: string,
-  ): Promise<Recommendation | null> {
-    // In a real implementation, this would fetch from database
-    // For now, generate fresh recommendations and find the one requested
-    const response = await this.generateRecommendations({ userId, limit: 20 });
-    return (
-      response.recommendations.find((r) => r.id === recommendationId) || null
-    );
-  }
-
-  /**
-   * Update recommendation status
-   */
-  async updateRecommendationStatus(
-    _userId: string,
-    _recommendationId: string,
-    _status: "in_progress" | "completed" | "dismissed",
-  ): Promise<boolean> {
-    // In a real implementation, this would update the database
-    // RecommendationEngine: Updating recommendation status
-    void _userId;
-    void _recommendationId;
-    void _status;
-    return true;
-  }
 }
+
+/** Savings accounts paying less than this, in percent, are worth comparing. */
+const LOW_SAVINGS_RATE = 4;
 
 // ============================================================================
 // RECOMMENDATION GENERATORS
@@ -217,11 +190,9 @@ ${recommendations.map((r) => `- ID: ${r.id}, Type: ${r.type}, Title: ${r.title}`
 function generateSavingsRecommendation(
   context: FinancialContext,
 ): Recommendation | null {
+  if (context.transactions.totalIncome <= 0) return null;
   const savingsRate =
-    context.transactions.totalIncome > 0
-      ? (context.transactions.netCashFlow / context.transactions.totalIncome) *
-        100
-      : 0;
+    (context.transactions.netCashFlow / context.transactions.totalIncome) * 100;
 
   if (savingsRate < 20) {
     const targetSavings = context.transactions.totalIncome * 0.2;
@@ -232,7 +203,7 @@ function generateSavingsRecommendation(
       type: "savings_strategy",
       priority: savingsRate < 10 ? "high" : "medium",
       title: "Increase Your Savings Rate",
-      description: `Your current savings rate is ${savingsRate.toFixed(1)}%. Financial experts recommend saving at least 20% of your income.`,
+      description: `Your current savings rate is ${savingsRate.toFixed(1)}%. A common rule of thumb is to save 20% of your income.`,
       rationale: `With your income of $${context.transactions.totalIncome.toFixed(0)}/month, you could be saving $${targetSavings.toFixed(0)}/month instead of $${Math.max(0, currentSavings).toFixed(0)}.`,
       potentialSavings: gap * 12,
       timeframe: "immediate",
@@ -260,21 +231,25 @@ function generateDebtRecommendation(
   context: FinancialContext,
 ): Recommendation | null {
   // Filter for high-interest debts (typically > 10% APR)
-  const highInterestDebts = context.debts.debts.filter(
-    (d) => d.interestRate > 10,
-  );
+  const highInterestDebts = context.debts.debts
+    .flatMap((d) =>
+      d.interestRate !== null && d.interestRate > 10
+        ? [{ ...d, interestRate: d.interestRate }]
+        : [],
+    )
+    .sort((a, b) => b.interestRate - a.interestRate);
 
   if (context.debts.totalDebt > 0 && highInterestDebts.length > 0) {
     const highInterestDebt = highInterestDebts[0];
-    const potentialSavings = calculateInterestSavings(highInterestDebt);
+    const yearlyInterest =
+      (highInterestDebt.balance * highInterestDebt.interestRate) / 100;
 
     return createRecommendation({
       type: "debt_payoff",
       priority: context.debts.debtToIncomeRatio > 40 ? "critical" : "high",
       title: "Accelerate High-Interest Debt Payoff",
       description: `You have $${context.debts.totalDebt.toFixed(0)} in debt. Focus on paying off high-interest debt first to save on interest.`,
-      rationale: `Your highest interest debt at ${highInterestDebt.interestRate}% APR is costing you significantly in interest charges.`,
-      potentialSavings,
+      rationale: `Your highest interest debt at ${highInterestDebt.interestRate}% APR costs about $${yearlyInterest.toFixed(0)} a year in interest at today's balance.`,
       riskLevel: "low",
       timeframe: "short_term",
       estimatedEffort: "significant",
@@ -318,7 +293,6 @@ function generateInvestmentRecommendation(
         "You have a solid emergency fund and low debt. Consider investing for long-term growth.",
       rationale:
         "With your strong financial foundation, investing can help build wealth over time.",
-      potentialReturn: context.transactions.totalIncome * 0.1 * 12 * 0.08, // Assume 8% return
       riskLevel: "medium",
       timeframe: "long_term",
       estimatedEffort: "moderate",
@@ -361,7 +335,6 @@ function generateBudgetRecommendation(
       description: `You're over budget in ${overBudgetCategories.length} categories totaling $${totalOverage.toFixed(0)}.`,
       rationale:
         "Either adjust your budget to match reality or find ways to reduce spending.",
-      potentialSavings: totalOverage * 12,
       timeframe: "immediate",
       estimatedEffort: "minimal",
       actionSteps: [
@@ -386,28 +359,20 @@ function generateBudgetRecommendation(
 function generateAccountRecommendation(
   context: FinancialContext,
 ): Recommendation | null {
-  // Filter savings accounts with low interest rates (< 4%)
+  // Accounts with a low rate, or none on record to compare.
   const lowYieldSavings = context.accounts.savings.filter(
-    (a) => (a.interestRate || 0) < 4,
+    (a) => a.interestRate === undefined || a.interestRate < LOW_SAVINGS_RATE,
   );
 
   if (lowYieldSavings.length > 0 && context.accounts.totalSavings > 1000) {
-    const potentialEarnings =
-      context.accounts.totalSavings * 0.04 -
-      lowYieldSavings.reduce(
-        (sum, a) => sum + (a.currentBalance * (a.interestRate || 0.01)) / 100,
-        0,
-      );
-
     return createRecommendation({
       type: "account_optimization",
       priority: "medium",
-      title: "Move Savings to High-Yield Account",
+      title: "Compare Savings Account Rates",
       description:
-        "Your savings accounts may be earning below-market interest rates.",
+        "Another savings account may pay more interest than yours does.",
       rationale:
-        "High-yield savings accounts currently offer 4-5% APY vs traditional 0.01-0.5%.",
-      potentialSavings: potentialEarnings,
+        "Rates differ widely between banks, and high-yield accounts usually pay more.",
       timeframe: "short_term",
       estimatedEffort: "minimal",
       actionSteps: [
@@ -434,7 +399,8 @@ function generateCreditRecommendation(
 ): Recommendation | null {
   const creditScore = context.creditProfile.currentScore;
 
-  if (creditScore < 740) {
+  // Zero means no score is on record.
+  if (creditScore > 0 && creditScore < 740) {
     const factors = context.creditProfile.factors || [];
     const topIssue = factors[0];
 
@@ -446,10 +412,6 @@ function generateCreditRecommendation(
       rationale: topIssue
         ? `Focus on: ${topIssue.name}`
         : "A higher score means better loan rates and more opportunities.",
-      potentialSavings: calculateCreditImprovementSavings(
-        creditScore,
-        context.debts.totalDebt,
-      ),
       timeframe: "medium_term",
       estimatedEffort: "moderate",
       actionSteps: [
@@ -522,21 +484,20 @@ function generateTaxRecommendation(
       priority: "high",
       title: "Advanced Tax Optimization Available",
       description:
-        "At your income level, significant tax savings are possible through strategic planning.",
+        "At your income level it is worth reviewing your tax plan with a professional.",
       rationale:
         "High earners benefit most from tax-advantaged accounts, backdoor Roth strategies, and tax-loss harvesting.",
-      potentialSavings: annualIncome * 0.08, // Estimate 8% savings potential
       timeframe: "medium_term",
       estimatedEffort: "moderate",
       actionSteps: [
         {
           title: "Max 401(k) contributions",
           description:
-            "Contribute $23,000 (or $30,500 if 50+) to reduce taxable income",
+            "Contribute up to this year's IRS limit to reduce taxable income",
         },
         {
           title: "Backdoor Roth IRA",
-          description: "Contribute $7,000 to Roth via backdoor strategy",
+          description: "Ask a tax professional whether a backdoor Roth suits you",
         },
         {
           title: "HSA Triple Tax Benefit",
@@ -557,7 +518,6 @@ function generateTaxRecommendation(
         "Your income level presents opportunities for tax optimization.",
       rationale:
         "Tax-advantaged accounts and deductions can significantly reduce your tax burden.",
-      potentialSavings: annualIncome * 0.05, // Estimate 5% savings potential
       timeframe: "medium_term",
       estimatedEffort: "moderate",
       actionSteps: [
@@ -618,28 +578,9 @@ function createRecommendation(params: {
       actionType: "manual" as const,
       isCompleted: false,
     })),
-    confidenceScore: 75,
     personalizedFactors: [],
     createdAt: new Date(),
   };
-}
-
-function calculateInterestSavings(debt: {
-  balance: number;
-  interestRate: number;
-}): number {
-  // Simplified calculation: estimate 1 year of interest at current rate
-  return debt.balance * (debt.interestRate / 100) * 0.5; // Assume paying off in 6 months
-}
-
-function calculateCreditImprovementSavings(
-  currentScore: number,
-  totalDebt: number,
-): number {
-  // Estimate savings from better interest rates with improved credit
-  const rateImprovement =
-    currentScore < 650 ? 0.03 : currentScore < 700 ? 0.02 : 0.01;
-  return totalDebt * rateImprovement;
 }
 
 // ============================================================================

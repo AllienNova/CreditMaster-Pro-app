@@ -10,14 +10,21 @@ import { z } from "zod";
 import { withPermission } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 import { goalTracker } from "@/lib/financial/goal-tracker";
+import {
+  GOAL_PRIORITIES,
+  GOAL_TYPES,
+  goalPriorityFromRow,
+  goalPriorityToNumber,
+  goalTypeColumns,
+  goalTypeFromRow,
+} from "@/lib/financial/goal-columns";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 const supabase = getServiceRoleClient();
-import type { GoalType } from "@/lib/financial/types/ai-coach.types";
 
 // Zod validation schemas
 const createGoalSchema = z.object({
-  type: z.string().min(1, "Goal type is required"),
+  type: z.enum(GOAL_TYPES),
   name: z
     .string()
     .min(1, "Goal name is required")
@@ -28,7 +35,7 @@ const createGoalSchema = z.object({
     return targetDate > new Date();
   }, "Target date must be in the future"),
   priority: z
-    .enum(["low", "medium", "high", "urgent"])
+    .enum(GOAL_PRIORITIES)
     .optional()
     .default("medium"),
   description: z.string().max(1000, "Description too long").optional(),
@@ -55,6 +62,8 @@ export const GET = withPermission(
     const statusFilter = searchParams.get("status");
     const typeFilter = searchParams.get("type");
     const priorityFilter = searchParams.get("priority");
+    const minimumPriority = GOAL_PRIORITIES.find((p) => p === priorityFilter);
+    const wantedType = GOAL_TYPES.find((type) => type === typeFilter);
 
     // Build query
     let query = supabase
@@ -68,10 +77,12 @@ export const GET = withPermission(
       query = query.eq("status", statusFilter);
     }
     if (typeFilter) {
-      query = query.eq("type", typeFilter);
+      const stored = wantedType && goalTypeColumns(wantedType);
+      query = query.eq("type", stored?.type ?? typeFilter);
+      if (stored?.category) query = query.eq("category", stored.category);
     }
-    if (priorityFilter) {
-      query = query.gte("priority", priorityFilter);
+    if (minimumPriority) {
+      query = query.gte("priority", goalPriorityToNumber(minimumPriority));
     }
 
     const { data: goals, error } = await query;
@@ -90,14 +101,14 @@ export const GET = withPermission(
           );
           return {
             id: goal.id,
-            type: goal.type,
+            type: goalTypeFromRow(goal),
             name: goal.name,
             description: goal.description,
             targetAmount: goal.target_amount,
             currentAmount: goal.current_amount,
             targetDate: goal.target_date,
             status: goal.status,
-            priority: goal.priority,
+            priority: goalPriorityFromRow(goal.priority),
             createdAt: goal.created_at,
             progress: progress
               ? {
@@ -116,14 +127,14 @@ export const GET = withPermission(
           // If progress calculation fails, return basic goal info
           return {
             id: goal.id,
-            type: goal.type,
+            type: goalTypeFromRow(goal),
             name: goal.name,
             description: goal.description,
             targetAmount: goal.target_amount,
             currentAmount: goal.current_amount,
             targetDate: goal.target_date,
             status: goal.status,
-            priority: goal.priority,
+            priority: goalPriorityFromRow(goal.priority),
             createdAt: goal.created_at,
           };
         }
@@ -193,10 +204,12 @@ export const POST = withPermission(
 
     // Create goal using goal tracker
     const goal = await goalTracker.createGoal(userId, {
-      type: goalData.type as GoalType,
+      type: goalData.type,
       name: goalData.name,
       targetAmount: goalData.targetAmount,
+      currentAmount: goalData.currentAmount,
       targetDate: new Date(goalData.targetDate),
+      priority: goalPriorityToNumber(goalData.priority),
       description: goalData.description,
     });
 
@@ -218,7 +231,7 @@ export const POST = withPermission(
           currentAmount: goal.currentAmount,
           targetDate: goal.targetDate,
           status: goal.status,
-          priority: goal.priority,
+          priority: goalPriorityFromRow(goal.priority),
           createdAt: goal.createdAt,
           progress: progress
             ? {

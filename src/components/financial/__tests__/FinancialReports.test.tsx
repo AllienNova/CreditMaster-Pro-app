@@ -1,99 +1,90 @@
-/**
- * FinancialReports Component Tests
- *
- * Tests for the financial reports generation with type/format selection and saved reports.
- */
-
-import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { rest } from "msw";
+import { server } from "@/__tests__/mocks/server";
 import FinancialReports from "../FinancialReports";
 
-jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: { id: "user-1", email: "test@test.com" },
-  }),
-}));
-
-jest.mock("@/components/ui/Icon", () => ({
-  Icon: (props: { name: string; className?: string }) => (
-    <span data-testid="mock-icon">{props.name}</span>
-  ),
-}));
+function answer(
+  status: number,
+  onQuery?: (query: string) => void,
+  disposition?: string,
+) {
+  server.use(
+    rest.get("http://localhost/api/financial/export", (req, res, ctx) => {
+      onQuery?.(req.url.searchParams.toString());
+      return res(
+        ctx.status(status),
+        ...(disposition ? [ctx.set("Content-Disposition", disposition)] : []),
+        ctx.text("category,amount"),
+      );
+    }),
+  );
+}
 
 describe("FinancialReports", () => {
+  let downloads: string[];
+
   beforeEach(() => {
-    jest.spyOn(window, "alert").mockImplementation(() => {});
-    jest.useFakeTimers();
+    downloads = [];
+    // jsdom implements neither object URLs nor navigation on click.
+    URL.createObjectURL = jest.fn(() => "blob:report");
+    URL.revokeObjectURL = jest.fn();
+    jest
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloads.push(this.download);
+      });
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
+  afterEach(() => jest.restoreAllMocks());
 
-  it("renders without crashing", () => {
-    render(<FinancialReports />);
-    expect(screen.getByText("Generate New Report")).toBeInTheDocument();
-  });
-
-  it("displays report type buttons", () => {
-    render(<FinancialReports />);
-    expect(screen.getByText("monthly")).toBeInTheDocument();
-    expect(screen.getByText("quarterly")).toBeInTheDocument();
-    expect(screen.getByText("annual")).toBeInTheDocument();
-    expect(screen.getByText("custom")).toBeInTheDocument();
-  });
-
-  it("displays format buttons", () => {
-    render(<FinancialReports />);
-    // "pdf" appears in the format button AND in saved reports spans, so use getAllByText
-    expect(screen.getAllByText("pdf").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("csv").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("excel").length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("has a Generate Report button", () => {
-    render(<FinancialReports />);
-    expect(screen.getByText("Generate Report")).toBeInTheDocument();
-  });
-
-  it("shows Generating Report... while generating", async () => {
+  it("lists no saved reports and no format the server cannot make", () => {
     render(<FinancialReports />);
 
-    const generateBtn = screen.getByText("Generate Report");
-    fireEvent.click(generateBtn);
-
-    expect(screen.getByText("Generating Report...")).toBeInTheDocument();
+    expect(screen.queryByText(/saved reports/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pdf|excel/i)).not.toBeInTheDocument();
   });
 
-  it("calls alert after report generation completes", async () => {
+  it("downloads the spending report for the chosen period", async () => {
+    const query = jest.fn();
+    answer(200, query, 'attachment; filename="spending-2026.csv"');
     render(<FinancialReports />);
 
-    const generateBtn = screen.getByText("Generate Report");
-    fireEvent.click(generateBtn);
-
-    jest.advanceTimersByTime(2000);
-
-    await waitFor(() => {
-      expect(window.alert).toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Period"), {
+      target: { value: "365" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+
+    expect(await screen.findByText(/was downloaded/)).toBeInTheDocument();
+    expect(query).toHaveBeenCalledWith("type=spending&format=csv&days=365");
+    expect(downloads).toEqual(["spending-2026.csv"]);
   });
 
-  it("displays saved reports", () => {
+  it("offers no period for reports the server does not filter by date", async () => {
+    const query = jest.fn();
+    answer(200, query);
     render(<FinancialReports />);
-    expect(screen.getByText("Saved Reports")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Report"), {
+      target: { value: "bills" },
+    });
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "json" },
+    });
+    expect(screen.queryByLabelText("Period")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+
+    expect(await screen.findByText(/was downloaded/)).toBeInTheDocument();
+    expect(query).toHaveBeenCalledWith("type=bills&format=json");
+    expect(downloads).toEqual(["bills.json"]);
   });
 
-  it("displays Quick Report Templates", () => {
+  it("reports a failed export and downloads nothing", async () => {
+    answer(500);
     render(<FinancialReports />);
-    expect(screen.getByText("Quick Report Templates")).toBeInTheDocument();
-    expect(screen.getByText("Monthly Summary")).toBeInTheDocument();
-    expect(screen.getByText("Tax Report")).toBeInTheDocument();
-    expect(screen.getByText("Net Worth Statement")).toBeInTheDocument();
-  });
 
-  it("has include checkboxes", () => {
-    render(<FinancialReports />);
-    const checkboxes = screen.getAllByRole("checkbox");
-    expect(checkboxes.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(downloads).toEqual([]);
   });
 });

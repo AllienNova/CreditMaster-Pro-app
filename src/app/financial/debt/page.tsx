@@ -5,7 +5,7 @@ import DebtPayoffPlanner from "@/components/financial/DebtPayoffPlanner";
 export const metadata: Metadata = {
   title: "Debt Payoff Planner | Fynvita",
   description:
-    "Create a personalized debt payoff strategy and track your progress to financial freedom",
+    "See when your debts could be paid off and compare payoff orders",
 };
 
 function DebtLoadingSkeleton() {
@@ -36,37 +36,10 @@ export default function DebtPage() {
             Debt Payoff Planner
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-400">
-            Create a personalized debt payoff strategy and track your progress
-            to financial freedom.
+            See when your debts could be paid off and compare payoff orders.
           </p>
         </div>
 
-        {/* Quick Stats Banner */}
-        <div className="mb-6 bg-gradient-to-r from-blue-600 to-blue-600 rounded-xl p-6 text-white">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold">Your Debt-Free Journey</h2>
-              <p className="text-blue-100 mt-1">
-                Choose a strategy, add extra payments, and watch your debt
-                disappear faster.
-              </p>
-            </div>
-            <div className="flex gap-4">
-              <div className="text-center">
-                <p className="text-3xl font-bold"></p>
-                <p className="text-xs text-blue-100">Avalanche</p>
-              </div>
-              <div className="text-center">
-                <p className="text-3xl font-bold"></p>
-                <p className="text-xs text-blue-100">Snowball</p>
-              </div>
-              <div className="text-center">
-                <p className="text-3xl font-bold"></p>
-                <p className="text-xs text-blue-100">Hybrid</p>
-              </div>
-            </div>
-          </div>
-        </div>
 
         {/* Main Content */}
         <Suspense fallback={<DebtLoadingSkeleton />}>
@@ -76,48 +49,38 @@ export default function DebtPage() {
         {/* Educational Section */}
         <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
-            <div className="text-3xl mb-3"></div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Avalanche Method
-            </h3>
+            </h2>
             <p className="text-sm text-gray-600 dark:text-slate-400">
-              Pay off debts with the highest interest rates first. This method
-              saves you the most money in interest over time, making it
-              mathematically optimal.
+              Pay off debts with the highest interest rates first. For the same monthly payment, this usually costs the least interest.
             </p>
           </div>
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
-            <div className="text-3xl mb-3"></div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Snowball Method
-            </h3>
+            </h2>
             <p className="text-sm text-gray-600 dark:text-slate-400">
-              Pay off smallest balances first for quick wins. This method
-              provides psychological motivation by eliminating debts faster,
-              keeping you engaged.
+              Pay off smallest balances first for quick wins. You clear individual debts sooner, though it can cost more interest overall.
             </p>
           </div>
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
-            <div className="text-3xl mb-3"></div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               Hybrid Method
-            </h3>
+            </h2>
             <p className="text-sm text-gray-600 dark:text-slate-400">
-              A balanced approach that considers both interest rates and
-              balances. Get the best of both worlds with optimized payoff order
-              and motivation.
+              Weighs interest rate and balance together to set the order.
             </p>
           </div>
         </div>
 
         {/* Tips Section */}
         <div className="mt-8 bg-white dark:bg-slate-800 rounded-xl shadow p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Tips for Faster Debt Payoff
-          </h3>
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex items-start gap-3">
-              <span className="text-green-500"></span>
               <p className="text-sm text-gray-600 dark:text-slate-400">
                 <strong className="text-gray-900 dark:text-white">
                   Automate payments
@@ -126,7 +89,6 @@ export default function DebtPage() {
               </p>
             </div>
             <div className="flex items-start gap-3">
-              <span className="text-green-500"></span>
               <p className="text-sm text-gray-600 dark:text-slate-400">
                 <strong className="text-gray-900 dark:text-white">
                   Round up payments
@@ -135,7 +97,6 @@ export default function DebtPage() {
               </p>
             </div>
             <div className="flex items-start gap-3">
-              <span className="text-green-500"></span>
               <p className="text-sm text-gray-600 dark:text-slate-400">
                 <strong className="text-gray-900 dark:text-white">
                   Use windfalls wisely
@@ -144,7 +105,6 @@ export default function DebtPage() {
               </p>
             </div>
             <div className="flex items-start gap-3">
-              <span className="text-green-500"></span>
               <p className="text-sm text-gray-600 dark:text-slate-400">
                 <strong className="text-gray-900 dark:text-white">
                   Negotiate rates

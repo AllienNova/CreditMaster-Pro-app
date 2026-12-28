@@ -189,9 +189,11 @@ export function SpendingOverview({
       ? ((changeAmount / lastMonthSpent) * 100).toFixed(1)
       : "0";
 
-  const isUp = changeAmount > 0;
-  const isDown = changeAmount < 0;
-  const isStable = changeAmount === 0;
+  // Nothing recorded last month leaves nothing to compare with.
+  const hasComparison = lastMonthSpent > 0;
+  const isUp = hasComparison && changeAmount > 0;
+  const isDown = hasComparison && changeAmount < 0;
+  const isStable = hasComparison && changeAmount === 0;
 
   // Get top category
   const topCategory = [...categories].sort((a, b) => b.value - a.value)[0];
@@ -207,6 +209,13 @@ export function SpendingOverview({
             {formatCurrency(totalSpent)}
           </p>
           <div className="flex items-center gap-1 mt-1">
+            {!hasComparison && (
+              <span className="text-sm text-gray-500 dark:text-slate-400">
+                {totalSpent > 0
+                  ? "No spending recorded last month"
+                  : "No spending recorded yet"}
+              </span>
+            )}
             {isUp && (
               <>
                 <ArrowUpIcon className="w-4 h-4 text-red-500" />

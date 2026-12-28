@@ -171,7 +171,13 @@ describe("GET /api/financial/goals", () => {
     // eq is called for user_id, status, and type
     expect(mockQueryChain.eq).toHaveBeenCalledTimes(3);
     // gte is called for priority
-    expect(mockQueryChain.gte).toHaveBeenCalledWith("priority", "high");
+    expect(mockQueryChain.gte).toHaveBeenCalledWith("priority", 3);
+  });
+
+  it("filters a type the table files under category", async () => {
+    await GET(createMockRequest("http://localhost:3000/api/financial/goals?type=vacation"));
+    expect(mockQueryChain.eq).toHaveBeenCalledWith("type", "custom");
+    expect(mockQueryChain.eq).toHaveBeenCalledWith("category", "vacation");
   });
 
   it("should include filter metadata in response", async () => {
@@ -277,8 +283,26 @@ describe("POST /api/financial/goals", () => {
         type: "emergency_fund",
         name: "New Emergency Fund",
         targetAmount: 15000,
+        currentAmount: 0,
+        priority: 2,
       }),
     );
+  });
+
+  it("refuses a goal type the app does not have", async () => {
+    const response = await POST(
+      createMockRequest("http://localhost:3000/api/financial/goals", {
+        method: "POST",
+        body: {
+          type: "yacht",
+          name: "Boat",
+          targetAmount: 10,
+          targetDate: new Date(Date.now() + 1e10).toISOString(),
+        },
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(goalTracker.createGoal).not.toHaveBeenCalled();
   });
 
   it("should return 400 for invalid goal data", async () => {

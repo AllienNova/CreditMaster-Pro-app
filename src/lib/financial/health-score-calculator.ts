@@ -1,20 +1,14 @@
 /**
- * Financial Health Score Calculator
+ * Financial health score (0-100) from savings, debt, spending and credit.
  *
- * Calculates a comprehensive 0-100 financial health score based on
- * 5 key categories: Savings, Debt, Spending, Credit, and Insurance.
+ * Only what can be measured is scored. A component is null when the person has
+ * no data for it, and the overall score is the weighted average of the
+ * components that remain, or null when there are none. Insurance is not scored:
+ * the app holds no insurance data.
  *
- * Score Ranges:
- * - 90-100: Excellent (A)
- * - 80-89: Good (B)
- * - 70-79: Fair (C)
- * - 60-69: Poor (D)
- * - 0-59: Critical (F)
+ * Grades: 90 A, 80 B, 70 C, 60 D, below that F.
  */
 
-import { getServiceRoleClient } from "@/lib/supabase/service-role";
-
-const supabase = getServiceRoleClient();
 import {
   FinancialHealthScore,
   HealthScoreBreakdown,
@@ -27,16 +21,13 @@ import {
   CreditSummary,
 } from "./types/financial-context.types";
 
-// Score weights (must sum to 1.0)
 const SCORE_WEIGHTS = {
   savings: 0.25,
   debt: 0.25,
   spending: 0.2,
   credit: 0.2,
-  insurance: 0.1,
-};
+} as const;
 
-// Thresholds for scoring
 const THRESHOLDS = {
   emergencyFundMonths: { excellent: 6, good: 3, fair: 1 },
   savingsRate: { excellent: 20, good: 15, fair: 10 },
@@ -45,7 +36,9 @@ const THRESHOLDS = {
   budgetAdherence: { excellent: 95, good: 85, fair: 70 },
 };
 
-interface HealthScoreInput {
+const HIGH_INTEREST_RATE = 15;
+
+export interface HealthScoreInput {
   accounts: AggregatedAccounts;
   transactions: CategorizedTransactions;
   budgets: BudgetStatus[];
@@ -54,388 +47,245 @@ interface HealthScoreInput {
   creditProfile: CreditSummary;
 }
 
-/**
- * Health Score Calculator Class
- */
+/** One measured input: how far it moves the component, and why. */
+interface Adjustment {
+  points: number;
+  factor: string;
+}
+
+function toComponent(
+  base: number,
+  weight: number,
+  adjustments: Adjustment[],
+): ComponentScore {
+  const total = adjustments.reduce((sum, a) => sum + a.points, base);
+  const score = Math.max(0, Math.min(100, total));
+  return {
+    score,
+    weight,
+    status: getStatus(score),
+    factors: adjustments.map((a) => a.factor),
+  };
+}
+
+function getStatus(score: number): ComponentScore["status"] {
+  if (score >= 90) return "excellent";
+  if (score >= 75) return "good";
+  if (score >= 60) return "fair";
+  if (score >= 40) return "poor";
+  return "critical";
+}
+
+function getGrade(score: number): "A" | "B" | "C" | "D" | "F" {
+  if (score >= 90) return "A";
+  if (score >= 80) return "B";
+  if (score >= 70) return "C";
+  if (score >= 60) return "D";
+  return "F";
+}
+
+function scoreEmergencyFund(input: HealthScoreInput): Adjustment | null {
+  const { savings } = input.accounts;
+  const { totalExpenses } = input.transactions;
+  if (savings.length === 0 || totalExpenses <= 0) return null;
+
+  const balance = savings.reduce((sum, a) => sum + a.currentBalance, 0);
+  const months = balance / totalExpenses;
+  const limits = THRESHOLDS.emergencyFundMonths;
+
+  if (months >= limits.excellent)
+    return { points: 25, factor: "Emergency fund covers 6 months or more" };
+  if (months >= limits.good)
+    return { points: 15, factor: "Emergency fund covers 3 to 6 months" };
+  if (months >= limits.fair)
+    return { points: 5, factor: "Emergency fund covers 1 to 3 months" };
+  return { points: -10, factor: "Emergency fund covers less than 1 month" };
+}
+
+function scoreSavingsRate(input: HealthScoreInput): Adjustment | null {
+  const { totalIncome, totalExpenses } = input.transactions;
+  if (totalIncome <= 0 || totalExpenses <= 0) return null;
+
+  const rate = ((totalIncome - totalExpenses) / totalIncome) * 100;
+  const factor = `Savings rate ${rate.toFixed(1)}%`;
+  const limits = THRESHOLDS.savingsRate;
+
+  if (rate >= limits.excellent) return { points: 25, factor };
+  if (rate >= limits.good) return { points: 15, factor };
+  if (rate >= limits.fair) return { points: 5, factor };
+  return { points: -10, factor };
+}
+
+function calculateSavings(input: HealthScoreInput): ComponentScore | null {
+  const measured = [scoreEmergencyFund(input), scoreSavingsRate(input)].filter(
+    (a): a is Adjustment => a !== null,
+  );
+  if (measured.length === 0) return null;
+
+  const active = input.goals.filter((g) => g.status === "active").length;
+  if (active > 0) {
+    measured.push({ points: 10, factor: `${active} active savings goal(s)` });
+  }
+  return toComponent(50, SCORE_WEIGHTS.savings, measured);
+}
+
+function scoreDebtToIncome(ratio: number): Adjustment {
+  const factor = `Debt payments are ${ratio.toFixed(1)}% of income`;
+  const limits = THRESHOLDS.debtToIncome;
+  if (ratio <= limits.excellent) return { points: 0, factor };
+  if (ratio <= limits.good) return { points: -20, factor };
+  if (ratio <= limits.fair) return { points: -40, factor };
+  return { points: -60, factor };
+}
+
+function calculateDebt(input: HealthScoreInput): ComponentScore | null {
+  const { totalDebt, monthlyPayments, debts } = input.debts;
+  const { totalIncome } = input.transactions;
+  const { credit, loan } = input.accounts;
+
+  if (totalDebt <= 0) {
+    // Zero is only a fact when an account that could carry debt is linked.
+    if (credit.length + loan.length === 0) return null;
+    return toComponent(100, SCORE_WEIGHTS.debt, [
+      { points: 0, factor: "No balance on linked credit or loan accounts" },
+    ]);
+  }
+
+  // Without income and payments there is nothing to judge the debt against.
+  if (totalIncome <= 0 || monthlyPayments <= 0) return null;
+
+  const adjustments = [scoreDebtToIncome((monthlyPayments / totalIncome) * 100)];
+  const highInterest = debts.filter(
+    (d) => d.interestRate !== null && d.interestRate > HIGH_INTEREST_RATE,
+  ).length;
+  if (highInterest > 0) {
+    adjustments.push({
+      points: -10,
+      factor: `${highInterest} debt(s) above ${HIGH_INTEREST_RATE}% interest`,
+    });
+  }
+  return toComponent(100, SCORE_WEIGHTS.debt, adjustments);
+}
+
+function scoreBudgets(budgets: BudgetStatus[]): Adjustment[] {
+  const active = budgets.filter((b) => b.budgetedAmount > 0);
+  if (active.length === 0) return [];
+
+  const adherence =
+    active.reduce(
+      (sum, b) =>
+        sum +
+        Math.min(
+          100,
+          (1 - (b.spentAmount - b.budgetedAmount) / b.budgetedAmount) * 100,
+        ),
+      0,
+    ) / active.length;
+  const factor = `Budget adherence ${adherence.toFixed(0)}%`;
+  const limits = THRESHOLDS.budgetAdherence;
+
+  const adjustments: Adjustment[] = [];
+  if (adherence >= limits.excellent) adjustments.push({ points: 20, factor });
+  else if (adherence >= limits.good) adjustments.push({ points: 10, factor });
+  else if (adherence >= limits.fair) adjustments.push({ points: 0, factor });
+  else adjustments.push({ points: -15, factor });
+
+  const over = budgets.filter((b) => b.status === "over_budget").length;
+  if (over > 0) {
+    adjustments.push({
+      points: -5 * over,
+      factor: `${over} category(ies) over budget`,
+    });
+  }
+  return adjustments;
+}
+
+function scoreSpendingRatio(input: HealthScoreInput): Adjustment | null {
+  const { totalIncome, totalExpenses } = input.transactions;
+  if (totalIncome <= 0 || totalExpenses <= 0) return null;
+
+  const ratio = (totalExpenses / totalIncome) * 100;
+  const factor = `Spending is ${ratio.toFixed(0)}% of income`;
+  if (ratio <= 70) return { points: 10, factor };
+  if (ratio <= 90) return { points: 0, factor };
+  return { points: -20, factor };
+}
+
+function calculateSpending(input: HealthScoreInput): ComponentScore | null {
+  const ratio = scoreSpendingRatio(input);
+  const measured = [...scoreBudgets(input.budgets), ...(ratio ? [ratio] : [])];
+  if (measured.length === 0) return null;
+  return toComponent(70, SCORE_WEIGHTS.spending, measured);
+}
+
+function baseFromCreditScore(creditScore: number): number {
+  if (creditScore >= 800) return 100;
+  if (creditScore >= 740) return 90;
+  if (creditScore >= 670) return 75;
+  if (creditScore >= 580) return 55;
+  return 30;
+}
+
+function scoreUtilization(accounts: AggregatedAccounts): Adjustment | null {
+  // Only accounts whose limit is known: a balance with no limit is not usage.
+  const withLimit = accounts.credit.filter((a) => (a.creditLimit ?? 0) > 0);
+  if (withLimit.length === 0) return null;
+
+  const limit = withLimit.reduce((sum, a) => sum + (a.creditLimit ?? 0), 0);
+  const used = withLimit.reduce(
+    (sum, a) => sum + Math.abs(a.currentBalance),
+    0,
+  );
+  const utilization = (used / limit) * 100;
+  const factor = `Credit utilization ${utilization.toFixed(0)}%`;
+  const limits = THRESHOLDS.creditUtilization;
+
+  if (utilization <= limits.excellent) return { points: 0, factor };
+  if (utilization <= limits.good) return { points: -5, factor };
+  if (utilization <= limits.fair) return { points: -15, factor };
+  return { points: -25, factor };
+}
+
+function calculateCredit(input: HealthScoreInput): ComponentScore | null {
+  const { currentScore } = input.creditProfile;
+  if (currentScore <= 0) return null;
+
+  const utilization = scoreUtilization(input.accounts);
+  return toComponent(baseFromCreditScore(currentScore), SCORE_WEIGHTS.credit, [
+    { points: 0, factor: `Credit score ${currentScore}` },
+    ...(utilization ? [utilization] : []),
+  ]);
+}
+
 export class HealthScoreCalculator {
-  /**
-   * Calculate comprehensive financial health score
-   */
   async calculateScore(input: HealthScoreInput): Promise<FinancialHealthScore> {
     const breakdown: HealthScoreBreakdown = {
-      savings: this.calculateSavingsScore(input),
-      debt: this.calculateDebtScore(input),
-      spending: this.calculateSpendingScore(input),
-      credit: this.calculateCreditScore(input),
-      insurance: this.calculateInsuranceScore(input),
+      savings: calculateSavings(input),
+      debt: calculateDebt(input),
+      spending: calculateSpending(input),
+      credit: calculateCredit(input),
     };
 
-    // Calculate weighted overall score
-    const overallScore = Math.round(
-      breakdown.savings.score * SCORE_WEIGHTS.savings +
-        breakdown.debt.score * SCORE_WEIGHTS.debt +
-        breakdown.spending.score * SCORE_WEIGHTS.spending +
-        breakdown.credit.score * SCORE_WEIGHTS.credit +
-        breakdown.insurance.score * SCORE_WEIGHTS.insurance,
+    const measured = Object.values(breakdown).filter(
+      (c): c is ComponentScore => c !== null,
     );
+    const totalWeight = measured.reduce((sum, c) => sum + c.weight, 0);
+    const overallScore =
+      totalWeight > 0
+        ? Math.round(
+            measured.reduce((sum, c) => sum + c.score * c.weight, 0) /
+              totalWeight,
+          )
+        : null;
 
     return {
       overallScore,
-      grade: this.getGrade(overallScore),
+      grade: overallScore === null ? null : getGrade(overallScore),
       breakdown,
-      trend: "stable", // Would compare with historical data
       calculatedAt: new Date(),
     };
   }
-
-  /**
-   * Calculate savings score (0-100)
-   */
-  private calculateSavingsScore(input: HealthScoreInput): ComponentScore {
-    const factors: string[] = [];
-    let score = 50; // Base score
-
-    // Check emergency fund
-    const savingsBalance = input.accounts.savings.reduce(
-      (sum, a) => sum + a.currentBalance,
-      0,
-    );
-    const monthlyExpenses = input.transactions.totalExpenses || 1;
-    const emergencyMonths = savingsBalance / monthlyExpenses;
-
-    if (emergencyMonths >= THRESHOLDS.emergencyFundMonths.excellent) {
-      score += 25;
-      factors.push("Excellent emergency fund (6+ months)");
-    } else if (emergencyMonths >= THRESHOLDS.emergencyFundMonths.good) {
-      score += 15;
-      factors.push("Good emergency fund (3-6 months)");
-    } else if (emergencyMonths >= THRESHOLDS.emergencyFundMonths.fair) {
-      score += 5;
-      factors.push("Building emergency fund (1-3 months)");
-    } else {
-      score -= 10;
-      factors.push("Low emergency fund (< 1 month)");
-    }
-
-    // Check savings rate
-    const savingsRate =
-      input.transactions.totalIncome > 0
-        ? ((input.transactions.totalIncome - input.transactions.totalExpenses) /
-            input.transactions.totalIncome) *
-          100
-        : 0;
-
-    if (savingsRate >= THRESHOLDS.savingsRate.excellent) {
-      score += 25;
-      factors.push(`Excellent savings rate (${savingsRate.toFixed(1)}%)`);
-    } else if (savingsRate >= THRESHOLDS.savingsRate.good) {
-      score += 15;
-      factors.push(`Good savings rate (${savingsRate.toFixed(1)}%)`);
-    } else if (savingsRate >= THRESHOLDS.savingsRate.fair) {
-      score += 5;
-      factors.push(`Fair savings rate (${savingsRate.toFixed(1)}%)`);
-    } else {
-      score -= 10;
-      factors.push(`Low savings rate (${savingsRate.toFixed(1)}%)`);
-    }
-
-    // Check active savings goals
-    const activeGoals = input.goals.filter((g) => g.status === "active");
-    if (activeGoals.length > 0) {
-      score += 10;
-      factors.push(`${activeGoals.length} active savings goal(s)`);
-    }
-
-    return {
-      score: Math.max(0, Math.min(100, score)),
-      weight: SCORE_WEIGHTS.savings,
-      status: this.getStatus(score),
-      factors,
-    };
-  }
-
-  /**
-   * Calculate debt score (0-100)
-   */
-  private calculateDebtScore(input: HealthScoreInput): ComponentScore {
-    const factors: string[] = [];
-    let score = 100; // Start high, deduct for debt issues
-
-    const { totalDebt, debtToIncomeRatio, debts } = input.debts;
-
-    // No debt is excellent
-    if (totalDebt === 0) {
-      factors.push("Debt-free!");
-      return {
-        score: 100,
-        weight: SCORE_WEIGHTS.debt,
-        status: "excellent",
-        factors,
-      };
-    }
-
-    // Check debt-to-income ratio
-    if (debtToIncomeRatio <= THRESHOLDS.debtToIncome.excellent) {
-      factors.push(
-        `Low debt-to-income ratio (${debtToIncomeRatio.toFixed(1)}%)`,
-      );
-    } else if (debtToIncomeRatio <= THRESHOLDS.debtToIncome.good) {
-      score -= 20;
-      factors.push(
-        `Moderate debt-to-income ratio (${debtToIncomeRatio.toFixed(1)}%)`,
-      );
-    } else if (debtToIncomeRatio <= THRESHOLDS.debtToIncome.fair) {
-      score -= 40;
-      factors.push(
-        `High debt-to-income ratio (${debtToIncomeRatio.toFixed(1)}%)`,
-      );
-    } else {
-      score -= 60;
-      factors.push(
-        `Very high debt-to-income ratio (${debtToIncomeRatio.toFixed(1)}%)`,
-      );
-    }
-
-    // Check for high-interest debt
-    const highInterestDebts = debts.filter((d) => d.interestRate > 15);
-    if (highInterestDebts.length > 0) {
-      score -= 10;
-      factors.push(
-        `${highInterestDebts.length} high-interest debt(s) (>15% APR)`,
-      );
-    }
-
-    return {
-      score: Math.max(0, Math.min(100, score)),
-      weight: SCORE_WEIGHTS.debt,
-      status: this.getStatus(score),
-      factors,
-    };
-  }
-
-  /**
-   * Calculate spending score (0-100)
-   */
-  private calculateSpendingScore(input: HealthScoreInput): ComponentScore {
-    const factors: string[] = [];
-    let score = 70; // Base score
-
-    // Check budget adherence
-    const budgetsWithSpending = input.budgets.filter(
-      (b) => b.budgetedAmount > 0,
-    );
-    if (budgetsWithSpending.length > 0) {
-      const avgAdherence =
-        budgetsWithSpending.reduce((sum, b) => {
-          const adherence = Math.min(
-            100,
-            (1 - (b.spentAmount - b.budgetedAmount) / b.budgetedAmount) * 100,
-          );
-          return sum + adherence;
-        }, 0) / budgetsWithSpending.length;
-
-      if (avgAdherence >= THRESHOLDS.budgetAdherence.excellent) {
-        score += 20;
-        factors.push(
-          `Excellent budget adherence (${avgAdherence.toFixed(0)}%)`,
-        );
-      } else if (avgAdherence >= THRESHOLDS.budgetAdherence.good) {
-        score += 10;
-        factors.push(`Good budget adherence (${avgAdherence.toFixed(0)}%)`);
-      } else if (avgAdherence >= THRESHOLDS.budgetAdherence.fair) {
-        factors.push(`Fair budget adherence (${avgAdherence.toFixed(0)}%)`);
-      } else {
-        score -= 15;
-        factors.push(`Poor budget adherence (${avgAdherence.toFixed(0)}%)`);
-      }
-    } else {
-      score -= 10;
-      factors.push("No budgets set up");
-    }
-
-    // Check for overspending categories
-    const overBudgetCount = input.budgets.filter(
-      (b) => b.status === "over_budget",
-    ).length;
-    if (overBudgetCount > 0) {
-      score -= overBudgetCount * 5;
-      factors.push(`${overBudgetCount} category(ies) over budget`);
-    }
-
-    // Check spending vs income ratio
-    const spendingRatio =
-      input.transactions.totalIncome > 0
-        ? (input.transactions.totalExpenses / input.transactions.totalIncome) *
-          100
-        : 100;
-
-    if (spendingRatio <= 70) {
-      score += 10;
-      factors.push("Living well below means");
-    } else if (spendingRatio <= 90) {
-      factors.push("Spending within means");
-    } else {
-      score -= 20;
-      factors.push("Spending exceeds or near income");
-    }
-
-    return {
-      score: Math.max(0, Math.min(100, score)),
-      weight: SCORE_WEIGHTS.spending,
-      status: this.getStatus(score),
-      factors,
-    };
-  }
-
-  /**
-   * Calculate credit score component (0-100)
-   */
-  private calculateCreditScore(input: HealthScoreInput): ComponentScore {
-    const factors: string[] = [];
-    const creditScore = input.creditProfile.currentScore;
-
-    // Map credit score to our 0-100 scale
-    let score: number;
-    if (creditScore >= 800) {
-      score = 100;
-      factors.push(`Exceptional credit score (${creditScore})`);
-    } else if (creditScore >= 740) {
-      score = 90;
-      factors.push(`Very good credit score (${creditScore})`);
-    } else if (creditScore >= 670) {
-      score = 75;
-      factors.push(`Good credit score (${creditScore})`);
-    } else if (creditScore >= 580) {
-      score = 55;
-      factors.push(`Fair credit score (${creditScore})`);
-    } else if (creditScore > 0) {
-      score = 30;
-      factors.push(`Poor credit score (${creditScore})`);
-    } else {
-      score = 50; // No credit score available
-      factors.push("Credit score not available");
-    }
-
-    // Check credit utilization
-    const totalCreditLimit = input.accounts.credit.reduce(
-      (sum, a) => sum + (a.creditLimit || 0),
-      0,
-    );
-    const totalCreditUsed = input.accounts.credit.reduce(
-      (sum, a) => sum + Math.abs(a.currentBalance),
-      0,
-    );
-    const utilization =
-      totalCreditLimit > 0 ? (totalCreditUsed / totalCreditLimit) * 100 : 0;
-
-    if (utilization <= THRESHOLDS.creditUtilization.excellent) {
-      factors.push(`Excellent credit utilization (${utilization.toFixed(0)}%)`);
-    } else if (utilization <= THRESHOLDS.creditUtilization.good) {
-      score -= 5;
-      factors.push(`Good credit utilization (${utilization.toFixed(0)}%)`);
-    } else if (utilization <= THRESHOLDS.creditUtilization.fair) {
-      score -= 15;
-      factors.push(`High credit utilization (${utilization.toFixed(0)}%)`);
-    } else {
-      score -= 25;
-      factors.push(`Very high credit utilization (${utilization.toFixed(0)}%)`);
-    }
-
-    // Check for active disputes
-    if (input.creditProfile.activeDisputes > 0) {
-      factors.push(`${input.creditProfile.activeDisputes} active dispute(s)`);
-    }
-
-    return {
-      score: Math.max(0, Math.min(100, score)),
-      weight: SCORE_WEIGHTS.credit,
-      status: this.getStatus(score),
-      factors,
-    };
-  }
-
-  /**
-   * Calculate insurance score (0-100)
-   * Note: This is a simplified version - would need insurance data integration
-   */
-  private calculateInsuranceScore(_input: HealthScoreInput): ComponentScore {
-    // Placeholder - would need actual insurance data
-    return {
-      score: 70,
-      weight: SCORE_WEIGHTS.insurance,
-      status: "fair",
-      factors: ["Insurance coverage not yet tracked"],
-    };
-  }
-
-  /**
-   * Get letter grade from score
-   */
-  private getGrade(score: number): "A" | "B" | "C" | "D" | "F" {
-    if (score >= 90) return "A";
-    if (score >= 80) return "B";
-    if (score >= 70) return "C";
-    if (score >= 60) return "D";
-    return "F";
-  }
-
-  /**
-   * Get status from score
-   */
-  private getStatus(score: number): ComponentScore["status"] {
-    if (score >= 90) return "excellent";
-    if (score >= 75) return "good";
-    if (score >= 60) return "fair";
-    if (score >= 40) return "poor";
-    return "critical";
-  }
-
-  /**
-   * Save health score to database
-   */
-  async saveScore(userId: string, score: FinancialHealthScore): Promise<void> {
-    // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-    await supabase.from("financial_health_scores").insert({
-      user_id: userId,
-      overall_score: score.overallScore,
-      savings_score: score.breakdown.savings.score,
-      debt_score: score.breakdown.debt.score,
-      spending_score: score.breakdown.spending.score,
-      credit_score_component: score.breakdown.credit.score,
-      insurance_score: score.breakdown.insurance.score,
-      breakdown: score.breakdown,
-      recommendations: [],
-      calculated_at: score.calculatedAt.toISOString(),
-    });
-  }
-
-  /**
-   * Get historical scores for trend analysis
-   */
-  async getHistoricalScores(
-    userId: string,
-    days = 30,
-  ): Promise<FinancialHealthScore[]> {
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
-
-    const { data } = await supabase
-      .from("financial_health_scores")
-      .select("*")
-      .eq("user_id", userId)
-      .gte("calculated_at", startDate.toISOString())
-      .order("calculated_at", { ascending: true });
-
-    return (data || []).map((d) => ({
-      overallScore: d.overall_score,
-      grade: this.getGrade(d.overall_score),
-      breakdown: d.breakdown as HealthScoreBreakdown,
-      trend: "stable",
-      calculatedAt: new Date(d.calculated_at),
-    }));
-  }
 }
 
-// Export singleton instance
 export const healthScoreCalculator = new HealthScoreCalculator();
 export default healthScoreCalculator;

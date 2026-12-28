@@ -6,10 +6,17 @@ import Link from "next/link";
 import PlaidLinkButton from "./PlaidLinkButton";
 import { useAuth } from "@/hooks/useAuth";
 import AIInsightsPanel from "./AIInsightsPanel";
-import HealthScoreCard from "./HealthScoreCard";
 import BudgetStatusCard from "./BudgetStatusCard";
 import AccountsSummaryCard from "./AccountsSummaryCard";
 import QuickActionsBar from "./QuickActionsBar";
+
+/**
+ * The API sends dates as JSON strings. Read in UTC, because a transaction date
+ * is a calendar day and midnight UTC is the previous day in US time zones.
+ */
+function formatTransactionDate(date: Date | string): string {
+  return new Date(date).toLocaleDateString("en-US", { timeZone: "UTC" });
+}
 
 export default function FinancialDashboard() {
   const { user, loading: authLoading } = useAuth();
@@ -77,11 +84,10 @@ export default function FinancialDashboard() {
   if (error) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
-        <div className="text-center py-12">
-          <div className="text-red-600 text-xl mb-4"></div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+        <div className="text-center py-12" role="alert">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
             Error Loading Dashboard
-          </h3>
+          </h2>
           <p className="text-gray-600 dark:text-slate-300 mb-4">{error}</p>
           <button
             type="button"
@@ -104,10 +110,9 @@ export default function FinancialDashboard() {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-12">
         <div className="text-center max-w-md mx-auto">
-          <div className="text-6xl mb-6"></div>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
             Connect Your Bank Account
-          </h3>
+          </h2>
           <p className="text-gray-600 dark:text-slate-300 mb-8">
             Link your bank accounts to start tracking your finances, managing
             budgets, and achieving your financial goals.
@@ -123,24 +128,11 @@ export default function FinancialDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            Financial Dashboard
-          </h1>
-          <p className="text-gray-600 dark:text-slate-300 mt-1">
-            Your complete financial overview powered by AI
-          </p>
-        </div>
+      <div className="flex justify-end">
         <PlaidLinkButton onSuccess={fetchDashboard} variant="primary" />
       </div>
 
-      {/* Top Row: Health Score + Budget Status */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <HealthScoreCard />
-        <BudgetStatusCard />
-      </div>
+      <BudgetStatusCard />
 
       {/* Quick Actions Bar */}
       <QuickActionsBar />
@@ -154,18 +146,19 @@ export default function FinancialDashboard() {
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Net Worth */}
-        <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg shadow-lg p-6 text-white">
+        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6 text-gray-900 dark:text-white">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold opacity-90">Net Worth</h3>
-            <span className="text-2xl"></span>
+            <h2 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
+              Net Worth
+            </h2>
           </div>
           <div className="text-3xl font-bold mb-1">
             {formatCurrency(dashboard.netWorth)}
           </div>
-          <div className="text-sm opacity-75">
+          <div className="text-sm text-gray-600 dark:text-slate-300">
             Assets: {formatCurrency(dashboard.totalAssets)}
           </div>
-          <div className="text-sm opacity-75">
+          <div className="text-sm text-gray-600 dark:text-slate-300">
             Liabilities: {formatCurrency(dashboard.totalLiabilities)}
           </div>
         </div>
@@ -173,10 +166,9 @@ export default function FinancialDashboard() {
         {/* Monthly Income */}
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
+            <h2 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
               Monthly Income
-            </h3>
-            <span className="text-2xl"></span>
+            </h2>
           </div>
           <div className="text-3xl font-bold text-gray-900 dark:text-white mb-1">
             {formatCurrency(dashboard.monthlyIncome)}
@@ -187,10 +179,9 @@ export default function FinancialDashboard() {
         {/* Monthly Expenses */}
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
+            <h2 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
               Monthly Expenses
-            </h3>
-            <span className="text-2xl"></span>
+            </h2>
           </div>
           <div className="text-3xl font-bold text-gray-900 dark:text-white mb-1">
             {formatCurrency(dashboard.monthlyExpenses)}
@@ -207,12 +198,9 @@ export default function FinancialDashboard() {
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
+            <h2 className="text-sm font-semibold text-gray-600 dark:text-slate-300">
               Cash Flow
-            </h3>
-            <span className="text-2xl">
-              {dashboard.cashFlow >= 0 ? "" : ""}
-            </span>
+            </h2>
           </div>
           <div
             className={`text-3xl font-bold mb-1 ${
@@ -232,9 +220,9 @@ export default function FinancialDashboard() {
         {/* Spending by Category */}
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
               Spending by Category
-            </h3>
+            </h2>
             <Link
               href="/financial/spending"
               className="text-sm text-blue-600 hover:text-blue-700"
@@ -259,7 +247,7 @@ export default function FinancialDashboard() {
                     <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-2">
                       <div
                         className="bg-blue-600 h-2 rounded-full"
-                        style={{ width: `${category.percentage}%` }}
+                        style={{ width: `${Math.min(100, category.percentage)}%` }}
                       ></div>
                     </div>
                     <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
@@ -279,9 +267,9 @@ export default function FinancialDashboard() {
         {/* Monthly Trend */}
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
               Monthly Trend
-            </h3>
+            </h2>
             <Link
               href="/financial/cash-flow"
               className="text-sm text-blue-600 hover:text-blue-700"
@@ -302,7 +290,7 @@ export default function FinancialDashboard() {
                         <div
                           className="bg-green-500 h-2 rounded-full"
                           style={{
-                            width: `${Math.min((month.income / Math.max(...dashboard.monthlyTrend.map((m) => m.income))) * 100, 100)}%`,
+                            width: `${Math.min((month.income / Math.max(1, ...dashboard.monthlyTrend.map((m) => m.income))) * 100, 100)}%`,
                           }}
                         ></div>
                       </div>
@@ -310,7 +298,7 @@ export default function FinancialDashboard() {
                         <div
                           className="bg-red-500 h-2 rounded-full"
                           style={{
-                            width: `${Math.min((month.expenses / Math.max(...dashboard.monthlyTrend.map((m) => m.expenses))) * 100, 100)}%`,
+                            width: `${Math.min((month.expenses / Math.max(1, ...dashboard.monthlyTrend.map((m) => m.expenses))) * 100, 100)}%`,
                           }}
                         ></div>
                       </div>
@@ -351,9 +339,9 @@ export default function FinancialDashboard() {
         {/* Accounts */}
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
               Accounts
-            </h3>
+            </h2>
             <Link
               href="/financial/accounts"
               className="text-sm text-blue-600 hover:text-blue-700"
@@ -396,9 +384,9 @@ export default function FinancialDashboard() {
         {/* Recent Transactions */}
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
               Recent Transactions
-            </h3>
+            </h2>
             <Link
               href="/financial/transactions"
               className="text-sm text-blue-600 hover:text-blue-700"
@@ -417,7 +405,7 @@ export default function FinancialDashboard() {
                     {txn.name}
                   </div>
                   <div className="text-sm text-gray-500 dark:text-slate-400">
-                    {txn.date.toLocaleDateString()} •{" "}
+                    {formatTransactionDate(txn.date)} •{" "}
                     {txn.category[0] || "Uncategorized"}
                   </div>
                 </div>

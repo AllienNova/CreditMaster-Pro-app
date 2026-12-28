@@ -1,174 +1,112 @@
-/**
- * SmartBudgetManagement Component Tests
- *
- * Tests for the smart budget management page with child components.
- */
-
-import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SmartBudgetManagement from "../SmartBudgetManagement";
 
+const mockUser = { id: "user-1" };
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: { id: "user-1", email: "test@test.com" },
-  }),
+  useAuth: () => ({ user: mockUser }),
 }));
 
-jest.mock("../BudgetOverview", () => ({
-  __esModule: true,
-  default: () => <div data-testid="budget-overview">BudgetOverview</div>,
-}));
-
-jest.mock("../CategoryBreakdown", () => ({
-  __esModule: true,
-  default: () => (
-    <div data-testid="category-breakdown">CategoryBreakdown</div>
-  ),
-}));
-
-jest.mock("../AIBudgetRecommendations", () => ({
-  __esModule: true,
-  default: () => (
-    <div data-testid="ai-budget-recommendations">AIBudgetRecommendations</div>
-  ),
-}));
-
-jest.mock("../BudgetEditor", () => ({
-  __esModule: true,
-  default: () => <div data-testid="budget-editor">BudgetEditor</div>,
-}));
-
-const mockBudgets = [
-  {
-    id: "b-1",
-    category: "food",
-    limit: 500,
-    spent: 350,
-    remaining: 150,
-    period: "monthly",
-  },
-  {
-    id: "b-2",
-    category: "transportation",
-    limit: 200,
-    spent: 180,
-    remaining: 20,
-    period: "monthly",
-  },
+/** Rows as GET /api/financial/budgets returns them. */
+const row = (id: string, budgetedAmount: number, spentAmount: number) => ({
+  id,
+  name: `Budget ${id}`,
+  category: "food",
+  period: "monthly",
+  budgetedAmount,
+  spentAmount,
+});
+const rows = [
+  row("under", 500, 100),
+  row("track", 100, 80),
+  row("near", 200, 190),
+  { ...row("over", 90, 130), rolloverEnabled: true, rolloverAmount: 10 },
 ];
 
-const mockAnalysis = {
-  totalBudgeted: 700,
-  totalSpent: 530,
-  totalRemaining: 170,
-  percentUsed: 75.7,
-  categoriesOverBudget: 0,
-  categoriesNearLimit: 1,
-  daysRemaining: 8,
-  projectedSpending: 680,
-  projectedOverage: 0,
-};
+let budgets: unknown;
+let budgetsOk: boolean;
+let adjustOk: boolean;
 
 describe("SmartBudgetManagement", () => {
   beforeEach(() => {
-    global.fetch = jest.fn((url: string) => {
-      if (url.includes("/budgets/analyze")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ data: mockAnalysis }),
-        });
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    budgets = rows;
+    budgetsOk = true;
+    adjustOk = true;
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/adjust")) {
+        return {
+          ok: init?.method === "POST" ? adjustOk : true,
+          status: 200,
+          json: async () => ({
+            data: [
+              {
+                id: "s",
+                category: "food",
+                currentAmount: 90,
+                suggestedAmount: 130,
+                reason: "Over budget",
+              },
+            ],
+          }),
+        };
       }
-      if (url.includes("/budgets")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ data: mockBudgets }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ data: {} }),
-      });
+      return {
+        ok: budgetsOk,
+        status: budgetsOk ? 200 : 500,
+        json: async () => ({ data: budgets }),
+      };
     }) as jest.Mock;
   });
 
-  it("renders loading state initially", () => {
-    global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
+  it("adds up the person's own budget rows, rollover included", async () => {
     render(<SmartBudgetManagement />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    const overview = within(await screen.findByTestId("budget-overview"));
+    expect(overview.getByText("$900")).toBeInTheDocument();
+    expect(overview.getByText("$500")).toBeInTheDocument();
+    expect(overview.getByText("$400")).toBeInTheDocument();
+    expect(overview.getByText("1 of 4")).toBeInTheDocument();
   });
 
-  it("displays Smart Budget heading after loading", async () => {
+  it("shows an empty state for a period with no budgets", async () => {
     render(<SmartBudgetManagement />);
-    await waitFor(() => {
-      expect(screen.getByText("Smart Budget")).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText("Budget period"), {
+      target: { value: "yearly" },
     });
+    expect(screen.getByText("No yearly budgets yet")).toBeInTheDocument();
+    expect(screen.queryByTestId("budget-overview")).not.toBeInTheDocument();
   });
 
-  it("renders child components after loading", async () => {
+  it("applies suggestions through the adjust endpoint", async () => {
     render(<SmartBudgetManagement />);
-    await waitFor(() => {
-      expect(screen.getByTestId("budget-overview")).toBeInTheDocument();
-    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Apply all suggestions" }),
+    );
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith("/api/financial/budgets/adjust", {
+        method: "POST",
+      }),
+    );
   });
 
-  it("shows error state on fetch failure", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
+  it("reports a failed apply", async () => {
+    adjustOk = false;
     render(<SmartBudgetManagement />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Error Loading Budget")).toBeInTheDocument();
-    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Apply all suggestions" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "could not be applied",
+    );
   });
 
-  it("shows Try Again button on error", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
+  it("shows an error and retries", async () => {
+    budgetsOk = false;
     render(<SmartBudgetManagement />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Try Again")).toBeInTheDocument();
-    });
-  });
-
-  it("retries fetch when Try Again is clicked", async () => {
-    let callCount = 0;
-    global.fetch = jest.fn(() => {
-      callCount++;
-      if (callCount <= 2) {
-        return Promise.reject(new Error("Network error"));
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ data: mockBudgets }),
-      });
-    }) as jest.Mock;
-
-    render(<SmartBudgetManagement />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Try Again")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Try Again"));
-
-    await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledTimes(4);
-    });
-  });
-
-  it("has period select control", async () => {
-    render(<SmartBudgetManagement />);
-    await waitFor(() => {
-      expect(screen.getByText("Smart Budget")).toBeInTheDocument();
-    });
-
-    // Period selector should be present
-    const selects = document.querySelectorAll("select");
-    expect(selects.length).toBeGreaterThanOrEqual(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your budgets could not be loaded.",
+    );
+    budgetsOk = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByTestId("budget-overview")).toBeInTheDocument();
   });
 });

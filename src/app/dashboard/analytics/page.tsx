@@ -71,11 +71,11 @@ export default function UserAnalyticsPage() {
   const data = current?.data ?? null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800/80 backdrop-blur-sm shadow-sm border-b border-white/20 sticky top-0 z-50">
+      <div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+          <div className="flex flex-wrap justify-between items-center gap-4 pt-8">
             <div className="flex items-center space-x-4">
               <Link
                 href="/dashboard"
@@ -88,9 +88,10 @@ export default function UserAnalyticsPage() {
               </h1>
             </div>
             <select
+              aria-label="Time period"
               value={timeRange}
               onChange={(e) => setTimeRange(e.target.value)}
-              className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500"
+              className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 bg-white dark:bg-slate-800 text-gray-900 dark:text-white focus:ring-emerald-500"
             >
               <option value="3m">Last 3 months</option>
               <option value="6m">Last 6 months</option>
@@ -98,14 +99,19 @@ export default function UserAnalyticsPage() {
             </select>
           </div>
         </div>
-      </header>
+      </div>
 
-      <main
+      <div
+        role="region"
+        aria-label="Credit analytics results"
         aria-busy={status === "loading"}
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6"
       >
         {status === "loading" && (
-          <div className="animate-pulse grid grid-cols-2 gap-6">
+          <div
+            role="status"
+            aria-label="Loading credit analytics"
+            className="animate-pulse grid grid-cols-2 gap-6">
             {[...Array(4)].map((_, i) => (
               <div
                 key={i}
@@ -157,7 +163,7 @@ export default function UserAnalyticsPage() {
                         {item.score}
                       </span>
                       <div
-                        className="w-full bg-gradient-to-t from-blue-600 to-blue-600 rounded-t"
+                        className="w-full bg-emerald-600 rounded-t"
                         style={{
                           height: `${((item.score - 300) / 550) * 100}%`,
                         }}
@@ -254,9 +260,8 @@ export default function UserAnalyticsPage() {
                 {data.recommendations.map((rec, i) => (
                   <div
                     key={i}
-                    className="flex items-start p-4 bg-gradient-to-r from-blue-50 to-blue-50 rounded-lg"
+                    className="flex items-start p-4 bg-gray-50 dark:bg-slate-700 rounded-lg"
                   >
-                    <span className="text-blue-600 mr-3"></span>
                     <p className="text-sm text-gray-700 dark:text-slate-200">
                       {rec}
                     </p>
@@ -266,7 +271,7 @@ export default function UserAnalyticsPage() {
             </div>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

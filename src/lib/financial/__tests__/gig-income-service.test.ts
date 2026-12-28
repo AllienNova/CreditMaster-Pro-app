@@ -103,6 +103,8 @@ function deductionRow(overrides: Record<string, unknown> = {}) {
 // ---------------------------------------------------------------------------
 
 import { gigIncomeService } from "../gig-income-service";
+import { UnsupportedTaxYearError } from "@/lib/tax/federal-tax-figures";
+import { taxFigureErrorResponse } from "@/lib/tax/tax-error-response";
 
 describe("GigIncomeService", () => {
   beforeEach(() => {
@@ -516,6 +518,20 @@ describe("GigIncomeService", () => {
       expect(gigIncomeService.estimateSETax(-5000)).toBe(0);
     });
 
+    it("stops the Social Security part at the year's wage base", () => {
+      // 2026 Schedule SE, line 7: 184,500. 250,000 x .9235 = 230,875.
+      // 184,500 x .124 + 230,875 x .029 = 22,878 + 6,695.375 = 29,573.38
+      expect(gigIncomeService.estimateSETax(250000, 2026)).toBe(29573.38);
+      // 2024 wage base 168,600: 20,906.40 + 6,695.375 = 27,601.78
+      expect(gigIncomeService.estimateSETax(250000, 2024)).toBe(27601.78);
+    });
+
+    it("refuses a year it has no wage base for", () => {
+      expect(() => gigIncomeService.estimateSETax(50000, 2019)).toThrow(
+        UnsupportedTaxYearError,
+      );
+    });
+
     it("should handle small income amounts", () => {
       const tax = gigIncomeService.estimateSETax(100);
       // 100 * 0.9235 * 0.153 = 14.13
@@ -542,8 +558,37 @@ describe("GigIncomeService", () => {
       expect(gigIncomeService.estimateIncomeTax(-5000)).toBe(0);
     });
 
+    it("uses the figures for the year asked about", () => {
+      // SE tax 100,000 x .9235 x .153 = 14,129.55, half is 7,064.775.
+      // 2024: taxable 78,335.225 = 5,426 + 22% x 31,185.225 = 12,286.75
+      expect(gigIncomeService.estimateIncomeTax(100000, 2024)).toBeCloseTo(
+        12286.75,
+        2,
+      );
+      // 2026: taxable 76,835.225 = 5,800 + 22% x 26,435.225 = 11,615.75
+      expect(gigIncomeService.estimateIncomeTax(100000, 2026)).toBeCloseTo(
+        11615.75,
+        2,
+      );
+    });
+
+    it("deducts half of the capped self-employment tax", () => {
+      // 2026: taxable 250,000 - 14,786.69 - 16,100 = 219,113.31
+      // 41,024 + 32% x 17,338.31 = 46,572.26
+      expect(gigIncomeService.estimateIncomeTax(250000, 2026)).toBeCloseTo(
+        46572.26,
+        2,
+      );
+    });
+
+    it("refuses a year it has no figures for", () => {
+      expect(() => gigIncomeService.estimateIncomeTax(50000, 2019)).toThrow(
+        "Federal tax figures are not available for 2019",
+      );
+    });
+
     it("should return 0 when income is below standard deduction", () => {
-      // With standard deduction of $14,600 + SE deduction, low income = $0 tax
+      // Every supported year's standard deduction is above $10,000
       expect(gigIncomeService.estimateIncomeTax(10000)).toBe(0);
     });
 
@@ -629,6 +674,19 @@ describe("GigIncomeService", () => {
 
       const report = await gigIncomeService.generateQuarterlyReport("user-1", 2026, 1);
       expect(report.totalIncome).toBe(800); // 1000 - 200 refund
+    });
+
+    it("refuses an unsupported year before reading any records, as a 400", async () => {
+      sb().from.mockImplementation(() => chainMock({ data: [], error: null }));
+      const error: unknown = await gigIncomeService
+        .generateQuarterlyReport("user-1", 2019, 1)
+        .catch((reason: unknown) => reason);
+      expect(error).toBeInstanceOf(UnsupportedTaxYearError);
+      expect(sb().from).not.toHaveBeenCalled();
+
+      const response = taxFigureErrorResponse(error);
+      expect(response?.status).toBe(400);
+      expect((await response?.json()).message).toContain("2019");
     });
 
     it("should throw for invalid quarter", async () => {
@@ -923,9 +981,21 @@ describe("GigIncomeService", () => {
   // calculateMileageDeduction
   // =========================================================================
   describe("calculateMileageDeduction", () => {
-    it("should calculate mileage deduction at IRS rate", () => {
-      // 100 miles * $0.67/mile = $67
-      expect(gigIncomeService.calculateMileageDeduction(100)).toBe(67);
+    it.each([
+      ["2024-12-31", 67],
+      ["2025-01-01", 70],
+      ["2026-06-30", 72.5],
+      ["2026-07-01", 76],
+    ])("uses the IRS rate in force on %s", (drivenOn, expected) => {
+      expect(gigIncomeService.calculateMileageDeduction(100, drivenOn)).toBe(
+        expected,
+      );
+    });
+
+    it("refuses a day with no published rate", () => {
+      expect(() =>
+        gigIncomeService.calculateMileageDeduction(100, "2023-05-01"),
+      ).toThrow("business mileage rate");
     });
 
     it("should return 0 for zero miles", () => {
@@ -938,7 +1008,7 @@ describe("GigIncomeService", () => {
 
     it("should handle fractional miles", () => {
       // 50.5 miles * $0.67 = $33.84 (rounded)
-      const result = gigIncomeService.calculateMileageDeduction(50.5);
+      const result = gigIncomeService.calculateMileageDeduction(50.5, "2024-05-01");
       expect(result).toBeCloseTo(33.84, 1);
     });
   });

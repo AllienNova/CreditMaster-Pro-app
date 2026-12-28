@@ -34,7 +34,7 @@ export default function ReportsPage() {
             Financial Reports
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-300">
-            Generate and export comprehensive financial reports
+            Download your budgets, bills and spending
           </p>
         </div>
 

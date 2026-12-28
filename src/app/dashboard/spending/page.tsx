@@ -6,15 +6,15 @@
  * Comprehensive spending visualization backed by real, per-user data:
  * - Category breakdown donut chart      ← /api/financial/dashboard (spendingByCategory)
  * - Monthly spending trend line chart    ← /api/financial/dashboard (monthlyTrend.expenses)
- * - Summary cards (total, daily, count)  ← /api/financial/dashboard (monthlyExpenses)
- * - Month-over-month change              ← /api/financial/spending (comparisonToPreviousMonth)
+ * - Summary cards (total, daily, count)  ← /api/financial/dashboard (monthlyExpenses,
+ *   which covers the last 30 days)
+ * - Change on the 30 days before         ← /api/financial/spending (comparisonToPreviousMonth)
  * - Top merchants                        ← /api/financial/spending (topMerchants)
  * - Spending insights                    ← /api/financial/spending (insights)
  *
  * Both endpoints are authenticated (Bearer JWT) and derive the user id
- * server-side. Fields with no honest per-user source — per-category trend
- * arrows and budget-vs-actual — are rendered neutrally or empty-stated rather
- * than fabricated.
+ * server-side. Per-category trends and budget-vs-actual have no source here, so
+ * they are not shown; budgets live on /financial/budget.
  */
 
 import { useEffect, useState, useCallback } from "react";
@@ -76,13 +76,10 @@ interface SpendingCategory {
   value: number;
   color?: string;
   transactionCount: number;
-  trend: "up" | "down" | "stable";
-  changePercent: number;
 }
 
 interface Merchant {
   name: string;
-  category: string;
   amount: number;
   transactionCount: number;
 }
@@ -90,14 +87,6 @@ interface Merchant {
 interface MonthlySpending {
   month: string;
   amount: number;
-}
-
-interface SpendingInsight {
-  id: string;
-  type: "saving" | "warning" | "tip" | "achievement";
-  title: string;
-  description: string;
-  potentialSavings?: number;
 }
 
 // ============================================================================
@@ -140,18 +129,16 @@ interface ApiEnvelope<T> {
 export default function SpendingDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [timeRange, setTimeRange] = useState<
-    "week" | "month" | "quarter" | "year"
-  >("month");
-
   // Real data, populated from the authenticated financial APIs.
   const [categories, setCategories] = useState<SpendingCategory[]>([]);
   const [monthlyTrend, setMonthlyTrend] = useState<MonthlySpending[]>([]);
   const [merchants, setMerchants] = useState<Merchant[]>([]);
-  const [insights, setInsights] = useState<SpendingInsight[]>([]);
+  const [insights, setInsights] = useState<string[]>([]);
   const [totalSpending, setTotalSpending] = useState(0);
   const [dailyAverage, setDailyAverage] = useState(0);
-  const [spendingChange, setSpendingChange] = useState(0);
+  // Null when there is no earlier period to compare with.
+  const [spendingChange, setSpendingChange] = useState<number | null>(null);
+  const [analysisFailed, setAnalysisFailed] = useState(false);
   const [transactionCount, setTransactionCount] = useState(0);
 
   const router = useRouter();
@@ -187,15 +174,11 @@ export default function SpendingDashboardPage() {
       }
       const dashboard = dashboardJson.data;
 
-      // Per-category trend/changePercent has no per-user source yet, so it is
-      // rendered neutrally (stable / no percent) rather than invented.
       setCategories(
         dashboard.spendingByCategory.map((cat) => ({
           name: cat.category,
           value: cat.amount,
           transactionCount: cat.transactionCount,
-          trend: "stable" as const,
-          changePercent: 0,
         })),
       );
       setMonthlyTrend(
@@ -213,40 +196,24 @@ export default function SpendingDashboardPage() {
         ),
       );
 
-      // Spending analysis is a secondary source (merchants, insights, MoM
-      // change). A failure here leaves those sections empty — never mocked.
-      let change = 0;
-      if (spendingResult.status === "fulfilled" && spendingResult.value.ok) {
-        const spendingJson =
-          (await spendingResult.value.json()) as ApiEnvelope<SpendingApiData>;
-        if (spendingJson.success && spendingJson.data) {
-          const spending = spendingJson.data;
-          setMerchants(
-            spending.topMerchants.map((m) => ({
-              name: m.merchant,
-              category: "",
-              amount: m.amount,
-              transactionCount: m.transactionCount,
-            })),
-          );
-          setInsights(
-            spending.insights.map((text, i) => ({
-              id: String(i),
-              type: "tip" as const,
-              title: text,
-              description: "",
-            })),
-          );
-          change = spending.comparisonToPreviousMonth;
-        } else {
-          setMerchants([]);
-          setInsights([]);
-        }
-      } else {
-        setMerchants([]);
-        setInsights([]);
-      }
-      setSpendingChange(change);
+      // Merchants, insights and the comparison come from a second request. If it
+      // fails, those sections say so instead of looking empty.
+      const spendingJson =
+        spendingResult.status === "fulfilled" && spendingResult.value.ok
+          ? ((await spendingResult.value.json()) as ApiEnvelope<SpendingApiData>)
+          : null;
+      const spending = spendingJson?.success ? spendingJson.data : undefined;
+      setAnalysisFailed(!spending);
+      setMerchants(
+        (spending?.topMerchants ?? []).map((m) => ({
+          name: m.merchant,
+          amount: m.amount,
+          transactionCount: m.transactionCount,
+        })),
+      );
+      setInsights(spending?.insights ?? []);
+      // The API sends 0 both for "no change" and "nothing to compare with".
+      setSpendingChange(spending?.comparisonToPreviousMonth || null);
     } catch (e) {
       setError(
         e instanceof Error
@@ -285,21 +252,6 @@ export default function SpendingDashboardPage() {
     spending: m.amount,
   }));
 
-  const getInsightColor = (type: SpendingInsight["type"]) => {
-    switch (type) {
-      case "warning":
-        return "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20";
-      case "saving":
-        return "border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20";
-      case "achievement":
-        return "border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20";
-      case "tip":
-        return "border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20";
-      default:
-        return "border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 dark:border-slate-700 dark:bg-slate-800";
-    }
-  };
-
   const handleRefresh = useCallback(async () => {
     const supabase = createClient();
     const {
@@ -314,34 +266,30 @@ export default function SpendingDashboardPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+      <div
+        className="min-h-screen bg-gray-50 dark:bg-slate-900"
+        role="status"
+      >
+        <span className="sr-only">Loading your spending</span>
         {/* Skeleton Header */}
-        <header className="bg-white dark:bg-slate-800/80 backdrop-blur-sm shadow-sm border-b border-white/20 dark:border-slate-700/20 sticky top-0 z-50">
+        <div className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center h-16">
               <div className="flex items-center space-x-4">
                 <div className="h-5 w-16 bg-gray-200 dark:bg-slate-700 rounded animate-pulse"></div>
                 <div className="h-6 w-24 bg-gray-200 dark:bg-slate-700 rounded animate-pulse"></div>
               </div>
-              <div className="flex gap-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <div
-                    key={i}
-                    className="h-8 w-16 bg-gray-200 dark:bg-slate-700 rounded-lg animate-pulse"
-                  ></div>
-                ))}
-              </div>
             </div>
           </div>
-        </header>
+        </div>
 
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {/* Skeleton Summary Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg animate-pulse"
+                className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow animate-pulse"
               >
                 <div className="h-4 w-32 bg-gray-200 dark:bg-slate-700 rounded mb-3"></div>
                 <div className="h-8 w-24 bg-gray-200 dark:bg-slate-700 rounded mb-2"></div>
@@ -352,18 +300,18 @@ export default function SpendingDashboardPage() {
 
           {/* Skeleton Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-            <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg animate-pulse">
+            <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow animate-pulse">
               <div className="h-6 w-48 bg-gray-200 dark:bg-slate-700 rounded mb-4"></div>
               <div className="h-64 bg-gray-200 dark:bg-slate-700 rounded"></div>
             </div>
-            <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg animate-pulse">
+            <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow animate-pulse">
               <div className="h-6 w-40 bg-gray-200 dark:bg-slate-700 rounded mb-4"></div>
               <div className="h-64 bg-gray-200 dark:bg-slate-700 rounded"></div>
             </div>
           </div>
 
           {/* Skeleton Table */}
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg animate-pulse">
+          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow animate-pulse">
             <div className="h-6 w-40 bg-gray-200 dark:bg-slate-700 rounded mb-4"></div>
             <div className="space-y-3">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -375,16 +323,19 @@ export default function SpendingDashboardPage() {
               ))}
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-12 shadow-lg text-center">
+      <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div
+            className="bg-white dark:bg-slate-800 rounded-lg p-12 shadow text-center"
+            role="alert"
+          >
             <h1 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
               Unable to load spending
             </h1>
@@ -396,7 +347,7 @@ export default function SpendingDashboardPage() {
               Try Again
             </button>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -404,10 +355,10 @@ export default function SpendingDashboardPage() {
   return (
     <PullToRefresh
       onRefresh={handleRefresh}
-      className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900"
+      className="min-h-screen bg-gray-50 dark:bg-slate-900"
     >
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800/80 backdrop-blur-sm shadow-sm border-b border-white/20 dark:border-slate-700/20 sticky top-0 z-50">
+      <div className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 py-3 sm:h-16 sm:py-0">
             <div className="flex items-center space-x-4">
@@ -421,42 +372,31 @@ export default function SpendingDashboardPage() {
                 Spending
               </h1>
             </div>
-
-            {/* Time Range Selector */}
-            <div className="flex gap-1.5 sm:gap-2 w-full sm:w-auto">
-              {(["week", "month", "quarter", "year"] as const).map((range) => (
-                <button
-                  key={range}
-                  onClick={() => setTimeRange(range)}
-                  className={`flex-1 sm:flex-initial px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors ${timeRange === range ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-slate-700 dark:text-slate-300"}`}
-                >
-                  {range.charAt(0).toUpperCase() + range.slice(1)}
-                </button>
-              ))}
-            </div>
           </div>
         </div>
-      </header>
+      </div>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Summary Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
+          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow">
             <p className="text-sm text-gray-500 dark:text-slate-400 mb-1">
-              Total Spent This Month
+              Spent in the Last 30 Days
             </p>
             <p className="text-3xl font-bold text-gray-900 dark:text-white">
               {formatCurrency(totalSpending)}
             </p>
-            <p
-              className={`text-sm mt-1 ${spendingChange < 0 ? "text-green-600" : "text-red-600"}`}
-            >
-              {spendingChange > 0 ? "↑" : "↓"}{" "}
-              {Math.abs(spendingChange).toFixed(1)}% from last month
-            </p>
+            {spendingChange !== null && (
+              <p
+                className={`text-sm mt-1 ${spendingChange < 0 ? "text-green-600" : "text-red-600"}`}
+              >
+                {spendingChange > 0 ? "↑" : "↓"}{" "}
+                {Math.abs(spendingChange).toFixed(1)}% vs the 30 days before
+              </p>
+            )}
           </div>
 
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
+          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow">
             <p className="text-sm text-gray-500 dark:text-slate-400 mb-1">
               Daily Average
             </p>
@@ -464,11 +404,11 @@ export default function SpendingDashboardPage() {
               {formatCurrency(dailyAverage)}
             </p>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-              Based on this month
+              Over the last 30 days
             </p>
           </div>
 
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
+          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow">
             <p className="text-sm text-gray-500 dark:text-slate-400 mb-1">
               Transactions
             </p>
@@ -483,7 +423,7 @@ export default function SpendingDashboardPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
           {/* Spending by Category - Donut Chart */}
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
+          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
               Spending by Category
             </h2>
@@ -508,7 +448,7 @@ export default function SpendingDashboardPage() {
           </div>
 
           {/* Monthly Trend */}
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
+          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
               Monthly Trend
             </h2>
@@ -533,26 +473,17 @@ export default function SpendingDashboardPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-          {/* Budget vs Actual — no honest per-user source wired yet */}
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Budget vs Actual
-            </h2>
-            <div className="py-8 text-center text-gray-500 dark:text-slate-400">
-              Budget comparison isn&apos;t available yet. Set up category budgets
-              to track budget vs actual spending.
-            </div>
-          </div>
-
+        <div className="mb-8">
           {/* Top Merchants */}
-          <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
+          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
               Top Merchants
             </h2>
             {merchants.length === 0 ? (
               <div className="py-8 text-center text-gray-500 dark:text-slate-400">
-                No merchant activity yet.
+                {analysisFailed
+                  ? "We could not load your top merchants. Refresh to try again."
+                  : "No merchant activity yet."}
               </div>
             ) : (
               <div className="space-y-3">
@@ -585,51 +516,41 @@ export default function SpendingDashboardPage() {
         </div>
 
         {/* Spending Insights */}
-        <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-6 shadow-lg">
+        <div className="bg-white dark:bg-slate-800 rounded-lg p-6 shadow">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Spending Insights
           </h2>
           {insights.length === 0 ? (
             <div className="py-8 text-center text-gray-500 dark:text-slate-400">
-              No insights yet. Insights appear as we analyze your spending.
+              {analysisFailed
+                ? "We could not load your insights. Refresh to try again."
+                : "No insights yet. They appear once you have spending to review."}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {insights.map((insight) => (
-                <div
-                  key={insight.id}
-                  className={`p-4 rounded-lg border ${getInsightColor(insight.type)}`}
+                <p
+                  key={insight}
+                  className="p-4 rounded-lg border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-white"
                 >
-                  <div className="flex items-start gap-3">
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-gray-900 dark:text-white">
-                        {insight.title}
-                      </h3>
-                      {insight.description && (
-                        <p className="text-sm text-gray-600 dark:text-slate-400 mt-1">
-                          {insight.description}
-                        </p>
-                      )}
-                      {insight.potentialSavings && (
-                        <p className="text-sm font-medium text-green-600 dark:text-green-400 mt-2">
-                          Potential savings:{" "}
-                          {formatCurrency(insight.potentialSavings)}/month
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                  {insight}
+                </p>
               ))}
             </div>
           )}
         </div>
 
         {/* Category Breakdown Table */}
-        <div className="bg-white dark:bg-slate-800/80 backdrop-blur-sm rounded-lg p-4 sm:p-6 shadow-lg mt-8">
+        <div className="bg-white dark:bg-slate-800 rounded-lg p-4 sm:p-6 shadow mt-8">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Category Breakdown
           </h2>
-          <div className="overflow-x-auto -mx-4 sm:mx-0">
+          <div
+            className="overflow-x-auto -mx-4 sm:mx-0"
+            role="region"
+            aria-label="Category breakdown"
+            tabIndex={0}
+          >
             <table className="w-full min-w-[500px]">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-slate-700">
@@ -645,16 +566,13 @@ export default function SpendingDashboardPage() {
                   <th className="text-right py-3 px-4 text-xs sm:text-sm font-medium text-gray-500 dark:text-slate-400 hidden md:table-cell">
                     Transactions
                   </th>
-                  <th className="text-right py-3 px-4 text-xs sm:text-sm font-medium text-gray-500 dark:text-slate-400">
-                    Trend
-                  </th>
                 </tr>
               </thead>
               <tbody>
                 {categories.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={4}
                       className="py-8 text-center text-gray-500 dark:text-slate-400 text-sm"
                     >
                       No spending data yet.
@@ -691,25 +609,6 @@ export default function SpendingDashboardPage() {
                       <td className="text-right py-3 px-4 text-gray-600 dark:text-slate-400 text-sm hidden md:table-cell">
                         {category.transactionCount}
                       </td>
-                      <td className="text-right py-3 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 text-sm whitespace-nowrap ${
-                            category.trend === "up"
-                              ? "text-red-600"
-                              : category.trend === "down"
-                                ? "text-green-600"
-                                : "text-gray-500 dark:text-slate-400"
-                          }`}
-                        >
-                          {category.trend === "up"
-                            ? "↑"
-                            : category.trend === "down"
-                              ? "↓"
-                              : "→"}
-                          {category.changePercent !== 0 &&
-                            `${Math.abs(category.changePercent)}%`}
-                        </span>
-                      </td>
                     </tr>
                   ))
                 )}
@@ -717,7 +616,7 @@ export default function SpendingDashboardPage() {
             </table>
           </div>
         </div>
-      </main>
+      </div>
     </PullToRefresh>
   );
 }

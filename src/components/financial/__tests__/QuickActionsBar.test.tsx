@@ -59,7 +59,7 @@ describe("QuickActionsBar", () => {
     ).toHaveAttribute("href", "/financial/goals");
     expect(
       screen.getByText("Health Score").closest("a"),
-    ).toHaveAttribute("href", "/financial-hub");
+    ).toHaveAttribute("href", "/dashboard/vitality");
   });
 
   it("renders additional action links (Transactions, Reports, Settings)", () => {
@@ -85,10 +85,10 @@ describe("QuickActionsBar", () => {
   it("renders descriptions for each quick action", () => {
     render(<QuickActionsBar />);
     expect(
-      screen.getByText("AI-powered budget recommendations"),
+      screen.getByText("Plan spending by category"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Track and achieve your goals"),
+      screen.getByText("Track your goals"),
     ).toBeInTheDocument();
   });
 

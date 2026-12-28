@@ -321,6 +321,19 @@ describe("FinancialContextEngine Integration Tests", () => {
     setupStandardMocks();
   });
 
+  it("counts cards and loans as debt, at rates it does not know", async () => {
+    const owed = (accountType: string, currentBalance: number) =>
+      createMockPlaidAccount({ accountId: accountType, accountType, currentBalance });
+    (plaidService.getAccounts as jest.Mock).mockResolvedValue([
+      owed("credit", 1000),
+      owed("loan", 5000),
+    ]);
+    const { debts } = await financialContextEngine.getFinancialContext("debt-user");
+    expect(debts.totalDebt).toBe(6000);
+    expect(debts.debts.map((d) => d.interestRate)).toEqual([null, null]);
+    expect(debts.averageInterestRate).toBeNull();
+  });
+
   describe("getFinancialContext", () => {
     it("should return complete financial context for a user", async () => {
       const context =

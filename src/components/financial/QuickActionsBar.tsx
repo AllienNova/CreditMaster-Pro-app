@@ -14,7 +14,6 @@ interface QuickAction {
   href: string;
   icon: string;
   description: string;
-  color: string;
 }
 
 const quickActions: QuickAction[] = [
@@ -22,68 +21,55 @@ const quickActions: QuickAction[] = [
     label: "Smart Budget",
     href: "/financial/smart-budget",
     icon: "calculator",
-    description: "AI-powered budget recommendations",
-    color: "from-blue-500 to-blue-600",
+    description: "Plan spending by category",
   },
   {
     label: "Financial Goals",
     href: "/financial/goals",
     icon: "target",
-    description: "Track and achieve your goals",
-    color: "from-green-500 to-emerald-600",
+    description: "Track your goals",
   },
   {
     label: "Spending Analysis",
     href: "/financial/spending",
     icon: "chart-bar",
     description: "Analyze spending patterns",
-    color: "from-blue-500 to-emerald-600",
   },
   {
     label: "Bills & Negotiation",
     href: "/financial/bills",
     icon: "document-text",
     description: "Manage and negotiate bills",
-    color: "from-orange-500 to-red-600",
   },
   {
     label: "Savings Optimizer",
     href: "/financial/savings",
     icon: "banknotes",
-    description: "Find savings opportunities",
-    color: "from-teal-500 to-blue-600",
+    description: "See your cash and savings",
   },
   {
     label: "Health Score",
-    href: "/financial-hub",
+    href: "/dashboard/vitality",
     icon: "trending-up",
     description: "View financial health details",
-    color: "from-red-500 to-emerald-600",
   },
 ];
 
 export default function QuickActionsBar() {
   return (
     <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6">
-      <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
         Quick Actions
-      </h3>
+      </h2>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {quickActions.map((action) => (
           <Link
             key={action.href}
             href={action.href}
-            className="group relative overflow-hidden rounded-lg p-4 bg-gradient-to-br hover:shadow-md transition-all duration-200 hover:scale-105"
-            style={{
-              backgroundImage: `linear-gradient(to bottom right, var(--tw-gradient-stops))`,
-            }}
+            className="rounded-lg p-4 border border-gray-200 dark:border-slate-700 hover:border-emerald-600 transition-colors"
           >
-            <div
-              className={`absolute inset-0 bg-gradient-to-br ${action.color} opacity-10 group-hover:opacity-20 transition-opacity`}
-            ></div>
-
-            <div className="relative z-10 text-center">
+            <div className="text-center">
               <Icon name={action.icon} className="w-8 h-8 mx-auto mb-2" />
               <div className="text-sm font-semibold text-gray-900 dark:text-white mb-1">
                 {action.label}

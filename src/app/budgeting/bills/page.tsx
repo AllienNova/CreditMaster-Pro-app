@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   CheckCircle,
   DollarSign,
-  Bell,
   CreditCard,
   Zap,
   Home,
@@ -21,6 +20,9 @@ import {
   Shield,
   X,
 } from "lucide-react";
+import Link from "next/link";
+import { AddBillForm } from "./AddBillForm";
+import { toCalendarDate } from "@/components/financial/calendarDate";
 import { createClient } from "@/lib/supabase/client";
 import type { Bill as ApiBill } from "@/lib/financial/types/bill.types";
 
@@ -33,7 +35,7 @@ interface Bill {
   dueDay: number;
   nextDueDate: Date;
   autopayEnabled: boolean;
-  status: "pending" | "paid" | "overdue";
+  status: "pending" | "overdue";
   icon: React.ReactNode;
 }
 
@@ -60,8 +62,8 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
  * `src/lib/financial/types/bill.types.ts`:
  * - `name`/`payee` ← `merchantName` (the API models a single merchant, not a
  *   separate biller name and payee).
- * - `nextDueDate` ← `new Date(api.nextDueDate)` (dates arrive as ISO strings
- *   over JSON); `dueDay` ← that date's day-of-month.
+ * - `nextDueDate` ← the calendar day of `api.nextDueDate` (an ISO string over
+ *   JSON); `dueDay` ← that date's day-of-month.
  * - `autopayEnabled` ← `isAutoPay`.
  * - `icon` ← `CATEGORY_ICONS[category]`, with a generic money icon fallback
  *   for API categories that have no dedicated icon (rent, mortgage,
@@ -72,7 +74,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
  *   with `activeOnly=true`, so only lifecycle-active bills reach this map.
  */
 function mapApiBillToBill(api: ApiBill): Bill {
-  const nextDueDate = new Date(api.nextDueDate);
+  const nextDueDate = toCalendarDate(String(api.nextDueDate));
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const status: Bill["status"] =
@@ -231,7 +233,7 @@ export default function BillCalendarPage() {
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-slate-400">
+          <p role="status" className="text-gray-600 dark:text-slate-400">
             Loading your bills...
           </p>
         </div>
@@ -246,13 +248,15 @@ export default function BillCalendarPage() {
           <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-full w-fit mx-auto mb-4">
             <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400" />
           </div>
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
             Couldn&apos;t load your bills
-          </h2>
-          <p className="text-gray-600 dark:text-slate-400 mb-6">{error}</p>
+          </h1>
+          <p role="alert" className="text-gray-600 dark:text-slate-400 mb-6">
+            {error}
+          </p>
           <button
             onClick={loadBills}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors"
+            className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
           >
             Retry
           </button>
@@ -272,7 +276,7 @@ export default function BillCalendarPage() {
   };
 
   const upcomingBills = bills
-    .filter((b) => b.status !== "paid")
+    .filter((b) => b.status === "pending")
     .sort((a, b) => a.nextDueDate.getTime() - b.nextDueDate.getTime())
     .slice(0, 5);
 
@@ -301,20 +305,22 @@ export default function BillCalendarPage() {
             <div className="flex bg-gray-100 dark:bg-slate-800 rounded-lg p-1">
               <button
                 onClick={() => setView("calendar")}
-                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${view === "calendar" ? "bg-white dark:bg-slate-700 text-gray-900 shadow-sm" : "text-gray-600 dark:text-slate-400"}`}
+                aria-pressed={view === "calendar"}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${view === "calendar" ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm" : "text-gray-600 dark:text-slate-400"}`}
               >
                 Calendar
               </button>
               <button
                 onClick={() => setView("list")}
-                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${view === "list" ? "bg-white dark:bg-slate-700 text-gray-900 shadow-sm" : "text-gray-600 dark:text-slate-400"}`}
+                aria-pressed={view === "list"}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${view === "list" ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm" : "text-gray-600 dark:text-slate-400"}`}
               >
                 List
               </button>
             </div>
             <button
               onClick={() => setShowAddBillModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors"
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
             >
               <Plus className="w-4 h-4" />
               Add Bill
@@ -407,16 +413,15 @@ export default function BillCalendarPage() {
                 <div className="p-3 bg-green-100 dark:bg-green-900/30 rounded-full w-fit mx-auto mb-4">
                   <Calendar className="w-6 h-6 text-green-600 dark:text-green-400" />
                 </div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
                   No bills yet
-                </h3>
+                </h2>
                 <p className="text-gray-600 dark:text-slate-400 mb-6">
-                  Add your recurring bills to track due dates and never miss a
-                  payment.
+                  Add your recurring bills to see their due dates here.
                 </p>
                 <button
                   onClick={() => setShowAddBillModal(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   Add Bill
@@ -488,7 +493,7 @@ export default function BillCalendarPage() {
                           {day.bills.slice(0, 2).map((bill) => (
                             <div
                               key={bill.id}
-                              className={`text-xs px-1 py-0.5 rounded truncate ${bill.status === "overdue" ? "bg-red-100 text-red-700" : bill.status === "paid" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300"}`}
+                              className={`text-xs px-1 py-0.5 rounded truncate ${bill.status === "overdue" ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300"}`}
                             >
                               {bill.name}
                             </div>
@@ -527,7 +532,7 @@ export default function BillCalendarPage() {
                             {bill.name}
                           </h3>
                           <p className="text-sm text-gray-500 dark:text-slate-400">
-                            {bill.payee} • Due{" "}
+                            Due{" "}
                             {bill.nextDueDate.toLocaleDateString()}
                           </p>
                         </div>
@@ -563,9 +568,9 @@ export default function BillCalendarPage() {
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <AlertTriangle className="w-5 h-5 text-red-600" />
-                  <h3 className="font-semibold text-red-800 dark:text-red-200">
+                  <h2 className="font-semibold text-red-800 dark:text-red-200">
                     Overdue Bills
-                  </h3>
+                  </h2>
                 </div>
                 <div className="space-y-2">
                   {overdueBills.map((bill) => (
@@ -582,9 +587,16 @@ export default function BillCalendarPage() {
                     </div>
                   ))}
                 </div>
-                <button className="w-full mt-3 py-2 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-colors">
-                  Pay Now
-                </button>
+                <p className="mt-3 text-sm text-red-700 dark:text-red-300">
+                  These due dates have passed. Pay each biller directly. If you
+                  already paid, update the due date.
+                </p>
+                <Link
+                  href="/financial/bills"
+                  className="mt-2 inline-block text-sm font-medium text-red-800 underline dark:text-red-200"
+                >
+                  Manage bills
+                </Link>
               </div>
             )}
 
@@ -592,11 +604,16 @@ export default function BillCalendarPage() {
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-4">
               <div className="flex items-center gap-2 mb-4">
                 <Clock className="w-5 h-5 text-gray-500 dark:text-slate-400" />
-                <h3 className="font-semibold text-gray-900 dark:text-white">
+                <h2 className="font-semibold text-gray-900 dark:text-white">
                   Upcoming Bills
-                </h3>
+                </h2>
               </div>
               <div className="space-y-3">
+                {upcomingBills.length === 0 && (
+                  <p className="text-sm text-gray-500 dark:text-slate-400">
+                    Nothing coming up.
+                  </p>
+                )}
                 {upcomingBills.map((bill) => {
                   const daysUntil = Math.ceil(
                     (bill.nextDueDate.getTime() - Date.now()) /
@@ -618,7 +635,7 @@ export default function BillCalendarPage() {
                           <p className="text-xs text-gray-500 dark:text-slate-400">
                             {daysUntil <= 0
                               ? "Due today"
-                              : `Due in ${daysUntil} days`}
+                              : `Due in ${daysUntil} ${daysUntil === 1 ? "day" : "days"}`}
                           </p>
                         </div>
                       </div>
@@ -632,17 +649,19 @@ export default function BillCalendarPage() {
             </div>
 
             {/* Reminders */}
-            <div className="bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl p-4 text-white">
-              <div className="flex items-center gap-2 mb-3">
-                <Bell className="w-5 h-5" />
-                <h3 className="font-semibold">Bill Reminders</h3>
-              </div>
-              <p className="text-sm text-green-100 mb-4">
-                Get notified before bills are due so you never miss a payment.
+            <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-4">
+              <h2 className="font-semibold text-gray-900 dark:text-white mb-2">
+                Bill reminders
+              </h2>
+              <p className="text-sm text-gray-600 dark:text-slate-400 mb-3">
+                Choose which reminders you receive in your settings.
               </p>
-              <button className="w-full py-2 bg-white/20 hover:bg-white/30 dark:bg-slate-800/30 rounded-lg font-medium transition-colors">
-                Manage Reminders
-              </button>
+              <Link
+                href="/financial/settings"
+                className="text-sm font-medium text-emerald-700 underline dark:text-emerald-400"
+              >
+                Manage reminders
+              </Link>
             </div>
           </div>
         </div>
@@ -662,11 +681,17 @@ export default function BillCalendarPage() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-md w-full p-6"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="add-bill-title"
+              className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+                <h2
+                  id="add-bill-title"
+                  className="text-xl font-semibold text-gray-900 dark:text-white"
+                >
                   Add New Bill
                 </h2>
                 <button
@@ -678,106 +703,13 @@ export default function BillCalendarPage() {
                 </button>
               </div>
 
-              <form className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                    Bill Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Electric Bill"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                    Payee
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Power Company"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Amount
-                    </label>
-                    <input
-                      type="number"
-                      placeholder="0.00"
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Due Day
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="31"
-                      placeholder="15"
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="category-select"
-                    className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1"
-                  >
-                    Category
-                  </label>
-                  <select
-                    id="category-select"
-                    title="Select bill category"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
-                  >
-                    <option value="housing">Housing</option>
-                    <option value="utilities">Utilities</option>
-                    <option value="internet">Internet</option>
-                    <option value="phone">Phone</option>
-                    <option value="insurance">Insurance</option>
-                    <option value="credit_card">Credit Card</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="autopay"
-                    className="w-4 h-4 rounded border-gray-300 dark:border-slate-600 text-green-600 focus:ring-green-500"
-                  />
-                  <label
-                    htmlFor="autopay"
-                    className="text-sm text-gray-700 dark:text-slate-300"
-                  >
-                    Autopay enabled
-                  </label>
-                </div>
-
-                <div className="flex gap-3 pt-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowAddBillModal(false)}
-                    className="flex-1 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors"
-                  >
-                    Add Bill
-                  </button>
-                </div>
-              </form>
+              <AddBillForm
+                onCancel={() => setShowAddBillModal(false)}
+                onAdded={() => {
+                  setShowAddBillModal(false);
+                  void loadBills();
+                }}
+              />
             </motion.div>
           </motion.div>
         )}

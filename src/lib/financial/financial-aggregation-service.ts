@@ -641,7 +641,12 @@ export class FinancialAggregationService {
           date: a.detectedAt,
         })),
       };
-    } catch {
+    } catch (error) {
+      logger.error(
+        "Spending could not be read for the financial summary",
+        error instanceof Error ? error : new Error(String(error)),
+        { userId },
+      );
       return this.getEmptySpendingData();
     }
   }
@@ -1150,17 +1155,13 @@ export class FinancialAggregationService {
 
   /**
    * `health_score_history` — NOT `financial_health_scores` — has never
-   * existed on the live schema (verified 2026-08-01). The real table is
-   * already actively written by health-score-calculator.ts/-v2.ts's
-   * saveScore() on every health-score calculation, so unlike this
-   * aggregator's other empty trend tables (net_worth_history,
-   * savings_history — no producer exists for either), this rename
-   * restores genuinely growing history, not just an honest-empty result.
+   * existed on the live schema (verified 2026-08-01). The real table
+   * has had no writer since the old calculator that filled it was retired
+   * (it scored missing data), so this is past history only. Current history
+   * is in vitality_score_history.
    * Column mapping: `date`->`calculated_at`, `score`->`overall_score`;
    * `grade` has no column anywhere on this table and must be derived —
-   * same 90/80/70/60 letter thresholds as HealthScoreCalculator.getGrade()
-   * (health-score-calculator.ts:374), duplicated here since that method is
-   * private to its class.
+   * same 90/80/70/60 letter thresholds as health-score-calculator.ts.
    */
   private async fetchHealthScoreHistory(
     userId: string,
@@ -1780,11 +1781,13 @@ export class FinancialAggregationService {
     );
 
     // Calculate average interest rate
+    const knownRates = debtItems.flatMap((d) =>
+      d.interestRate === null ? [] : [d.interestRate],
+    );
     const averageInterestRate =
-      debtItems.length > 0
-        ? debtItems.reduce((sum, d) => sum + d.interestRate, 0) /
-          debtItems.length
-        : 0;
+      knownRates.length > 0
+        ? knownRates.reduce((sum, rate) => sum + rate, 0) / knownRates.length
+        : null;
 
     return {
       totalDebt,

@@ -2,20 +2,18 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowPathIcon,
-  PlusIcon,
   ExclamationTriangleIcon,
-  CheckCircleIcon,
-  XCircleIcon,
-  ChevronRightIcon,
   CreditCardIcon,
   ClockIcon,
-  SparklesIcon,
   MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { LoadError } from "@/components/financial/LoadStates";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
+import { toCalendarDate } from "@/components/financial/calendarDate";
 
 // ============================================================================
 // Types
@@ -29,7 +27,7 @@ interface Subscription {
   frequency: "weekly" | "monthly" | "quarterly" | "yearly";
   category: string;
   status: "active" | "paused" | "pending_cancellation" | "cancelled";
-  nextBillingDate: Date;
+  nextBillingDate: Date | null;
   logoUrl?: string;
   annualCost: number;
 }
@@ -42,20 +40,13 @@ interface SubscriptionStats {
   cancelledCount: number;
 }
 
+/** The same row as it arrives over JSON: dates are ISO strings. */
+type SubscriptionRow = Omit<Subscription, "nextBillingDate"> & {
+  nextBillingDate: string | null;
+};
+
 type FilterStatus = "all" | "active" | "pending_cancellation" | "cancelled";
 type SortBy = "name" | "amount" | "nextBillingDate" | "category";
-
-// ============================================================================
-// Mock Data
-// ============================================================================
-
-/*
- * `mockSubscriptions` (eight invented subscriptions) and `mockStats`
- * (totals, counts and $563.15 of "potential annual savings") lived here.
- * Both are gone: the list comes from GET /api/financial/subscriptions and the
- * stats are computed from those same rows. See loadData below.
- */
-
 
 // ============================================================================
 // Helper Functions
@@ -79,6 +70,34 @@ function getDaysUntil(date: Date): number {
   const now = new Date();
   const diff = date.getTime() - now.getTime();
   return Math.ceil(diff / (1000 * 60 * 60 * 24));
+}
+
+function toSubscription(row: SubscriptionRow): Subscription {
+  const next = row.nextBillingDate ? toCalendarDate(row.nextBillingDate) : null;
+  return {
+    ...row,
+    nextBillingDate: next && !Number.isNaN(next.getTime()) ? next : null,
+  };
+}
+
+function monthlyCostOf({
+  amount,
+  frequency,
+}: Pick<Subscription, "amount" | "frequency">): number {
+  switch (frequency) {
+    case "weekly":
+      return amount * (52 / 12);
+    case "quarterly":
+      return amount / 3;
+    case "yearly":
+      return amount / 12;
+    default:
+      return amount;
+  }
+}
+
+function nextBillingTime(sub: Subscription): number {
+  return sub.nextBillingDate?.getTime() ?? Number.POSITIVE_INFINITY;
 }
 
 function getFrequencyLabel(frequency: string): string {
@@ -191,15 +210,12 @@ function StatCard({
 
 function SubscriptionCard({
   subscription,
-  onCancel,
-  onViewDetails,
 }: {
   subscription: Subscription;
-  onCancel: () => void;
-  onViewDetails: () => void;
 }) {
-  const daysUntil = getDaysUntil(subscription.nextBillingDate);
-  const isUpcoming = daysUntil > 0 && daysUntil <= 7;
+  const { nextBillingDate } = subscription;
+  const daysUntil = nextBillingDate ? getDaysUntil(nextBillingDate) : null;
+  const isUpcoming = daysUntil !== null && daysUntil > 0 && daysUntil <= 7;
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 p-4 hover:shadow-md transition-shadow">
@@ -215,9 +231,9 @@ function SubscriptionCard({
         {/* Details */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
-            <h3 className="font-semibold text-gray-900 dark:text-white truncate">
+            <h2 className="font-semibold text-gray-900 dark:text-white truncate">
               {subscription.name}
-            </h3>
+            </h2>
             {getStatusBadge(subscription.status)}
           </div>
 
@@ -233,14 +249,14 @@ function SubscriptionCard({
               </span>
             </span>
 
-            {subscription.status === "active" && (
+            {subscription.status === "active" && nextBillingDate && (
               <span
                 className={`flex items-center gap-1 ${isUpcoming ? "text-amber-600" : "text-gray-500 dark:text-slate-400"}`}
               >
                 <ClockIcon className="w-4 h-4" />
                 {isUpcoming
-                  ? `${daysUntil}d`
-                  : formatDate(subscription.nextBillingDate)}
+                  ? `Next charge in ${daysUntil} ${daysUntil === 1 ? "day" : "days"}`
+                  : `Next charge ${formatDate(nextBillingDate)}`}
               </span>
             )}
           </div>
@@ -249,44 +265,39 @@ function SubscriptionCard({
         {/* Actions */}
         <div className="flex items-center gap-2">
           {subscription.status === "active" && (
-            <button
-              onClick={onCancel}
+            <Link
+              href="/subscriptions"
+              aria-label={`Cancel ${subscription.name}`}
               className="px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
             >
               Cancel
-            </button>
+            </Link>
           )}
-          <button
-            onClick={onViewDetails}
-            className="p-2 text-gray-400 hover:text-gray-600 dark:text-slate-300 dark:hover:text-gray-300 transition-colors"
-          >
-            <ChevronRightIcon className="w-5 h-5" />
-          </button>
         </div>
       </div>
     </div>
   );
 }
 
-function SubscriptionsEmptyState() {
+function SubscriptionsEmptyState({ isFiltered }: { isFiltered: boolean }) {
+  const router = useRouter();
+
+  if (isFiltered) {
+    return (
+      <p className="py-12 text-center text-gray-600 dark:text-slate-400">
+        No subscriptions match your search or filter.
+      </p>
+    );
+  }
+
   return (
     <EmptyState
       type="no-subscriptions"
       title="No subscriptions found"
-      description="Connect your bank account to automatically detect subscriptions, or add them manually."
+      description="Recurring charges found in your transactions can be reviewed on the subscription tracker."
       primaryAction={{
-        label: "Add Subscription",
-        onClick: () => {
-          /* Add subscription action */
-        },
-        icon: <PlusIcon className="w-5 h-5" />,
-      }}
-      secondaryAction={{
-        label: "Detect from Bank",
-        onClick: () => {
-          /* Detect from bank action */
-        },
-        icon: <SparklesIcon className="w-5 h-5" />,
+        label: "Find recurring charges",
+        onClick: () => router.push("/budgeting/subscriptions"),
       }}
     />
   );
@@ -310,9 +321,6 @@ export default function SubscriptionsPage() {
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("all");
   const [sortBy, setSortBy] = useState<SortBy>("nextBillingDate");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSubscription, setSelectedSubscription] =
-    useState<Subscription | null>(null);
-  const [showCancelModal, setShowCancelModal] = useState(false);
 
   /*
    * WHAT THIS REPLACED. `mockSubscriptions` and `mockStats` seeded the page,
@@ -336,25 +344,15 @@ export default function SubscriptionsPage() {
       const res = await fetch("/api/financial/subscriptions");
       if (!res.ok) throw new Error(String(res.status));
       const json = await res.json();
-      const rows: Subscription[] = Array.isArray(json.subscriptions)
-        ? json.subscriptions
-        : [];
+      const rows = (
+        Array.isArray(json.subscriptions)
+          ? (json.subscriptions as SubscriptionRow[])
+          : []
+      ).map(toSubscription);
       setSubscriptions(rows);
 
-      const monthlyOf = (sub: Subscription) => {
-        switch (sub.frequency) {
-          case "weekly":
-            return sub.amount * (52 / 12);
-          case "quarterly":
-            return sub.amount / 3;
-          case "yearly":
-            return sub.amount / 12;
-          default:
-            return sub.amount;
-        }
-      };
       const active = rows.filter((r) => r.status === "active");
-      const monthly = active.reduce((sum, r) => sum + monthlyOf(r), 0);
+      const monthly = active.reduce((sum, r) => sum + monthlyCostOf(r), 0);
       setStats({
         totalMonthlySpend: monthly,
         totalAnnualSpend: monthly * 12,
@@ -393,27 +391,13 @@ export default function SubscriptionsPage() {
         case "amount":
           return b.amount - a.amount;
         case "nextBillingDate":
-          return (
-            new Date(a.nextBillingDate).getTime() -
-            new Date(b.nextBillingDate).getTime()
-          );
+          return nextBillingTime(a) < nextBillingTime(b) ? -1 : 1;
         case "category":
           return a.category.localeCompare(b.category);
         default:
           return 0;
       }
     });
-
-  const handleCancel = (subscription: Subscription) => {
-    setSelectedSubscription(subscription);
-    setShowCancelModal(true);
-  };
-
-  const handleViewDetails = (_subscription: Subscription) => {
-    // Navigate to subscription detail page
-    // SubscriptionsPage: View subscription details
-    void _subscription;
-  };
 
   const handleRefresh = useCallback(async () => {
     await loadData();
@@ -423,7 +407,11 @@ export default function SubscriptionsPage() {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-6">
         <div className="max-w-6xl mx-auto">
-          <div className="animate-pulse space-y-6">
+          <div
+            role="status"
+            aria-label="Loading your subscriptions"
+            className="animate-pulse space-y-6"
+          >
             <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-48"></div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               {[1, 2, 3, 4].map((i) => (
@@ -447,6 +435,22 @@ export default function SubscriptionsPage() {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-6">
+        <div className="max-w-6xl mx-auto space-y-6">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+            Subscriptions
+          </h1>
+          <LoadError
+            message="We could not load your subscriptions."
+            onRetry={() => void loadData()}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <PullToRefresh
       onRefresh={handleRefresh}
@@ -460,7 +464,7 @@ export default function SubscriptionsPage() {
               Subscriptions
             </h1>
             <p className="text-gray-500 dark:text-slate-400">
-              Manage your recurring payments and save money
+              Recurring payments you are tracking
             </p>
           </div>
           <div className="flex gap-3">
@@ -468,18 +472,15 @@ export default function SubscriptionsPage() {
               onClick={() => loadData()}
               className="p-2 text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-gray-200 transition-colors"
               title="Refresh"
+              aria-label="Refresh subscriptions"
             >
               <ArrowPathIcon className="w-5 h-5" />
-            </button>
-            <button className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-colors flex items-center gap-2">
-              <PlusIcon className="w-5 h-5" />
-              Add Subscription
             </button>
           </div>
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
           <StatCard
             title="Monthly Spend"
             value={formatCurrency(stats.totalMonthlySpend)}
@@ -518,6 +519,7 @@ export default function SubscriptionsPage() {
             <MagnifyingGlassIcon className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
             <input
               type="text"
+              aria-label="Search subscriptions"
               placeholder="Search subscriptions..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -539,6 +541,7 @@ export default function SubscriptionsPage() {
                 <button
                   key={status}
                   onClick={() => setFilterStatus(status)}
+                  aria-pressed={filterStatus === status}
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     filterStatus === status
                       ? "bg-emerald-600 text-white"
@@ -556,6 +559,7 @@ export default function SubscriptionsPage() {
 
             {/* Sort */}
             <select
+              aria-label="Sort by"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortBy)}
               className="px-3 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-sm flex-shrink-0"
@@ -570,21 +574,20 @@ export default function SubscriptionsPage() {
 
         {/* Subscription List */}
         {filteredSubscriptions.length === 0 ? (
-          <SubscriptionsEmptyState />
+          <SubscriptionsEmptyState isFiltered={subscriptions.length > 0} />
         ) : (
           <div className="space-y-3">
             {filteredSubscriptions.map((subscription) => (
               <SubscriptionCard
                 key={subscription.id}
                 subscription={subscription}
-                onCancel={() => handleCancel(subscription)}
-                onViewDetails={() => handleViewDetails(subscription)}
               />
             ))}
           </div>
         )}
 
         {/* Category Breakdown */}
+        {stats.activeCount > 0 && (
         <div className="mt-8 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 p-6">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Spending by Category
@@ -600,13 +603,14 @@ export default function SubscriptionsPage() {
               const categorySubs = subscriptions.filter(
                 (s) => s.category === category && s.status === "active",
               );
-              const categoryTotal = categorySubs.reduce((sum, s) => {
-                const monthly =
-                  s.frequency === "yearly" ? s.amount / 12 : s.amount;
-                return sum + monthly;
-              }, 0);
+              const categoryTotal = categorySubs.reduce(
+                (sum, s) => sum + monthlyCostOf(s),
+                0,
+              );
               const percentage =
-                (categoryTotal / stats.totalMonthlySpend) * 100;
+                stats.totalMonthlySpend > 0
+                  ? (categoryTotal / stats.totalMonthlySpend) * 100
+                  : 0;
 
               return (
                 <div key={category}>
@@ -632,39 +636,8 @@ export default function SubscriptionsPage() {
             })}
           </div>
         </div>
+        )}
       </div>
-
-      {/* Cancel Modal would go here */}
-      {showCancelModal && selectedSubscription && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-slate-800 rounded-xl max-w-lg w-full p-6">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
-              Cancel {selectedSubscription.name}?
-            </h2>
-            <p className="text-gray-500 dark:text-slate-400 mb-6">
-              We'll guide you through the cancellation process and provide
-              helpful tips.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => setShowCancelModal(false)}
-                className="px-4 py-2 text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-              >
-                Keep Subscription
-              </button>
-              <button
-                onClick={() => {
-                  // Navigate to cancellation flow
-                  setShowCancelModal(false);
-                }}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
-              >
-                Start Cancellation
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </PullToRefresh>
   );
 }

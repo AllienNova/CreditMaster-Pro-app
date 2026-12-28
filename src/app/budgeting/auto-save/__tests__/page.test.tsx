@@ -247,27 +247,77 @@ describe("Auto-Save Rules Page — real /api/financial/savings wiring", () => {
     expect(screen.getByText("Automated savings rule")).toBeInTheDocument();
   });
 
-  it("optimistically flips a rule's status when its pause button is clicked", async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse({ success: true, data: { rules: apiRules(), summary: apiSummary() } }),
-    );
+  /** Serves the rule list and applies writes the way the real route does. */
+  function serveRules({ failWrites = false } = {}) {
+    let rules = apiRules();
+    const writes: { method: string; url: string; body: string }[] = [];
+    mockFetch.mockImplementation(async (req: Request) => {
+      if (req.method === "GET") {
+        return jsonResponse({
+          success: true,
+          data: { rules, summary: apiSummary() },
+        });
+      }
+      writes.push({ method: req.method, url: req.url, body: await req.text() });
+      if (failWrites) return jsonResponse({ error: "boom" }, 500);
+      const id = req.url.split("/").pop();
+      rules =
+        req.method === "DELETE"
+          ? rules.filter((r) => r.id !== id)
+          : rules.map((r) => (r.id === id ? { ...r, status: "paused" } : r));
+      return jsonResponse({ success: true });
+    });
+    return writes;
+  }
 
+  it("saves a pause and shows the status the server returns", async () => {
+    const writes = serveRules();
     render(<AutoSavePage />);
 
-    // rule-1 is active → its control reads "Pause rule"; rule-2 is already paused.
-    await waitFor(() => {
-      expect(screen.getByTitle("Pause rule")).toBeInTheDocument();
-    });
-    expect(screen.getAllByText("Paused")).toHaveLength(1);
+    fireEvent.click(await screen.findByTitle("Pause rule"));
 
-    fireEvent.click(screen.getByTitle("Pause rule"));
+    await waitFor(() =>
+      expect(screen.getAllByTitle("Resume rule")).toHaveLength(2),
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0].method).toBe("PATCH");
+    expect(writes[0].url).toContain("/api/financial/savings/rules/rule-1");
+    expect(JSON.parse(writes[0].body)).toEqual({ action: "toggle" });
+  });
 
-    // Both rules now read "Paused"; both controls become "Resume rule".
-    await waitFor(() => {
-      expect(screen.getAllByText("Paused")).toHaveLength(2);
+  it("keeps the rule active and says so when the pause is refused", async () => {
+    serveRules({ failWrites: true });
+    render(<AutoSavePage />);
+
+    fireEvent.click(await screen.findByTitle("Pause rule"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      'We could not change "Emergency Round-Up".',
+    );
+    expect(screen.getByTitle("Pause rule")).toBeInTheDocument();
+  });
+
+  it("deletes a rule only after confirmation", async () => {
+    const writes = serveRules();
+    render(<AutoSavePage />);
+
+    const remove = await screen.findByRole("button", {
+      name: "Delete Emergency Round-Up",
     });
-    expect(screen.getAllByTitle("Resume rule")).toHaveLength(2);
-    expect(screen.queryByTitle("Pause rule")).not.toBeInTheDocument();
+    fireEvent.click(remove);
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(writes).toHaveLength(0);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete Emergency Round-Up" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+    await waitFor(() =>
+      expect(screen.queryByText("Emergency Round-Up")).not.toBeInTheDocument(),
+    );
+    expect(writes[0].method).toBe("DELETE");
+    expect(screen.getByText("Vacation Fund Boost")).toBeInTheDocument();
   });
 
   it("computes the summary from the rules when the API omits it", async () => {

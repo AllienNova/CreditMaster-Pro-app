@@ -95,41 +95,11 @@ describe("Admin Settings API – GET /api/admin/settings", () => {
     });
   });
 
-  describe("Successful retrieval", () => {
-    it("should return the current settings object with status 200", async () => {
-      authenticatedAdmin();
-      const res = await getSettings(
-        makeRequest("http://localhost:3000/api/admin/settings"),
-      );
-      const body = await res.json();
-
-      expect(res.status).toBe(200);
-      expect(body).toHaveProperty("siteName");
-      expect(body).toHaveProperty("supportEmail");
-      expect(body).toHaveProperty("maxDisputesPerMonth");
-      expect(body).toHaveProperty("aiModelDefault");
-      expect(body).toHaveProperty("maintenanceMode");
-      expect(body).toHaveProperty("signupsEnabled");
-      expect(body).toHaveProperty("stripeTestMode");
-    });
-
-    it("should return default siteName as Fynvita", async () => {
-      authenticatedAdmin();
-      const res = await getSettings(
-        makeRequest("http://localhost:3000/api/admin/settings"),
-      );
-      const body = await res.json();
-      expect(body.siteName).toBe("Fynvita");
-    });
-
-    it("should return default maxDisputesPerMonth as 10", async () => {
-      authenticatedAdmin();
-      const res = await getSettings(
-        makeRequest("http://localhost:3000/api/admin/settings"),
-      );
-      const body = await res.json();
-      expect(body.maxDisputesPerMonth).toBe(10);
-    });
+  it("reports no values, because it has none", async () => {
+    authenticatedAdmin();
+    const res = await getSettings(makeRequest("http://localhost:3000/api/admin/settings"));
+    expect(res.status).toBe(501);
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/cannot be read or changed/) });
   });
 });
 
@@ -149,71 +119,13 @@ describe("Admin Settings API – POST /api/admin/settings", () => {
     });
   });
 
-  describe("Successful update", () => {
-    it("should update settings and return success", async () => {
-      authenticatedAdmin();
-
-      // Create a request whose .json() actually returns the body
-      const req = makeRequest("http://localhost:3000/api/admin/settings", {
-        body: { siteName: "Updated Platform" },
-      });
-      // Override json() on the request to return our desired payload
-      req.json = jest.fn().mockResolvedValue({ siteName: "Updated Platform" });
-
-      const res = await postSettings(req);
-      const body = await res.json();
-
-      expect(res.status).toBe(200);
-      expect(body.success).toBe(true);
-      expect(body.settings).toBeDefined();
-      expect(body.settings.siteName).toBe("Updated Platform");
-    });
-
-    it("should merge new settings with existing settings", async () => {
-      authenticatedAdmin();
-
-      const req = makeRequest("http://localhost:3000/api/admin/settings", {
-        body: { maxDisputesPerMonth: 20 },
-      });
-      req.json = jest.fn().mockResolvedValue({ maxDisputesPerMonth: 20 });
-
-      const res = await postSettings(req);
-      const body = await res.json();
-
-      // The updated field should be reflected
-      expect(body.settings.maxDisputesPerMonth).toBe(20);
-      // Other fields should remain
-      expect(body.settings.supportEmail).toBeDefined();
-    });
-
-    it("should allow toggling maintenanceMode", async () => {
-      authenticatedAdmin();
-
-      const req = makeRequest("http://localhost:3000/api/admin/settings", {
-        body: { maintenanceMode: true },
-      });
-      req.json = jest.fn().mockResolvedValue({ maintenanceMode: true });
-
-      const res = await postSettings(req);
-      const body = await res.json();
-
-      expect(body.settings.maintenanceMode).toBe(true);
-    });
-  });
-
-  describe("Error handling", () => {
-    it("should return 500 when request.json() throws", async () => {
-      authenticatedAdmin();
-
-      const req = makeRequest("http://localhost:3000/api/admin/settings");
-      req.json = jest.fn().mockRejectedValue(new Error("Invalid JSON"));
-
-      const res = await postSettings(req);
-      const body = await res.json();
-
-      expect(res.status).toBe(500);
-      expect(body.error).toBe("Failed to save settings");
-    });
+  it("refuses to save, because nothing would enforce the value", async () => {
+    authenticatedAdmin();
+    const res = await postSettings(
+      makeRequest("http://localhost:3000/api/admin/settings", { body: { maintenanceMode: true } }),
+    );
+    expect(res.status).toBe(501);
+    expect((await res.json()).error).toMatch(/Nothing was saved/);
   });
 });
 

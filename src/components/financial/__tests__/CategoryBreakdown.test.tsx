@@ -58,7 +58,6 @@ const mockCategories = [
 describe("CategoryBreakdown", () => {
   const defaultProps = {
     categories: mockCategories,
-    totalBudgeted: 2700,
   };
 
   it("renders without crashing", () => {

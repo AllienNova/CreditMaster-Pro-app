@@ -1,149 +1,85 @@
-/**
- * SavingsTracker Component Tests
- *
- * Tests for the savings tracker with growth history, projections, and tips.
- */
-
-import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { rest } from "msw";
+import { server } from "@/__tests__/mocks/server";
 import SavingsTracker from "../SavingsTracker";
 
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: { id: "user-1", email: "test@test.com" },
-    loading: false,
-  }),
+  useAuth: () => ({ user: { id: "user-1" }, loading: false }),
 }));
 
-jest.mock("@/lib/financial/plaid-service", () => ({}));
-
-const mockDashboardData = {
+const DASHBOARD = {
   accounts: [
     {
-      id: "acc-1",
-      itemId: "item-1",
-      userId: "user-1",
-      accountId: "plaid-acc-1",
-      institutionId: "ins-1",
-      institutionName: "Chase",
-      accountName: "Savings Account",
+      id: "a1",
+      accountName: "Rainy day",
+      institutionName: "First Bank",
       accountType: "depository",
-      accountSubtype: "savings",
       mask: "1234",
       currentBalance: 15000,
-      availableBalance: 15000,
-      currency: "USD",
-      lastSynced: new Date("2026-02-20T10:00:00Z"),
-      createdAt: new Date("2025-01-01T10:00:00Z"),
     },
     {
-      id: "acc-2",
-      itemId: "item-1",
-      userId: "user-1",
-      accountId: "plaid-acc-2",
-      institutionId: "ins-1",
-      institutionName: "Chase",
-      accountName: "Checking Account",
-      accountType: "depository",
-      accountSubtype: "checking",
+      id: "a2",
+      accountName: "Brokerage",
+      institutionName: "First Bank",
+      accountType: "investment",
       mask: "5678",
-      currentBalance: 5000,
-      availableBalance: 4500,
-      currency: "USD",
-      lastSynced: new Date("2026-02-20T10:00:00Z"),
-      createdAt: new Date("2025-01-01T10:00:00Z"),
+      currentBalance: 900,
     },
   ],
   cashFlow: 500,
   savingsRate: 25,
+  monthlyIncome: 2000,
   monthlyTrend: [
-    { month: "Sep", income: 5000, expenses: 4000 },
-    { month: "Oct", income: 5200, expenses: 4100 },
-    { month: "Nov", income: 5000, expenses: 3800 },
-    { month: "Dec", income: 5500, expenses: 4200 },
-    { month: "Jan", income: 5000, expenses: 4000 },
-    { month: "Feb", income: 5100, expenses: 3900 },
+    { month: "Jan 2026", income: 2000, expenses: 1700, savings: 300 },
+    { month: "Feb 2026", income: 2000, expenses: 2100, savings: -100 },
   ],
 };
 
+function answer(data: unknown, status = 200) {
+  server.use(
+    rest.get("http://localhost/api/financial/dashboard", (_req, res, ctx) =>
+      res(ctx.status(status), ctx.json({ data })),
+    ),
+  );
+}
+
 describe("SavingsTracker", () => {
-  beforeEach(() => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            data: mockDashboardData,
-          }),
-      }),
-    ) as jest.Mock;
-  });
-
-  it("renders loading state initially", () => {
-    global.fetch = jest.fn(() => new Promise(() => {})) as jest.Mock;
-    const { container } = render(<SavingsTracker />);
-    expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
-  });
-
-  it("displays Total Savings stat after loading", async () => {
+  it("shows cash balances and monthly cash flow, with no invented interest", async () => {
+    answer(DASHBOARD);
     render(<SavingsTracker />);
-    await waitFor(() => {
-      expect(screen.getByText("Total Savings")).toBeInTheDocument();
-    });
+
+    expect(await screen.findByText("Rainy day")).toBeInTheDocument();
+    expect(screen.queryByText("Brokerage")).not.toBeInTheDocument();
+    expect(screen.getByText("25.0%")).toBeInTheDocument();
+    expect(screen.getByText("-$100")).toBeInTheDocument();
+    expect(screen.getByText("$18,000")).toBeInTheDocument();
+    expect(screen.queryByText(/interest earned/i)).not.toBeInTheDocument();
   });
 
-  it("displays Monthly Growth stat", async () => {
+  it("shows no savings rate without income, and no history bars", async () => {
+    answer({ ...DASHBOARD, monthlyIncome: 0, monthlyTrend: [] });
     render(<SavingsTracker />);
-    await waitFor(() => {
-      expect(screen.getByText("Monthly Growth")).toBeInTheDocument();
-    });
+
+    expect(await screen.findByText("No data")).toBeInTheDocument();
+    expect(screen.getByText("No monthly history yet.")).toBeInTheDocument();
   });
 
-  it("displays Savings Tips section", async () => {
+  it("invites linking when there is no cash account", async () => {
+    answer({ ...DASHBOARD, accounts: [] });
     render(<SavingsTracker />);
-    await waitFor(() => {
-      expect(screen.getByText("Savings Tips")).toBeInTheDocument();
-    });
+
+    expect(
+      await screen.findByText("No cash accounts linked"),
+    ).toBeInTheDocument();
   });
 
-  it("returns null when no data is available", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            data: null,
-          }),
-      }),
-    ) as jest.Mock;
-
-    const { container } = render(<SavingsTracker />);
-
-    await waitFor(() => {
-      expect(
-        container.querySelector(".animate-pulse"),
-      ).not.toBeInTheDocument();
-    });
-  });
-
-  it("displays savings account information", async () => {
+  it("shows an error and retries", async () => {
+    answer(null, 500);
     render(<SavingsTracker />);
-    await waitFor(() => {
-      expect(screen.getByText("Total Savings")).toBeInTheDocument();
-    });
-  });
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
 
-  it("handles fetch error gracefully", async () => {
-    global.fetch = jest.fn(() =>
-      Promise.reject(new Error("Network error")),
-    ) as jest.Mock;
-
-    const { container } = render(<SavingsTracker />);
-
-    await waitFor(() => {
-      expect(
-        container.querySelector(".animate-pulse"),
-      ).not.toBeInTheDocument();
-    });
+    answer(DASHBOARD);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Rainy day")).toBeInTheDocument();
   });
 });

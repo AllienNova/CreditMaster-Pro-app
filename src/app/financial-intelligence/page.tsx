@@ -3,7 +3,7 @@
 /**
  * Financial Intelligence Hub
  *
- * Central AI-powered financial dashboard — the web equivalent of the mobile
+ * Central financial dashboard — the web equivalent of the mobile
  * Financial Intelligence screen. Displays health score, quick actions,
  * AI-generated insights, and budget summary.
  */
@@ -30,20 +30,10 @@ import {
   Activity,
   Shield,
 } from "lucide-react";
+import type { FinancialInsight } from "@/components/financial/useFinancialInsights";
 import type { FinancialSnapshot as ApiFinancialSnapshot } from "@/lib/financial/types/aggregated-context.types";
 
-/**
- * Score → letter grade, matching `HealthScoreCalculatorV2.getGrade`
- * (`src/lib/financial/health-score-calculator-v2.ts:1271`) band for band.
- *
- * Copied rather than imported ON PURPOSE: that module imports
- * `getServiceRoleClient`, so importing it into this client component would
- * pull service-role database code into the browser bundle. The bands are five
- * lines and change rarely; the service-role key must never ship to a client.
- *
- * Note the codebase has no "+" grades. The old mock displayed "B+", a value
- * this system cannot produce — a tell that nothing computed it.
- */
+/** Same bands as `getGrade` in vitality-score-service.ts, which is server-only. */
 function gradeFromScore(score: number): "A" | "B" | "C" | "D" | "F" {
   if (score >= 90) return "A";
   if (score >= 80) return "B";
@@ -66,24 +56,14 @@ function gradeFromScore(score: number): "A" | "B" | "C" | "D" | "F" {
  * the distinction visible at every use site.
  */
 interface FinancialSnapshot {
-  healthScore: number;
-  /** Derived from healthScore — see gradeFromScore. Never sourced from the API. */
-  healthGrade: "A" | "B" | "C" | "D" | "F";
-  healthTrend: "up" | "down" | "stable";
+  /** Null when there is not enough data, or the score could not be loaded. */
+  healthScore: number | null;
+  healthTrend: "improving" | "declining" | "stable";
   netWorth: number;
   totalDebt: number;
   monthlyIncome: number;
   monthlyExpenses: number;
   savingsRate: number;
-}
-
-interface Insight {
-  id: string;
-  type: "pattern" | "trend" | "recommendation" | "warning" | "opportunity";
-  title: string;
-  description: string;
-  confidence: number;
-  actionable: boolean;
 }
 
 interface BudgetCategory {
@@ -111,57 +91,50 @@ interface QuickAction {
   description: string;
   href: string;
   icon: React.ReactNode;
-  gradient: string;
 }
 
 const QUICK_ACTIONS: QuickAction[] = [
   {
     id: "smart-budget",
     title: "Smart Budget",
-    description: "AI-powered budgeting with spending pattern analysis",
+    description: "Budgets based on your spending patterns",
     href: "/financial/smart-budget",
     icon: <Calculator className="h-6 w-6" />,
-    gradient: "from-emerald-500 to-teal-600",
   },
   {
     id: "ai-coach",
     title: "AI Coach",
-    description: "Personalized financial coaching and Baby Steps",
+    description: "Ask questions about your money",
     href: "/financial/coach",
     icon: <Brain className="h-6 w-6" />,
-    gradient: "from-blue-500 to-indigo-600",
   },
   {
     id: "bill-negotiator",
     title: "Bill Negotiator",
-    description: "Save money by negotiating recurring bills",
+    description: "Prepare to ask for a lower rate on a bill",
     href: "/financial/bills",
     icon: <Receipt className="h-6 w-6" />,
-    gradient: "from-cyan-500 to-blue-600",
   },
   {
     id: "spending-insights",
     title: "Spending Insights",
-    description: "AI-driven spending analysis and anomaly detection",
+    description: "Where your money went, by category",
     href: "/dashboard/spending",
     icon: <PieChart className="h-6 w-6" />,
-    gradient: "from-violet-500 to-purple-600",
   },
   {
     id: "debt-payoff",
     title: "Debt Payoff",
-    description: "Strategic debt elimination with Avalanche & Snowball",
+    description: "Compare avalanche and snowball payoff plans",
     href: "/financial/debt",
     icon: <CreditCard className="h-6 w-6" />,
-    gradient: "from-amber-500 to-orange-600",
   },
   {
     id: "goals",
     title: "Financial Goals",
-    description: "Track and optimize progress toward your goals",
+    description: "Track progress toward what you are saving for",
     href: "/financial/goals",
     icon: <Target className="h-6 w-6" />,
-    gradient: "from-rose-500 to-red-600",
   },
 ];
 
@@ -229,7 +202,9 @@ interface BudgetAnalysisResponse {
  * page. Users with no budget were the ones who escaped — they got MOCK_BUDGET.
  * Deleting the mock is what made this reachable enough to notice.
  */
-function toBudgetSummary(body: BudgetAnalysisResponse | null): BudgetSummary | null {
+function toBudgetSummary(
+  body: BudgetAnalysisResponse | null,
+): BudgetSummary | null {
   const analysis = body?.hasBudget === false ? null : body?.data;
   if (!analysis?.summary) return null;
 
@@ -258,48 +233,33 @@ function getScoreColor(score: number): string {
 function getProgressColor(pct: number): string {
   if (pct >= 100) return "bg-red-500";
   if (pct >= 90) return "bg-amber-500";
-  if (pct >= 75) return "bg-blue-500";
+  if (pct >= 75) return "bg-emerald-500";
   return "bg-emerald-500";
 }
 
-function getInsightMeta(type: Insight["type"]): {
-  icon: React.ReactNode;
-  color: string;
-  bg: string;
-} {
-  switch (type) {
-    case "pattern":
-      return {
-        icon: <BarChart3 className="h-5 w-5" />,
-        color: "text-violet-500",
-        bg: "bg-violet-100 dark:bg-violet-900/30",
-      };
-    case "trend":
-      return {
-        icon: <TrendingUp className="h-5 w-5" />,
-        color: "text-blue-500",
-        bg: "bg-blue-100 dark:bg-blue-900/30",
-      };
-    case "recommendation":
-      return {
-        icon: <Lightbulb className="h-5 w-5" />,
-        color: "text-emerald-500",
-        bg: "bg-emerald-100 dark:bg-emerald-900/30",
-      };
-    case "warning":
-      return {
-        icon: <AlertTriangle className="h-5 w-5" />,
-        color: "text-amber-500",
-        bg: "bg-amber-100 dark:bg-amber-900/30",
-      };
-    case "opportunity":
-      return {
-        icon: <Star className="h-5 w-5" />,
-        color: "text-yellow-500",
-        bg: "bg-yellow-100 dark:bg-yellow-900/30",
-      };
-  }
-}
+const INSIGHT_META: Record<
+  FinancialInsight["type"],
+  { icon: React.ReactNode; style: string }
+> = {
+  opportunity: {
+    icon: <Star className="h-5 w-5" aria-hidden="true" />,
+    style:
+      "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
+  },
+  warning: {
+    icon: <AlertTriangle className="h-5 w-5" aria-hidden="true" />,
+    style:
+      "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+  },
+  tip: {
+    icon: <Lightbulb className="h-5 w-5" aria-hidden="true" />,
+    style: "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+  },
+  prediction: {
+    icon: <BarChart3 className="h-5 w-5" aria-hidden="true" />,
+    style: "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -312,7 +272,7 @@ function HealthScoreGauge({
 }: {
   score: number;
   grade: string;
-  trend: "up" | "down" | "stable";
+  trend: "improving" | "declining" | "stable";
 }) {
   const size = 180;
   const strokeWidth = 14;
@@ -321,19 +281,15 @@ function HealthScoreGauge({
   const progress = (score / 100) * circumference;
   const color = getScoreColor(score);
 
-  const TrendIcon =
-    trend === "up" ? TrendingUp : trend === "down" ? TrendingDown : Minus;
-  const trendColor =
-    trend === "up"
-      ? "text-emerald-500"
-      : trend === "down"
-        ? "text-red-500"
-        : "text-gray-400 dark:text-slate-500";
-
   return (
     <div className="flex flex-col items-center">
       <div className="relative">
-        <svg width={size} height={size} className="-rotate-90">
+        <svg
+          width={size}
+          height={size}
+          className="-rotate-90"
+          aria-hidden="true"
+        >
           <circle
             cx={size / 2}
             cy={size / 2}
@@ -361,11 +317,36 @@ function HealthScoreGauge({
           <span className="text-sm font-medium text-gray-500 dark:text-slate-400">
             {grade}
           </span>
-          <TrendIcon className={`h-5 w-5 mt-1 ${trendColor}`} />
         </div>
       </div>
       <p className="mt-3 text-sm text-gray-500 dark:text-slate-400">
         Financial Vitality Score
+      </p>
+      {/* "stable" also covers too little history to compare, so it says nothing. */}
+      {trend !== "stable" && (
+        <p className="mt-1 inline-flex items-center gap-1 text-sm text-gray-700 dark:text-slate-300">
+          {trend === "improving" ? (
+            <TrendingUp className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <TrendingDown className="h-4 w-4" aria-hidden="true" />
+          )}
+          {trend === "improving" ? "Improving" : "Declining"}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NoScore({ unavailable }: { unavailable: boolean }) {
+  return (
+    <div className="max-w-xs text-center">
+      <p className="font-semibold text-gray-900 dark:text-white">
+        {unavailable ? "Score unavailable" : "No vitality score yet"}
+      </p>
+      <p className="mt-1 text-sm text-gray-600 dark:text-slate-300">
+        {unavailable
+          ? "We could not load your score. Refresh to try again."
+          : "It needs linked accounts, a budget or a credit score to work from."}
       </p>
     </div>
   );
@@ -401,7 +382,7 @@ function MetricCard({
       <div className="flex items-center gap-2 sm:gap-3 mb-2 min-w-0">
         {/* shrink-0 keeps the icon square; without it the icon squashes before
             the text does. */}
-        <div className="shrink-0 p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400">
+        <div className="shrink-0 p-2 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400">
           {icon}
         </div>
         <span className="min-w-0 truncate text-sm font-medium text-gray-500 dark:text-slate-400">
@@ -427,10 +408,11 @@ function MetricCard({
 
 export default function FinancialIntelligencePage() {
   const [snapshot, setSnapshot] = useState<FinancialSnapshot | null>(null);
-  const [insights, setInsights] = useState<Insight[]>([]);
+  const [insights, setInsights] = useState<FinancialInsight[]>([]);
   const [budget, setBudget] = useState<BudgetSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [scoreUnavailable, setScoreUnavailable] = useState(false);
   /** Set when the snapshot could not be loaded. Nothing is estimated in its place. */
   const [error, setError] = useState<string | null>(null);
   /** The budget route's own words when the user has no active budget. */
@@ -488,15 +470,14 @@ export default function FinancialIntelligencePage() {
     const ai = insightsJson?.data;
 
     if (measured) {
-      // Prefer the vitality score the insights route computed; fall back to
-      // the aggregate's own. Both are measured — neither is a stand-in.
+      // One score, one source: the aggregate's own score weighs things
+      // differently, so falling back to it would change what the number means.
       const score =
-        typeof ai?.healthScore === "number" && ai.healthScore > 0
+        insightsJson?.degraded !== true && typeof ai?.healthScore === "number"
           ? ai.healthScore
-          : measured.healthScore;
+          : null;
       setSnapshot({
         healthScore: score,
-        healthGrade: gradeFromScore(score),
         healthTrend: ai?.healthTrend ?? "stable",
         netWorth: measured.netWorth,
         totalDebt: measured.totalDebt,
@@ -515,8 +496,11 @@ export default function FinancialIntelligencePage() {
     // is a real answer with its own message, not a hole to fill.
     setBudget(toBudgetSummary(budgetJson as BudgetAnalysisResponse | null));
     setBudgetNotice(budgetJson?.message ?? null);
-    setInsights(Array.isArray(ai?.insights) ? (ai.insights as Insight[]) : []);
+    setInsights(
+      Array.isArray(ai?.insights) ? (ai.insights as FinancialInsight[]) : [],
+    );
     setDegraded(insightsJson?.degraded === true);
+    setScoreUnavailable(!ai || insightsJson?.degraded === true);
 
     setLoading(false);
     setRefreshing(false);
@@ -571,11 +555,11 @@ export default function FinancialIntelligencePage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-              <Sparkles className="h-8 w-8 text-blue-600 dark:text-blue-400" />
+              <Sparkles className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
               Financial Intelligence
             </h1>
             <p className="mt-2 text-gray-600 dark:text-slate-400">
-              AI-powered insights and tools to optimize your financial vitality
+              Your money and credit in one place, with tools to work on both
             </p>
           </div>
           <button
@@ -623,11 +607,15 @@ export default function FinancialIntelligencePage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-center">
               {/* Gauge */}
               <div className="lg:col-span-1 flex justify-center">
-                <HealthScoreGauge
-                  score={snapshot.healthScore}
-                  grade={snapshot.healthGrade}
-                  trend={snapshot.healthTrend}
-                />
+                {snapshot.healthScore === null ? (
+                  <NoScore unavailable={scoreUnavailable} />
+                ) : (
+                  <HealthScoreGauge
+                    score={snapshot.healthScore}
+                    grade={gradeFromScore(snapshot.healthScore)}
+                    trend={snapshot.healthTrend}
+                  />
+                )}
               </div>
 
               {/* Metric cards */}
@@ -646,27 +634,27 @@ export default function FinancialIntelligencePage() {
                   value={formatCompactCurrency(snapshot.netWorth)}
                   exactValue={formatCurrency(snapshot.netWorth)}
                   icon={<Activity className="h-5 w-5" />}
-                  trend="positive"
                 />
                 <MetricCard
                   label="Total Debt"
                   value={formatCompactCurrency(snapshot.totalDebt)}
                   exactValue={formatCurrency(snapshot.totalDebt)}
                   icon={<CreditCard className="h-5 w-5" />}
-                  trend="negative"
                 />
                 <MetricCard
                   label="Monthly Income"
                   value={formatCompactCurrency(snapshot.monthlyIncome)}
                   exactValue={formatCurrency(snapshot.monthlyIncome)}
                   icon={<TrendingUp className="h-5 w-5" />}
-                  trend="positive"
                 />
                 <MetricCard
                   label="Savings Rate"
-                  value={`${snapshot.savingsRate.toFixed(1)}%`}
+                  value={
+                    snapshot.monthlyIncome > 0
+                      ? `${snapshot.savingsRate.toFixed(1)}%`
+                      : "Needs income"
+                  }
                   icon={<Shield className="h-5 w-5" />}
-                  trend={snapshot.savingsRate >= 20 ? "positive" : "negative"}
                 />
               </div>
             </div>
@@ -685,23 +673,21 @@ export default function FinancialIntelligencePage() {
               <Link
                 key={action.id}
                 href={action.href}
-                className="group relative bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-5 hover:shadow-md hover:border-blue-200 dark:hover:border-blue-700 transition-all"
+                className="group relative bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-5 hover:shadow-md hover:border-emerald-200 dark:hover:border-emerald-700 transition-all"
               >
                 <div className="flex items-start gap-4">
-                  <div
-                    className={`flex-shrink-0 p-3 rounded-xl bg-gradient-to-br ${action.gradient} text-white shadow-sm`}
-                  >
+                  <div className="flex-shrink-0 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                     {action.icon}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-base font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                    <h3 className="text-base font-semibold text-gray-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                       {action.title}
                     </h3>
                     <p className="mt-1 text-sm text-gray-500 dark:text-slate-400 line-clamp-2">
                       {action.description}
                     </p>
                   </div>
-                  <ArrowRight className="h-5 w-5 text-gray-300 dark:text-slate-600 group-hover:text-blue-500 dark:group-hover:text-blue-400 transition-colors flex-shrink-0 mt-1" />
+                  <ArrowRight className="h-5 w-5 text-gray-300 dark:text-slate-600 group-hover:text-emerald-500 dark:group-hover:text-emerald-400 transition-colors flex-shrink-0 mt-1" />
                 </div>
               </Link>
             ))}
@@ -722,7 +708,7 @@ export default function FinancialIntelligencePage() {
                 </h2>
                 <Link
                   href="/dashboard/spending"
-                  className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  className="text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
                 >
                   View all
                 </Link>
@@ -735,7 +721,7 @@ export default function FinancialIntelligencePage() {
               ) : (
                 <div className="divide-y divide-gray-100 dark:divide-slate-700">
                   {insights.map((insight) => {
-                    const meta = getInsightMeta(insight.type);
+                    const meta = INSIGHT_META[insight.type] ?? INSIGHT_META.tip;
                     return (
                       <div
                         key={insight.id}
@@ -743,28 +729,25 @@ export default function FinancialIntelligencePage() {
                       >
                         <div className="flex gap-3">
                           <div
-                            className={`flex-shrink-0 p-2 rounded-lg ${meta.bg} ${meta.color}`}
+                            className={`flex-shrink-0 p-2 rounded-lg ${meta.style}`}
                           >
                             {meta.icon}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
+                            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
                               {insight.title}
-                            </h4>
+                            </h3>
                             <p className="mt-1 text-sm text-gray-500 dark:text-slate-400 line-clamp-2">
                               {insight.description}
                             </p>
-                            <div className="mt-2 flex items-center gap-3">
-                              <span className="text-xs text-gray-400 dark:text-slate-500">
-                                {(insight.confidence * 100).toFixed(0)}%
-                                confidence
-                              </span>
-                              {insight.actionable && (
-                                <span className="inline-flex items-center text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 px-2 py-0.5 rounded-full">
-                                  Actionable
-                                </span>
-                              )}
-                            </div>
+                            {insight.actionUrl && (
+                              <Link
+                                href={insight.actionUrl}
+                                className="mt-2 inline-block text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                              >
+                                {insight.actionLabel || "Take a look"}
+                              </Link>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -792,7 +775,7 @@ export default function FinancialIntelligencePage() {
                 </p>
                 <Link
                   href="/financial/smart-budget"
-                  className="inline-flex items-center gap-1 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
                 >
                   Create a budget
                   <ArrowRight className="h-4 w-4" />
@@ -811,7 +794,7 @@ export default function FinancialIntelligencePage() {
                   </h2>
                   <Link
                     href="/financial/smart-budget"
-                    className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    className="text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
                   >
                     Manage
                   </Link>
@@ -896,23 +879,22 @@ export default function FinancialIntelligencePage() {
         {/* ---------------------------------------------------------------- */}
         {/* Enhanced Budget CTA                                              */}
         {/* ---------------------------------------------------------------- */}
-        <div className="mt-8 bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl shadow-lg p-6 md:p-8">
+        <div className="mt-8 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="text-white">
-              <h3 className="text-xl font-bold">
-                Try Enhanced Smart Budget
-              </h3>
-              <p className="mt-1 text-blue-100 text-sm max-w-lg">
-                Leverage AI to automatically categorize spending, detect
-                patterns, and optimize your budget allocations in real time.
+            <div>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                Check spending against your budget
+              </h2>
+              <p className="mt-1 text-gray-600 dark:text-slate-400 text-sm max-w-lg">
+                See what you spent in each category, with changes to consider.
               </p>
             </div>
             <Link
               href="/financial-intelligence/smart-budget-enhanced"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-blue-700 font-semibold rounded-lg hover:bg-blue-50 transition-colors shadow-sm whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 transition-colors whitespace-nowrap"
             >
               <Calculator className="h-5 w-5" />
-              Open Enhanced Budget
+              Compare spending
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

@@ -4,7 +4,7 @@ import CashFlowAnalysis from "@/components/financial/CashFlowAnalysis";
 
 export const metadata: Metadata = {
   title: "Cash Flow | Fynvita",
-  description: "Analyze your cash flow and financial health",
+  description: "What comes in, what goes out, and what is left each month",
 };
 
 function CashFlowLoadingSkeleton() {
@@ -34,7 +34,7 @@ export default function CashFlowPage() {
             Cash Flow Analysis
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-300">
-            Analyze your cash flow and financial health
+            What comes in, what goes out, and what is left each month
           </p>
         </div>
 

@@ -179,7 +179,7 @@ export default function ProactiveAlertsPage() {
       if (!res.ok || !Array.isArray(json?.notifications)) {
         setNotifications([]);
         setError(
-          "We could not load your alerts. Nothing here is filled in for you — try again in a moment.",
+          "We could not load your alerts. Nothing here is filled in for you. Try again in a moment.",
         );
       } else {
         setNotifications(json.notifications as Notification[]);
@@ -343,9 +343,9 @@ export default function ProactiveAlertsPage() {
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <h3 className="font-semibold text-gray-900 dark:text-white">
+                        <h2 className="font-semibold text-gray-900 dark:text-white">
                           {n.title}
-                        </h3>
+                        </h2>
                         <span className="px-2 py-0.5 text-xs rounded-full bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300">
                           {meta.label}
                         </span>

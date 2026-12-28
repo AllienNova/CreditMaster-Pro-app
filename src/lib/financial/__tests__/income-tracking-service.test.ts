@@ -489,7 +489,7 @@ describe("IncomeTrackingService", () => {
         transactions.push({
           id: `tx-${i}`,
           date,
-          amount: 3000,
+          amount: -3000,
           merchantName: "PAYROLL Acme Corp",
         });
       }
@@ -502,24 +502,24 @@ describe("IncomeTrackingService", () => {
       expect(patterns[0].occurrences).toBe(6);
     });
 
-    it("should filter out debit (negative) transactions", async () => {
+    it("should ignore money leaving the account, which Plaid reports as positive", async () => {
       const transactions: Transaction[] = [
         {
           id: "tx-1",
           date: new Date("2026-01-01"),
-          amount: -50,
+          amount: 50,
           merchantName: "Coffee Shop",
         },
         {
           id: "tx-2",
           date: new Date("2026-01-15"),
-          amount: -50,
+          amount: 50,
           merchantName: "Coffee Shop",
         },
         {
           id: "tx-3",
           date: new Date("2026-02-01"),
-          amount: -50,
+          amount: 50,
           merchantName: "Coffee Shop",
         },
       ];
@@ -534,7 +534,7 @@ describe("IncomeTrackingService", () => {
         {
           id: "tx-1",
           date: new Date("2026-01-01"),
-          amount: 5000,
+          amount: -5000,
           merchantName: "PAYROLL BigCo",
         },
       ];
@@ -559,7 +559,7 @@ describe("IncomeTrackingService", () => {
         transactions.push({
           id: `tx-${i}`,
           date,
-          amount: 5000,
+          amount: -5000,
           merchantName: "Direct Deposit Employer",
         });
       }
@@ -578,7 +578,7 @@ describe("IncomeTrackingService", () => {
         transactions.push({
           id: `tx-${i}`,
           date,
-          amount: 800,
+          amount: -800,
           merchantName: "Paycheck Weekly Inc",
         });
       }
@@ -599,7 +599,7 @@ describe("IncomeTrackingService", () => {
         transactions.push({
           id: `a-${i}`,
           date,
-          amount: 3000,
+          amount: -3000,
           merchantName: "PAYROLL Corp",
         });
       }
@@ -610,7 +610,7 @@ describe("IncomeTrackingService", () => {
         transactions.push({
           id: `b-${i}`,
           date,
-          amount: 1500,
+          amount: -1500,
           merchantName: "Random Co",
         });
       }

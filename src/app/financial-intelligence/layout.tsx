@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     default: "Financial Intelligence | Fynvita",
   },
   description:
-    "AI-powered financial intelligence hub with personalized insights, smart budgeting, and comprehensive financial analysis.",
+    "Your net worth, credit score, budget and spending in one place.",
 };
 
 export default function FinancialIntelligenceLayout({

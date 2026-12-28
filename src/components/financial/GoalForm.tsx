@@ -298,6 +298,8 @@ export default function GoalForm({ goal, onSave, onCancel }: GoalFormProps) {
             onClick={() =>
               handleChange("autoSaveEnabled", !formData.autoSaveEnabled)
             }
+            aria-label="Auto-save each month"
+            aria-pressed={Boolean(formData.autoSaveEnabled)}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
               formData.autoSaveEnabled ? "bg-blue-600" : "bg-gray-300"
             }`}

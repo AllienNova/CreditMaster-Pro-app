@@ -12,7 +12,11 @@
 
 import { getModelRouter, TaskType } from "@/lib/model-router";
 import { financialContextEngine } from "./financial-context-engine";
-import { FinancialContext, DebtSummary } from "./types/financial-context.types";
+import {
+  FinancialContext,
+  DebtItem,
+  DebtSummary,
+} from "./types/financial-context.types";
 import {
   DebtStrategyAnalysis,
   DebtStrategyPlan,
@@ -25,12 +29,16 @@ import {
 // CONSTANTS
 // ============================================================================
 
-// Current average rates for refinancing comparison
+// Assumed rates for a refinancing comparison, in percent like DebtItem.interestRate.
 const REFINANCING_RATES = {
-  personal_loan: { excellent: 0.08, good: 0.12, fair: 0.18 },
-  balance_transfer: { promotional: 0, standard: 0.15 },
-  home_equity: { excellent: 0.06, good: 0.08, fair: 0.1 },
+  personal_loan: { excellent: 8, good: 12, fair: 18 },
 };
+
+type RatedDebt = DebtItem & { interestRate: number };
+
+function withKnownRates(debts: DebtItem[]): RatedDebt[] {
+  return debts.filter((d): d is RatedDebt => d.interestRate !== null);
+}
 
 // ============================================================================
 // DEBT STRATEGY ENGINE CLASS
@@ -58,18 +66,25 @@ class DebtStrategyEngine {
       return this.createDebtFreeAnalysis(userId);
     }
 
-    // Calculate strategies
-    const strategies: DebtStrategyPlan[] = [
-      this.calculateAvalancheStrategy(debts, extraMonthlyPayment),
-      this.calculateSnowballStrategy(debts, extraMonthlyPayment),
-      this.calculateHybridStrategy(debts, extraMonthlyPayment),
-    ];
+    // A payoff plan is built on interest, so one missing rate makes it a guess.
+    const rated = withKnownRates(debts.debts);
+    const missing = debts.debts.length - rated.length;
+    const strategies: DebtStrategyPlan[] =
+      missing > 0
+        ? []
+        : [
+            this.calculateAvalancheStrategy(rated, debts.monthlyPayments, extraMonthlyPayment),
+            this.calculateSnowballStrategy(rated, debts.monthlyPayments, extraMonthlyPayment),
+            this.calculateHybridStrategy(rated, debts.monthlyPayments, extraMonthlyPayment),
+          ];
 
-    // Determine recommended strategy
-    const { recommended, reason } = this.determineRecommendedStrategy(
-      strategies,
-      context,
-    );
+    const { recommended, reason } =
+      missing > 0
+        ? {
+            recommended: "none" as const,
+            reason: `Add the interest rate for ${missing} of your ${debts.debts.length} debts to compare payoff plans.`,
+          }
+        : this.determineRecommendedStrategy(strategies, context);
 
     // Find refinancing opportunities
     const refinancingOpportunities = includeRefinancing
@@ -108,10 +123,11 @@ class DebtStrategyEngine {
    * Calculate Avalanche strategy (highest interest first)
    */
   private calculateAvalancheStrategy(
-    debts: DebtSummary,
+    debts: RatedDebt[],
+    monthlyPayments: number,
     extraPayment: number,
   ): DebtStrategyPlan {
-    const sortedDebts = [...debts.debts].sort(
+    const sortedDebts = [...debts].sort(
       (a, b) => b.interestRate - a.interestRate,
     );
     return this.calculatePayoffPlan(
@@ -119,7 +135,7 @@ class DebtStrategyEngine {
       "Avalanche Method",
       "Pay off highest interest debt first to minimize total interest paid",
       sortedDebts,
-      debts.monthlyPayments + extraPayment,
+      monthlyPayments + extraPayment,
       extraPayment,
     );
   }
@@ -128,16 +144,17 @@ class DebtStrategyEngine {
    * Calculate Snowball strategy (smallest balance first)
    */
   private calculateSnowballStrategy(
-    debts: DebtSummary,
+    debts: RatedDebt[],
+    monthlyPayments: number,
     extraPayment: number,
   ): DebtStrategyPlan {
-    const sortedDebts = [...debts.debts].sort((a, b) => a.balance - b.balance);
+    const sortedDebts = [...debts].sort((a, b) => a.balance - b.balance);
     return this.calculatePayoffPlan(
       "snowball",
       "Snowball Method",
       "Pay off smallest balance first for quick wins and motivation",
       sortedDebts,
-      debts.monthlyPayments + extraPayment,
+      monthlyPayments + extraPayment,
       extraPayment,
     );
   }
@@ -146,11 +163,12 @@ class DebtStrategyEngine {
    * Calculate Hybrid strategy
    */
   private calculateHybridStrategy(
-    debts: DebtSummary,
+    debts: RatedDebt[],
+    monthlyPayments: number,
     extraPayment: number,
   ): DebtStrategyPlan {
     // Hybrid: Start with smallest debt for quick win, then switch to avalanche
-    const sortedDebts = [...debts.debts];
+    const sortedDebts = [...debts];
     const smallest = sortedDebts.reduce(
       (min, d) => (d.balance < min.balance ? d : min),
       sortedDebts[0],
@@ -165,7 +183,7 @@ class DebtStrategyEngine {
       "Hybrid Method",
       "Quick win first, then focus on high interest",
       hybridOrder,
-      debts.monthlyPayments + extraPayment,
+      monthlyPayments + extraPayment,
       extraPayment,
     );
   }
@@ -308,7 +326,7 @@ class DebtStrategyEngine {
       creditScore >= 740 ? "excellent" : creditScore >= 670 ? "good" : "fair";
 
     // Filter for high interest debts (above 10% APR)
-    const highInterestDebts = debts.debts.filter(
+    const highInterestDebts = withKnownRates(debts.debts).filter(
       (debt) => debt.interestRate > 10,
     );
 
@@ -348,7 +366,10 @@ class DebtStrategyEngine {
     refinancing: RefinancingOpportunity[],
   ): Promise<string[]> {
     try {
-      const prompt = `Give 3 brief debt payoff tips for: $${context.debts.totalDebt} total debt, ${context.debts.debts.length} accounts, ${context.debts.averageInterestRate.toFixed(1)}% avg rate`;
+      const average = context.debts.averageInterestRate;
+      const rate =
+        average === null ? "interest rates not recorded" : `${average.toFixed(1)}% avg rate`;
+      const prompt = `Give 3 brief debt payoff tips for: $${context.debts.totalDebt} total debt, ${context.debts.debts.length} accounts, ${rate}`;
       const response = await getModelRouter().complete(
         TaskType.FINANCIAL_ADVICE,
         [
@@ -446,7 +467,7 @@ class DebtStrategyEngine {
       monthlyIncome > 0 ? (totalDebt / (monthlyIncome * 12)) * 100 : 0;
 
     // Filter for high interest debts (above 10% APR)
-    const highInterestDebts = debts.debts.filter(
+    const highInterestDebts = withKnownRates(debts.debts).filter(
       (debt) => debt.interestRate > 10,
     );
 

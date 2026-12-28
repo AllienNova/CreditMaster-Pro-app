@@ -56,7 +56,7 @@ describe("AIGoalsOptimizer", () => {
         { timeout: 3000 },
       );
 
-      expect(screen.getByText(/AI Goals Optimizer/i)).toBeInTheDocument();
+      expect(screen.getByText(/Goal progress check/i)).toBeInTheDocument();
     });
 
     it("should display optimization score", async () => {
@@ -70,9 +70,9 @@ describe("AIGoalsOptimizer", () => {
         { timeout: 3000 },
       );
 
-      // Component shows "Estimated Monthly Auto-Savings"
+      // Component shows "Planned per month"
       expect(
-        screen.getByText(/Estimated Monthly Auto-Savings/i),
+        screen.getByText(/Planned per month/i),
       ).toBeInTheDocument();
       // $50 appears multiple times, use getAllByText
       const fiftyElements = screen.getAllByText("$450");
@@ -95,7 +95,7 @@ describe("AIGoalsOptimizer", () => {
       expect(emergencyFundElements.length).toBeGreaterThan(0);
 
       // Component shows goal data
-      expect(screen.getByText(/AI Goals Optimizer/i)).toBeInTheDocument();
+      expect(screen.getByText(/Goal progress check/i)).toBeInTheDocument();
     });
 
     it("should say how far behind the target date a goal is", async () => {
@@ -110,14 +110,14 @@ describe("AIGoalsOptimizer", () => {
       );
 
       expect(
-        regionFor("Goal Optimization Recommendations").getByText(
+        regionFor("What each goal needs").getByText(
           "9 months late at the current contribution.",
         ),
       ).toBeInTheDocument();
 
       // A goal ahead of its date says so, rather than being omitted.
       expect(
-        regionFor("Goal Optimization Recommendations").getByText(
+        regionFor("What each goal needs").getByText(
           "On track to reach the target on time.",
         ),
       ).toBeInTheDocument();
@@ -150,7 +150,7 @@ describe("AIGoalsOptimizer", () => {
         { timeout: 3000 },
       );
 
-      const opt = regionFor("Goal Optimization Recommendations");
+      const opt = regionFor("What each goal needs");
       expect(opt.getByText("Emergency Fund")).toBeInTheDocument();
       expect(opt.getByText("Vacation Fund")).toBeInTheDocument();
       // The contribution set against the one that would hit the date.
@@ -171,7 +171,7 @@ describe("AIGoalsOptimizer", () => {
         { timeout: 3000 },
       );
 
-      const rules = regionFor("Active Auto-Save Rules");
+      const rules = regionFor("Your auto-save rules");
       expect(rules.getByText("$200")).toBeInTheDocument();
       expect(rules.getByText("$250")).toBeInTheDocument();
       expect(rules.getAllByText(/^Auto-save/)).toHaveLength(2);
@@ -242,8 +242,8 @@ describe("AIGoalsOptimizer", () => {
         { timeout: 3000 },
       );
 
-      // Component returns null on error
-      expect(screen.queryByText(/AI Goals Optimizer/i)).not.toBeInTheDocument();
+      // A failed load shows an error, not an empty check
+      expect(screen.queryByText(/Goal progress check/i)).not.toBeInTheDocument();
     });
 
     it("should handle retry after error", async () => {
@@ -269,11 +269,10 @@ describe("AIGoalsOptimizer", () => {
         { timeout: 3000 },
       );
 
-      // Component returns null on error, no retry button
-      const retryButton = screen.queryByRole("button", {
-        name: /retry|try again/i,
-      });
-      expect(retryButton).not.toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(/could not be loaded/i);
+      server.resetHandlers();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Goal progress check")).toBeInTheDocument();
     });
   });
 

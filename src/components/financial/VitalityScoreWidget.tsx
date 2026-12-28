@@ -14,7 +14,6 @@ interface VitalityScoreWidgetProps {
   grade: "A" | "B" | "C" | "D" | "F";
   trend: "improving" | "stable" | "declining";
   trendPercentage: number;
-  percentile: number;
   isLoading?: boolean;
 }
 
@@ -149,7 +148,6 @@ export function VitalityScoreWidget({
   grade,
   trend,
   trendPercentage,
-  percentile,
   isLoading = false,
 }: VitalityScoreWidgetProps) {
   if (isLoading) {
@@ -177,39 +175,12 @@ export function VitalityScoreWidget({
 
         {/* Details */}
         <div className="flex-1">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
             Financial Vitality Score
-          </h3>
+          </h2>
 
           <TrendIndicator trend={trend} percentage={trendPercentage} />
 
-          <p className="text-sm text-gray-500 dark:text-slate-400 mt-2">
-            You're doing better than {percentile}% of users
-          </p>
-
-          {/* Mini component bars */}
-          <div className="flex gap-1 mt-3">
-            <div
-              className="flex-1 h-1.5 bg-emerald-500 rounded-full"
-              title="Credit"
-            />
-            <div
-              className="flex-1 h-1.5 bg-blue-500 rounded-full"
-              title="Spending"
-            />
-            <div
-              className="flex-1 h-1.5 bg-amber-500 rounded-full"
-              title="Savings"
-            />
-            <div
-              className="flex-1 h-1.5 bg-red-400 rounded-full"
-              title="Debt"
-            />
-            <div
-              className="flex-1 h-1.5 bg-teal-500 rounded-full"
-              title="Investments"
-            />
-          </div>
         </div>
       </div>
 
@@ -220,7 +191,7 @@ export function VitalityScoreWidget({
           className="text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors flex items-center gap-1"
         >
           <SparklesIcon className="w-4 h-4" />
-          View full breakdown →
+          View your score
         </Link>
       </div>
     </div>

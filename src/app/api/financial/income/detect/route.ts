@@ -84,7 +84,7 @@ export const GET = withAuth(
       .from("transactions")
       .select("id, date, amount, merchant_name, category, account_id")
       .eq("user_id", user.id)
-      .gt("amount", 0) // Only credits (income)
+      .lt("amount", 0) // Money arriving is negative in Plaid's convention
       .gte(
         "date",
         new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString(),

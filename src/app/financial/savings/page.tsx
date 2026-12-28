@@ -4,7 +4,7 @@ import SavingsTracker from "@/components/financial/SavingsTracker";
 
 export const metadata: Metadata = {
   title: "Savings Tracker | Fynvita",
-  description: "Track your savings and watch your money grow",
+  description: "Cash you hold and what is left over each month",
 };
 
 function SavingsLoadingSkeleton() {
@@ -34,7 +34,7 @@ export default function SavingsPage() {
             Savings Tracker
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-300">
-            Track your savings and watch your money grow
+            Cash you hold and what is left over each month
           </p>
         </div>
 

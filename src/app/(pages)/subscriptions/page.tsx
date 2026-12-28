@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   CreditCard,
-  Plus,
-  TrendingDown,
   DollarSign,
   AlertCircle,
-  Sparkles,
   RefreshCw,
   CheckCircle,
   Clock,
@@ -25,6 +23,7 @@ import type {
   SubscriptionInsight,
   CancellationOutcome,
 } from "@/lib/financial/subscription-cancellation-service";
+import { toCalendarDate } from "@/components/financial/calendarDate";
 
 // ============================================================================
 // Types
@@ -45,26 +44,34 @@ const FILTER_TABS: { value: FilterTab; label: string }[] = [
 
 const STATUS_CONFIG: Record<
   Subscription["status"],
-  { label: string; className: string; icon: React.ComponentType<{ className?: string }> }
+  {
+    label: string;
+    className: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }
 > = {
   active: {
     label: "Active",
-    className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+    className:
+      "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
     icon: CheckCircle,
   },
   paused: {
     label: "Paused",
-    className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+    className:
+      "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
     icon: Clock,
   },
   pending_cancellation: {
     label: "Pending",
-    className: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
+    className:
+      "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
     icon: AlertCircle,
   },
   cancelled: {
     label: "Cancelled",
-    className: "bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400",
+    className:
+      "bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400",
     icon: XCircle,
   },
 };
@@ -80,13 +87,17 @@ const PRIORITY_CONFIG = {
 // ============================================================================
 
 function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(amount);
 }
 
 function formatDate(date: Date | string): string {
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(
-    new Date(date),
-  );
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+  }).format(new Date(date));
 }
 
 // ============================================================================
@@ -122,7 +133,11 @@ function StatCard({
           >
             {value}
           </p>
-          {sub && <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">{sub}</p>}
+          {sub && (
+            <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">
+              {sub}
+            </p>
+          )}
         </div>
         <div
           className={`p-2 rounded-lg ${
@@ -168,7 +183,9 @@ function SubscriptionCard({
           <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
             {subscription.name}
           </p>
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${statusCfg.className}`}>
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${statusCfg.className}`}
+          >
             <StatusIcon className="w-3 h-3" />
             {statusCfg.label}
           </span>
@@ -177,12 +194,13 @@ function SubscriptionCard({
           <span className="text-xs text-gray-500 dark:text-slate-400 capitalize">
             {subscription.category}
           </span>
-          {subscription.nextBillingDate && subscription.status !== "cancelled" && (
-            <span className="inline-flex items-center gap-1 text-xs text-gray-400 dark:text-slate-500">
-              <Calendar className="w-3 h-3" />
-              {formatDate(subscription.nextBillingDate)}
-            </span>
-          )}
+          {subscription.nextBillingDate &&
+            subscription.status !== "cancelled" && (
+              <span className="inline-flex items-center gap-1 text-xs text-gray-400 dark:text-slate-500">
+                <Calendar className="w-3 h-3" />
+                {formatDate(subscription.nextBillingDate)}
+              </span>
+            )}
         </div>
       </div>
 
@@ -205,12 +223,17 @@ function SubscriptionCard({
           className="flex-shrink-0"
         >
           Cancel
+          <span className="sr-only"> {subscription.name}</span>
         </Button>
       )}
     </div>
   );
 }
 
+/**
+ * `potentialSavings` and `recommendation` are left out on purpose: the service
+ * fills them with a flat 50% guess, not a measured figure.
+ */
 function InsightCard({ insight }: { insight: SubscriptionInsight }) {
   return (
     <div
@@ -220,22 +243,13 @@ function InsightCard({ insight }: { insight: SubscriptionInsight }) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-gray-900 dark:text-white">{insight.title}</p>
+          <p className="text-sm font-semibold text-gray-900 dark:text-white">
+            {insight.title}
+          </p>
           <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 leading-relaxed">
             {insight.description}
           </p>
-          <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-1.5">
-            {insight.recommendation}
-          </p>
         </div>
-        {insight.potentialSavings > 0 && (
-          <div className="flex-shrink-0 text-right">
-            <p className="text-xs text-gray-400 dark:text-slate-500">Save up to</p>
-            <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-              {formatCurrency(insight.potentialSavings)}/yr
-            </p>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -272,7 +286,7 @@ export default function SubscriptionsPage() {
   const [filter, setFilter] = useState<FilterTab>("all");
   const [selectedSub, setSelectedSub] = useState<Subscription | null>(null);
   const [showWizard, setShowWizard] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
 
   const fetchData = useCallback(async () => {
     if (!user) return;
@@ -281,7 +295,9 @@ export default function SubscriptionsPage() {
       const [subsRes, statsRes, insightsRes] = await Promise.all([
         fetch("/api/financial/subscriptions", { credentials: "include" }),
         fetch("/api/financial/subscriptions/stats", { credentials: "include" }),
-        fetch("/api/financial/subscriptions/insights", { credentials: "include" }),
+        fetch("/api/financial/subscriptions/insights", {
+          credentials: "include",
+        }),
       ]);
 
       if (subsRes.ok) {
@@ -289,26 +305,26 @@ export default function SubscriptionsPage() {
         setSubscriptions(
           (data.subscriptions ?? []).map((s: Subscription) => ({
             ...s,
-            nextBillingDate: new Date(s.nextBillingDate),
+            nextBillingDate: s.nextBillingDate
+              ? toCalendarDate(s.nextBillingDate)
+              : null,
             createdAt: new Date(s.createdAt),
             updatedAt: new Date(s.updatedAt),
           })),
         );
       }
-      if (statsRes.ok) {
-        const data = await statsRes.json();
-        setStats(data.stats ?? null);
-      }
+      setListFailed(!subsRes.ok);
+      setStats(statsRes.ok ? ((await statsRes.json()).stats ?? null) : null);
       if (insightsRes.ok) {
         const data = await insightsRes.json();
         setInsights(data.insights ?? []);
       }
     } catch {
-      toast.error("Failed to load subscriptions");
+      setListFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [user, toast]);
+  }, [user]);
 
   useEffect(() => {
     if (!authLoading) fetchData();
@@ -328,7 +344,9 @@ export default function SubscriptionsPage() {
       if (outcome === "cancelled") {
         setSubscriptions((prev) =>
           prev.map((s) =>
-            s.id === selectedSub.id ? { ...s, status: "pending_cancellation" as const } : s,
+            s.id === selectedSub.id
+              ? { ...s, status: "pending_cancellation" as const }
+              : s,
           ),
         );
         toast.success(`${selectedSub.name} cancellation recorded`);
@@ -337,7 +355,7 @@ export default function SubscriptionsPage() {
       } else if (outcome === "pending") {
         toast.info("Cancellation saved as in-progress");
       } else {
-        toast.error("Cancellation attempt noted — try again when ready");
+        toast.error("Cancellation attempt noted. Try again when ready");
       }
 
       await fetchData();
@@ -358,9 +376,8 @@ export default function SubscriptionsPage() {
   const isReady = !authLoading && !loading;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-950">
-      <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
-
+    <div>
+      <div className="mx-auto max-w-4xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
         {/* Header */}
         <FadeIn direction="down">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -369,7 +386,7 @@ export default function SubscriptionsPage() {
                 Subscriptions
               </h1>
               <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-                Track, manage, and cancel your recurring subscriptions
+                Subscriptions you are tracking or cancelling
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -382,14 +399,6 @@ export default function SubscriptionsPage() {
               >
                 Refresh
               </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setShowAddModal(true)}
-                leftIcon={<Plus className="w-4 h-4" />}
-              >
-                Add Subscription
-              </Button>
             </div>
           </div>
         </FadeIn>
@@ -397,8 +406,8 @@ export default function SubscriptionsPage() {
         {/* Stats */}
         <FadeIn delay={0.05}>
           {loading ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {Array.from({ length: 4 }, (_, i) => (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              {Array.from({ length: 3 }, (_, i) => (
                 <div
                   key={i}
                   className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 animate-pulse h-24"
@@ -406,7 +415,7 @@ export default function SubscriptionsPage() {
               ))}
             </div>
           ) : stats ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               <StatCard
                 icon={DollarSign}
                 label="Monthly spend"
@@ -425,25 +434,11 @@ export default function SubscriptionsPage() {
                 value={String(stats.pendingCancellationCount)}
                 sub="cancellations"
               />
-              <StatCard
-                icon={TrendingDown}
-                label="Potential savings"
-                value={formatCurrency(stats.potentialMonthlySavings)}
-                sub="per month"
-                highlight
-              />
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[
-                { icon: DollarSign, label: "Monthly spend", value: "$0.00" },
-                { icon: CheckCircle, label: "Active", value: "0" },
-                { icon: AlertCircle, label: "Pending", value: "0" },
-                { icon: TrendingDown, label: "Potential savings", value: "$0.00", highlight: true },
-              ].map((s) => (
-                <StatCard key={s.label} {...s} />
-              ))}
-            </div>
+            <p role="alert" className="text-sm text-gray-900 dark:text-white">
+              We could not load your totals.
+            </p>
           )}
         </FadeIn>
 
@@ -451,22 +446,30 @@ export default function SubscriptionsPage() {
         <FadeIn delay={0.1}>
           <div className="space-y-4">
             {/* Filter tabs */}
-            <div className="flex gap-1 p-1 bg-gray-100 dark:bg-slate-800 rounded-xl w-fit">
+            <div
+              role="group"
+              aria-label="Filter subscriptions"
+              className="flex flex-wrap gap-1 p-1 bg-gray-100 dark:bg-slate-800 rounded-xl w-fit"
+            >
               {FILTER_TABS.map((tab) => (
                 <button
                   key={tab.value}
                   type="button"
+                  aria-pressed={filter === tab.value}
                   onClick={() => setFilter(tab.value)}
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-150 ${
                     filter === tab.value
                       ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm"
-                      : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
+                      : "text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white"
                   }`}
                 >
                   {tab.label}
                   {tab.value !== "all" && (
                     <span className="ml-1.5 text-xs opacity-70">
-                      {subscriptions.filter((s) => s.status === tab.value).length}
+                      {
+                        subscriptions.filter((s) => s.status === tab.value)
+                          .length
+                      }
                     </span>
                   )}
                 </button>
@@ -475,33 +478,50 @@ export default function SubscriptionsPage() {
 
             {/* Subscription cards */}
             {loading ? (
-              <div className="space-y-3">
+              <div role="status" className="space-y-3">
+                <span className="sr-only">Loading your subscriptions</span>
                 {Array.from({ length: 4 }, (_, i) => (
                   <SkeletonCard key={i} />
                 ))}
               </div>
+            ) : listFailed ? (
+              <div
+                role="alert"
+                className="text-sm text-gray-900 dark:text-white"
+              >
+                <p>We could not load your subscriptions.</p>
+                <button
+                  type="button"
+                  onClick={fetchData}
+                  className="mt-2 min-h-[44px] rounded-lg border border-gray-300 px-4 py-2 dark:border-slate-600"
+                >
+                  Try again
+                </button>
+              </div>
             ) : filteredSubscriptions.length === 0 ? (
-              <EmptyState
-                type="no-subscriptions"
-                title={
-                  filter === "all"
-                    ? "No subscriptions yet"
-                    : `No ${filter.replace(/_/g, " ")} subscriptions`
-                }
-                description={
-                  filter === "all"
-                    ? "Add your recurring subscriptions to track and manage them in one place."
-                    : "No subscriptions match this filter."
-                }
-                primaryAction={
-                  filter === "all"
-                    ? {
-                        label: "Add your first subscription",
-                        onClick: () => setShowAddModal(true),
-                      }
-                    : undefined
-                }
-              />
+              <div className="text-center">
+                <EmptyState
+                  type="no-subscriptions"
+                  title={
+                    filter === "all"
+                      ? "Nothing tracked here"
+                      : `No ${filter.replace(/_/g, " ")} subscriptions`
+                  }
+                  description={
+                    filter === "all"
+                      ? "You cannot add a subscription to this list yet. The subscription audit finds repeating charges in your linked accounts."
+                      : "No subscriptions match this filter."
+                  }
+                />
+                {filter === "all" && (
+                  <Link
+                    href="/budgeting/subscriptions"
+                    className="inline-flex min-h-[44px] items-center rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700"
+                  >
+                    Open the subscription audit
+                  </Link>
+                )}
+              </div>
             ) : (
               <div className="space-y-3">
                 {filteredSubscriptions.map((sub) => (
@@ -520,12 +540,9 @@ export default function SubscriptionsPage() {
         {isReady && insights.length > 0 && (
           <FadeIn delay={0.15}>
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                  AI Insights
-                </h2>
-              </div>
+              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                Worth checking
+              </h2>
               <div className="space-y-3">
                 {insights.slice(0, 5).map((insight) => (
                   <InsightCard key={insight.subscriptionId} insight={insight} />
@@ -552,27 +569,6 @@ export default function SubscriptionsPage() {
           />
         </Modal>
       )}
-
-      {/* Add Subscription Modal (placeholder) */}
-      <Modal
-        isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        title="Add Subscription"
-        size="md"
-        footer={
-          <Button variant="primary" size="sm" onClick={() => setShowAddModal(false)}>
-            Done
-          </Button>
-        }
-      >
-        <div className="py-4 text-center">
-          <CreditCard className="w-10 h-10 text-gray-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-sm text-gray-500 dark:text-slate-400">
-            Manual subscription entry coming soon. Connect your bank account to auto-detect
-            subscriptions.
-          </p>
-        </div>
-      </Modal>
     </div>
   );
 }

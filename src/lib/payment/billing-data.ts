@@ -45,6 +45,8 @@ export interface BillingData {
   invoices: BillingInvoice[];
 }
 
+const UNKNOWN_PLAN_ID = "unknown";
+
 const FREE_SUBSCRIPTION: BillingSubscriptionInfo = {
   planId: "free",
   status: "active",
@@ -58,11 +60,13 @@ const FREE_SUBSCRIPTION: BillingSubscriptionInfo = {
 async function resolveStripeCustomerId(userId: string): Promise<string | null> {
   const db = getServiceRoleClient();
 
-  const { data: profile } = await db
+  const { data: profile, error } = await db
     .from("profiles")
     .select("stripe_customer_id")
     .eq("id", userId)
-    .single();
+    .maybeSingle();
+
+  if (error) throw new Error(`Billing customer read failed: ${error.message}`);
 
   if (profile?.stripe_customer_id) {
     return profile.stripe_customer_id as string;
@@ -87,9 +91,11 @@ async function resolveActiveSubscriptionRow(
     .in("status", ["active", "trialing"])
     .order("created_at", { ascending: false })
     .limit(1)
-    .single();
+    .maybeSingle();
 
-  if (error || !data) return null;
+  // Without this a failed read tells a paying customer they are on Free.
+  if (error) throw new Error(`Subscription read failed: ${error.message}`);
+  if (!data) return null;
 
   return data as {
     stripe_price_id: string;
@@ -160,7 +166,8 @@ function buildSubscriptionInfo(
 ): BillingSubscriptionInfo {
   const plan = SUBSCRIPTION_PLANS.find((p) => p.priceId === row.stripe_price_id);
   return {
-    planId: plan?.id ?? "free",
+    // A paid subscription whose price left the catalog is not the free plan.
+    planId: plan?.id ?? UNKNOWN_PLAN_ID,
     status: row.status,
     currentPeriodStart: row.current_period_start
       ? new Date(row.current_period_start)

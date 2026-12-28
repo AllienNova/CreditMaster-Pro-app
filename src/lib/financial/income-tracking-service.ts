@@ -401,8 +401,10 @@ class IncomeTrackingService {
   async detectIncomeFromTransactions(
     transactions: Transaction[],
   ): Promise<DetectedIncomePattern[]> {
-    // Filter for potential income transactions (credits, positive amounts)
-    const incomeTransactions = transactions.filter((t) => t.amount > 0);
+    // A negative amount is money arriving in the account (Plaid's convention).
+    const incomeTransactions = transactions
+      .filter((t) => t.amount < 0)
+      .map((t) => ({ ...t, amount: -t.amount }));
 
     // Group by merchant/description
     const merchantGroups = new Map<string, Transaction[]>();

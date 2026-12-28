@@ -31,26 +31,26 @@ const mockAccountsData = {
   accounts: [
     {
       id: "acc-1",
-      name: "Main Checking",
-      type: "checking" as const,
-      balance: 5000,
-      institution: "Chase Bank",
+      accountName: "Main Checking",
+      accountType: "depository" as const,
+      currentBalance: 5000,
+      institutionName: "Chase Bank",
       lastUpdated: "2026-02-20T00:00:00Z",
     },
     {
       id: "acc-2",
-      name: "High Yield Savings",
-      type: "savings" as const,
-      balance: 15000,
-      institution: "Ally Bank",
+      accountName: "High Yield Savings",
+      accountType: "depository" as const,
+      currentBalance: 15000,
+      institutionName: "Ally Bank",
       lastUpdated: "2026-02-20T00:00:00Z",
     },
     {
       id: "acc-3",
-      name: "Credit Card",
-      type: "credit" as const,
-      balance: -2000,
-      institution: "Capital One",
+      accountName: "Credit Card",
+      accountType: "credit" as const,
+      currentBalance: -2000,
+      institutionName: "Capital One",
       lastUpdated: "2026-02-20T00:00:00Z",
     },
   ],
@@ -169,18 +169,18 @@ describe("AccountsSummaryCard", () => {
         ...mockAccountsData.accounts,
         {
           id: "acc-4",
-          name: "Investment",
-          type: "investment" as const,
-          balance: 25000,
-          institution: "Fidelity",
+          accountName: "Investment",
+          accountType: "investment" as const,
+          currentBalance: 25000,
+          institutionName: "Fidelity",
           lastUpdated: "2026-02-20T00:00:00Z",
         },
         {
           id: "acc-5",
-          name: "Auto Loan",
-          type: "loan" as const,
-          balance: -12000,
-          institution: "Wells Fargo",
+          accountName: "Auto Loan",
+          accountType: "loan" as const,
+          currentBalance: -12000,
+          institutionName: "Wells Fargo",
           lastUpdated: "2026-02-20T00:00:00Z",
         },
       ],
@@ -198,5 +198,22 @@ describe("AccountsSummaryCard", () => {
         screen.getByText(/View All 5 Accounts/),
       ).toBeInTheDocument();
     });
+  });
+
+  it("shows an error with a retry when the request fails", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ data: mockAccountsData }),
+      });
+
+    render(<AccountsSummaryCard />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We could not load your accounts.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Main Checking")).toBeInTheDocument();
   });
 });

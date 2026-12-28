@@ -9,9 +9,11 @@
  * - AI-powered recommendations
  */
 
+import { z } from "zod";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 import { getModelRouter, TaskType } from "@/lib/model-router";
 import { financialContextEngine } from "./financial-context-engine";
+import { goalTypeColumns, goalTypeFromRow } from "./goal-columns";
 import { FinancialContext } from "./types/financial-context.types";
 import {
   GoalType,
@@ -52,22 +54,6 @@ const DEFAULT_MILESTONES = [
   },
 ];
 
-const GOAL_TEMPLATES: Record<
-  GoalType,
-  { defaultMonths: number; suggestedSavingsRate: number }
-> = {
-  emergency_fund: { defaultMonths: 12, suggestedSavingsRate: 0.15 },
-  debt_payoff: { defaultMonths: 24, suggestedSavingsRate: 0.2 },
-  savings: { defaultMonths: 12, suggestedSavingsRate: 0.1 },
-  investment: { defaultMonths: 36, suggestedSavingsRate: 0.15 },
-  major_purchase: { defaultMonths: 18, suggestedSavingsRate: 0.1 },
-  retirement: { defaultMonths: 240, suggestedSavingsRate: 0.15 },
-  education: { defaultMonths: 48, suggestedSavingsRate: 0.1 },
-  vacation: { defaultMonths: 6, suggestedSavingsRate: 0.05 },
-  home_down_payment: { defaultMonths: 36, suggestedSavingsRate: 0.15 },
-  custom: { defaultMonths: 12, suggestedSavingsRate: 0.1 },
-};
-
 // ============================================================================
 // GOAL PLANNER CLASS
 // ============================================================================
@@ -86,7 +72,9 @@ class GoalPlanner {
       description,
       targetAmount,
       targetDate,
+      currentAmount = 0,
       priority = 3,
+      withAdvice = true,
     } = request;
 
     // Get user's financial context for recommendations
@@ -94,39 +82,48 @@ class GoalPlanner {
 
     // Calculate suggested contribution
     const monthsToGoal = this.calculateMonthsToDate(targetDate);
-    const suggestedContribution = targetAmount / Math.max(monthsToGoal, 1);
-    const template = GOAL_TEMPLATES[type];
-
-    // Create milestones
-    const milestones = this.createMilestones(targetAmount);
-
-    // Calculate status
-    const status = this.calculateGoalStatus(0, targetAmount, targetDate);
-
-    // Generate AI recommendations
-    const aiRecommendations = await this.generateAIRecommendations(
-      type,
+    const startDate = new Date();
+    const suggestedContribution =
+      Math.max(0, targetAmount - currentAmount) / Math.max(monthsToGoal, 1);
+    const progress = (currentAmount / targetAmount) * 100;
+    const milestones = this.markMilestones(
+      this.createMilestones(targetAmount),
+      progress,
+    );
+    const status = this.calculateGoalStatus(
+      currentAmount,
       targetAmount,
-      monthsToGoal,
-      context,
+      targetDate,
+      startDate,
     );
 
+    // Generate AI recommendations
+    const aiRecommendations = withAdvice
+      ? await this.generateAIRecommendations(
+          type,
+          targetAmount,
+          monthsToGoal,
+          context,
+        )
+      : [];
+
     const goalPlan: FinancialGoalPlan = {
-      id: `goal_${Date.now()}`,
+      id: crypto.randomUUID(),
       userId,
       type,
       name,
       description,
       targetAmount,
-      currentAmount: 0,
-      startingAmount: 0,
+      currentAmount,
+      startingAmount: currentAmount,
       targetDate,
-      startDate: new Date(),
+      startDate,
       projectedCompletionDate: targetDate,
-      progress: 0,
+      progress,
       status,
       milestones,
-      monthlyContribution: request.monthlyContribution || suggestedContribution,
+      // Zero means the user has not said what they put in each month.
+      monthlyContribution: request.monthlyContribution ?? 0,
       suggestedContribution,
       contributionFrequency: "monthly",
       linkedAccountId: request.linkedAccountId,
@@ -161,11 +158,13 @@ class GoalPlanner {
       .order("priority", { ascending: false });
 
     if (error) {
-      // GoalPlanner error: Error fetching goals
-      return [];
+      // An empty list would tell the user they have no goals.
+      throw new Error("Could not load goals", { cause: error });
     }
 
-    return (data || []).map(this.mapDatabaseRowToGoal);
+    return (data || [])
+      .filter((row) => row.status !== "cancelled")
+      .map((row) => this.mapDatabaseRowToGoal(row));
   }
 
   /**
@@ -194,17 +193,12 @@ class GoalPlanner {
       newAmount,
       mappedGoal.targetAmount,
       mappedGoal.targetDate,
+      mappedGoal.startDate,
     );
-
-    // Update milestones
-    const updatedMilestones = mappedGoal.milestones.map((m) => ({
-      ...m,
-      isAchieved: progress >= m.targetPercentage,
-      achievedDate:
-        progress >= m.targetPercentage && !m.isAchieved
-          ? new Date()
-          : m.achievedDate,
-    }));
+    const updatedMilestones = this.markMilestones(
+      mappedGoal.milestones,
+      progress,
+    );
 
     // PACE IS NOT LIFECYCLE, and writing one into the other's column made every
     // call to this method fail.
@@ -226,8 +220,16 @@ class GoalPlanner {
     // So the lifecycle column is only written when the goal has genuinely
     // finished; otherwise it is left alone. The pace value is still returned to
     // the caller below, because it is useful — it just is not this column's.
+    //
+    // A corrected total can also take a finished goal back below its target.
+    const reopened =
+      mappedGoal.status === "completed" && status !== "completed";
     const lifecycleUpdate =
-      status === "completed" ? { status: "completed" as const } : {};
+      status === "completed"
+        ? { status: "completed" as const }
+        : reopened
+          ? { status: "active" as const }
+          : {};
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error: updateError } = await (supabase as any)
@@ -393,29 +395,38 @@ class GoalPlanner {
     currentAmount: number,
     targetAmount: number,
     targetDate: Date,
+    startDate: Date,
   ): GoalStatus {
     if (currentAmount >= targetAmount) return "completed";
+    if (currentAmount === 0) return "not_started";
 
     const progress = currentAmount / targetAmount;
-    const timeElapsed = this.calculateTimeElapsedPercentage(targetDate);
-
-    if (progress >= 1) return "completed";
-    if (currentAmount === 0) return "not_started";
+    const timeElapsed = this.calculateTimeElapsed(startDate, targetDate);
     if (progress >= timeElapsed + 0.1) return "ahead";
     if (progress >= timeElapsed - 0.1) return "on_track";
     return "behind";
   }
 
-  private calculateTimeElapsedPercentage(targetDate: Date): number {
-    const now = new Date();
-    const target = new Date(targetDate);
-    const start = new Date();
-    start.setMonth(start.getMonth() - 1); // Assume started 1 month ago if no start date
-
-    const totalDuration = target.getTime() - start.getTime();
-    const elapsed = now.getTime() - start.getTime();
-
+  /** Share of the goal's own time span already used, from 0 to 1. */
+  private calculateTimeElapsed(startDate: Date, targetDate: Date): number {
+    const totalDuration = targetDate.getTime() - startDate.getTime();
+    if (totalDuration <= 0) return 1;
+    const elapsed = Date.now() - startDate.getTime();
     return Math.min(1, Math.max(0, elapsed / totalDuration));
+  }
+
+  private markMilestones(
+    milestones: GoalMilestone[],
+    progress: number,
+  ): GoalMilestone[] {
+    return milestones.map((m) => {
+      const isAchieved = progress >= m.targetPercentage;
+      return {
+        ...m,
+        isAchieved,
+        achievedDate: isAchieved ? (m.achievedDate ?? new Date()) : undefined,
+      };
+    });
   }
 
   private createMilestones(targetAmount: number): GoalMilestone[] {
@@ -491,121 +502,84 @@ class GoalPlanner {
 
       const content = response.choices[0]?.message?.content || "";
       const match = content.match(/\[[\s\S]*\]/);
-      if (match) {
-        return JSON.parse(match[0]);
-      }
-    } catch (_error) {
-      // GoalPlanner warning: Failed to generate AI recommendations
-      void _error;
+      return match ? z.array(z.string()).parse(JSON.parse(match[0])) : [];
+    } catch (error) {
+      // Tips are optional. Stock ones are not passed off as advice.
+      console.error("Could not generate goal tips:", error);
+      return [];
     }
-
-    return this.getDefaultRecommendations(goalType);
-  }
-
-  private getDefaultRecommendations(goalType: GoalType): string[] {
-    const defaults: Record<GoalType, string[]> = {
-      emergency_fund: [
-        "Start with saving $1,000",
-        "Automate transfers on payday",
-        "Keep in high-yield savings",
-      ],
-      debt_payoff: [
-        "Pay more than minimum",
-        "Use avalanche or snowball method",
-        "Cut unnecessary expenses",
-      ],
-      savings: [
-        "Set up automatic transfers",
-        "Track spending weekly",
-        "Find one expense to cut",
-      ],
-      investment: [
-        "Start with index funds",
-        "Maximize employer 401k match",
-        "Reinvest dividends",
-      ],
-      major_purchase: [
-        "Research best prices",
-        "Wait for sales",
-        "Consider used options",
-      ],
-      retirement: [
-        "Max out employer match",
-        "Increase contribution annually",
-        "Diversify investments",
-      ],
-      education: [
-        "Research scholarships",
-        "Consider 529 plan",
-        "Compare schools by value",
-      ],
-      vacation: [
-        "Set a realistic budget",
-        "Book in advance",
-        "Use travel rewards",
-      ],
-      home_down_payment: [
-        "Save 20% to avoid PMI",
-        "Research first-time buyer programs",
-        "Improve credit score",
-      ],
-      custom: [
-        "Be specific about your goal",
-        "Break it into milestones",
-        "Track progress weekly",
-      ],
-    };
-    return defaults[goalType] || defaults.custom;
   }
 
   private async saveGoalToDatabase(goal: FinancialGoalPlan): Promise<void> {
     const supabase = getServiceRoleClient();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     // idor-audit: pk-owner-checked — INSERT writes `user_id` from the caller-supplied id; there is no prior row to filter on
-    await (supabase as any).from("financial_goals").insert({
+    const { error } = await supabase.from("financial_goals").insert({
       id: goal.id,
       user_id: goal.userId,
-      type: goal.type,
+      ...goalTypeColumns(goal.type),
       name: goal.name,
       description: goal.description,
       target_amount: goal.targetAmount,
       current_amount: goal.currentAmount,
+      start_date: goal.startDate.toISOString(),
       target_date: goal.targetDate.toISOString(),
-      monthly_contribution: goal.monthlyContribution,
       auto_save_enabled: goal.autoSaveEnabled,
       linked_account_id: goal.linkedAccountId,
       priority: goal.priority,
-      status: goal.status,
+      // The lifecycle, not the pace: see updateGoalProgress.
+      status: goal.status === "completed" ? "completed" : "active",
       milestones: goal.milestones,
-      created_at: goal.createdAt.toISOString(),
-      updated_at: goal.updatedAt.toISOString(),
+      ai_recommendations: goal.aiRecommendations,
+      metadata: {
+        monthly_contribution: goal.monthlyContribution,
+        starting_amount: goal.startingAmount,
+      },
     });
+    if (error) {
+      throw new Error("Could not save the goal", { cause: error });
+    }
   }
 
   private mapDatabaseRowToGoal(
     row: Record<string, unknown>,
   ): FinancialGoalPlan {
+    const targetAmount = Number(row.target_amount);
+    const currentAmount = Number(row.current_amount);
+    const startDate = new Date((row.start_date ?? row.created_at) as string);
+    const targetDate = new Date(row.target_date as string);
+    const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+    const isFixed = row.status === "completed" || row.status === "paused";
+
     return {
       id: row.id as string,
       userId: row.user_id as string,
-      type: row.type as GoalType,
+      type: goalTypeFromRow(row),
       name: row.name as string,
       description: row.description as string,
-      targetAmount: Number(row.target_amount),
-      currentAmount: Number(row.current_amount),
-      startingAmount: 0,
-      targetDate: new Date(row.target_date as string),
-      startDate: new Date(row.created_at as string),
-      projectedCompletionDate: new Date(row.target_date as string),
-      progress: (Number(row.current_amount) / Number(row.target_amount)) * 100,
-      status: row.status as GoalStatus,
+      targetAmount,
+      currentAmount,
+      startingAmount: Number(metadata.starting_amount) || 0,
+      targetDate,
+      startDate,
+      projectedCompletionDate: targetDate,
+      progress: targetAmount > 0 ? (currentAmount / targetAmount) * 100 : 0,
+      status: isFixed
+        ? (row.status as GoalStatus)
+        : this.calculateGoalStatus(
+            currentAmount,
+            targetAmount,
+            targetDate,
+            startDate,
+          ),
       milestones: (row.milestones as GoalMilestone[]) || [],
-      monthlyContribution: Number(row.monthly_contribution),
-      suggestedContribution: Number(row.monthly_contribution),
+      monthlyContribution: Number(metadata.monthly_contribution) || 0,
+      suggestedContribution:
+        Math.max(0, targetAmount - currentAmount) /
+        this.calculateMonthsToDate(targetDate),
       contributionFrequency: "monthly",
       linkedAccountId: row.linked_account_id as string,
       autoSaveEnabled: row.auto_save_enabled as boolean,
-      aiRecommendations: [],
+      aiRecommendations: (row.ai_recommendations as string[]) || [],
       adjustmentSuggestions: [],
       riskFactors: [],
       priority: Number(row.priority) || 3,

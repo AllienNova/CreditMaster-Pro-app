@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { toCalendarDate } from "./calendarDate";
 
 interface Bill {
   id: string;
@@ -150,6 +151,7 @@ export default function BillsList({
         <div className="flex items-center gap-3">
           {/* Category Filter */}
           <select
+            aria-label="Filter by category"
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -164,6 +166,7 @@ export default function BillsList({
 
           {/* Sort By */}
           <select
+            aria-label="Sort bills by"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
             className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -208,7 +211,7 @@ export default function BillsList({
                     <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-slate-400">
                       <span>
                         Next due:{" "}
-                        {new Date(bill.nextDueDate).toLocaleDateString()}
+                        {toCalendarDate(bill.nextDueDate).toLocaleDateString()}
                       </span>
                       {bill.autoPayEnabled && (
                         <span className="text-green-600">Auto-pay</span>

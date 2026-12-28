@@ -116,6 +116,13 @@ function setupMockAnalysisForMonths(
 // TESTS
 // ============================================================================
 
+const EMPTY_MONTH = createMockAnalysis({
+  totalSpending: 0,
+  totalIncome: 0,
+  netCashFlow: 0,
+  categories: [],
+});
+
 describe("SpendingForecastService", () => {
   // --------------------------------------------------------------------------
   // generateForecast - Basic behavior
@@ -608,45 +615,29 @@ describe("SpendingForecastService", () => {
   // generateForecast - Error handling
   // --------------------------------------------------------------------------
   describe("Error Handling", () => {
-    it("should handle analysis service errors for individual months", async () => {
+    it("fails when one month cannot be read instead of counting it as $0", async () => {
       const mock = mockAnalysis();
-      let callCount = 0;
-      mock.analyzeSpending.mockImplementation(() => {
-        callCount++;
-        if (callCount % 3 === 0) {
-          return Promise.reject(new Error("Analysis failed"));
-        }
-        return Promise.resolve(
-          createMockAnalysis({
-            totalSpending: 2000,
-            totalIncome: 5000,
-          }),
-        );
-      });
+      mock.analyzeSpending
+        .mockResolvedValueOnce(createMockAnalysis({ totalSpending: 2000 }))
+        .mockRejectedValue(new Error("Analysis failed"));
 
-      // Should not throw — failed months get zero entries
-      const forecast = await spendingForecastService.generateForecast(
-        "user-123",
-        { historicalMonths: 6 },
-      );
-
-      expect(forecast).toBeDefined();
-      expect(forecast.predictions.length).toBeGreaterThan(0);
+      await expect(
+        spendingForecastService.generateForecast("user-123", {
+          historicalMonths: 6,
+        }),
+      ).rejects.toThrow("Analysis failed");
     });
 
-    it("should handle all months failing gracefully", async () => {
-      const mock = mockAnalysis();
-      mock.analyzeSpending.mockRejectedValue(new Error("Service down"));
+    it("predicts no spending from months that really had none", async () => {
+      mockAnalysis().analyzeSpending.mockResolvedValue(EMPTY_MONTH);
 
       const forecast = await spendingForecastService.generateForecast(
         "user-123",
         { historicalMonths: 3, months: 1 },
       );
 
-      expect(forecast).toBeDefined();
       expect(forecast.accuracy.dataQuality).toBe("poor");
       expect(forecast.predictions).toHaveLength(1);
-      // With all zero data, predicted spending should be 0
       expect(forecast.predictions[0].predictedSpending).toBe(0);
     });
   });
@@ -714,8 +705,7 @@ describe("SpendingForecastService", () => {
     });
 
     it("should handle no data gracefully", async () => {
-      const mock = mockAnalysis();
-      mock.analyzeSpending.mockRejectedValue(new Error("No data"));
+      mockAnalysis().analyzeSpending.mockResolvedValue(EMPTY_MONTH);
 
       const summary =
         await spendingForecastService.getForecastSummary("user-123");

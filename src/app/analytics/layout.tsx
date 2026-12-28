@@ -118,7 +118,7 @@ export default function AnalyticsLayout({
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700">
+      <div className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Wraps rather than forcing one row. "Back to Dashboard | Analytics"
               plus the range select and Export button need roughly 500px; on a
@@ -148,27 +148,19 @@ export default function AnalyticsLayout({
                 Back to Dashboard
               </Link>
               <span className="text-gray-300 dark:text-slate-600">|</span>
-              <h1 className="text-xl font-bold bg-gradient-to-r from-emerald-500 to-blue-500 bg-clip-text text-transparent">
+              {/* Each analytics page renders its own h1. */}
+              <p className="text-xl font-bold text-gray-900 dark:text-white">
                 Analytics
-              </h1>
-            </div>
-            <div className="flex items-center gap-4">
-              <select className="px-3 py-1.5 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-slate-200">
-                <option>Last 30 days</option>
-                <option>Last 90 days</option>
-                <option>Last 12 months</option>
-                <option>All time</option>
-              </select>
-              <button className="px-4 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition text-sm">
-                Export Report
-              </button>
+              </p>
             </div>
           </div>
         </div>
-      </header>
+      </div>
 
       {/* Navigation Tabs */}
-      <nav className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700">
+      <nav
+        aria-label="Analytics sections"
+        className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex gap-1 overflow-x-auto">
             {analyticsNavItems.map((item) => {
@@ -189,9 +181,9 @@ export default function AnalyticsLayout({
       </nav>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {children}
-      </main>
+      </div>
     </div>
   );
 }

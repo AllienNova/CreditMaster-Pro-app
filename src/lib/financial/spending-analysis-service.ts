@@ -348,46 +348,42 @@ class SpendingAnalysisService {
   }
 
   /**
-   * Get transactions from Plaid for a user
+   * Get transactions from Plaid for a user. A failed read throws: returning an
+   * empty list told the member they had spent $0.
    */
   private async getTransactions(
     userId: string,
     period: SpendingPeriod,
   ): Promise<SpendingTransaction[]> {
-    try {
-      const accounts = await plaidService.getAccounts(userId);
-      const allTransactions: SpendingTransaction[] = [];
+    const accounts = await plaidService.getAccounts(userId);
+    const allTransactions: SpendingTransaction[] = [];
 
-      for (const account of accounts) {
-        const transactions = await plaidService.getTransactions(
-          account.accountId,
-          period.startDate,
-          period.endDate,
-          userId,
-        );
-
-        for (const txn of transactions) {
-          allTransactions.push({
-            id: txn.transactionId,
-            accountId: txn.accountId,
-            date: txn.date,
-            amount: txn.amount,
-            merchantName: txn.merchantName || txn.name,
-            category: mapPlaidCategory(txn.category[0] || "Other"),
-            subcategory: txn.category[1],
-            isPending: txn.pending,
-            isRecurring: this.detectRecurring(txn.name, txn.amount),
-          });
-        }
-      }
-
-      return allTransactions.sort(
-        (a, b) => b.date.getTime() - a.date.getTime(),
+    for (const account of accounts) {
+      const transactions = await plaidService.getTransactions(
+        account.accountId,
+        period.startDate,
+        period.endDate,
+        userId,
       );
-    } catch (_error) {
-      // Error logged
-      return [];
+
+      for (const txn of transactions) {
+        allTransactions.push({
+          id: txn.transactionId,
+          accountId: txn.accountId,
+          date: txn.date,
+          amount: txn.amount,
+          merchantName: txn.merchantName || txn.name,
+          category: mapPlaidCategory(txn.category[0] || "Other"),
+          subcategory: txn.category[1],
+          isPending: txn.pending,
+          isRecurring: this.detectRecurring(txn.name, txn.amount),
+        });
+      }
     }
+
+    return allTransactions.sort(
+      (a, b) => b.date.getTime() - a.date.getTime(),
+    );
   }
 
   /**

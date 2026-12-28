@@ -83,6 +83,24 @@ describe("SpendingOverview", () => {
     expect(screen.getByText("Same as last month")).toBeInTheDocument();
   });
 
+  it.each([
+    [0, "No spending recorded yet"],
+    [430, "No spending recorded last month"],
+  ])(
+    "makes no comparison when last month is empty (spent %s)",
+    (totalSpent, note) => {
+      render(
+        <SpendingOverview
+          totalSpent={totalSpent}
+          lastMonthSpent={0}
+          categories={[]}
+        />,
+      );
+      expect(screen.getByText(note)).toBeInTheDocument();
+      expect(screen.queryByText(/vs last month|Same as last month/)).toBeNull();
+    },
+  );
+
   it("displays the top category", () => {
     render(
       <SpendingOverview
@@ -92,7 +110,9 @@ describe("SpendingOverview", () => {
       />,
     );
     expect(screen.getByText("Top category")).toBeInTheDocument();
-    expect(screen.getAllByText("Food & Dining").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Food & Dining").length).toBeGreaterThanOrEqual(
+      1,
+    );
   });
 
   it("renders the See details link", () => {

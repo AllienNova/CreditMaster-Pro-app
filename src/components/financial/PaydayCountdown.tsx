@@ -133,11 +133,11 @@ function EmptyState({ onAddIncome }: { onAddIncome?: () => void }) {
 }
 
 export function PaydayCountdown({
-  daysUntilPayday = 0,
+  daysUntilPayday,
   nextPayDate,
-  expectedAmount = 0,
+  expectedAmount,
   sourceName = "Paycheck",
-  percentComplete = 0,
+  percentComplete,
   isLoading = false,
   hasIncomeSources = true,
   onAddIncome,
@@ -147,7 +147,7 @@ export function PaydayCountdown({
   useEffect(() => {
     // Animate the days countdown on mount
     const timer = setTimeout(() => {
-      setAnimatedDays(daysUntilPayday);
+      setAnimatedDays(daysUntilPayday ?? 0);
     }, 100);
     return () => clearTimeout(timer);
   }, [daysUntilPayday]);
@@ -156,7 +156,8 @@ export function PaydayCountdown({
     return <LoadingSkeleton />;
   }
 
-  if (!hasIncomeSources) {
+  // An unknown date is not "0 days": that would announce a payday.
+  if (!hasIncomeSources || daysUntilPayday === undefined) {
     return <EmptyState onAddIncome={onAddIncome} />;
   }
 
@@ -167,7 +168,7 @@ export function PaydayCountdown({
     <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-5 hover:shadow-md transition-shadow">
       <div className="flex items-center gap-5">
         {/* Circular Progress */}
-        <CircularProgress value={percentComplete} size={140}>
+        <CircularProgress value={percentComplete ?? 0} size={140}>
           <div className="text-center">
             {isPayday ? (
               <>
@@ -212,7 +213,9 @@ export function PaydayCountdown({
           </h3>
 
           <p className="text-xl font-bold text-gray-900 dark:text-white mb-1">
-            {formatCurrency(expectedAmount)}
+            {expectedAmount === undefined
+              ? "Amount not set"
+              : formatCurrency(expectedAmount)}
           </p>
 
           <p className="text-sm text-gray-600 dark:text-slate-400 mb-3">
@@ -227,10 +230,12 @@ export function PaydayCountdown({
               </div>
             )}
 
-            <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
-              <ClockIcon className="w-4 h-4" />
-              <span>{percentComplete}% through pay period</span>
-            </div>
+            {percentComplete !== undefined && (
+              <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
+                <ClockIcon className="w-4 h-4" />
+                <span>{percentComplete}% through pay period</span>
+              </div>
+            )}
           </div>
         </div>
       </div>

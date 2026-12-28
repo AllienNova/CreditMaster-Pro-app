@@ -72,16 +72,17 @@ describe("AIGoalsOptimizer", () => {
     expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
   });
 
-  it("renders null when data is null", async () => {
+  it("shows an error, not a blank space, when the read fails", async () => {
     global.fetch = jest.fn(() =>
       Promise.resolve({ ok: false, status: 500 }),
     ) as jest.Mock;
 
-    const { container } = render(<AIGoalsOptimizer />);
+    render(<AIGoalsOptimizer />);
 
-    await waitFor(() => {
-      expect(container.innerHTML).toBe("");
-    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your goals could not be loaded.",
+    );
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("displays optimizer data after loading", async () => {
@@ -95,11 +96,11 @@ describe("AIGoalsOptimizer", () => {
     render(<AIGoalsOptimizer />);
 
     await waitFor(() => {
-      expect(screen.getByText("AI Goals Optimizer")).toBeInTheDocument();
+      expect(screen.getByText("Goal progress check")).toBeInTheDocument();
     });
 
     expect(screen.getAllByText("$200").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Actively saving")).toBeInTheDocument();
+    expect(screen.getByText("Planned per month")).toBeInTheDocument();
   });
 
   /**
@@ -122,11 +123,11 @@ describe("AIGoalsOptimizer", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("region", { name: "Active Auto-Save Rules" }),
+        screen.getByRole("region", { name: "Your auto-save rules" }),
       ).toBeInTheDocument();
     });
 
-    const rules = regionFor("Active Auto-Save Rules");
+    const rules = regionFor("Your auto-save rules");
     expect(rules.getByText("Emergency Fund")).toBeInTheDocument();
     // The amount the user configured, not an "estimated savings" figure.
     expect(rules.getByText("$200")).toBeInTheDocument();
@@ -144,11 +145,11 @@ describe("AIGoalsOptimizer", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("region", { name: "Goal Optimization Recommendations" }),
+        screen.getByRole("region", { name: "What each goal needs" }),
       ).toBeInTheDocument();
     });
 
-    const opt = regionFor("Goal Optimization Recommendations");
+    const opt = regionFor("What each goal needs");
     expect(opt.getByText("Emergency Fund")).toBeInTheDocument();
     // $200/mo against a $350/mo requirement, stated as both figures rather
     // than a single "recommended" number with no basis shown.
@@ -179,7 +180,7 @@ describe("AIGoalsOptimizer", () => {
     expect(behind.getByText("Emergency Fund")).toBeInTheDocument();
     expect(
       behind.getByText(
-        "9 months late at the current contribution — $350/mo would hit it.",
+        "9 months late at the current contribution. $350/mo would reach it on time.",
       ),
     ).toBeInTheDocument();
 
@@ -202,7 +203,7 @@ describe("AIGoalsOptimizer", () => {
     render(<AIGoalsOptimizer />);
 
     await waitFor(() => {
-      expect(screen.getByText("AI Goals Optimizer")).toBeInTheDocument();
+      expect(screen.getByText("Goal progress check")).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByText("Collapse"));
@@ -267,19 +268,19 @@ describe("AIGoalsOptimizer", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("region", { name: "Goal Optimization Recommendations" }),
+        screen.getByRole("region", { name: "What each goal needs" }),
       ).toBeInTheDocument();
     });
 
-    const opt = regionFor("Goal Optimization Recommendations");
+    const opt = regionFor("What each goal needs");
     expect(opt.getByText("nothing set up")).toBeInTheDocument();
     expect(opt.getByText("no target date set")).toBeInTheDocument();
     expect(opt.getByText("not on track to complete")).toBeInTheDocument();
-    expect(opt.getByText("—")).toBeInTheDocument();
+    expect(opt.getByText("Not set")).toBeInTheDocument();
 
-    // An unset auto-save amount is a dash. The total below it is genuinely
+    // An unset auto-save amount says so. The total below it is genuinely
     // $0 — nothing is configured — so that one is a number, not a gap.
-    expect(regionFor("Active Auto-Save Rules").getByText("—")).toBeInTheDocument();
+    expect(regionFor("Your auto-save rules").getByText("Not set")).toBeInTheDocument();
     expect(screen.getByText("$0")).toBeInTheDocument();
   });
 
@@ -295,12 +296,12 @@ describe("AIGoalsOptimizer", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("region", { name: "Goal Optimization Recommendations" }),
+        screen.getByRole("region", { name: "What each goal needs" }),
       ).toBeInTheDocument();
     });
 
     // monthsBehind is null, so neither verdict may be asserted.
-    const opt = regionFor("Goal Optimization Recommendations");
+    const opt = regionFor("What each goal needs");
     expect(opt.queryByText(/late at the current contribution/)).not.toBeInTheDocument();
     expect(
       opt.queryByText("On track to reach the target on time."),
@@ -394,9 +395,9 @@ describe("AIGoalsOptimizer", () => {
 
     // None of the zeroes may reach the screen.
     expect(screen.queryByText("$0")).not.toBeInTheDocument();
-    expect(screen.queryByText("Not enabled")).not.toBeInTheDocument();
+    expect(screen.queryByText("None set")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("region", { name: "Active Auto-Save Rules" }),
+      screen.queryByRole("region", { name: "Your auto-save rules" }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /try again/i }),
@@ -427,7 +428,7 @@ describe("AIGoalsOptimizer", () => {
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("AI Goals Optimizer")).toBeInTheDocument();
+      expect(screen.getByText("Goal progress check")).toBeInTheDocument();
     });
     expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
   });
@@ -463,7 +464,7 @@ describe("AIGoalsOptimizer", () => {
 
     expect(
       regionFor("Behind the target date").getByText(
-        "Nothing is being contributed — $400/mo would hit it.",
+        "Nothing is being contributed. $400/mo would reach it on time.",
       ),
     ).toBeInTheDocument();
   });
@@ -489,18 +490,18 @@ describe("AIGoalsOptimizer", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("region", { name: "Active Auto-Save Rules" }),
+        screen.getByRole("region", { name: "Your auto-save rules" }),
       ).toBeInTheDocument();
     });
 
     // A $50 weekly rule is $217.40 a month. Rounding it to "$217" understates
     // a figure the user may budget against.
     expect(
-      regionFor("Active Auto-Save Rules").getByText("$217.40"),
+      regionFor("Your auto-save rules").getByText("$217.40"),
     ).toBeInTheDocument();
     // The whole-dollar target keeps no trailing ".00".
     expect(
-      regionFor("Goal Optimization Recommendations").getByText("$350/mo"),
+      regionFor("What each goal needs").getByText("$350/mo"),
     ).toBeInTheDocument();
   });
 
@@ -515,12 +516,11 @@ describe("AIGoalsOptimizer", () => {
     render(<AIGoalsOptimizer />);
 
     await waitFor(() => {
-      expect(screen.getByText("AI Goals Optimizer")).toBeInTheDocument();
+      expect(screen.getByText("Goal progress check")).toBeInTheDocument();
     });
 
     // Both of these shipped as white-on-white: present, clickable, invisible.
-    // The card sets `text-white`, so an opaque `bg-white` hides the label; the
-    // translucent overlay is the design this card was written with. The same
+    // The same
     // defect was found on 21 elements including the landing-page CTAs, so the
     // general rule lives in eslint-rules/no-invisible-on-white.js — this only
     // pins the two buttons on this card.
@@ -529,7 +529,8 @@ describe("AIGoalsOptimizer", () => {
         .getByRole("button", { name })
         .className.split(/\s+/);
       expect(tokens).not.toContain("bg-white");
-      expect(tokens).toContain("bg-white/20");
+      expect(tokens).not.toContain("text-white");
+      expect(tokens).toContain("text-gray-900");
     }
   });
 
@@ -542,7 +543,7 @@ describe("AIGoalsOptimizer", () => {
 
     await waitFor(() => {
       expect(mockError).toHaveBeenCalledWith(
-        "Failed to load AI recommendations",
+        "Failed to load your goals",
         "Please try again later",
       );
     });

@@ -12,7 +12,7 @@ import {
 export const metadata: Metadata = {
   title: "Smart Budgeting - Fynvita",
   description:
-    "AI-powered budgeting tools to track bills, manage subscriptions, create zero-based budgets, and automate savings.",
+    "Track bills, review subscriptions, plan a zero-based budget and set savings rules.",
 };
 
 const FEATURE_CARDS = [
@@ -65,7 +65,7 @@ export default function BudgetingHubPage() {
             </h1>
           </div>
           <p className="text-lg text-gray-600 dark:text-slate-400">
-            AI-powered tools to master your money
+            Track bills, review subscriptions and plan where your money goes
           </p>
         </div>
 

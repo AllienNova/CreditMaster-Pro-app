@@ -160,12 +160,11 @@ export default function SavingsAutomation() {
     <div className="space-y-6">
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-lg shadow p-6 text-white">
+        <div className="bg-green-700 rounded-lg shadow p-6 text-white">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-semibold opacity-90">
               Total Auto-Saved
             </h3>
-            <span className="text-2xl"></span>
           </div>
           <div className="text-3xl font-bold">
             {formatCurrency(summary.totalSaved)}
@@ -180,7 +179,6 @@ export default function SavingsAutomation() {
             <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-400">
               This Month
             </h3>
-            <span className="text-2xl"></span>
           </div>
           <div className="text-3xl font-bold text-green-600">
             {formatCurrency(summary.totalSavedThisMonth)}
@@ -195,7 +193,6 @@ export default function SavingsAutomation() {
             <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-400">
               Round-Up Savings
             </h3>
-            <span className="text-2xl"></span>
           </div>
           <div className="text-3xl font-bold text-blue-600">
             {formatCurrency(summary.roundUpSavings)}
@@ -210,7 +207,6 @@ export default function SavingsAutomation() {
             <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-400">
               Goals Progress
             </h3>
-            <span className="text-2xl"></span>
           </div>
           <div className="text-3xl font-bold text-blue-600">
             {summary.goalsOnTrack}/{summary.activeGoals}

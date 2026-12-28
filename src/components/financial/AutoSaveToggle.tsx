@@ -3,7 +3,8 @@
 /**
  * Auto-Save Toggle Component
  *
- * Enable/disable automatic savings for goals with amount configuration.
+ * Records a monthly amount a person plans to save. Nothing transfers money, so
+ * the copy must never say that it does.
  */
 
 import { useState } from "react";
@@ -29,6 +30,7 @@ export default function AutoSaveToggle({
   const [saveAmount, setSaveAmount] = useState(amount);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [invalid, setInvalid] = useState(false);
 
   const formatCurrency = (amount: number): string => {
     return new Intl.NumberFormat("en-US", {
@@ -55,10 +57,11 @@ export default function AutoSaveToggle({
 
   const handleAmountChange = async () => {
     if (saveAmount <= 0) {
-      alert("Please enter a valid amount greater than 0");
+      setInvalid(true);
       return;
     }
 
+    setInvalid(false);
     setSaving(true);
     try {
       await onToggle(goalId, isEnabled, saveAmount);
@@ -69,28 +72,30 @@ export default function AutoSaveToggle({
   };
 
   return (
-    <div className="p-4 bg-gradient-to-br from-blue-50 to-blue-50 rounded-lg border border-blue-100">
+    <div className="p-4 bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700">
       <div className="flex items-center justify-between mb-3">
         <div className="flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-lg"></span>
             <div>
               <div className="font-medium text-gray-900 dark:text-white">
-                Auto-Save
+                Monthly saving plan
               </div>
               <div className="text-sm text-gray-600 dark:text-slate-300">
                 {isEnabled
-                  ? `${formatCurrency(saveAmount)}/month automatically saved`
-                  : "Enable automatic monthly savings"}
+                  ? `Planning to save ${formatCurrency(saveAmount)} a month`
+                  : "Set an amount to aim for each month"}
               </div>
             </div>
           </div>
         </div>
         <button
+          type="button"
+          aria-label="Monthly saving plan"
+          aria-pressed={isEnabled}
           onClick={handleToggle}
           disabled={saving}
           className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-            isEnabled ? "bg-blue-600" : "bg-gray-300"
+            isEnabled ? "bg-emerald-600" : "bg-gray-300"
           }`}
         >
           <span
@@ -103,7 +108,7 @@ export default function AutoSaveToggle({
 
       {/* Amount Editor */}
       {isEnabled && (
-        <div className="mt-3 pt-3 border-t border-blue-200">
+        <div className="mt-3 pt-3 border-t border-gray-200 dark:border-slate-700">
           {isEditing ? (
             <div className="flex items-center gap-2">
               <div className="flex-1 relative">
@@ -112,11 +117,13 @@ export default function AutoSaveToggle({
                 </span>
                 <input
                   type="number"
+                  aria-label="Monthly amount"
+                  aria-invalid={invalid}
                   value={saveAmount}
                   onChange={(e) =>
                     setSaveAmount(parseFloat(e.target.value) || 0)
                   }
-                  className="w-full pl-8 pr-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full pl-8 pr-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                   placeholder="100"
                   min="0"
                   step="10"
@@ -125,16 +132,17 @@ export default function AutoSaveToggle({
               <button
                 onClick={handleAmountChange}
                 disabled={saving}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+                className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
               >
                 {saving ? "..." : "Save"}
               </button>
               <button
                 onClick={() => {
                   setIsEditing(false);
+                  setInvalid(false);
                   setSaveAmount(amount);
                 }}
-                className="px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
+                className="px-4 py-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
               >
                 Cancel
               </button>
@@ -149,7 +157,7 @@ export default function AutoSaveToggle({
               </div>
               <button
                 onClick={() => setIsEditing(true)}
-                className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
               >
                 Edit
               </button>
@@ -158,10 +166,16 @@ export default function AutoSaveToggle({
         </div>
       )}
 
+      {invalid && (
+        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+          Enter an amount above $0.
+        </p>
+      )}
+
       {/* Info */}
       {isEnabled && !isEditing && (
         <div className="mt-3 p-2 bg-white dark:bg-slate-800/50 rounded text-xs text-gray-600 dark:text-slate-300">
-          Funds will be automatically transferred on the 1st of each month
+          This is a plan only. Move the money yourself; no transfer is made for you.
         </div>
       )}
     </div>

@@ -76,6 +76,16 @@ function createMockChain(result?: {
 // Setup mock chain before each test
 beforeEach(() => {
   mockFrom.mockImplementation(() => createMockChain());
+  // resetMocks clears the factory's implementation. Without this, spending
+  // fails in every test and logs before the failure a test is about.
+  jest.mocked(spendingAnalysisService.analyzeSpending).mockResolvedValue({
+    totalSpending: 3000,
+    byCategory: [],
+    byMerchant: [],
+    anomalies: [],
+  } as unknown as Awaited<
+    ReturnType<typeof spendingAnalysisService.analyzeSpending>
+  >);
 });
 
 jest.mock("../budget-service", () => ({
@@ -166,6 +176,7 @@ jest.mock("../savings-automation-service", () => ({
 import { FinancialAggregationService } from "../financial-aggregation-service";
 import { spendingAnalysisService } from "../spending-analysis-service";
 import { logger } from "@/lib/monitoring/logger";
+import { HealthScoreCalculator } from "../health-score-calculator";
 
 describe("FinancialAggregationService", () => {
   let service: FinancialAggregationService;
@@ -243,7 +254,8 @@ describe("FinancialAggregationService", () => {
       expect(typeof snapshot.totalLiabilities).toBe("number");
       expect(typeof snapshot.monthlyIncome).toBe("number");
       expect(typeof snapshot.monthlyExpenses).toBe("number");
-      expect(typeof snapshot.healthScore).toBe("number");
+      // This member has no data, so there is nothing to score.
+      expect(snapshot.healthScore).toBeNull();
     });
 
     it("should calculate cash flow correctly", async () => {
@@ -635,6 +647,32 @@ describe("FinancialAggregationService", () => {
       expect(snapshot.totalDebt).toBe(15000);
       expect(snapshot.debtToIncomeRatio).toBeGreaterThan(0);
       expect(snapshot.debtToIncomeRatio).toBeCloseTo((350 / 6000) * 100, 5);
+    });
+
+    it("averages the rates on record and leaves an unknown one out", async () => {
+      mockFrom.mockImplementation((table: string) =>
+        table === "debt_accounts"
+          ? createMockChain({
+              data: [{ ...activeDebtRows[0], interest_rate: null }, activeDebtRows[1]],
+              error: null,
+            })
+          : createMockChain(),
+      );
+      const score = jest.spyOn(HealthScoreCalculator.prototype, "calculateScore");
+      await service.getAggregatedContext(testUserId, { forceRefresh: true });
+      expect(score.mock.calls[0][0].debts.averageInterestRate).toBe(8);
+      score.mockRestore();
+    });
+
+    it("logs a failed spending read", async () => {
+      const log = jest.spyOn(logger, "error").mockImplementation(() => {});
+      jest.mocked(spendingAnalysisService.analyzeSpending).mockRejectedValue("bank down");
+      const { spending } = await service.getAggregatedContext(testUserId, { forceRefresh: true });
+      expect(spending.transactions.recentTransactions).toEqual([]);
+      expect(log.mock.calls.map(([message]) => message)).toContain(
+        "Spending could not be read for the financial summary",
+      );
+      log.mockRestore();
     });
 
     it("surfaces (does not silently swallow) a debt_accounts query error instead of reporting it as zero debt", async () => {

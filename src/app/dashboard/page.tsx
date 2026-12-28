@@ -112,7 +112,6 @@ export default function DashboardPage() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(true);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const router = useRouter();
   const { progress: gamificationProgress } = useGamification();
 
@@ -167,7 +166,8 @@ export default function DashboardPage() {
           percentage: c.percentage,
         })),
       });
-      setSavingsRate(d.savingsRate);
+      // With no income recorded there is no share of it to report.
+      setSavingsRate(d.monthlyIncome > 0 ? d.savingsRate : null);
     } catch {
       setSpendingError(true);
     }
@@ -255,12 +255,6 @@ export default function DashboardPage() {
     init();
   }, [router, loadDashboardData]);
 
-  const handleSignOut = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/auth/login");
-  };
-
   if (loading) {
     return (
       <div
@@ -284,168 +278,13 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
-      {/* Header */}
-      <header className="bg-white dark:bg-slate-900/80 backdrop-blur-xl shadow-sm border-b border-gray-200 dark:border-slate-700/50 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-4">
-              <div className="w-8 h-8 bg-gradient-to-br from-emerald-500 to-blue-500 rounded-md flex items-center justify-center">
-                <span
-                  className="text-white font-bold text-sm"
-                  aria-hidden="true"
-                >
-                  F
-                </span>
-              </div>
-              <div>
-                <h1 className="text-xl font-semibold text-gray-900 dark:text-white tracking-tight">
-                  Fynvita
-                </h1>
-              </div>
-            </div>
-
-            {/* Navigation */}
-            <nav className="hidden lg:flex items-center space-x-4 xl:space-x-6">
-              <a
-                href="/dashboard"
-                className="text-sm font-medium text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400 pb-1 whitespace-nowrap"
-              >
-                Dashboard
-              </a>
-              <a
-                href="/credit-builder"
-                className="text-sm font-medium text-gray-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap"
-              >
-                Credit Builder
-              </a>
-              <a
-                href="/marketplace"
-                className="text-sm font-medium text-gray-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap"
-              >
-                Marketplace
-              </a>
-              <a
-                href="/student-loan-agent"
-                className="text-sm font-medium text-gray-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap"
-              >
-                Student Loans
-              </a>
-              <a
-                href="/pricing"
-                className="text-sm font-medium text-gray-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap"
-              >
-                Pricing
-              </a>
-            </nav>
-
-            <div className="flex items-center space-x-2 sm:space-x-4 min-w-0 flex-shrink-0">
-              <span className="hidden md:block text-sm text-gray-700 dark:text-slate-300 max-w-[120px] lg:max-w-[180px] truncate">
-                Welcome, {user?.user_metadata?.full_name || user?.email}
-              </span>
-              <button
-                onClick={handleSignOut}
-                className="hidden sm:block px-3 sm:px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-md text-sm font-medium text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-700 hover:bg-gray-50 dark:hover:bg-slate-600 transition-colors whitespace-nowrap flex-shrink-0"
-              >
-                Sign Out
-              </button>
-              {/* Mobile menu button */}
-              <button
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="lg:hidden p-2 rounded-md text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
-                aria-label="Toggle mobile menu"
-                aria-expanded={mobileMenuOpen}
-              >
-                {mobileMenuOpen ? (
-                  <svg
-                    className="w-6 h-6"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                ) : (
-                  <svg
-                    className="w-6 h-6"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M4 6h16M4 12h16M4 18h16"
-                    />
-                  </svg>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile Navigation Menu */}
-          {mobileMenuOpen && (
-            <div className="lg:hidden border-t border-gray-200 dark:border-slate-700 py-4">
-              <nav className="flex flex-col space-y-2">
-                <a
-                  href="/dashboard"
-                  className="px-3 py-2 text-sm font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 rounded-lg"
-                >
-                  Dashboard
-                </a>
-                <a
-                  href="/credit-builder"
-                  className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-                >
-                  Credit Builder
-                </a>
-                <a
-                  href="/marketplace"
-                  className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-                >
-                  Marketplace
-                </a>
-                <a
-                  href="/student-loan-agent"
-                  className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-                >
-                  Student Loans
-                </a>
-                <a
-                  href="/pricing"
-                  className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-                >
-                  Pricing
-                </a>
-                <div className="border-t border-gray-200 dark:border-slate-700 my-2 pt-2">
-                  <p className="px-3 py-1 text-xs text-gray-500 dark:text-slate-400">
-                    Signed in as {user?.user_metadata?.full_name || user?.email}
-                  </p>
-                  <button
-                    onClick={handleSignOut}
-                    className="w-full text-left px-3 py-2 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                  >
-                    Sign Out
-                  </button>
-                </div>
-              </nav>
-            </div>
-          )}
-        </div>
-      </header>
-
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Welcome Section with Vitality Score */}
         <FadeIn className="mb-8">
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-2">
             Welcome back, {user?.user_metadata?.full_name || "there"}!
-          </h2>
+          </h1>
           <p className="text-gray-600 dark:text-slate-300 text-sm sm:text-base">
             Your complete financial health dashboard - track credit, spending,
             and reach your goals.
@@ -476,9 +315,9 @@ export default function DashboardPage() {
                 </svg>
               </div>
               <div className="flex-1">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
                   Financial Vitality Score
-                </h3>
+                </h2>
                 <p className="text-sm text-gray-500 dark:text-slate-400 mb-3">
                   Connect your accounts and complete your financial profile to
                   calculate your Vitality Score.
@@ -496,7 +335,7 @@ export default function DashboardPage() {
 
         {/* Gamification Progress Widget */}
         {gamificationProgress && (
-          <div className="mb-8 bg-gradient-to-r from-emerald-600 to-blue-600 rounded-xl p-6 text-white">
+          <div className="mb-8 bg-emerald-800 rounded-xl p-6 text-white">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div className="flex-1">
                 <div className="flex items-center gap-3 mb-3">
@@ -519,20 +358,15 @@ export default function DashboardPage() {
                     <h3 className="font-bold text-lg">
                       Level {gamificationProgress.level.current}
                     </h3>
-                    <p className="text-emerald-200 text-sm">
+                    <p className="text-emerald-50 text-sm">
                       {gamificationProgress.level.title}
                     </p>
                   </div>
                 </div>
                 <XpBar
-                  currentXp={
-                    gamificationProgress.xp.totalEarned -
-                    gamificationProgress.xp.toNextLevel
-                  }
+                  progress={gamificationProgress.level.progress}
                   xpToNextLevel={gamificationProgress.xp.toNextLevel}
                   currentLevel={gamificationProgress.level.current}
-                  levelTitle={gamificationProgress.level.title}
-                  showDetails={false}
                 />
               </div>
               <div className="flex items-center gap-4">
@@ -1017,7 +851,7 @@ export default function DashboardPage() {
 
         {/* Student Loan CTA */}
         <ScrollReveal delay={0.15}>
-        <div className="bg-gradient-to-r from-emerald-600 to-blue-600 rounded-xl p-6 text-white">
+        <div className="bg-emerald-800 rounded-xl p-6 text-white">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between">
             <div className="mb-4 sm:mb-0">
               <h2 className="text-xl font-bold mb-2">
@@ -1037,7 +871,7 @@ export default function DashboardPage() {
           </div>
         </div>
         </ScrollReveal>
-      </main>
+      </div>
     </div>
   );
 }

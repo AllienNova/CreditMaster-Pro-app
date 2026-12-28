@@ -42,6 +42,7 @@ import { GET, PATCH, DELETE } from "../route";
 import { jwtValidation } from "@/lib/auth/jwt-validation";
 import { rbac } from "@/lib/auth/rbac";
 import { goalTracker } from "@/lib/financial/goal-tracker";
+import { goalPriorityToNumber } from "@/lib/financial/goal-columns";
 
 const mockUser = {
   id: "user-123",
@@ -272,6 +273,18 @@ describe("PATCH /api/financial/goals/[id]", () => {
     expect(data.data.name).toBe("Updated Emergency Fund");
     expect(data.data.targetAmount).toBe(15000);
     expect(data.message).toBe("Goal updated successfully");
+  });
+
+  it("stores a priority as the number the column holds", async () => {
+    await PATCH(
+      createMockRequest("http://localhost:3000/api/financial/goals/goal-1", {
+        method: "PATCH",
+        body: { priority: "high" },
+      }),
+    );
+    expect(mockQueryChain.update).toHaveBeenCalledWith(
+      expect.objectContaining({ priority: goalPriorityToNumber("high") }),
+    );
   });
 
   it("should call updateGoalProgress when currentAmount is updated", async () => {
