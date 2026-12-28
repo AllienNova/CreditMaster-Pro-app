@@ -19,7 +19,7 @@
 
 import fs from "fs";
 import path from "path";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { rest } from "msw";
 
@@ -56,6 +56,7 @@ function serve({
     totalCostBasis: 10_000,
     unrealizedGainLoss: 2_400,
     unrealizedGainLossPercent: 24,
+    holdingsWithoutCost: 0,
     totalWallets: 1,
     totalAssets: 1,
   },
@@ -140,6 +141,65 @@ describe("Crypto — real wallets", () => {
   });
 });
 
+describe("Crypto — gain needs a recorded cost", () => {
+  const summary = {
+    totalValue: 5_000,
+    totalCostBasis: 0,
+    unrealizedGainLoss: null as number | null,
+    unrealizedGainLossPercent: null as number | null,
+    holdingsWithoutCost: 1,
+    totalWallets: 1,
+    totalAssets: 1,
+  };
+
+  it("says the gain is not known when no cost is recorded", async () => {
+    serve({ summary });
+    render(<CryptoPortfolioPage />);
+    expect(await screen.findByText("Not known")).toBeInTheDocument();
+  });
+
+  it("shows a loss and says what it leaves out", async () => {
+    serve({
+      summary: {
+        ...summary,
+        totalCostBasis: 6_000,
+        unrealizedGainLoss: -1_000,
+        unrealizedGainLossPercent: -16.67,
+      },
+    });
+    render(<CryptoPortfolioPage />);
+    expect(await screen.findByText("-$1,000.00")).toBeInTheDocument();
+    expect(
+      screen.getByText(/leaves out 1 with no recorded cost/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Crypto — choosing a wallet", () => {
+  const wallet = (id: string, name: string) => ({
+    id,
+    name,
+    type: "hot",
+    isConnected: true,
+    totalValueUsd: 100,
+    holdings: [],
+  });
+
+  it("shows only the chosen wallet, then all of them again", async () => {
+    serve({ wallets: [wallet("a", "Ledger"), wallet("b", "Aave")] });
+    render(<CryptoPortfolioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Aave" }));
+    expect(screen.getByRole("heading", { name: "Aave" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Ledger" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All wallets" }));
+    expect(screen.getByRole("heading", { name: "Ledger" })).toBeInTheDocument();
+  });
+});
+
 describe("Crypto — no 24-hour change anywhere", () => {
   it("shows no daily move, because nothing computes one", async () => {
     serve();
@@ -161,7 +221,7 @@ describe("Crypto — absences read as absent", () => {
 
     render(<CryptoPortfolioPage />);
 
-    expect(await screen.findByText("No wallets connected")).toBeInTheDocument();
+    expect(await screen.findByText("No crypto wallets")).toBeInTheDocument();
     expect(screen.queryByText(/45,230/)).not.toBeInTheDocument();
   });
 

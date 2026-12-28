@@ -8,7 +8,6 @@
  * Comprehensive tests for:
  * - Wallet CRUD operations
  * - Holdings management (add, update, list)
- * - Price lookups from mock data
  * - Portfolio summary calculations (total value, allocation)
  * - Price alert creation and management
  */
@@ -586,185 +585,6 @@ describe("CryptoWalletService", () => {
   });
 
   // =========================================================================
-  // getPrice
-  // =========================================================================
-
-  describe("getPrice", () => {
-    it("returns price and 24h change for known symbol", async () => {
-      const result = await service.getPrice("BTC");
-
-      expect(result).not.toBeNull();
-      expect(result!.price).toBe(97500);
-      expect(result!.change24h).toBe(2.5);
-    });
-
-    it("returns price for lowercase symbol", async () => {
-      const result = await service.getPrice("eth");
-
-      expect(result).not.toBeNull();
-      expect(result!.price).toBe(3250);
-      expect(result!.change24h).toBe(1.8);
-    });
-
-    it("returns null for unknown symbol", async () => {
-      const result = await service.getPrice("UNKNOWN_COIN");
-      expect(result).toBeNull();
-    });
-
-    it("returns correct data for SOL", async () => {
-      const result = await service.getPrice("SOL");
-
-      expect(result).not.toBeNull();
-      expect(result!.price).toBe(185);
-      expect(result!.change24h).toBe(5.2);
-    });
-
-    it("returns correct data for MATIC", async () => {
-      const result = await service.getPrice("MATIC");
-
-      expect(result).not.toBeNull();
-      expect(result!.price).toBe(0.85);
-      expect(result!.change24h).toBe(-1.2);
-    });
-  });
-
-  // =========================================================================
-  // getPrices
-  // =========================================================================
-
-  describe("getPrices", () => {
-    it("returns prices for multiple known symbols", async () => {
-      const result = await service.getPrices(["BTC", "ETH", "SOL"]);
-
-      expect(Object.keys(result)).toHaveLength(3);
-      expect(result.BTC.price).toBe(97500);
-      expect(result.ETH.price).toBe(3250);
-      expect(result.SOL.price).toBe(185);
-    });
-
-    it("skips unknown symbols", async () => {
-      const result = await service.getPrices(["BTC", "FAKE_COIN"]);
-
-      expect(Object.keys(result)).toHaveLength(1);
-      expect(result.BTC).toBeDefined();
-      expect(result.FAKE_COIN).toBeUndefined();
-    });
-
-    it("returns empty object for all unknown symbols", async () => {
-      const result = await service.getPrices(["FAKE1", "FAKE2"]);
-      expect(Object.keys(result)).toHaveLength(0);
-    });
-
-    it("normalizes symbols to uppercase in output", async () => {
-      const result = await service.getPrices(["btc", "eth"]);
-
-      expect(result.BTC).toBeDefined();
-      expect(result.ETH).toBeDefined();
-    });
-
-    it("returns empty object for empty array", async () => {
-      const result = await service.getPrices([]);
-      expect(Object.keys(result)).toHaveLength(0);
-    });
-  });
-
-  // =========================================================================
-  // syncWallet
-  // =========================================================================
-
-  describe("syncWallet", () => {
-    it("throws when wallet not found", async () => {
-      // getWallet returns null
-      mockFrom.mockImplementation((table: string) => {
-        if (table === "crypto_wallets") {
-          return {
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                single: jest
-                  .fn()
-                  .mockResolvedValue({ data: null, error: null }),
-              }),
-            }),
-          };
-        }
-        return {};
-      });
-
-      await expect(service.syncWallet("nonexistent")).rejects.toThrow(
-        "Wallet not found",
-      );
-    });
-
-    it("updates holding prices from mock data", async () => {
-      const dbWallet = makeDbWallet({ id: "w-sync" });
-      const dbHolding = makeDbHolding({
-        id: "h-sync",
-        symbol: "BTC",
-        quantity: 1.0,
-        cost_basis: 80000,
-        wallet_id: "w-sync",
-      });
-      const updatedWallet = makeDbWallet({
-        id: "w-sync",
-        last_sync: NOW_ISO,
-      });
-
-      let callSeq = 0;
-      mockFrom.mockImplementation((table: string) => {
-        if (table === "crypto_wallets") {
-          return {
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
-                  data: callSeq++ < 2 ? dbWallet : updatedWallet,
-                  error: null,
-                }),
-              }),
-            }),
-            update: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                select: jest.fn().mockReturnValue({
-                  single: jest.fn().mockResolvedValue({
-                    data: updatedWallet,
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === "crypto_holdings") {
-          return {
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                order: jest
-                  .fn()
-                  .mockResolvedValue({ data: [dbHolding], error: null }),
-              }),
-            }),
-            update: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                select: jest.fn().mockReturnValue({
-                  single: jest.fn().mockResolvedValue({
-                    data: dbHolding,
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          };
-        }
-        return {};
-      });
-
-      const result = await service.syncWallet("w-sync");
-
-      expect(result).toBeDefined();
-      expect(result.id).toBe("w-sync");
-    });
-  });
-
-  // =========================================================================
   // getPortfolioSummary
   // =========================================================================
 
@@ -861,8 +681,8 @@ describe("CryptoWalletService", () => {
 
       expect(summary.totalValue).toBe(0);
       expect(summary.totalCostBasis).toBe(0);
-      expect(summary.unrealizedGainLoss).toBe(0);
-      expect(summary.unrealizedGainLossPercent).toBe(0);
+      expect(summary.unrealizedGainLoss).toBeNull();
+      expect(summary.unrealizedGainLossPercent).toBeNull();
       expect(summary.totalWallets).toBe(0);
       expect(summary.totalAssets).toBe(0);
     });
@@ -1090,6 +910,7 @@ describe("CryptoWalletService", () => {
           value_usd: 12000,
           cost_basis: 10000,
         }),
+        makeDbHolding({ id: "h-2", value_usd: 5000, cost_basis: null }),
       ];
 
       mockFrom.mockImplementation((table: string) => {
@@ -1120,8 +941,12 @@ describe("CryptoWalletService", () => {
 
       const summary = await service.getPortfolioSummary("user-1");
 
-      // (12000 - 10000) / 10000 * 100 = 20%
+      // (12000 - 10000) / 10000 = 20%. The $5,000 holding has no recorded cost,
+      // so its value counts in the total but never as profit.
       expect(summary.unrealizedGainLossPercent).toBe(20);
+      expect(summary.unrealizedGainLoss).toBe(2000);
+      expect(summary.totalValue).toBe(17000);
+      expect(summary.holdingsWithoutCost).toBe(1);
     });
   });
 

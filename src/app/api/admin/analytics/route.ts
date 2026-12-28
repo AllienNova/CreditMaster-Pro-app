@@ -172,14 +172,10 @@ export const GET = withRole(
       revenueByMonth.push({ month: months[monthIndex], revenue });
     }
 
-    // topFeatures: derived from actual dispute and subscription activity
-    // We compute relative feature usage from existing tables.
+    // Only features whose use is recorded. An unrecorded one is left out: a 0
+    // here would tell an admin that nobody uses it.
     const topFeatures = [
-      { feature: "AI Chat", usage: 0 },
       { feature: "Dispute Letters", usage: disputeRows?.length ?? 0 },
-      { feature: "Credit Analysis", usage: 0 },
-      { feature: "Student Loans", usage: 0 },
-      { feature: "Marketplace", usage: 0 },
     ];
 
     return NextResponse.json({

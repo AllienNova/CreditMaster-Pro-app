@@ -1,11 +1,10 @@
 /**
- * Crypto Wallet Sync Service
+ * Crypto Wallet Service
  *
  * Track cryptocurrency holdings across multiple wallets and exchanges:
  * - Wallet connection and balance tracking
- * - Exchange API integration
  * - Portfolio analytics
- * - Price tracking and alerts
+ * - Price alerts
  * - Tax lot tracking for gains/losses
  */
 
@@ -129,9 +128,12 @@ export interface CryptoTransaction {
 
 export interface CryptoPortfolioSummary {
   totalValue: number;
+  /** Sum over the holdings that record a cost. */
   totalCostBasis: number;
-  unrealizedGainLoss: number;
-  unrealizedGainLossPercent: number;
+  /** Over the holdings that record a cost; null when none does. */
+  unrealizedGainLoss: number | null;
+  unrealizedGainLossPercent: number | null;
+  holdingsWithoutCost: number;
   realizedGainLoss: number;
 
   // Breakdown
@@ -154,7 +156,6 @@ export interface AssetAllocation {
   quantity: number;
   valueUsd: number;
   percentage: number;
-  priceChange24h?: number;
 }
 
 export interface NetworkAllocation {
@@ -182,26 +183,6 @@ export interface PriceAlert {
   triggeredAt?: Date;
   createdAt: Date;
 }
-
-// ============================================================================
-// MOCK PRICE DATA
-// ============================================================================
-
-const MOCK_PRICES: Record<
-  string,
-  { price: number; change24h: number; name: string; logo: string }
-> = {
-  BTC: { price: 97500, change24h: 2.5, name: "Bitcoin", logo: "₿" },
-  ETH: { price: 3250, change24h: 1.8, name: "Ethereum", logo: "Ξ" },
-  SOL: { price: 185, change24h: 5.2, name: "Solana", logo: "◎" },
-  MATIC: { price: 0.85, change24h: -1.2, name: "Polygon", logo: "⬡" },
-  AVAX: { price: 38, change24h: 3.1, name: "Avalanche", logo: "" },
-  LINK: { price: 22, change24h: 0.8, name: "Chainlink", logo: "⬡" },
-  UNI: { price: 12.5, change24h: -0.5, name: "Uniswap", logo: "" },
-  AAVE: { price: 285, change24h: 1.2, name: "Aave", logo: "" },
-  ARB: { price: 1.15, change24h: 2.8, name: "Arbitrum", logo: "" },
-  OP: { price: 2.45, change24h: 1.5, name: "Optimism", logo: "" },
-};
 
 // ============================================================================
 // SERVICE
@@ -364,60 +345,6 @@ export class CryptoWalletService {
   }
 
   // ==========================================================================
-  // SYNC & PRICES
-  // ==========================================================================
-
-  async syncWallet(walletId: string): Promise<CryptoWallet> {
-    const wallet = await this.getWallet(walletId);
-    if (!wallet) throw new Error("Wallet not found");
-
-    // In production, this would call blockchain APIs or exchange APIs
-    // For now, just update prices for existing holdings
-    for (const holding of wallet.holdings) {
-      const priceData = MOCK_PRICES[holding.symbol];
-      if (priceData) {
-        const newValue = holding.quantity * priceData.price;
-        await this.updateHolding(holding.id, {
-          priceUsd: priceData.price,
-          valueUsd: newValue,
-          unrealizedGainLoss: holding.costBasis
-            ? newValue - holding.costBasis
-            : undefined,
-          unrealizedGainLossPercent: holding.costBasis
-            ? ((newValue - holding.costBasis) / holding.costBasis) * 100
-            : undefined,
-        });
-      }
-    }
-
-    await this.updateWallet(walletId, {
-      lastSync: new Date(),
-      syncError: undefined,
-    });
-
-    return (await this.getWallet(walletId))!;
-  }
-
-  async getPrice(
-    symbol: string,
-  ): Promise<{ price: number; change24h: number } | null> {
-    const priceData = MOCK_PRICES[symbol.toUpperCase()];
-    if (!priceData) return null;
-    return { price: priceData.price, change24h: priceData.change24h };
-  }
-
-  async getPrices(
-    symbols: string[],
-  ): Promise<Record<string, { price: number; change24h: number }>> {
-    const result: Record<string, { price: number; change24h: number }> = {};
-    for (const symbol of symbols) {
-      const price = await this.getPrice(symbol);
-      if (price) result[symbol.toUpperCase()] = price;
-    }
-    return result;
-  }
-
-  // ==========================================================================
   // PORTFOLIO ANALYTICS
   // ==========================================================================
 
@@ -426,6 +353,8 @@ export class CryptoWalletService {
 
     let totalValue = 0;
     let totalCostBasis = 0;
+    let valueWithCost = 0;
+    let holdingsWithoutCost = 0;
     const assetMap = new Map<string, AssetAllocation>();
     const networkMap = new Map<
       NetworkType,
@@ -449,7 +378,12 @@ export class CryptoWalletService {
 
       for (const holding of wallet.holdings) {
         allHoldings.push(holding);
-        totalCostBasis += holding.costBasis || 0;
+        if (holding.costBasis) {
+          totalCostBasis += holding.costBasis;
+          valueWithCost += holding.valueUsd;
+        } else {
+          holdingsWithoutCost++;
+        }
 
         // Track asset allocation
         const existing = assetMap.get(holding.symbol);
@@ -457,14 +391,12 @@ export class CryptoWalletService {
           existing.quantity += holding.quantity;
           existing.valueUsd += holding.valueUsd;
         } else {
-          const priceData = MOCK_PRICES[holding.symbol];
           assetMap.set(holding.symbol, {
             symbol: holding.symbol,
             name: holding.name,
             quantity: holding.quantity,
             valueUsd: holding.valueUsd,
             percentage: 0,
-            priceChange24h: priceData?.change24h,
           });
         }
 
@@ -516,14 +448,20 @@ export class CryptoWalletService {
       .sort((a, b) => b.valueUsd - a.valueUsd)
       .slice(0, 10);
 
-    const unrealizedGainLoss = totalValue - totalCostBasis;
+    // A holding with no recorded cost says nothing about gain. Counting it would
+    // report its whole value as profit.
+    const unrealizedGainLoss =
+      totalCostBasis > 0 ? valueWithCost - totalCostBasis : null;
 
     return {
       totalValue,
       totalCostBasis,
       unrealizedGainLoss,
       unrealizedGainLossPercent:
-        totalCostBasis > 0 ? (unrealizedGainLoss / totalCostBasis) * 100 : 0,
+        unrealizedGainLoss === null
+          ? null
+          : (unrealizedGainLoss / totalCostBasis) * 100,
+      holdingsWithoutCost,
       realizedGainLoss: 0, // Would need transaction history
       holdingsByAsset,
       holdingsByNetwork,

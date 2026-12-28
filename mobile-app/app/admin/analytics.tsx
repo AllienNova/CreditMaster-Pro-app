@@ -8,7 +8,7 @@
  * via adminAnalyticsApi.getAnalytics, with honest loading / error / empty states.
  * The time-range selector is a functional segmented control (7d/30d/90d/1y) that
  * refetches on change. topFeatures usage values are rendered exactly as the route
- * returns them (only "Dispute Letters" is a real count today; the rest are 0) —
+ * returns them (only "Dispute Letters" is counted today) —
  * never fabricated on the client.
  */
 
@@ -189,7 +189,7 @@ export default function AdminAnalyticsScreen() {
 
         {/* Revenue */}
         <Card style={styles.chartCard}>
-          <Text style={styles.sectionTitle}>Monthly Revenue</Text>
+          <Text style={styles.sectionTitle}>New subscription value</Text>
           {revenueByMonth.length === 0 ? (
             <Text style={styles.emptyNote} testID="admin-revenue-empty">
               No revenue data yet.

@@ -306,15 +306,15 @@ describe("Admin Analytics API – GET /api/admin/analytics", () => {
       expect(tiers).toContain("family-duo");
     });
 
-    it("should return topFeatures as an array with feature and usage", async () => {
+    it("counts only the features whose use is recorded", async () => {
       const res = await getAnalytics(
         makeRequest("http://localhost:3000/api/admin/analytics"),
       );
       const body = await res.json();
 
-      expect(body.topFeatures.length).toBe(5);
-      expect(body.topFeatures[0]).toHaveProperty("feature");
-      expect(body.topFeatures[0]).toHaveProperty("usage");
+      expect(body.topFeatures).toEqual([
+        { feature: "Dispute Letters", usage: expect.any(Number) },
+      ]);
     });
 
     it("should have userGrowth counts as positive numbers", async () => {

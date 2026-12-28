@@ -77,8 +77,9 @@ interface CryptoWallet {
 interface PortfolioSummary {
   totalValue: number;
   totalCostBasis: number;
-  unrealizedGainLoss: number;
-  unrealizedGainLossPercent: number;
+  unrealizedGainLoss: number | null;
+  unrealizedGainLossPercent: number | null;
+  holdingsWithoutCost: number;
   totalWallets: number;
   totalAssets: number;
 }
@@ -99,6 +100,46 @@ const formatCurrency = (value: number) =>
 
 const formatPercent = (value: number) =>
   `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+
+function UnrealizedGain({ summary }: { summary: PortfolioSummary }) {
+  const {
+    unrealizedGainLoss: gain,
+    unrealizedGainLossPercent: percent,
+    holdingsWithoutCost: missing,
+  } = summary;
+  if (gain === null || percent === null) {
+    return (
+      <>
+        <p className="text-lg font-bold mt-1 text-gray-900 dark:text-white">
+          Not known
+        </p>
+        <p className="text-xs text-gray-500 dark:text-slate-400">
+          No purchase cost is recorded.
+        </p>
+      </>
+    );
+  }
+  const isGain = gain >= 0;
+  const Trend = isGain ? TrendingUp : TrendingDown;
+  return (
+    <>
+      <p
+        className={`text-2xl font-bold mt-1 flex items-center gap-1 ${
+          isGain
+            ? "text-emerald-600 dark:text-emerald-400"
+            : "text-rose-600 dark:text-rose-400"
+        }`}
+      >
+        <Trend className="w-5 h-5" aria-hidden="true" />
+        {formatCurrency(gain)}
+      </p>
+      <p className="text-xs text-gray-500 dark:text-slate-400">
+        {formatPercent(percent)}
+        {missing > 0 && ` · leaves out ${missing} with no recorded cost`}
+      </p>
+    </>
+  );
+}
 
 export default function CryptoPortfolioPage() {
   const [wallets, setWallets] = useState<CryptoWallet[]>([]);
@@ -181,10 +222,10 @@ export default function CryptoPortfolioPage() {
             <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center border border-gray-200 dark:border-slate-700">
               <Wallet className="w-8 h-8 text-gray-400 dark:text-slate-500 mx-auto mb-3" />
               <p className="font-medium text-gray-900 dark:text-white">
-                No wallets connected
+                No crypto wallets
               </p>
               <p className="text-sm text-gray-600 dark:text-slate-400 mt-1">
-                Once you connect a wallet or exchange, its holdings appear here.
+                Connecting a wallet or exchange is not available yet.
               </p>
             </div>
           )
@@ -214,23 +255,7 @@ export default function CryptoPortfolioPage() {
                   <p className="text-sm text-gray-500 dark:text-slate-400">
                     Unrealised
                   </p>
-                  <p
-                    className={`text-2xl font-bold mt-1 flex items-center gap-1 ${
-                      summary.unrealizedGainLoss >= 0
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-rose-600 dark:text-rose-400"
-                    }`}
-                  >
-                    {summary.unrealizedGainLoss >= 0 ? (
-                      <TrendingUp className="w-5 h-5" />
-                    ) : (
-                      <TrendingDown className="w-5 h-5" />
-                    )}
-                    {formatCurrency(summary.unrealizedGainLoss)}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-slate-400">
-                    {formatPercent(summary.unrealizedGainLossPercent)}
-                  </p>
+                  <UnrealizedGain summary={summary} />
                 </div>
                 <div className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-slate-700">
                   <p className="text-sm text-gray-500 dark:text-slate-400">
@@ -252,7 +277,7 @@ export default function CryptoPortfolioPage() {
                   onClick={() => setSelectedWallet(null)}
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium ${
                     selectedWallet === null
-                      ? "bg-blue-600 text-white"
+                      ? "bg-emerald-600 text-white"
                       : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-700"
                   }`}
                 >
@@ -264,7 +289,7 @@ export default function CryptoPortfolioPage() {
                     onClick={() => setSelectedWallet(wallet.id)}
                     className={`px-3 py-1.5 rounded-lg text-sm font-medium ${
                       selectedWallet === wallet.id
-                        ? "bg-blue-600 text-white"
+                        ? "bg-emerald-600 text-white"
                         : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-700"
                     }`}
                   >
