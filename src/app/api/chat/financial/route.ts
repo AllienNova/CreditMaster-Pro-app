@@ -1,8 +1,7 @@
 /**
  * Financial Chat API - Main Endpoint
  *
- * Phase 6.1.4: POST endpoint for sending messages with streaming support
- * Handles chat message submission and returns AI responses via Server-Sent Events
+ * Phase 6.1.4: POST endpoint for sending a message and getting the reply
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -11,46 +10,9 @@ import {
   denyUnlessSessionOwned,
   SESSION_UUID_REGEX,
 } from "@/lib/ai/chat-session-access";
+import { denyIfChatRateLimited } from "@/lib/ai/chat-rate-limit";
 import { FinancialChatEngine } from "@/lib/ai/financial-chat-engine";
 import { SendMessageRequest } from "@/lib/ai/types/financial-chat.types";
-
-/**
- * Rate limiting configuration
- */
-const RATE_LIMIT = {
-  maxRequests: 20,
-  windowMs: 60000, // 1 minute
-};
-
-const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
-
-/**
- * Check rate limit for user
- */
-function checkRateLimit(userId: string): {
-  allowed: boolean;
-  retryAfter?: number;
-} {
-  const now = Date.now();
-  const userLimit = rateLimitMap.get(userId);
-
-  if (!userLimit || now > userLimit.resetTime) {
-    // Reset or initialize
-    rateLimitMap.set(userId, {
-      count: 1,
-      resetTime: now + RATE_LIMIT.windowMs,
-    });
-    return { allowed: true };
-  }
-
-  if (userLimit.count >= RATE_LIMIT.maxRequests) {
-    const retryAfter = Math.ceil((userLimit.resetTime - now) / 1000);
-    return { allowed: false, retryAfter };
-  }
-
-  userLimit.count++;
-  return { allowed: true };
-}
 
 /**
  * POST /api/chat/financial
@@ -58,23 +20,8 @@ function checkRateLimit(userId: string): {
  */
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
-    // Check rate limit
-    const rateLimit = checkRateLimit(user.id);
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        {
-          error: "Rate limit exceeded",
-          message: "Too many requests. Please try again later.",
-          retryAfter: rateLimit.retryAfter,
-        },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": rateLimit.retryAfter?.toString() || "60",
-          },
-        },
-      );
-    }
+    const limited = denyIfChatRateLimited(user.id);
+    if (limited) return limited;
 
     // Parse and validate request body
     const body: SendMessageRequest = await request.json();
@@ -126,25 +73,9 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
     // Initialize chat engine
     const chatEngine = new FinancialChatEngine();
 
-    // Handle streaming vs non-streaming
-    if (body.streaming) {
-      // SSE streaming requires TransformStream - currently using non-streaming fallback
-      // Future: Use ReadableStream with SSE format for real-time token streaming
-      const response = await chatEngine.sendMessage(
-        body.sessionId,
-        body.message,
-        false,
-      );
-      return NextResponse.json(response, { status: 200 });
-    } else {
-      // Non-streaming response
-      const response = await chatEngine.sendMessage(
-        body.sessionId,
-        body.message,
-        false,
-      );
-      return NextResponse.json(response, { status: 200 });
-    }
+    // `streaming` is accepted but not supported: the whole reply comes at once.
+    const response = await chatEngine.sendMessage(body.sessionId, body.message);
+    return NextResponse.json(response, { status: 200 });
   } catch (error: unknown) {
     console.error("Chat API error:", error);
 

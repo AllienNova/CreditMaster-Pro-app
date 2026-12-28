@@ -24,6 +24,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { denyIfChatRateLimited } from "@/lib/ai/chat-rate-limit";
 import { FinancialChatEngine } from "@/lib/ai/financial-chat-engine";
 import { MessageRole } from "@/lib/ai/types/financial-chat.types";
 import {
@@ -155,12 +156,7 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
  *
  * The engine's sendMessage() persists both but returns neither — it answers a
  * ChatResponse carrying the reply TEXT plus intent and metadata. So the two rows
- * are read back after the call. Deliberately read straight from chat_messages
- * rather than through getSessionHistory(): that method's cache branch returns
- * `cached.slice(0, limit)` with no `.reverse()`, while its database branch
- * reverses — so which end of the array is "most recent" depends on whether the
- * cache is warm. Ordering that changes with cache state is not something to
- * build a reply on.
+ * are read back after the call.
  */
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
@@ -173,6 +169,9 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         { status: 400 },
       );
     }
+
+    const limited = denyIfChatRateLimited(user.id);
+    if (limited) return limited;
 
     let body: unknown;
     try {
@@ -267,7 +266,6 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         userMessage: userRow ? toMessage(userRow) : null,
         assistantMessage: assistantRow ? toMessage(assistantRow) : null,
         intent: response.intent,
-        suggestedActions: response.suggestedActions,
         educationalContent: response.educationalContent,
         // Financial advice ships with a disclaimer or it should not ship. The
         // engine generates one; dropping it here because the client's current

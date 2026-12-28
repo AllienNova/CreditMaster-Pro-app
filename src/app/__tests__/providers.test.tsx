@@ -28,6 +28,11 @@ describe("Providers floating voice assistant", () => {
 		expect(screen.getByTestId("voice-assistant")).toBeInTheDocument();
 	});
 
+	it("is left off the chat page, where it would cover the Send button", () => {
+		renderAt("/chat");
+		expect(screen.queryByTestId("voice-assistant")).not.toBeInTheDocument();
+	});
+
 	it.each(["/", "/pricing", "/auth/login", null])("is left off chromeless route %s", (path) => {
 		renderAt(path);
 		expect(screen.queryByTestId("voice-assistant")).not.toBeInTheDocument();

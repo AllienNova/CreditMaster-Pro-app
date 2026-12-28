@@ -41,7 +41,6 @@
   "randomInModules": {
     "src/lib/security/audit-logging.ts": 1,
     "src/lib/automation/job-scheduler.ts": 1,
-    "src/lib/ai/financial-chat-engine.ts": 1,
     "src/lib/investments/portfolio-analytics.ts": 2,
     "src/lib/investments/ai-stock-analyst.ts": 85,
     "src/lib/investments/crypto-analyst.ts": 39,

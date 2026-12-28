@@ -96,9 +96,13 @@ const assistantRow = {
   metadata: { intentType: "spending_query" },
 };
 
+let clock = Date.parse("2026-08-17T10:00:00Z");
+
 describe("POST /api/chat/financial/sessions/[id]/messages", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // The per-minute message count outlives a test; start each in a new minute.
+    jest.spyOn(Date, "now").mockReturnValue((clock += 120_000));
     MockedEngine.mockImplementation(
       () =>
         ({
@@ -114,7 +118,6 @@ describe("POST /api/chat/financial/sessions/[id]/messages", () => {
     mockSendMessage.mockResolvedValue({
       message: assistantRow.content,
       intent: { type: "spending_query", confidence: 0.9 },
-      suggestedActions: [],
       educationalContent: null,
       metadata: { disclaimer: "Not financial advice." },
     });
@@ -236,6 +239,25 @@ describe("POST /api/chat/financial/sessions/[id]/messages", () => {
       expect(body.reply).toBe(assistantRow.content);
       expect(body.warning).toMatch(/refresh/i);
     });
+  });
+
+  it("stops a user who sends more than 20 messages a minute", async () => {
+    mockValidateFromHeaders.mockResolvedValue({
+      valid: true,
+      user: { id: "fast-typer", email: "user@example.com" },
+    });
+    mockSingle.mockResolvedValue({
+      data: { user_id: "fast-typer" },
+      error: null,
+    });
+    for (let i = 0; i < 20; i++) {
+      expect((await POST(req({ content: "hi" }))).status).toBe(201);
+    }
+
+    const res = await POST(req({ content: "hi" }));
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(mockSendMessage).toHaveBeenCalledTimes(20);
   });
 
   it("returns 500 when the engine itself throws", async () => {

@@ -109,7 +109,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
               {message.content}
             </div>
             <div
-              className={`text-xs mt-1 ${message.role === MessageRole.USER ? "text-emerald-100" : "text-gray-500 dark:text-slate-400"}`}
+              className={`text-xs mt-1 ${message.role === MessageRole.USER ? "text-emerald-100" : "text-gray-600 dark:text-slate-300"}`}
               data-testid="message-timestamp"
             >
               {formatTimestamp(message.timestamp)}

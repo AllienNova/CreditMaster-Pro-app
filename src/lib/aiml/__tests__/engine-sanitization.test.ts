@@ -39,7 +39,7 @@ jest.mock("@/lib/supabase/client", () => ({
 import {
   FinancialChatEngine,
 } from "@/lib/ai/financial-chat-engine";
-import { IntentType } from "@/lib/ai/types/financial-chat.types";
+import { IntentType, MessageRole } from "@/lib/ai/types/financial-chat.types";
 import { getSupabase } from "@/lib/supabase/client";
 
 describe("financial-chat-engine — no raw user text in system-prompt position", () => {
@@ -163,13 +163,38 @@ describe("financial-chat-engine — no raw user text in system-prompt position",
     };
     const context = { userId: "user-1" };
 
-    await engine.generateResponse(intent, context);
+    await engine.generateResponse("Can you help?", intent, context);
 
     expect(mockComplete).toHaveBeenCalled();
     const callArgs = mockComplete.mock.calls[0];
     const messagesArg: Array<{ role: string; content: string }> = callArgs[1];
     const allContent = messagesArg.map((m) => m.content).join("\n");
     expect(allContent).not.toContain("999-88-7777");
+  });
+
+  it("generateResponse: an SSN in the message or an earlier one is redacted before AI call", async () => {
+    await engine.generateResponse(
+      "My SSN is 123-45-6789",
+      { type: IntentType.QUESTION, confidence: 0.9 },
+      {
+        userId: "user-1",
+        sessionHistory: [
+          {
+            id: "m-1",
+            sessionId: "sess-1",
+            role: MessageRole.USER,
+            content: "Earlier I typed 987-65-4321",
+            timestamp: new Date(),
+          },
+        ],
+      },
+    );
+
+    const sent = JSON.stringify(mockComplete.mock.calls[0][1]);
+    expect(sent).toContain("My SSN is");
+    expect(sent).toContain("Earlier I typed");
+    expect(sent).not.toContain("123-45-6789");
+    expect(sent).not.toContain("987-65-4321");
   });
 
   it("generateResponse: injection in intent object does not appear in system prompt", async () => {
@@ -186,7 +211,7 @@ describe("financial-chat-engine — no raw user text in system-prompt position",
     };
     const context = { userId: "user-1" };
 
-    await engine.generateResponse(intent, context);
+    await engine.generateResponse("Can you help?", intent, context);
 
     expect(mockComplete).toHaveBeenCalled();
     const callArgs = mockComplete.mock.calls[0];

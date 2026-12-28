@@ -177,11 +177,11 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         Active
                       </span>
                     )}
-                    <span className="block text-xs text-gray-500 dark:text-slate-400 mt-1">
+                    <span className="block text-xs text-gray-600 dark:text-slate-300 mt-1">
                       {formatSessionDate(session.updatedAt)}
                     </span>
                     {messageCount > 0 && (
-                      <span className="block text-xs text-gray-500 dark:text-slate-400 mt-1">
+                      <span className="block text-xs text-gray-600 dark:text-slate-300 mt-1">
                         {messageCount}{" "}
                         {messageCount === 1 ? "message" : "messages"}
                       </span>

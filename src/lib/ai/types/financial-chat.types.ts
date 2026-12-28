@@ -28,19 +28,6 @@ export enum IntentType {
   RISK_ASSESSMENT = "risk_assessment",
 }
 
-export enum ActionType {
-  VIEW_PORTFOLIO = "view_portfolio",
-  CREATE_BUDGET = "create_budget",
-  ANALYZE_INVESTMENT = "analyze_investment",
-  GENERATE_REPORT = "generate_report",
-  OPTIMIZE_DEBT = "optimize_debt",
-  ASSESS_RISK = "assess_risk",
-  GET_TRADING_SIGNAL = "get_trading_signal",
-  TRACK_GOALS = "track_goals",
-  ANALYZE_SPENDING = "analyze_spending",
-  RECOMMEND_STRATEGY = "recommend_strategy",
-}
-
 // ============================================================================
 // CORE INTERFACES
 // ============================================================================
@@ -65,26 +52,25 @@ export interface ChatMessage {
 
 export interface ChatContext {
   userId: string;
-  portfolioData?: PortfolioContext;
-  recentTransactions?: TransactionContext[];
-  userPreferences?: UserPreferences;
+  /** null: could not be read. */
+  portfolioData?: PortfolioContext | null;
+  userPreferences?: Record<string, unknown> | null;
+  /** Messages before the one being answered, oldest first. */
   sessionHistory?: ChatMessage[];
-  financialGoals?: FinancialGoal[];
-  riskProfile?: RiskProfile;
+  /** null: could not be read. Empty: the user has none. */
+  financialGoals?: FinancialGoal[] | null;
+  riskSettings?: Record<string, unknown> | null;
 }
 
 export interface ChatIntent {
   type: IntentType;
   confidence: number;
   entities?: EntityExtraction[];
-  action?: ActionType;
-  parameters?: Record<string, any>;
 }
 
 export interface ChatResponse {
   message: string;
   intent?: ChatIntent;
-  suggestedActions?: ActionSuggestion[];
   educationalContent?: EducationalContent[];
   metadata?: ResponseMetadata;
 }
@@ -105,75 +91,38 @@ export interface MessageMetadata {
   tokens?: number;
   model?: string;
   processingTime?: number;
+  intentType?: string;
   intentConfidence?: number;
-  actionExecuted?: boolean;
   suggestedActions?: Array<{ label: string; action: string }>;
   educationalContent?: Array<{ title: string; summary: string }>;
 }
 
 export interface PortfolioContext {
+  /** Sum of the holdings that have a price. */
   totalValue: number;
+  unpricedHoldings: number;
   holdings: Array<{
     symbol: string;
     quantity: number;
-    currentValue: number;
-    gainLoss: number;
+    currentValue: number | null;
+    gainLoss: number | null;
   }>;
-  performance: {
-    daily: number;
-    weekly: number;
-    monthly: number;
-    yearly: number;
-  };
+  returnSincePurchasePercent: number | null;
   allocation: {
     stocks: number;
     bonds: number;
     crypto: number;
     cash: number;
-  };
-}
-
-export interface TransactionContext {
-  id: string;
-  type: "buy" | "sell" | "deposit" | "withdrawal";
-  symbol?: string;
-  amount: number;
-  date: Date;
-  category?: string;
-}
-
-export interface UserPreferences {
-  riskTolerance: "conservative" | "moderate" | "aggressive";
-  investmentHorizon: "short" | "medium" | "long";
-  preferredAssets: string[];
-  communicationStyle: "concise" | "detailed" | "educational";
-  notificationPreferences: {
-    marketAlerts: boolean;
-    portfolioUpdates: boolean;
-    educationalContent: boolean;
-  };
+  } | null;
 }
 
 export interface FinancialGoal {
-  id: string;
   name: string;
+  type: string;
+  status: string | null;
   targetAmount: number;
-  currentAmount: number;
-  deadline: Date;
-  priority: "high" | "medium" | "low";
-  category: "retirement" | "emergency" | "investment" | "debt" | "other";
-}
-
-export interface RiskProfile {
-  score: number; // 0-100
-  category: "conservative" | "moderate" | "aggressive";
-  factors: {
-    age: number;
-    income: number;
-    netWorth: number;
-    investmentExperience: string;
-    timeHorizon: number;
-  };
+  currentAmount: number | null;
+  targetDate: string | null;
 }
 
 export interface EntityExtraction {
@@ -181,15 +130,6 @@ export interface EntityExtraction {
   value: string | number | Date;
   confidence: number;
   context?: string;
-}
-
-export interface ActionSuggestion {
-  type: ActionType;
-  label: string;
-  description: string;
-  parameters?: Record<string, any>;
-  priority: "high" | "medium" | "low";
-  estimatedImpact?: string;
 }
 
 export interface EducationalContent {
@@ -273,26 +213,6 @@ export interface ChatMessageDB {
 }
 
 // ============================================================================
-// STREAMING TYPES
-// ============================================================================
-
-export interface StreamChunk {
-  type: "token" | "intent" | "action" | "complete" | "error";
-  content?: string;
-  intent?: ChatIntent;
-  action?: ActionSuggestion;
-  error?: string;
-}
-
-export interface StreamOptions {
-  onToken?: (token: string) => void;
-  onIntent?: (intent: ChatIntent) => void;
-  onAction?: (action: ActionSuggestion) => void;
-  onComplete?: (response: ChatResponse) => void;
-  onError?: (error: Error) => void;
-}
-
-// ============================================================================
 // VALIDATION SCHEMAS
 // ============================================================================
 
@@ -318,6 +238,4 @@ export const ChatIntentSchema = {
   type: "IntentType",
   confidence: "number",
   entities: "array?",
-  action: "ActionType?",
-  parameters: "object?",
 } as const;

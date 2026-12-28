@@ -87,7 +87,21 @@ describe("negative-auth – /api/chat/financial", () => {
     const res = await POST(createMockRequest({ sessionId: SESSION, message: "hi" }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ content: "reply" });
-    expect(mockSendMessage).toHaveBeenCalledWith(SESSION, "hi", false);
+    expect(mockSendMessage).toHaveBeenCalledWith(SESSION, "hi");
+  });
+
+  it("POST stops a user who sends more than 20 messages a minute", async () => {
+    mockValidateFromHeaders.mockResolvedValue({
+      valid: true,
+      user: { id: "fast-typer", email: "user@example.com" },
+    });
+    mockSingle.mockResolvedValue({ data: { user_id: "fast-typer" }, error: null });
+    mockSendMessage.mockResolvedValue({ content: "reply" });
+    const send = () => POST(createMockRequest({ sessionId: SESSION, message: "hi" }));
+    for (let i = 0; i < 20; i++) await send();
+
+    expect((await send()).status).toBe(429);
+    expect(mockSendMessage).toHaveBeenCalledTimes(20);
   });
 
   it("POST returns 404 when the session does not exist", async () => {

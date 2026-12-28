@@ -10,10 +10,6 @@ import { ChatInterface } from "../ChatInterface";
 const mockGetUser = jest.fn();
 const mockClient = { auth: { getUser: mockGetUser } };
 jest.mock("@/lib/supabase/client", () => ({ createClient: () => mockClient }));
-jest.mock("isomorphic-dompurify", () => ({
-  __esModule: true,
-  default: { sanitize: (value: string) => value },
-}));
 
 const session = {
   id: "s1",
@@ -152,6 +148,44 @@ it("asks a suggested question when it is chosen", async () => {
     sessionId: "s1",
     message: "Analyze spending",
   });
+});
+
+it("sends and shows a question exactly as typed", async () => {
+  const typed = "Is the S&P 500 < 5% <b>risky</b>?";
+  render(<ChatInterface />);
+  await openSession();
+  fireEvent.change(screen.getByTestId("chat-input"), {
+    target: { value: typed },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(await screen.findByText("Noted.")).toBeInTheDocument();
+  expect(screen.getByText(typed)).toBeInTheDocument();
+  const post = mockFetch.mock.calls.find(
+    ([url]) => url === "/api/chat/financial",
+  );
+  expect(JSON.parse(post?.[1].body).message).toBe(typed);
+});
+
+it.each([
+  ["blank", "   ", "Message cannot be empty"],
+  ["too long", "a".repeat(2001), "Message too long (max 2000 characters)"],
+])("does not send a %s message", async (_case, label, problem) => {
+  const url = "GET /api/chat/financial/sessions/s1/messages?limit=100";
+  answers[url] = {
+    ok: true,
+    body: {
+      messages: [
+        { ...answer, metadata: { suggestedActions: [{ label, action: "x" }] } },
+      ],
+    },
+  };
+  render(<ChatInterface />);
+  await openSession();
+  fireEvent.click(screen.getByTestId("suggested-action"));
+  expect(await screen.findByText(problem)).toBeInTheDocument();
+  expect(
+    mockFetch.mock.calls.some(([sent]) => sent === "/api/chat/financial"),
+  ).toBe(false);
 });
 
 it("creates a chat and starts it empty", async () => {

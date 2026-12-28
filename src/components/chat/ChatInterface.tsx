@@ -14,7 +14,6 @@ import {
   MessageRole,
 } from "@/lib/ai/types/financial-chat.types";
 import Link from "next/link";
-import DOMPurify from "isomorphic-dompurify";
 import { ChatMessageList } from "./ChatMessageList";
 import { ChatInput } from "./ChatInput";
 import { ChatHeader } from "./ChatHeader";
@@ -157,16 +156,14 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         setError("Please select a session and ensure you are logged in");
         return;
       }
-      // ZERO TRUST: Sanitize input
-      const sanitizedContent = DOMPurify.sanitize(content.trim(), {
-        ALLOWED_TAGS: [],
-        ALLOWED_ATTR: [],
-      });
-      if (!sanitizedContent || sanitizedContent.length === 0) {
+      // Sent as typed: messages render as text, so HTML escaping here would
+      // only turn "S&P" into "S&amp;P". The server screens what the model sees.
+      const question = content.trim();
+      if (!question) {
         setError("Message cannot be empty");
         return;
       }
-      if (sanitizedContent.length > 2000) {
+      if (question.length > 2000) {
         setError("Message too long (max 2000 characters)");
         return;
       }
@@ -181,7 +178,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         id: `temp-${Date.now()}`,
         sessionId: currentSessionId,
         role: MessageRole.USER,
-        content: sanitizedContent,
+        content: question,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, tempUserMessage]);
@@ -192,7 +189,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
           credentials: "include",
           body: JSON.stringify({
             sessionId: currentSessionId,
-            message: sanitizedContent,
+            message: question,
             streaming: false,
           }),
         });
