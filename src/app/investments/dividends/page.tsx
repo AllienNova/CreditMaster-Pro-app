@@ -151,7 +151,7 @@ export default function DividendTrackingPage() {
               Dividend Tracker
             </h1>
           </div>
-          <div className="flex flex-col items-center justify-center py-24 bg-white dark:bg-slate-800 rounded-xl shadow-sm">
+          <div className="flex flex-col items-center justify-center px-6 py-24 text-center bg-white dark:bg-slate-800 rounded-xl shadow-sm">
             <DollarSign className="w-12 h-12 text-gray-400 dark:text-slate-500 mb-4" />
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
               No dividend-paying holdings

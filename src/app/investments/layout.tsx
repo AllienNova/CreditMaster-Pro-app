@@ -9,7 +9,7 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { Disclosure } from "@/components/compliance/Disclosure";
 
 interface NavItem {
@@ -79,6 +79,17 @@ export default function InvestmentsLayout({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
+
+  // On a phone the later tabs sit off-screen; bring the current one into view.
+  // Moving the bar's own scroll position leaves the page where it is.
+  useEffect(() => {
+    const nav = navRef.current;
+    const tab = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !tab) return;
+    nav.scrollLeft =
+      tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
+  }, [pathname]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
@@ -86,6 +97,7 @@ export default function InvestmentsLayout({
       <div className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <nav
+            ref={navRef}
             className="flex overflow-x-auto scrollbar-hide -mb-px"
             aria-label="Investment navigation"
           >
@@ -96,6 +108,7 @@ export default function InvestmentsLayout({
                   key={item.href}
                   href={item.href}
                   title={item.description}
+                  aria-current={isActive ? "page" : undefined}
                   className={`
                     flex-shrink-0 px-4 py-4 text-sm font-medium border-b-2 transition-colors whitespace-nowrap
                     ${

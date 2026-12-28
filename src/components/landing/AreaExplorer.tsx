@@ -139,7 +139,7 @@ const AREAS: Area[] = [
   {
     key: "protect",
     name: "Protection",
-    short: "Protect",
+    short: "Protection",
     line: "Catch identity problems early and know exactly what to do.",
     href: "/features",
     tools: [

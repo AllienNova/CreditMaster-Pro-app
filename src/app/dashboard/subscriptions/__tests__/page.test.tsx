@@ -9,7 +9,13 @@ jest.mock("next/navigation", () => ({
 import SubscriptionsPage from "../page";
 
 const mockFetch = jest.fn();
-const DAY_MS = 86_400_000;
+/** The day `days` from now, sent the way the API sends one: UTC midnight. */
+function dayFromNow(days: number): string {
+  const now = new Date();
+  return new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + days),
+  ).toISOString();
+}
 const row = (over: Record<string, unknown>) => ({
   id: "1",
   name: "Hooli Video",
@@ -18,7 +24,7 @@ const row = (over: Record<string, unknown>) => ({
   frequency: "monthly",
   category: "Entertainment",
   status: "active",
-  nextBillingDate: new Date(Date.now() + 2.5 * DAY_MS).toISOString(),
+  nextBillingDate: dayFromNow(3),
   annualCost: 144,
   ...over,
 });
