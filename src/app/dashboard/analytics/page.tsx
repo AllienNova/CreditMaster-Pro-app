@@ -132,7 +132,7 @@ export default function UserAnalyticsPage() {
             <button
               type="button"
               onClick={() => setAttempt((n) => n + 1)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:ring-2 focus:ring-blue-500"
+              className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 focus:ring-2 focus:ring-emerald-500"
             >
               Try again
             </button>

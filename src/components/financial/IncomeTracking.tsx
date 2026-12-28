@@ -99,7 +99,7 @@ export default function IncomeTracking() {
                 type="button"
                 aria-pressed={months === value}
                 onClick={() => setMonths(value)}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold ${months === value ? "bg-blue-600 text-white" : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200"}`}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold ${months === value ? "bg-emerald-600 text-white" : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200"}`}
               >
                 {value === "12" ? "1 year" : `${value} months`}
               </button>
@@ -135,7 +135,7 @@ export default function IncomeTracking() {
           <button
             type="button"
             onClick={() => setRetry((value) => value + 1)}
-            className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white"
+            className="mt-3 px-4 py-2 rounded-lg bg-emerald-600 text-white"
           >
             Try again
           </button>

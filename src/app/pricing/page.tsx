@@ -197,22 +197,20 @@ export default function PricingPage() {
                   </div>
 
                   <div className="mb-6">
-                    <div className="flex items-baseline mb-1 min-w-0">
+                    <div className="flex flex-wrap items-baseline mb-1 min-w-0">
                       {isFree ? (
-                        <span
-                          className={`text-2xl font-bold tracking-tight tabular-nums ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
-                        >
+                        <span className="text-2xl xl:text-xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-white">
                           $0
                         </span>
                       ) : (
                         <>
                           <span
-                            className={`text-2xl font-bold tracking-tight tabular-nums ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
+                            className={`text-2xl xl:text-xl font-bold tracking-tight tabular-nums ${isPopular ? "text-white" : "text-gray-900 dark:text-white"}`}
                           >
                             $
                             {billingCycle === "monthly"
                               ? tier.price
-                              : displayPrice.toFixed(0)}
+                              : displayPrice.toFixed(2)}
                           </span>
                           <span
                             className={`text-sm ml-1 ${isPopular ? "text-gray-300" : "text-gray-600 dark:text-slate-300"}`}
@@ -226,8 +224,8 @@ export default function PricingPage() {
                       <p
                         className={`text-xs ${isPopular ? "text-emerald-300" : "text-emerald-700 dark:text-emerald-400"}`}
                       >
-                        ${tier.annualPrice.toFixed(0)} billed annually (save $
-                        {(tier.priceNumber * 12 - tier.annualPrice).toFixed(0)})
+                        ${tier.annualPrice.toFixed(2)} billed annually (save $
+                        {(tier.priceNumber * 12 - tier.annualPrice).toFixed(2)})
                       </p>
                     )}
                     <div

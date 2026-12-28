@@ -196,7 +196,7 @@ export default function StrategyRecommendations({
             <div className="flex items-start justify-between mb-4">
               <div className="flex-1">
                 <div className="flex items-center space-x-3 mb-2">
-                  <span className="flex items-center justify-center w-8 h-8 bg-blue-600 text-white rounded-full font-bold">
+                  <span className="flex items-center justify-center w-8 h-8 bg-emerald-600 text-white rounded-full font-bold">
                     {index + 1}
                   </span>
                   <h4 className="text-lg font-semibold text-gray-900 dark:text-white">

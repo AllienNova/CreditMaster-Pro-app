@@ -248,7 +248,11 @@ function RiskCheckCard({
           <Figure label="Share of limits used (score)" value={decimal(m.riskScore, 0)} />
           <Figure
             label="Portfolio heat (money at risk to stop losses)"
-            value={`${percentOfRatio(m.portfolioHeat, { digits: 1 })} of ${percentOfRatio(m.maxHeat, { digits: 1 })} allowed`}
+            value={
+              m.portfolioHeat === null
+                ? "Not measured"
+                : `${percentOfRatio(m.portfolioHeat, { digits: 1 })} of ${percentOfRatio(m.maxHeat, { digits: 1 })} allowed`
+            }
           />
         </>
       ) : (

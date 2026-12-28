@@ -191,3 +191,9 @@ describe("Trading summary", () => {
     expect(client.post).not.toHaveBeenCalled();
   });
 });
+
+it("says risk is not measured when there is no account equity", async () => {
+  serve({ risk: ok({ ...METRICS, portfolioHeat: null }) });
+  render(<TradingDashboard />);
+  expect(await screen.findByLabelText(/: Not measured$/)).toBeTruthy();
+});

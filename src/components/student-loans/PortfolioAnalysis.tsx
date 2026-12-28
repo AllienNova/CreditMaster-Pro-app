@@ -287,7 +287,7 @@ export default function PortfolioAnalysis({ stats }: PortfolioAnalysisProps) {
                 </span>
               </li>
             </ul>
-            <button className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
+            <button className="mt-4 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm font-medium">
               Get Personalized AI Strategy
             </button>
           </div>

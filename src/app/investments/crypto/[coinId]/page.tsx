@@ -810,7 +810,7 @@ function ErrorState({ message, onRetry }: ErrorStateProps) {
         <p className="text-gray-500 dark:text-slate-400 mb-4">{message}</p>
         <button
           onClick={onRetry}
-          className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
         >
           Try Again
         </button>

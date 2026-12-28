@@ -132,7 +132,7 @@ export function ChartControls({
               onClick={() => onTimeframeChange(tf.value)}
               className={`px-2.5 py-1 text-sm rounded transition-colors ${
                 timeframe === tf.value
-                  ? "bg-blue-600 text-white"
+                  ? "bg-emerald-600 text-white"
                   : "text-gray-400 hover:text-white hover:bg-gray-700"
               }`}
               role="radio"
@@ -159,7 +159,7 @@ export function ChartControls({
                 onClick={() => onChartTypeChange(ct.value)}
                 className={`px-2 py-1 text-sm rounded transition-colors ${
                   chartType === ct.value
-                    ? "bg-blue-600 text-white"
+                    ? "bg-emerald-600 text-white"
                     : "text-gray-400 hover:text-white hover:bg-gray-700"
                 }`}
                 role="radio"
@@ -214,7 +214,7 @@ export function ChartControls({
                   onClick={() => toggleIndicator(ind.id)}
                   className={`px-2.5 py-1 text-xs rounded transition-colors ${
                     indicators[ind.id].enabled
-                      ? "bg-blue-600 text-white"
+                      ? "bg-emerald-600 text-white"
                       : "bg-gray-700 text-gray-400 hover:bg-gray-600"
                   }`}
                   role="switch"

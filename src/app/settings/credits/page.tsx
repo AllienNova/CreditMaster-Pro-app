@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import CreditBalance from "@/components/credits/CreditBalance";
 import CreditUsageHistory from "@/components/credits/CreditUsageHistory";
-import { CREDIT_PACKS, ADDON_BUNDLES } from "@/lib/credits/credit-costs";
+import { CREDIT_PACKS, OFFERED_ADDON_BUNDLES } from "@/lib/credits/credit-costs";
 import type {
   CreditPackType,
   CreditAction,
@@ -111,7 +111,7 @@ export default function CreditsSettingsPage() {
         throw new Error(body.error || "Subscription failed");
       }
 
-      const bundle = ADDON_BUNDLES.find((b) => b.type === bundleType);
+      const bundle = OFFERED_ADDON_BUNDLES.find((b) => b.type === bundleType);
       setPurchaseResult({
         type: "success",
         message: `${bundle?.name ?? "Add-on"} subscribed. Its credits arrive at the start of each period.`,
@@ -308,7 +308,7 @@ export default function CreditsSettingsPage() {
           Add-on bundles
         </h3>
         <div className="grid sm:grid-cols-3 gap-4">
-          {ADDON_BUNDLES.map((bundle) => (
+          {OFFERED_ADDON_BUNDLES.map((bundle) => (
             <div
               key={bundle.type}
               className="rounded-xl border border-gray-200 dark:border-slate-700 p-5 hover:border-emerald-200 dark:hover:border-emerald-700 transition-all"

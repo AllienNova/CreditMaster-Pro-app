@@ -36,6 +36,12 @@ describe("PricingPage", () => {
     expect(screen.getAllByText(/99\.99/).length).toBeGreaterThan(0);
   });
 
+  it("shows a monthly price that matches the yearly bill", () => {
+    render(<PricingPage />, { wrapper: ThemeProvider });
+    expect(screen.getByText("$29.09")).toBeInTheDocument();
+    expect(screen.getByText(/\$349\.08 billed annually/)).toBeInTheDocument();
+  });
+
   it("should highlight the Pro tier as popular", () => {
     render(<PricingPage />, { wrapper: ThemeProvider });
     // Pro carries the "Recommended" badge (no popularity claims before launch)

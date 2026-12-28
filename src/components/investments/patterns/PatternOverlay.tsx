@@ -365,7 +365,7 @@ function PatternCard({
               e.stopPropagation();
               onCreateAlert(pattern);
             }}
-            className="px-2 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors"
+            className="px-2 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded transition-colors"
           >
             Create Alert
           </button>

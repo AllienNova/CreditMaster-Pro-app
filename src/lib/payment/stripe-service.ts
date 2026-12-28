@@ -9,6 +9,7 @@
  */
 
 import Stripe from "stripe";
+import { pricingTiers } from "@/lib/pricing";
 import {
   isWebhookEventProcessed,
   markWebhookEventProcessed,
@@ -119,6 +120,10 @@ export interface Subscription {
   cancelAtPeriodEnd: boolean;
 }
 
+/** Plan copy has one source, so checkout promises what the pricing page does. */
+const planFeatures = (planId: string): string[] =>
+  pricingTiers.filter(({ id }) => id === planId).flatMap((t) => t.features);
+
 /**
  * Subscription Plans
  *
@@ -137,13 +142,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     priceId: "price_free", // No Stripe price ID needed for free tier
     price: 0,
     interval: "month",
-    features: [
-      "Credit score from 1 bureau",
-      "Basic budgeting tools",
-      "10 AI chat messages/month",
-      "Mobile app access",
-      "2 linked accounts",
-    ],
+    features: planFeatures("free"),
   },
   {
     id: "standard",
@@ -151,15 +150,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     priceId: process.env.STRIPE_STANDARD_PRICE_ID || "price_standard",
     price: 29.99,
     interval: "month",
-    features: [
-      "Credit scores from all 3 bureaus",
-      "10 AI-powered disputes/month",
-      "Smart budgeting with AI insights",
-      "Debt payoff strategies",
-      "Basic investment tracking",
-      "Priority email support",
-      "Unlimited linked accounts",
-    ],
+    features: planFeatures("standard"),
   },
   {
     id: "pro",
@@ -167,16 +158,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     priceId: process.env.STRIPE_PRO_PRICE_ID || "price_pro",
     price: 99.99,
     interval: "month",
-    features: [
-      "Everything in Standard",
-      "Unlimited AI-powered disputes",
-      "Bill negotiation (no success fees!)",
-      "Full investment intelligence suite",
-      "Student loan optimization",
-      "24/7 AI financial coach",
-      "Priority chat & phone support",
-      "Advanced analytics dashboard",
-    ],
+    features: planFeatures("pro"),
   },
   {
     id: "family-duo",
@@ -184,15 +166,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     priceId: process.env.STRIPE_FAMILY_DUO_PRICE_ID || "price_family_duo",
     price: 159.99,
     interval: "month",
-    features: [
-      "Everything in Pro",
-      "Up to 2 family members",
-      "Family financial dashboard",
-      "Shared goals & milestones",
-      "Joint account tracking",
-      "Family budget collaboration",
-      "Priority support",
-    ],
+    features: planFeatures("family-duo"),
   },
   {
     id: "family",
@@ -200,16 +174,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     priceId: process.env.STRIPE_FAMILY_PRICE_ID || "price_family",
     price: 199.99,
     interval: "month",
-    features: [
-      "Everything in Pro",
-      "Up to 3 family members",
-      "Family financial dashboard",
-      "Shared goals & milestones",
-      "Kids financial education module",
-      "College savings optimizer",
-      "Family net worth tracking",
-      "Priority support",
-    ],
+    features: planFeatures("family"),
   },
   {
     id: "family-plus",
@@ -217,17 +182,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     priceId: process.env.STRIPE_FAMILY_PLUS_PRICE_ID || "price_family_plus",
     price: 399.99,
     interval: "month",
-    features: [
-      "Everything in Family",
-      "Up to 5 family members",
-      "Inheritance & estate planning tools",
-      "Dedicated account manager",
-      "Monthly family financial review call",
-      "Custom reporting & exports",
-      "API access for integrations",
-      "White-glove onboarding",
-      "Priority everything (1-hour response)",
-    ],
+    features: planFeatures("family-plus"),
   },
 ];
 

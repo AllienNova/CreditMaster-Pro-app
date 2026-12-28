@@ -109,7 +109,7 @@ export default function AccountDetailsModal({
         <div className="p-6 border-b border-gray-200 dark:border-slate-700 sticky top-0 bg-white dark:bg-slate-800 z-10">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-blue-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold">
+              <div className="w-16 h-16 bg-emerald-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold">
                 {account.institutionName.charAt(0)}
               </div>
               <div>
@@ -122,7 +122,7 @@ export default function AccountDetailsModal({
                 <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-slate-300 mt-1">
                   <span>{account.institutionName}</span>
                   <span>••••{account.mask}</span>
-                  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-semibold">
+                  <span className="px-2 py-1 bg-emerald-100 text-emerald-800 rounded text-xs font-semibold">
                     {account.accountType}
                   </span>
                 </div>
@@ -143,7 +143,7 @@ export default function AccountDetailsModal({
         <div className="p-6 space-y-6">
           {/* Balance Info */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-blue-600 rounded-lg p-6 text-white">
+            <div className="bg-emerald-600 rounded-lg p-6 text-white">
               <p className="text-sm font-semibold opacity-90 mb-2">
                 Current Balance
               </p>
@@ -182,7 +182,7 @@ export default function AccountDetailsModal({
               type="button"
               onClick={handleSync}
               disabled={syncing}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {syncing ? (
                 <span className="flex items-center gap-2">

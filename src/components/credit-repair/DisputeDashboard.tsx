@@ -135,7 +135,7 @@ export function DisputeDashboard({
           </div>
           <button
             onClick={onCreateDispute}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition flex items-center gap-2"
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition flex items-center gap-2"
           >
             <span>+</span>
             <span>New Dispute</span>
@@ -247,7 +247,7 @@ export function DisputeDashboard({
             </p>
             <button
               onClick={onCreateDispute}
-              className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm"
+              className="mt-4 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm"
             >
               Create your first dispute
             </button>
@@ -437,7 +437,7 @@ function DisputeRow({ dispute, onView, onSend }: DisputeRowProps) {
           {dispute.status === "draft" && (
             <button
               onClick={onSend}
-              className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded transition"
+              className="px-3 py-1.5 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded transition"
             >
               Send
             </button>

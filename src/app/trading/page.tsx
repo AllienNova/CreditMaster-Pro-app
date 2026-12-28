@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { FadeIn, StaggerList, ScrollReveal } from "@/components/ui/animations";
+import { FadeIn, StaggerList } from "@/components/ui/animations";
 import {
   ArrowTrendingUpIcon as TrendingUp,
   ArrowTrendingDownIcon as TrendingDown,
@@ -58,9 +58,9 @@ interface Signal {
 }
 
 interface RiskMetrics {
-  portfolioHeat: number;
+  portfolioHeat: number | null;
   maxHeat: number;
-  heatUtilization: number;
+  heatUtilization: number | null;
   currentDrawdown: number | null;
   dailyPL: number;
   dailyPLPercent: number | null;
@@ -74,6 +74,23 @@ interface RiskMetrics {
 // ============================================================================
 // TRADING DASHBOARD PAGE
 // ============================================================================
+
+const NOT_MEASURED = "Not measured";
+const NEUTRAL_TONE = "text-gray-900 dark:text-white";
+
+const heatLabel = (ratio: number | null): string =>
+  ratio === null ? NOT_MEASURED : `${(ratio * 100).toFixed(1)}%`;
+
+/** Zero is neither a gain nor a loss, so it carries no sign and no colour. */
+const amountTone = (amount: number): string => {
+  if (amount === 0) return NEUTRAL_TONE;
+  return amount > 0 ? "text-green-600" : "text-red-600";
+};
+
+const signedUsd = (amount: number): string => {
+  const sign = amount > 0 ? "+" : amount < 0 ? "-" : "";
+  return `${sign}$${Math.abs(amount).toFixed(2)}`;
+};
 
 type Section = "positions" | "orders" | "signals" | "risk";
 
@@ -146,6 +163,7 @@ export default function TradingDashboardPage() {
     0,
   );
   const totalMarketValue = positions.reduce((sum, p) => sum + p.marketValue, 0);
+  const [topSignal] = [...signals].sort((a, b) => b.confidence - a.confidence);
   const isKnown = (section: Section) =>
     !isLoading && !failed.includes(section);
   const countOf = (section: Section, count: number) =>
@@ -246,16 +264,16 @@ export default function TradingDashboardPage() {
               )}
             </div>
             <p
-              className={`text-2xl font-bold ${isKnown("positions") ? (totalUnrealizedPL >= 0 ? "text-green-600" : "text-red-600") : "text-gray-900 dark:text-white"}`}
+              className={`text-2xl font-bold ${isKnown("positions") ? amountTone(totalUnrealizedPL) : NEUTRAL_TONE}`}
             >
               {isKnown("positions")
-                ? `${totalUnrealizedPL >= 0 ? "+" : ""}${formatUsd(totalUnrealizedPL)}`
+                ? `${totalUnrealizedPL > 0 ? "+" : ""}${formatUsd(totalUnrealizedPL)}`
                 : NOT_LOADED}
             </p>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
               Today&apos;s P&L:{" "}
               {riskMetrics
-                ? `${riskMetrics.dailyPL >= 0 ? "+" : ""}$${riskMetrics.dailyPL.toFixed(2)}`
+                ? signedUsd(riskMetrics.dailyPL)
                 : "--"}
             </p>
           </div>
@@ -280,10 +298,10 @@ export default function TradingDashboardPage() {
                 }`}
               />
             </div>
-            <p className="text-2xl font-bold text-gray-900 dark:text-white">
-              {riskMetrics
-                ? `${(riskMetrics.heatUtilization * 100).toFixed(1)}%`
-                : "--"}
+            <p
+              className={`font-bold ${NEUTRAL_TONE} ${riskMetrics?.heatUtilization === null ? "text-lg" : "text-2xl"}`}
+            >
+              {riskMetrics ? heatLabel(riskMetrics.heatUtilization) : "--"}
             </p>
             {/* Dynamic width requires inline style - Tailwind cannot handle runtime percentages */}
             <div className="mt-2 h-2 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
@@ -331,33 +349,33 @@ export default function TradingDashboardPage() {
           <FadeIn className="lg:col-span-2 space-y-6">
             {/* Tab Header */}
             <div className="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700">
-              <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-700 px-4">
+              <div className="flex flex-col-reverse border-b border-gray-200 px-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex">
                   <button
                     onClick={() => setActiveTab("positions")}
                     aria-pressed={activeTab === "positions"}
-                    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "positions" ? "border-blue-500 text-blue-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
+                    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "positions" ? "border-emerald-500 text-emerald-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
                   >
                     Positions ({countOf("positions", positions.length)})
                   </button>
                   <button
                     onClick={() => setActiveTab("orders")}
                     aria-pressed={activeTab === "orders"}
-                    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "orders" ? "border-blue-500 text-blue-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
+                    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "orders" ? "border-emerald-500 text-emerald-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
                   >
                     Orders ({countOf("orders", orders.length)})
                   </button>
                   <button
                     onClick={() => setActiveTab("signals")}
                     aria-pressed={activeTab === "signals"}
-                    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "signals" ? "border-blue-500 text-blue-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
+                    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === "signals" ? "border-emerald-500 text-emerald-600" : "border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"}`}
                   >
                     Signals ({countOf("signals", signals.length)})
                   </button>
                 </div>
                 <button
                   onClick={() => setShowOrderEntry(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors"
+                  className="mt-4 flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors sm:mt-0"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
                   New Order
@@ -393,15 +411,13 @@ export default function TradingDashboardPage() {
           {/* Right Column - Risk & top signal */}
           <FadeIn direction="right" delay={0.1} className="space-y-6">
             {/* Risk Monitor */}
-            <ScrollReveal>
-              <RiskMonitor
-                metrics={riskMetrics}
-                failed={failed.includes("risk")}
-              />
-            </ScrollReveal>
+            <RiskMonitor
+              metrics={riskMetrics}
+              failed={failed.includes("risk")}
+            />
 
             {/* Top Signal */}
-            {signals.length > 0 && (
+            {topSignal && (
               <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-gray-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-3">
                   <Zap className="w-5 h-5 text-blue-500" aria-hidden="true" />
@@ -410,20 +426,20 @@ export default function TradingDashboardPage() {
                   </h2>
                 </div>
                 <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                  {signals[0].symbol}
+                  {topSignal.symbol}
                 </p>
                 <div className="flex items-center gap-2 mt-2">
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-medium ${
-                      signals[0].side === "long"
+                      topSignal.side === "long"
                         ? "bg-green-100 text-green-700"
                         : "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400"
                     }`}
                   >
-                    {signals[0].side.toUpperCase()}
+                    {topSignal.side.toUpperCase()}
                   </span>
                   <span className="text-sm text-gray-500 dark:text-slate-400">
-                    {(signals[0].confidence * 100).toFixed(0)}% confidence
+                    {(topSignal.confidence * 100).toFixed(0)}% confidence
                   </span>
                 </div>
               </div>
@@ -724,22 +740,23 @@ function RiskMonitor({
               Portfolio Heat
             </span>
             <span className="font-medium text-gray-900 dark:text-white">
-              {(metrics.portfolioHeat * 100).toFixed(1)}% /{" "}
-              {(metrics.maxHeat * 100).toFixed(0)}%
+              {metrics.portfolioHeat === null
+                ? NOT_MEASURED
+                : `${(metrics.portfolioHeat * 100).toFixed(1)}% / ${(metrics.maxHeat * 100).toFixed(0)}%`}
             </span>
           </div>
           {/* Dynamic width requires inline style - Tailwind cannot handle runtime percentages */}
           <div className="h-2 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
             <div
               className={`h-full transition-all ${
-                metrics.heatUtilization > 0.8
+                (metrics.heatUtilization ?? 0) > 0.8
                   ? "bg-red-500"
-                  : metrics.heatUtilization > 0.6
+                  : (metrics.heatUtilization ?? 0) > 0.6
                     ? "bg-orange-500"
                     : "bg-green-500"
               }`}
               style={{
-                width: `${Math.min(metrics.heatUtilization * 100, 100)}%`,
+                width: `${Math.min((metrics.heatUtilization ?? 0) * 100, 100)}%`,
               }}
             />
           </div>
@@ -755,7 +772,7 @@ function RiskMonitor({
               className={`font-medium ${(metrics.currentDrawdown ?? 0) > 0.05 ? "text-red-600" : "text-gray-900 dark:text-white"}`}
             >
               {metrics.currentDrawdown === null
-                ? "Not measured"
+                ? NOT_MEASURED
                 : `${(metrics.currentDrawdown * 100).toFixed(2)}%`}
             </span>
           </div>
@@ -766,9 +783,9 @@ function RiskMonitor({
           <div className="flex justify-between text-sm">
             <span className="text-gray-600 dark:text-slate-400">Daily P&L</span>
             <span
-              className={`font-medium ${metrics.dailyPL >= 0 ? "text-green-600" : "text-red-600"}`}
+              className={`font-medium ${amountTone(metrics.dailyPL)}`}
             >
-              {metrics.dailyPL >= 0 ? "+" : ""}${metrics.dailyPL.toFixed(2)}
+              {signedUsd(metrics.dailyPL)}
               {metrics.dailyPLPercent !== null &&
                 ` (${metrics.dailyPLPercent >= 0 ? "+" : ""}${(metrics.dailyPLPercent * 100).toFixed(2)}%)`}
             </span>

@@ -127,7 +127,7 @@ export default function SemanticSearch({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="w-full px-4 py-3 pr-12 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            className="w-full px-4 py-3 pr-12 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
           />
           <svg
             className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-slate-500"
@@ -146,7 +146,7 @@ export default function SemanticSearch({
         <select
           value={selectedIndex}
           onChange={(e) => setSelectedIndex(e.target.value)}
-          className="px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
+          className="px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500"
         >
           {indexes.map((index) => (
             <option key={index.id} value={index.id}>
@@ -157,7 +157,7 @@ export default function SemanticSearch({
         <button
           onClick={handleSearch}
           disabled={isSearching || !query.trim()}
-          className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="px-6 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {isSearching ? "Searching..." : "Search"}
         </button>

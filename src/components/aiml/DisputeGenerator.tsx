@@ -262,7 +262,7 @@ export default function DisputeGenerator() {
             <button
               onClick={() => void handleGenerate()}
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+              className="w-full bg-emerald-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-emerald-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
             >
               {loading ? "Generating..." : "Generate Dispute Letter"}
             </button>
@@ -312,7 +312,7 @@ export default function DisputeGenerator() {
                   </button>
                   <button
                     onClick={handleDownload}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                    className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
                   >
                     Download
                   </button>

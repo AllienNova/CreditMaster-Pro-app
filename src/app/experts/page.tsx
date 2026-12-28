@@ -181,7 +181,7 @@ export default function ExpertsPage() {
               onClick={() => setSelectedSpecialty(null)}
               className={`px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap ${
                 !selectedSpecialty
-                  ? "bg-blue-600 text-white"
+                  ? "bg-emerald-600 text-white"
                   : "bg-gray-100 text-gray-600 dark:text-slate-300 dark:bg-slate-700"
               }`}
             >
@@ -197,7 +197,7 @@ export default function ExpertsPage() {
                 }
                 className={`px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap ${
                   selectedSpecialty === specialty
-                    ? "bg-blue-600 text-white"
+                    ? "bg-emerald-600 text-white"
                     : "bg-gray-100 text-gray-600 dark:text-slate-300 dark:bg-slate-700"
                 }`}
               >

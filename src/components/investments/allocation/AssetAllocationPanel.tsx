@@ -425,10 +425,10 @@ export default function AssetAllocationPanel({
 
   const getAssetClassColor = (assetClass: AssetClass): string => {
     const colors: Record<AssetClass, string> = {
-      [AssetClass.STOCKS]: "bg-blue-500",
+      [AssetClass.STOCKS]: "bg-emerald-500",
       [AssetClass.BONDS]: "bg-green-500",
       [AssetClass.CASH]: "bg-gray-500",
-      [AssetClass.REAL_ESTATE]: "bg-blue-500",
+      [AssetClass.REAL_ESTATE]: "bg-emerald-500",
       [AssetClass.COMMODITIES]: "bg-yellow-500",
       [AssetClass.CRYPTO]: "bg-orange-500",
       [AssetClass.ALTERNATIVES]: "bg-emerald-500",
@@ -470,7 +470,7 @@ export default function AssetAllocationPanel({
             id="risk-tolerance-select"
             value={riskTolerance}
             onChange={(e) => setRiskTolerance(e.target.value as RiskTolerance)}
-            className="w-full sm:w-auto px-4 py-3 sm:py-2 bg-white dark:bg-slate-800 text-gray-900 dark:text-white text-base rounded-lg border-2 border-gray-300 dark:border-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-100 dark:focus:ring-offset-gray-900 min-h-[44px] transition-colors duration-200"
+            className="w-full sm:w-auto px-4 py-3 sm:py-2 bg-white dark:bg-slate-800 text-gray-900 dark:text-white text-base rounded-lg border-2 border-gray-300 dark:border-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 focus:ring-offset-gray-100 dark:focus:ring-offset-gray-900 min-h-[44px] transition-colors duration-200"
             aria-label="Risk tolerance level"
           >
             <option value={RiskTolerance.VERY_CONSERVATIVE}>
@@ -486,7 +486,7 @@ export default function AssetAllocationPanel({
           <button
             onClick={analyzeAllocation}
             disabled={loading}
-            className="w-full sm:w-auto px-6 py-3 sm:py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 active:scale-95 text-white text-base font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-100 dark:focus:ring-offset-gray-900 min-h-[44px]"
+            className="w-full sm:w-auto px-6 py-3 sm:py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 active:scale-95 text-white text-base font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 focus:ring-offset-gray-100 dark:focus:ring-offset-gray-900 min-h-[44px]"
             aria-label={
               loading
                 ? "Analyzing portfolio allocation"

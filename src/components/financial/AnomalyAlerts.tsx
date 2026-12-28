@@ -163,7 +163,7 @@ export default function AnomalyAlerts({
             <button
               key={f}
               onClick={() => setFilter(f as any)}
-              className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${filter === f ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+              className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${filter === f ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
             >
               {f.charAt(0).toUpperCase() + f.slice(1)}
             </button>

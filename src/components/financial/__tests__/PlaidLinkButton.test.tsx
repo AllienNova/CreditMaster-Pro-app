@@ -40,7 +40,7 @@ describe("PlaidLinkButton", () => {
   it("renders primary variant by default", () => {
     render(<PlaidLinkButton {...defaultProps} />);
     const button = screen.getByRole("button");
-    expect(button.className).toContain("bg-blue-600");
+    expect(button.className).toContain("bg-emerald-600");
   });
 
   it("renders secondary variant when specified", () => {

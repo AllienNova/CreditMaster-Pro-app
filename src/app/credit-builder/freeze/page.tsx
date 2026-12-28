@@ -537,7 +537,7 @@ export default function CreditFreezeManager() {
                     <>
                       <button
                         onClick={() => window.open(bureau.freezeUrl, "_blank")}
-                        className="w-full py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                        className="w-full py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 transition-colors"
                       >
                         Freeze on Website
                       </button>
@@ -562,7 +562,7 @@ export default function CreditFreezeManager() {
                       </button>
                       <button
                         onClick={() => handleFreezeAction(bureau, "temporary")}
-                        className="w-full py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                        className="w-full py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 transition-colors"
                       >
                         Temporary Lift
                       </button>
@@ -674,7 +674,7 @@ export default function CreditFreezeManager() {
                 </button>
                 <button
                   onClick={confirmAction}
-                  className="flex-1 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                  className="flex-1 py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 transition-colors"
                 >
                   Confirm
                 </button>

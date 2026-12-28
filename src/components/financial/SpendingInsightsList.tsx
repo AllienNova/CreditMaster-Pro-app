@@ -163,13 +163,13 @@ export default function SpendingInsightsList({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setFilter("all")}
-            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${filter === "all" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${filter === "all" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
           >
             All
           </button>
           <button
             onClick={() => setFilter("actionable")}
-            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${filter === "actionable" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${filter === "actionable" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
           >
             Actionable
           </button>
@@ -243,7 +243,7 @@ export default function SpendingInsightsList({
                               window.location.href = action.url;
                             }
                           }}
-                          className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
+                          className="px-3 py-1.5 bg-emerald-600 text-white text-sm rounded-lg hover:bg-emerald-700 transition-colors"
                         >
                           {action.label}
                         </button>

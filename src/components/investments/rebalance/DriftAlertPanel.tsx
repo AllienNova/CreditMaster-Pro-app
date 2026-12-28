@@ -424,7 +424,7 @@ export function DriftAlertPanel({
                 </button>
                 <button
                   onClick={handleSaveSettings}
-                  className="px-3 py-1.5 text-sm text-white bg-blue-600 hover:bg-blue-500 rounded transition-colors"
+                  className="px-3 py-1.5 text-sm text-white bg-emerald-600 hover:bg-emerald-500 rounded transition-colors"
                 >
                   Save
                 </button>
@@ -554,7 +554,7 @@ export function DriftAlertPanel({
                           </button>
                           <button
                             onClick={() => onRebalanceClick(alert.portfolioId)}
-                            className="px-4 py-2 text-sm text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
+                            className="px-4 py-2 text-sm text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors"
                           >
                             Rebalance Now
                           </button>

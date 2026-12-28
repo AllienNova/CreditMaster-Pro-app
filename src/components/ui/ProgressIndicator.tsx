@@ -59,7 +59,7 @@ export default function ProgressIndicator({
                     index < currentStep
                       ? "bg-green-500 text-white"
                       : index === currentStep
-                        ? "bg-blue-600 text-white ring-4 ring-blue-100"
+                        ? "bg-emerald-600 text-white ring-4 ring-emerald-100"
                         : "bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-slate-400"
                   }`}
                 >
@@ -237,7 +237,7 @@ export function WizardProgress({
               index < currentStep
                 ? "bg-green-500 text-white hover:bg-green-600 cursor-pointer"
                 : index === currentStep
-                  ? "bg-blue-600 text-white ring-4 ring-blue-100"
+                  ? "bg-emerald-600 text-white ring-4 ring-emerald-100"
                   : "bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-slate-400 cursor-not-allowed"
             }`}
             title={step}

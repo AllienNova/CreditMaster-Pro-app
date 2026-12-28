@@ -98,7 +98,7 @@ export default function BankAccountsList() {
           <button
             type="button"
             onClick={fetchAccounts}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
           >
             Try Again
           </button>
@@ -193,7 +193,7 @@ export default function BankAccountsList() {
                 type="button"
                 aria-pressed={filter === type}
                 onClick={() => setFilter(type)}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${filter === type ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${filter === type ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
               >
                 {type === "all"
                   ? "All"

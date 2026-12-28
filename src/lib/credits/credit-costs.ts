@@ -49,7 +49,7 @@ export const ADDON_BUNDLES: AddonBundle[] = [
   {
     type: "credit_repair_pro",
     name: "Credit Repair Pro",
-    description: "Unlimited dispute letters and credit analyses",
+    description: "Extra credits for dispute letters",
     priceUsd: 14.99,
     creditsPerPeriod: 2000,
   },
@@ -61,6 +61,14 @@ export const ADDON_BUNDLES: AddonBundle[] = [
     creditsPerPeriod: 1500,
   },
 ];
+
+/**
+ * What the app offers for sale. A family member cannot be added yet, so that
+ * bundle stays out of the shop until one can.
+ */
+export const OFFERED_ADDON_BUNDLES = ADDON_BUNDLES.filter(
+  (bundle) => bundle.type !== "family_member",
+);
 
 export const TIER_CREDITS: Record<string, number> = {
   free: 500,

@@ -249,7 +249,7 @@ export default function BillsList({
                         e.stopPropagation();
                         onNegotiate(bill.id);
                       }}
-                      className="px-3 py-1 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
+                      className="px-3 py-1 bg-emerald-600 text-white text-sm rounded-lg hover:bg-emerald-700 transition-colors"
                     >
                       Negotiate
                     </button>
@@ -268,7 +268,7 @@ export default function BillsList({
           <p className="text-gray-600 dark:text-slate-300 mb-4">
             Add your recurring bills to get started
           </p>
-          <button className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+          <button className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors">
             Add Bill
           </button>
         </div>

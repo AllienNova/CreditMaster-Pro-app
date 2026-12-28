@@ -177,7 +177,7 @@ export default function TransactionsList() {
           <button
             type="button"
             onClick={fetchData}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
           >
             Try Again
           </button>
@@ -371,7 +371,7 @@ export default function TransactionsList() {
                 type="button"
                 aria-pressed={sortBy === option}
                 onClick={() => setSortBy(option)}
-                className={`px-3 py-1 rounded text-sm ${sortBy === option ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
+                className={`px-3 py-1 rounded text-sm ${sortBy === option ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:bg-slate-700"}`}
               >
                 {option.charAt(0).toUpperCase() + option.slice(1)}
               </button>

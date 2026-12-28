@@ -19,9 +19,10 @@ import { createPositionManager } from "@/lib/trading/positions";
 // ============================================================================
 
 interface RiskMetrics {
-  portfolioHeat: number;
+  /** Null while equity is unknown: heat is a share of equity. */
+  portfolioHeat: number | null;
   maxHeat: number;
-  heatUtilization: number;
+  heatUtilization: number | null;
 
   grossExposure: number;
   netExposure: number;
@@ -254,9 +255,9 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
     if (currentDrawdown !== null && currentDrawdown > 0.08) drawdownScaleFactor = 0.25;
 
     const metrics: RiskMetrics = {
-      portfolioHeat,
+      portfolioHeat: accountEquity !== null ? portfolioHeat : null,
       maxHeat: riskSettings.maxHeat,
-      heatUtilization: portfolioHeat / riskSettings.maxHeat,
+      heatUtilization: accountEquity !== null ? heatRatio : null,
 
       grossExposure: summary.grossExposure,
       netExposure: summary.netExposure,

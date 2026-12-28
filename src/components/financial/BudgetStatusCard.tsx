@@ -163,7 +163,7 @@ export default function BudgetStatusCard() {
           </p>
           <Link
             href="/financial/smart-budget"
-            className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="inline-block px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
           >
             Create Smart Budget
           </Link>

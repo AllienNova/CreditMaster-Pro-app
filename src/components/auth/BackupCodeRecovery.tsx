@@ -252,7 +252,7 @@ export function BackupCodeRecovery({
               <button
                 type="submit"
                 disabled={isVerifying || code.replace(/-/g, "").length !== 8}
-                className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {isVerifying ? (
                   <>

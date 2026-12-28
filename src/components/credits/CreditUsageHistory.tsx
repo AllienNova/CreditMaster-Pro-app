@@ -123,7 +123,12 @@ export default function CreditUsageHistory() {
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label="Credit transactions"
+        tabIndex={0}
+      >
         <table className="w-full">
           <thead>
             <tr className="border-b border-gray-200 dark:border-slate-700">

@@ -16,7 +16,7 @@
  * @module pricing
  */
 
-import { CREDIT_COSTS, ADDON_BUNDLES, CREDIT_PACKS } from "@/lib/credits/credit-costs";
+import { CREDIT_COSTS, OFFERED_ADDON_BUNDLES, CREDIT_PACKS } from "@/lib/credits/credit-costs";
 
 /**
  * Represents a subscription pricing tier
@@ -97,11 +97,11 @@ export function creditAllowanceSummary(credits: number): string {
 export const PLAN_NOTES = {
   credits:
     "Every plan includes the same tools. Plans differ in how many AI credits you get each month; when you run out you can buy a credit pack or wait for the monthly reset.",
-  bureaus:
-    "Credit monitoring covers all three bureaus: Experian, Equifax and TransUnion.",
-  family:
-    "Family plans: invite members from Settings; each member gets their own private dashboard plus shared goals.",
 } as const;
+
+/** Family plans are sold today as one account with a larger allowance. */
+export const FAMILY_PLAN_NOTE =
+  "One account for now: adding members is not available yet";
 
 /**
  * Available subscription pricing tiers.
@@ -135,7 +135,6 @@ export const pricingTiers: PricingTier[] = [
     },
     features: [
       creditAllowanceSummary(500),
-      "Credit monitoring from all 3 bureaus",
       "Budgets, bills, goals & spending insights",
       "Link bank accounts securely with Plaid",
       "Credit builder tools & score simulator",
@@ -201,9 +200,8 @@ export const pricingTiers: PricingTier[] = [
     features: [
       "Everything in Standard, plus:",
       creditAllowanceSummary(15000),
-      "AI trading signals, backtests & live brokerage trading",
+      "AI trading signals & strategy backtests",
       "Portfolio analytics & risk assessment",
-      "Student loan strategy agent (PSLF & IDR)",
       "Tax scenarios & tax-loss harvesting insights",
     ],
   },
@@ -219,7 +217,7 @@ export const pricingTiers: PricingTier[] = [
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_FAMILY_DUO_ANNUAL_PRICE_ID ||
       "price_family_duo_annual",
-    description: "For two people managing money together",
+    description: "Priced for two people",
     cta: "Choose Family Duo",
     popular: false,
     creditsPerMonth: 25000,
@@ -233,8 +231,7 @@ export const pricingTiers: PricingTier[] = [
     features: [
       "Everything in Pro, plus:",
       creditAllowanceSummary(25000),
-      "Up to 2 members, each with a private dashboard",
-      "Shared goals & family dashboard",
+      FAMILY_PLAN_NOTE,
     ],
   },
   {
@@ -248,7 +245,7 @@ export const pricingTiers: PricingTier[] = [
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_FAMILY_ANNUAL_PRICE_ID ||
       "price_family_annual",
-    description: "For households of up to three",
+    description: "Priced for a household of three",
     cta: "Choose Family",
     popular: false,
     creditsPerMonth: 35000,
@@ -262,8 +259,7 @@ export const pricingTiers: PricingTier[] = [
     features: [
       "Everything in Pro, plus:",
       creditAllowanceSummary(35000),
-      "Up to 3 members, each with a private dashboard",
-      "Shared goals & family dashboard",
+      FAMILY_PLAN_NOTE,
     ],
   },
   {
@@ -279,7 +275,7 @@ export const pricingTiers: PricingTier[] = [
     annualPriceId:
       process.env.NEXT_PUBLIC_STRIPE_FAMILY_PLUS_ANNUAL_PRICE_ID ||
       "price_family_plus_annual",
-    description: "For larger households",
+    description: "Priced for a household of five",
     cta: "Choose Family Plus",
     popular: false,
     badge: "Best Value",
@@ -294,8 +290,7 @@ export const pricingTiers: PricingTier[] = [
     features: [
       "Everything in Pro, plus:",
       creditAllowanceSummary(50000),
-      "Up to 5 members, each with a private dashboard",
-      "Shared goals & family dashboard",
+      FAMILY_PLAN_NOTE,
     ],
   },
 ];
@@ -314,7 +309,7 @@ export const COMING_SOON_PLANS = new Set<string>([]);
  * a 1-hour support desk).
  */
 export const addOns: AddOn[] = [
-  ...ADDON_BUNDLES.map((b) => ({
+  ...OFFERED_ADDON_BUNDLES.map((b) => ({
     id: b.type,
     name: b.name,
     description: `${b.description} (+${b.creditsPerPeriod.toLocaleString("en-US")} credits/mo)`,
@@ -377,22 +372,11 @@ export const comparisonFeatures = [
         family: "~700",
         familyPlus: "~1,000",
       },
-      {
-        name: "Members",
-        free: "1",
-        standard: "1",
-        pro: "1",
-        familyDuo: "2",
-        family: "3",
-        familyPlus: "5",
-      },
     ],
   },
   {
     category: "Credit",
     features: [
-      { name: "Experian, Equifax & TransUnion monitoring", ...ALL },
-      { name: "Identity & dark-web monitoring", ...ALL },
       { name: "Dispute, goodwill & pay-for-delete letters", ...ALL },
       { name: "Credit builder tools & score simulator", ...ALL },
     ],
@@ -411,34 +395,16 @@ export const comparisonFeatures = [
     features: [
       { name: "Portfolio & watchlist tracking", ...ALL },
       { name: "Paper trading & strategy backtests", ...ALL },
-      { name: "Live brokerage trading & fractional shares", ...ALL },
     ],
   },
   {
     category: "Loans & tax",
     features: [
-      { name: "Student loan agent (PSLF, IDR)", ...ALL },
+      { name: "Student loan tools", ...ALL },
       { name: "Tax calendar, documents & scenarios", ...ALL },
     ],
   },
 ];
-
-/**
- * Competitor comparison data — factual and limited to what Fynvita does
- * today. (Not rendered at present.)
- */
-export const competitorComparison = {
-  fynvita: {
-    name: "Fynvita Pro",
-    price: "$99.99/mo",
-    creditBureaus: "All 3 (Experian, Equifax, TransUnion)",
-    aiDisputes: "AI letters you send yourself",
-    billNegotiation: "Scripts you use yourself",
-    investmentTools: "Tracking, analysis, paper & live trading",
-    studentLoans: "PSLF & IDR strategy agent",
-    hiddenFees: "None",
-  },
-};
 
 /**
  * Get a pricing tier by ID

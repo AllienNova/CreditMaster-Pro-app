@@ -265,7 +265,7 @@ export default function ZeroBasedBudgetPage() {
                 <div
                   className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold ${
                     step === s
-                      ? "bg-blue-600 text-white"
+                      ? "bg-emerald-600 text-white"
                       : ["income", "priorities", "allocate", "review"].indexOf(
                             step,
                           ) > index
@@ -365,7 +365,7 @@ export default function ZeroBasedBudgetPage() {
               <button
                 onClick={() => setStep("priorities")}
                 disabled={monthlyIncome <= 0}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="w-full flex items-center justify-center gap-2 py-3 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Continue
                 <ArrowRight className="w-4 h-4" />
@@ -533,7 +533,7 @@ export default function ZeroBasedBudgetPage() {
                 <button
                   onClick={generateBudget}
                   disabled={prioritiesTotal !== 100 || isGenerating}
-                  className="flex-1 flex items-center justify-center gap-2 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="flex-1 flex items-center justify-center gap-2 py-3 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {isGenerating ? (
                     <>
@@ -656,7 +656,7 @@ export default function ZeroBasedBudgetPage() {
                 <button
                   onClick={() => setStep("review")}
                   disabled={unallocated !== 0}
-                  className="flex-1 flex items-center justify-center gap-2 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="flex-1 flex items-center justify-center gap-2 py-3 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   Review Budget
                   <ArrowRight className="w-4 h-4" />
@@ -702,9 +702,9 @@ export default function ZeroBasedBudgetPage() {
                       Monthly Income
                     </p>
                   </div>
-                  <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-center">
-                    <Home className="w-6 h-6 mx-auto text-blue-500 mb-2" />
-                    <p className="text-2xl font-bold text-blue-600">
+                  <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg text-center">
+                    <Home className="w-6 h-6 mx-auto text-emerald-500 mb-2" />
+                    <p className="text-2xl font-bold text-emerald-600">
                       {formatCurrency(
                         categories
                           .filter((c) => c.type === "essential")
@@ -741,9 +741,9 @@ export default function ZeroBasedBudgetPage() {
                       Savings
                     </p>
                   </div>
-                  <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-center">
-                    <TrendingUp className="w-6 h-6 mx-auto text-blue-500 mb-2" />
-                    <p className="text-2xl font-bold text-blue-600">
+                  <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg text-center">
+                    <TrendingUp className="w-6 h-6 mx-auto text-emerald-500 mb-2" />
+                    <p className="text-2xl font-bold text-emerald-600">
                       {formatCurrency(
                         categories
                           .filter((c) => c.type === "lifestyle")

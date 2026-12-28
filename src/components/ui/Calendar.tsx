@@ -168,7 +168,7 @@ export default function Calendar({
           <button
             type="button"
             onClick={goToToday}
-            className="text-xs px-2 py-1 rounded bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/50"
+            className="text-xs px-2 py-1 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-900/50"
           >
             Today
           </button>
@@ -226,7 +226,7 @@ export default function Calendar({
               type="button"
               onClick={() => !disabled && onDateSelect?.(date)}
               disabled={disabled}
-              className={`aspect-square p-1 rounded-lg text-sm font-medium relative transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${disabled ? "text-gray-300 cursor-not-allowed" : "hover:bg-gray-100 dark:hover:bg-slate-700"} ${todayDate && !selected ? "bg-blue-50 dark:bg-blue-900/20 text-blue-600" : ""} ${selected ? "bg-blue-600 text-white hover:bg-blue-700" : "text-gray-900 dark:text-white"}`}
+              className={`aspect-square p-1 rounded-lg text-sm font-medium relative transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 ${disabled ? "text-gray-300 cursor-not-allowed" : "hover:bg-gray-100 dark:hover:bg-slate-700"} ${todayDate && !selected ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600" : ""} ${selected ? "bg-emerald-600 text-white hover:bg-emerald-700" : "text-gray-900 dark:text-white"}`}
             >
               <span>{date.getDate()}</span>
               {/* Event dots */}

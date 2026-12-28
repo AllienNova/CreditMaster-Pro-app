@@ -108,9 +108,10 @@ export interface TradingSignal {
 }
 
 export interface RiskMetrics {
-  portfolioHeat: number;
+  /** Null while account equity is unknown. */
+  portfolioHeat: number | null;
   maxHeat: number;
-  heatUtilization: number;
+  heatUtilization: number | null;
   grossExposure: number;
   netExposure: number;
   longExposure: number;

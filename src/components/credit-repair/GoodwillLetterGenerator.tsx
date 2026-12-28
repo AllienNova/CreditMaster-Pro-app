@@ -325,7 +325,7 @@ export default function GoodwillLetterGenerator() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold"
+              className="w-full px-6 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold"
             >
               {loading ? "Generating Letter..." : "Generate Goodwill Letter"}
             </button>
@@ -383,7 +383,7 @@ export default function GoodwillLetterGenerator() {
                 </button>
                 <button
                   onClick={() => navigator.clipboard.writeText(generatedLetter)}
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
                 >
                   Copy to Clipboard
                 </button>

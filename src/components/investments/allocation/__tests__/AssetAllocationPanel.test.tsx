@@ -143,7 +143,7 @@ describe("AssetAllocationPanel - Mobile Responsive", () => {
 
       const riskSelect = screen.getByLabelText("Select Risk Tolerance Level");
       expect(riskSelect.className).toContain("focus:ring-2");
-      expect(riskSelect.className).toContain("focus:ring-blue-500");
+      expect(riskSelect.className).toContain("focus:ring-emerald-500");
     });
   });
 
@@ -361,7 +361,7 @@ describe("AssetAllocationPanel - Mobile Responsive", () => {
         name: /Analyze portfolio allocation/i,
       });
       expect(analyzeButton.className).toContain("active:scale-95");
-      expect(analyzeButton.className).toContain("active:bg-blue-800");
+      expect(analyzeButton.className).toContain("active:bg-emerald-800");
     });
   });
 

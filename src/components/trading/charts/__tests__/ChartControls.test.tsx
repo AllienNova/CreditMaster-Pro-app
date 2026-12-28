@@ -152,7 +152,7 @@ describe("ChartControls", () => {
     it("applies active styling to selected timeframe button", () => {
       renderControls({ timeframe: "5m" });
       const selected = screen.getByRole("radio", { name: "5 Minutes" });
-      expect(selected).toHaveClass("bg-blue-600");
+      expect(selected).toHaveClass("bg-emerald-600");
       expect(selected).toHaveClass("text-white");
     });
 
@@ -227,7 +227,7 @@ describe("ChartControls", () => {
     it("applies active styling to selected chart type", () => {
       renderControls({ chartType: "area" });
       const selected = screen.getByRole("radio", { name: "Area" });
-      expect(selected).toHaveClass("bg-blue-600");
+      expect(selected).toHaveClass("bg-emerald-600");
     });
 
     it("calls onChartTypeChange with correct value when clicked", () => {
@@ -379,7 +379,7 @@ describe("ChartControls", () => {
       const indicators = createIndicators({ bollinger: { enabled: true } });
       openPanel({ indicators });
       const bb = screen.getByTestId("indicator-bollinger");
-      expect(bb).toHaveClass("bg-blue-600");
+      expect(bb).toHaveClass("bg-emerald-600");
     });
 
     it("applies inactive styling to disabled overlay indicators", () => {

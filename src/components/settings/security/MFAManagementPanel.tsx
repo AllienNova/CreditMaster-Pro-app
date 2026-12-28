@@ -591,7 +591,7 @@ export function MFAManagementPanel({
                   disabled={
                     totpCode.length !== 6 || processingId === "totp-verify"
                   }
-                  className="flex-1 px-4 py-2 text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {processingId === "totp-verify" && (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -635,7 +635,7 @@ export function MFAManagementPanel({
                 <button
                   onClick={handleEnrollSecurityKey}
                   disabled={processingId === "security-key"}
-                  className="flex-1 px-4 py-2 text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {processingId === "security-key" && (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -765,7 +765,7 @@ export function MFAManagementPanel({
                   setActiveModal(null);
                   setBackupCodes(null);
                 }}
-                className="w-full px-4 py-2 text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
+                className="w-full px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors"
               >
                 I've Saved My Codes
               </button>

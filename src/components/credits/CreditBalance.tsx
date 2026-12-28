@@ -207,10 +207,10 @@ export default function CreditBalance({ compact = true }: CreditBalanceProps) {
 
   // Expanded mode for settings page
   return (
-    <div className="bg-gradient-to-r from-emerald-500 to-blue-600 rounded-xl p-6 text-white">
+    <div className="bg-emerald-800 rounded-xl p-6 text-white">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <p className="text-sm text-white/80">Available Credits</p>
+          <p className="text-sm text-emerald-100">Available Credits</p>
           <p className="text-3xl font-bold">{formattedBalance}</p>
         </div>
         <CreditIcon className="w-10 h-10 text-white/60" />
@@ -218,19 +218,19 @@ export default function CreditBalance({ compact = true }: CreditBalanceProps) {
 
       <div className="grid grid-cols-3 gap-4 mb-4">
         <div>
-          <p className="text-xs text-white/60">Monthly</p>
+          <p className="text-xs text-emerald-100">Monthly</p>
           <p className="text-lg font-semibold">
             {data.subscriptionAllowance.toLocaleString()}
           </p>
         </div>
         <div>
-          <p className="text-xs text-white/60">Purchased</p>
+          <p className="text-xs text-emerald-100">Purchased</p>
           <p className="text-lg font-semibold">
             {data.purchasedCredits.toLocaleString()}
           </p>
         </div>
         <div>
-          <p className="text-xs text-white/60">Used this period</p>
+          <p className="text-xs text-emerald-100">Used this period</p>
           <p className="text-lg font-semibold">
             {data.usedThisPeriod.toLocaleString()}
           </p>
@@ -238,7 +238,7 @@ export default function CreditBalance({ compact = true }: CreditBalanceProps) {
       </div>
 
       <div>
-        <div className="flex justify-between text-xs text-white/70 mb-1">
+        <div className="flex justify-between text-xs text-emerald-100 mb-1">
           <span>
             {data.usedThisPeriod.toLocaleString()} /{" "}
             {periodTotal.toLocaleString()} used

@@ -171,7 +171,7 @@ export default function CreditScoreChart({
               aria-pressed={timeRange === range}
               aria-label={`Last ${range} days`}
               onClick={() => setTimeRange(range)}
-              className={`min-h-11 px-3 py-1 rounded text-sm ${timeRange === range ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700"}`}
+              className={`min-h-11 px-3 py-1 rounded text-sm ${timeRange === range ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700"}`}
             >
               {range}d
             </button>

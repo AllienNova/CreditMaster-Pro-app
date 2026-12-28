@@ -62,7 +62,7 @@ export default function DisputeActions({
             <button
               onClick={handleSend}
               disabled={loading}
-              className="w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full px-4 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? "Sending..." : "Send to Bureau"}
             </button>
@@ -206,7 +206,7 @@ function StatusModal({ onClose, onSubmit, loading }: StatusModalProps) {
           <button
             onClick={() => onSubmit(status, description)}
             disabled={loading}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+            className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
           >
             {loading ? "Updating..." : "Update"}
           </button>
@@ -315,7 +315,7 @@ function NoteModal({ onClose, onSubmit, loading }: NoteModalProps) {
           <button
             onClick={() => onSubmit(note)}
             disabled={loading || !note.trim()}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+            className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
           >
             {loading ? "Adding..." : "Add Note"}
           </button>

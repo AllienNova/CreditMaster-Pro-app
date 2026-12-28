@@ -255,3 +255,9 @@ describe("Limits", () => {
     expect(await screen.findByLabelText("Max portfolio heat: 6%")).toBeTruthy();
   });
 });
+
+it("says risk is not measured when there is no account equity", async () => {
+  serve({ metrics: ok({ ...METRICS, portfolioHeat: null }) });
+  render(<RiskScreen />);
+  expect(await screen.findByLabelText(/: Not measured$/)).toBeTruthy();
+});

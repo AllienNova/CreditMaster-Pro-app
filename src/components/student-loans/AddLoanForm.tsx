@@ -327,7 +327,7 @@ export default function AddLoanForm({ onSubmit, onCancel }: AddLoanFormProps) {
         </button>
         <button
           type="submit"
-          className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+          className="flex-1 px-6 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-medium"
         >
           Add Loan
         </button>

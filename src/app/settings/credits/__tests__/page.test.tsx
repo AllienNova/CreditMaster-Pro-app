@@ -23,7 +23,7 @@ import { rest } from "msw";
 
 import { server } from "@/__tests__/mocks/server";
 import CreditsSettingsPage from "../page";
-import { ADDON_BUNDLES, CREDIT_PACKS } from "@/lib/credits/credit-costs";
+import { OFFERED_ADDON_BUNDLES, CREDIT_PACKS } from "@/lib/credits/credit-costs";
 
 jest.mock("@/components/credits/CreditBalance", () => ({
   __esModule: true,
@@ -73,11 +73,11 @@ describe("CreditsSettingsPage", () => {
       render(<CreditsSettingsPage />);
 
       const buttons = subscribeButtons();
-      expect(buttons).toHaveLength(ADDON_BUNDLES.length);
+      expect(buttons).toHaveLength(OFFERED_ADDON_BUNDLES.length);
       await user.click(buttons[0]);
 
       await waitFor(() => {
-        expect(sent).toEqual({ bundleType: ADDON_BUNDLES[0].type });
+        expect(sent).toEqual({ bundleType: OFFERED_ADDON_BUNDLES[0].type });
       });
     });
 

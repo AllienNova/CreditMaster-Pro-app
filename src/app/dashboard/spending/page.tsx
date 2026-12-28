@@ -342,7 +342,7 @@ export default function SpendingDashboardPage() {
             <p className="text-gray-500 dark:text-slate-400 mb-6">{error}</p>
             <button
               onClick={() => void handleRefresh()}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
+              className="px-6 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
             >
               Try Again
             </button>

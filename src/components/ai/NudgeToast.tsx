@@ -62,7 +62,7 @@ export function NudgeToast({
           <div className="mt-3 flex items-center gap-2">
             <button
               onClick={onAccept}
-              className="px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              className="px-3 py-1.5 text-sm font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
             >
               Got it
             </button>

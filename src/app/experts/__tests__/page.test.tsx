@@ -222,6 +222,28 @@ describe("Experts — search and filters work on real data", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows only the chosen specialty, then everyone again", async () => {
+    serve([
+      expert({ id: "a" }),
+      expert({
+        id: "b",
+        firstName: "Bo",
+        lastName: "Lind",
+        specialties: [{ id: "s-9", name: "Estate Planning" }],
+      }),
+    ]);
+
+    render(<ExpertsPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Estate Planning" }),
+    );
+    expect(screen.getByText("Bo Lind")).toBeInTheDocument();
+    expect(screen.queryByText("Ada Nwosu")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("Ada Nwosu")).toBeInTheDocument();
+  });
+
   it("says so when a search matches nobody", async () => {
     serve([expert()]);
 

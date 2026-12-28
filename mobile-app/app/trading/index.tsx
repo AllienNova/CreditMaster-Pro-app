@@ -168,7 +168,11 @@ function RiskCard({
         <Card title="Risk">
           <Figure
             label="Money at risk to stop losses"
-            value={`${percentOfRatio(m.portfolioHeat, { digits: 1 })} of ${percentOfRatio(m.maxHeat, { digits: 1 })} allowed`}
+            value={
+              m.portfolioHeat === null
+                ? "Not measured"
+                : `${percentOfRatio(m.portfolioHeat, { digits: 1 })} of ${percentOfRatio(m.maxHeat, { digits: 1 })} allowed`
+            }
           />
           <Text style={ui.small}>Positions without a stop loss add nothing to this.</Text>
         </Card>

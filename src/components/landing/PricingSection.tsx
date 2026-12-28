@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { pricingTiers, COMING_SOON_PLANS } from "@/lib/pricing";
+import { pricingTiers, COMING_SOON_PLANS, FAMILY_PLAN_NOTE } from "@/lib/pricing";
 import { CREDIT_COSTS } from "@/lib/credits/credit-costs";
 
 type Audience = "individual" | "family";
@@ -18,7 +18,7 @@ const mappedTiers = pricingTiers.map((tier) => ({
 		...(COMING_SOON_PLANS.has(tier.id)
 			? [`Up to ${tier.limits.users} members — coming soon`]
 			: tier.limits.users > 1
-				? [`Up to ${tier.limits.users} members`, "Family dashboard & shared goals"]
+				? [FAMILY_PLAN_NOTE]
 				: tier.id === "free"
 					? ["Every tool included", "No card required"]
 					: [

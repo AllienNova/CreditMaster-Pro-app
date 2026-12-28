@@ -601,7 +601,7 @@ export default function PaperTradingPage() {
             <p className="text-gray-500 dark:text-slate-400 mb-4">{error}</p>
             <button
               onClick={loadData}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
+              className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
             >
               Try Again
             </button>
@@ -619,7 +619,7 @@ export default function PaperTradingPage() {
             <button
               onClick={handleCreateAccount}
               disabled={isCreating}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors disabled:opacity-50"
             >
               {isCreating ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -660,7 +660,7 @@ export default function PaperTradingPage() {
                 </button>
                 <button
                   onClick={() => setShowOrderModal(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
+                  className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   New Order
@@ -688,8 +688,8 @@ export default function PaperTradingPage() {
 
               <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
-                    <DollarSign className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  <div className="p-2 bg-emerald-100 dark:bg-emerald-900 rounded-lg">
+                    <DollarSign className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                   </div>
                   <div>
                     <p className="text-sm text-gray-500 dark:text-slate-400">
@@ -704,8 +704,8 @@ export default function PaperTradingPage() {
 
               <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
-                    <BarChart3 className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  <div className="p-2 bg-emerald-100 dark:bg-emerald-900 rounded-lg">
+                    <BarChart3 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                   </div>
                   <div>
                     <p className="text-sm text-gray-500 dark:text-slate-400">
@@ -807,7 +807,7 @@ export default function PaperTradingPage() {
                         </p>
                         <button
                           onClick={() => setShowOrderModal(true)}
-                          className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors"
+                          className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-colors"
                         >
                           Place Order
                         </button>
@@ -1232,7 +1232,7 @@ export default function PaperTradingPage() {
                       aria-pressed={orderForm.type === "market"}
                       className={`py-2 rounded-lg font-medium transition-colors ${
                         orderForm.type === "market"
-                          ? "bg-blue-600 text-white"
+                          ? "bg-emerald-600 text-white"
                           : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300"
                       }`}
                     >
@@ -1246,7 +1246,7 @@ export default function PaperTradingPage() {
                       aria-pressed={orderForm.type === "limit"}
                       className={`py-2 rounded-lg font-medium transition-colors ${
                         orderForm.type === "limit"
-                          ? "bg-blue-600 text-white"
+                          ? "bg-emerald-600 text-white"
                           : "bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300"
                       }`}
                     >

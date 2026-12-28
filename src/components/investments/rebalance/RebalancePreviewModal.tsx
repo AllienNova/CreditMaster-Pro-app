@@ -472,7 +472,7 @@ export function RebalancePreviewModal({
               <button
                 onClick={onConfirm}
                 disabled={!acknowledged || isExecuting}
-                className="px-6 py-2 text-white bg-blue-600 hover:bg-blue-500 rounded-lg flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-2 text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isExecuting ? (
                   <>

@@ -193,13 +193,13 @@ export function PortfolioAnalyticsDashboard({
           <div className="flex gap-2">
             <button
               onClick={onRebalance}
-              className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition"
+              className="px-4 py-2 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition"
             >
               Rebalance
             </button>
             <button
               onClick={onOptimize}
-              className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition"
+              className="px-4 py-2 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition"
             >
               Optimize
             </button>

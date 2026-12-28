@@ -69,13 +69,13 @@ describe("Calendar", () => {
     const selectedDate = new Date(2026, 0, 20);
     render(<Calendar selectedDate={selectedDate} />);
     const button = screen.getByText("20").closest("button");
-    expect(button?.className).toContain("bg-blue-600");
+    expect(button?.className).toContain("bg-emerald-600");
   });
 
   it("should highlight today", () => {
     render(<Calendar highlightToday={true} />);
     const todayButton = screen.getByText("15").closest("button");
-    expect(todayButton?.className).toContain("bg-blue-50");
+    expect(todayButton?.className).toContain("bg-emerald-50");
   });
 
   it("should disable dates before minDate", () => {

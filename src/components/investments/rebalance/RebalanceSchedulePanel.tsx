@@ -656,7 +656,7 @@ export function RebalanceSchedulePanel({
                           <button
                             onClick={handleSaveSchedule}
                             disabled={processingId === config.portfolioId}
-                            className="px-4 py-2 text-white bg-blue-600 hover:bg-blue-500 rounded-lg flex items-center gap-2 transition-colors disabled:opacity-50"
+                            className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg flex items-center gap-2 transition-colors disabled:opacity-50"
                           >
                             {processingId === config.portfolioId ? (
                               <Loader2 className="w-4 h-4 animate-spin" />

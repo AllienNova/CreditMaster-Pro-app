@@ -127,6 +127,25 @@ describe("Trading dashboard", () => {
     expect(screen.queryByText("No open positions")).not.toBeInTheDocument();
   });
 
+  it("calls the most confident signal the highest, whatever the order", async () => {
+    const signal = (id: string, symbol: string, confidence: number) => ({
+      id,
+      symbol,
+      side: "long",
+      source: "ta",
+      confidence,
+      entryPrice: 1,
+    });
+    serve({
+      signals: { signals: [signal("1", "LOWCO", 0.4), signal("2", "TOPCO", 0.8)] },
+    });
+    render(<TradingDashboardPage />);
+
+    expect(await screen.findByText("80% confidence")).toBeInTheDocument();
+    expect(screen.getByText("TOPCO")).toBeInTheDocument();
+    expect(screen.queryByText("LOWCO")).not.toBeInTheDocument();
+  });
+
   it("shows empty states only when the API says there is nothing", async () => {
     serve({
       positions: { openPositions: [] },
@@ -140,6 +159,32 @@ describe("Trading dashboard", () => {
     expect(screen.getByText("No open orders")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Signals (0)" }));
     expect(screen.getByText("No active signals")).toBeInTheDocument();
+  });
+
+  it("says risk is not measured without equity, and gives zero no sign", async () => {
+    serve({
+      positions: { openPositions: [] },
+      risk: {
+        ...(DATA.risk as object),
+        portfolioHeat: null,
+        heatUtilization: null,
+        currentDrawdown: null,
+        dailyPL: 0,
+        dailyPLPercent: null,
+        riskLevel: null,
+      },
+    });
+    render(<TradingDashboardPage />);
+
+    expect(await screen.findAllByText("Not measured")).toHaveLength(3);
+    expect(screen.queryByText(/0\.0%/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\+\$0/)).not.toBeInTheDocument();
+  });
+
+  it("puts the minus sign before the dollar sign on a losing day", async () => {
+    serve({ risk: { ...(DATA.risk as object), dailyPL: -400 } });
+    render(<TradingDashboardPage />);
+    expect(await screen.findByText(/^-\$400\.00/)).toBeInTheDocument();
   });
 
   it("offers no control that does nothing", async () => {

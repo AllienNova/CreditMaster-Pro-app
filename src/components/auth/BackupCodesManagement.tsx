@@ -315,7 +315,7 @@ export default function BackupCodesManagement() {
           <div className="flex gap-3">
             <button
               onClick={handleDownloadCodes}
-              className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all"
+              className="flex-1 px-4 py-3 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-all"
             >
               Download
             </button>
@@ -327,7 +327,7 @@ export default function BackupCodesManagement() {
             </button>
             <button
               onClick={handlePrint}
-              className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all"
+              className="flex-1 px-4 py-3 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition-all"
             >
               Print
             </button>

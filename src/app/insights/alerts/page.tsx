@@ -291,7 +291,7 @@ export default function ProactiveAlertsPage() {
               onClick={() => setFilter(value)}
               className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-colors ${
                 filter === value
-                  ? "bg-blue-600 text-white"
+                  ? "bg-emerald-600 text-white"
                   : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-700"
               }`}
             >

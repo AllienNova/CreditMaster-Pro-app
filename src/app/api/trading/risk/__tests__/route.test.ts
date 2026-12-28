@@ -107,6 +107,8 @@ describe("/api/trading/risk", () => {
     async (row) => {
       stored(row);
       expect(await metrics()).toMatchObject({
+        portfolioHeat: null,
+        heatUtilization: null,
         currentDrawdown: null,
         dailyPLPercent: null,
         riskScore: null,
@@ -122,6 +124,7 @@ describe("/api/trading/risk", () => {
     stored({ settings: {}, kill_switch: null, equity: 10000, peak_equity: 10700 });
     const data = await metrics();
     expect(setEquity).toHaveBeenCalledWith(10000);
+    expect(data.heatUtilization).toEqual(expect.any(Number));
     expect(data.dailyPLPercent).toBeCloseTo(-0.04);
     expect(data.currentDrawdown).toBeCloseTo(700 / 10700);
     expect(data.drawdownScaleFactor).toBe(0.5);

@@ -241,7 +241,7 @@ export default function CreateDisputeForm() {
               <div
                 className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold ${
                   step <= currentStep
-                    ? "bg-blue-600 text-white"
+                    ? "bg-emerald-600 text-white"
                     : "bg-gray-200 dark:bg-slate-700 text-gray-600 dark:text-slate-300"
                 }`}
               >
@@ -364,7 +364,7 @@ export default function CreateDisputeForm() {
             <button
               onClick={nextStep}
               disabled={loading}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
             >
               Next
             </button>
@@ -407,7 +407,7 @@ function Step1Bureau({
     {
       value: "equifax",
       name: "Equifax",
-      color: "border-blue-500 hover:bg-blue-50",
+      color: "border-emerald-500 hover:bg-emerald-50",
       description: "One of the three major credit bureaus",
     },
     {
@@ -699,7 +699,7 @@ function Step4Letter({
           <button
             onClick={onGenerate}
             disabled={loading}
-            className="w-full px-6 py-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-lg"
+            className="w-full px-6 py-4 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-lg"
           >
             {loading ? (
               <span className="flex items-center justify-center">

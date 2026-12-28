@@ -220,7 +220,7 @@ export default function DisputeStrategyCard({
               onGenerateLetter();
             }}
             disabled={generating}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {generating ? "Generating..." : "Generate Letter"}
           </button>

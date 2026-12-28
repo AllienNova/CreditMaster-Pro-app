@@ -708,7 +708,7 @@ function CreateAlertForm({
                       : p === "high"
                         ? "bg-yellow-600 text-white"
                         : p === "medium"
-                          ? "bg-blue-600 text-white"
+                          ? "bg-emerald-600 text-white"
                           : "bg-gray-600 text-white"
                     : "bg-gray-700 text-gray-400 dark:text-slate-500 hover:bg-gray-600"
                 }`}
@@ -759,7 +759,7 @@ function CreateAlertForm({
       <button
         type="submit"
         disabled={saving}
-        className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-medium py-3 rounded transition-colors"
+        className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-medium py-3 rounded transition-colors"
       >
         {saving ? "Saving…" : "Create Alert"}
       </button>

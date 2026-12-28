@@ -458,7 +458,7 @@ export default function BillsSubscriptions() {
           onChange={(e) =>
             setFormData({ ...formData, isAutoPay: e.target.checked })
           }
-          className="w-4 h-4 text-blue-600 rounded"
+          className="w-4 h-4 text-emerald-600 rounded"
         />
         <label
           htmlFor="autoPay"
@@ -499,7 +499,7 @@ export default function BillsSubscriptions() {
           type="button"
           onClick={onSubmit}
           disabled={isSubmitting}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+          className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50"
         >
           {isSubmitting ? "Saving..." : submitLabel}
         </button>
@@ -548,7 +548,7 @@ export default function BillsSubscriptions() {
           <button
             type="button"
             onClick={() => void fetchBills()}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
           >
             Try Again
           </button>
@@ -654,7 +654,7 @@ export default function BillsSubscriptions() {
                   type="button"
                   aria-pressed={filter === status}
                   onClick={() => setFilter(status)}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors capitalize ${filter === status ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors capitalize ${filter === status ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
                 >
                   {status}
                 </button>
@@ -690,7 +690,7 @@ export default function BillsSubscriptions() {
               type="button"
               onClick={() => void detectBills()}
               disabled={isDetecting}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-semibold"
+              className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 font-semibold"
             >
               {isDetecting ? "Detecting..." : "Detect Bills"}
             </button>
@@ -700,7 +700,7 @@ export default function BillsSubscriptions() {
                 setFormData(initialFormData);
                 setShowAddModal(true);
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold"
+              className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-semibold"
             >
               + Add Bill
             </button>
@@ -734,7 +734,7 @@ export default function BillsSubscriptions() {
                 setFormData(initialFormData);
                 setShowAddModal(true);
               }}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
             >
               Add Bill
             </button>
@@ -928,7 +928,7 @@ export default function BillsSubscriptions() {
                       setShowDetectModal(false);
                       setShowAddModal(true);
                     }}
-                    className="px-3 py-1 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700"
+                    className="px-3 py-1 bg-emerald-600 text-white text-sm rounded-lg hover:bg-emerald-700"
                   >
                     Add
                   </button>
