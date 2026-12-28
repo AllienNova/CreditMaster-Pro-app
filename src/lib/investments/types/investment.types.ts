@@ -78,13 +78,13 @@ export interface Quote {
   high: number;
   low: number;
   volume: number;
-  avgVolume: number;
+  avgVolume: number | null;
   marketCap?: number;
   peRatio?: number;
   dividend?: number;
   dividendYield?: number;
-  week52High: number;
-  week52Low: number;
+  week52High: number | null;
+  week52Low: number | null;
   timestamp: Date;
 }
 

@@ -159,7 +159,7 @@ export class UnifiedMarketDataService {
         return quote;
       } catch (error) {
         errors.push(error as Error);
-        this.markProviderUnhealthy("Polygon", (error as Error).message);
+        this.recordProviderFailure("Polygon", error);
       }
     }
 
@@ -172,7 +172,7 @@ export class UnifiedMarketDataService {
         return quote;
       } catch (error) {
         errors.push(error as Error);
-        this.markProviderUnhealthy("AlphaVantage", (error as Error).message);
+        this.recordProviderFailure("AlphaVantage", error);
       }
     }
 
@@ -208,7 +208,7 @@ export class UnifiedMarketDataService {
       this.markProviderHealthy("CoinGecko");
       return quote;
     } catch (error) {
-      this.markProviderUnhealthy("CoinGecko", (error as Error).message);
+      this.recordProviderFailure("CoinGecko", error);
       throw error;
     }
   }
@@ -272,7 +272,7 @@ export class UnifiedMarketDataService {
         return history;
       } catch (error) {
         errors.push(error as Error);
-        this.markProviderUnhealthy("Polygon", (error as Error).message);
+        this.recordProviderFailure("Polygon", error);
       }
     }
 
@@ -285,7 +285,7 @@ export class UnifiedMarketDataService {
         return history;
       } catch (error) {
         errors.push(error as Error);
-        this.markProviderUnhealthy("AlphaVantage", (error as Error).message);
+        this.recordProviderFailure("AlphaVantage", error);
       }
     }
 
@@ -332,7 +332,7 @@ export class UnifiedMarketDataService {
       this.markProviderHealthy("CoinGecko");
       return stockHistory;
     } catch (error) {
-      this.markProviderUnhealthy("CoinGecko", (error as Error).message);
+      this.recordProviderFailure("CoinGecko", error);
       throw error;
     }
   }
@@ -359,7 +359,7 @@ export class UnifiedMarketDataService {
         this.markProviderHealthy("Polygon");
         return news;
       } catch (error) {
-        this.markProviderUnhealthy("Polygon", (error as Error).message);
+        this.recordProviderFailure("Polygon", error);
       }
     }
 
@@ -385,7 +385,7 @@ export class UnifiedMarketDataService {
         this.markProviderHealthy("AlphaVantage");
         return profile;
       } catch (error) {
-        this.markProviderUnhealthy("AlphaVantage", (error as Error).message);
+        this.recordProviderFailure("AlphaVantage", error);
         throw error;
       }
     }
@@ -416,7 +416,7 @@ export class UnifiedMarketDataService {
         this.markProviderHealthy("AlphaVantage");
         return earnings;
       } catch (error) {
-        this.markProviderUnhealthy("AlphaVantage", (error as Error).message);
+        this.recordProviderFailure("AlphaVantage", error);
         throw error;
       }
     }
@@ -634,6 +634,12 @@ export class UnifiedMarketDataService {
         lastError: undefined,
       });
     }
+  }
+
+  /** A provider with no data for one symbol still works for the others. */
+  private recordProviderFailure(provider: string, error: unknown): void {
+    if (error instanceof MarketDataAPIError && error.code === "NO_DATA") return;
+    this.markProviderUnhealthy(provider, (error as Error).message);
   }
 
   private markProviderUnhealthy(provider: string, error: string): void {

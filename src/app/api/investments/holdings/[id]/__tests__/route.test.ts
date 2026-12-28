@@ -31,8 +31,8 @@ const holdingRow = {
   user_id: HOLDING_OWNER,
   symbol: "AAPL",
   name: "Apple",
-  shares: 10,
-  average_cost_basis: 100,
+  quantity: 10,
+  average_cost: 100,
   current_price: 120,
   sector: "Tech",
   asset_type: "stock",
@@ -66,6 +66,22 @@ function makeQuery(op: "update" | "delete") {
 
 const mockSupabase = {
   from: () => ({
+    select: () => ({
+      eq: (idColumn: string, id: unknown) => ({
+        eq: (userColumn: string, userId: unknown) => ({
+          maybeSingle: async () => ({
+            data:
+              idColumn === "id" &&
+              userColumn === "user_id" &&
+              id === holdingRow.id &&
+              userId === holdingRow.user_id
+                ? holdingRow
+                : null,
+            error: null,
+          }),
+        }),
+      }),
+    }),
     update: () => makeQuery("update"),
     delete: () => makeQuery("delete"),
   }),

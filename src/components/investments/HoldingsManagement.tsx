@@ -65,7 +65,12 @@ function HoldingsTable({
       className="bg-white dark:bg-slate-800 rounded-lg shadow overflow-hidden"
       data-testid="holdings-list"
     >
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label="Holdings, scrolls sideways"
+        tabIndex={0}
+      >
         <table className="w-full" aria-label="Holdings table">
           <thead className="bg-gray-50 dark:bg-slate-700">
             <tr>
@@ -127,6 +132,11 @@ function HoldingsTable({
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right text-gray-900 dark:text-white">
                   {formatCurrency(h.currentPrice)}
+                  {h.isPricedAtCost && (
+                    <div className="text-xs text-gray-600 dark:text-slate-300">
+                      Your cost, no market price yet
+                    </div>
+                  )}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-gray-900 dark:text-white">
                   {formatCurrency(h.totalValue)}

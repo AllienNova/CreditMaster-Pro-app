@@ -17,6 +17,41 @@ import { CHART_COLORS } from "@/lib/design-tokens/chart-colors";
 
 type DateRange = "1M" | "3M" | "6M" | "1Y" | "ALL";
 
+/** No change is neither a gain nor a loss. */
+function isGain(amount: number): boolean | undefined {
+  return amount === 0 ? undefined : amount > 0;
+}
+
+function changeTone(isPositive: boolean | undefined): string {
+  if (isPositive === undefined) return "text-gray-600 dark:text-slate-300";
+  return isPositive
+    ? "text-green-700 dark:text-green-400"
+    : "text-red-700 dark:text-red-400";
+}
+
+/** A missing quote reads as unavailable, never as a day with no change. */
+function describeDayChange(
+  { dayChange, dayChangePercent }: Portfolio,
+  formatCurrency: (amount: number) => string,
+  formatPercent: (value: number) => string,
+): Pick<
+  SummaryCardProps,
+  "value" | "isUnavailable" | "subValue" | "isPositive"
+> {
+  if (dayChange === null || dayChangePercent === null) {
+    return {
+      value: "Unavailable",
+      isUnavailable: true,
+      subValue: "We could not get today's prices for every holding.",
+    };
+  }
+  return {
+    value: formatCurrency(dayChange),
+    subValue: formatPercent(dayChangePercent),
+    isPositive: isGain(dayChange),
+  };
+}
+
 export default function PortfolioOverview() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -87,7 +122,7 @@ export default function PortfolioOverview() {
     );
   }
 
-  if (!portfolio) {
+  if (!portfolio || portfolio.holdings.length === 0) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-lg shadow">
         <EmptyState
@@ -96,7 +131,7 @@ export default function PortfolioOverview() {
           description="Start building your investment portfolio by adding your first holding"
           primaryAction={{
             label: "Add Your First Holding",
-            onClick: () => router.push("/investments/holdings"),
+            onClick: () => router.push("/investments/add-holding"),
           }}
         />
       </div>
@@ -111,28 +146,22 @@ export default function PortfolioOverview() {
           title="Total Value"
           value={formatCurrency(portfolio.totalValue)}
           subValue={`${formatCurrency(portfolio.totalGainLoss)} (${formatPercent(portfolio.totalGainLossPercent)})`}
-          isPositive={portfolio.totalGainLoss >= 0}
-          icon=""
+          isPositive={isGain(portfolio.totalGainLoss)}
         />
         <SummaryCard
           title="Day Change"
-          value={formatCurrency(portfolio.dayChange)}
-          subValue={formatPercent(portfolio.dayChangePercent)}
-          isPositive={portfolio.dayChange >= 0}
-          icon=""
+          {...describeDayChange(portfolio, formatCurrency, formatPercent)}
         />
         <SummaryCard
           title="Total Cost"
           value={formatCurrency(portfolio.totalCost)}
-          subValue={`${portfolio.holdings.length} holdings`}
-          icon=""
+          subValue={`${portfolio.holdings.length} ${portfolio.holdings.length === 1 ? "holding" : "holdings"}`}
         />
         <SummaryCard
           title="Total Return"
           value={formatPercent(portfolio.totalGainLossPercent)}
           subValue={formatCurrency(portfolio.totalGainLoss)}
-          isPositive={portfolio.totalGainLoss >= 0}
-          icon=""
+          isPositive={isGain(portfolio.totalGainLoss)}
         />
       </div>
 
@@ -140,24 +169,24 @@ export default function PortfolioOverview() {
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          onClick={() => router.push("/investments/holdings")}
+          onClick={() => router.push("/investments/add-holding")}
           className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
         >
-          <span></span> Add Holding
+          Add Holding
         </button>
         <button
           type="button"
           onClick={() => router.push("/investments/analyze/AAPL")}
-          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2"
+          className="px-4 py-2 border border-gray-300 text-gray-800 rounded-lg hover:bg-gray-100 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-2"
         >
-          <span></span> Analyze Stock
+          Analyze Stock
         </button>
         <button
           type="button"
           onClick={() => router.push("/investments/signals")}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
+          className="px-4 py-2 border border-gray-300 text-gray-800 rounded-lg hover:bg-gray-100 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-2"
         >
-          <span></span> View Signals
+          View Signals
         </button>
       </div>
 
@@ -171,8 +200,8 @@ export default function PortfolioOverview() {
                 name: a.name,
                 value: a.value,
               }))}
-              height={320}
-              showLabels
+              height={280}
+              showLabels={false}
               showLegend
               innerRadius={60}
               outerRadius={100}
@@ -183,15 +212,29 @@ export default function PortfolioOverview() {
 
         {/* Performance Chart */}
         <div data-testid="performance-chart">
-          <ChartContainer title="Performance" className="h-[400px]">
-            <DateRangeSelector selected={dateRange} onSelect={setDateRange} />
+          <ChartContainer
+            title="Performance"
+            className="h-[400px]"
+            actions={
+              <DateRangeSelector selected={dateRange} onSelect={setDateRange} />
+            }
+            emptyMessage={
+              portfolio.performanceHistory.length === 0
+                ? "We could not get past prices for every holding, so there is no chart to show."
+                : undefined
+            }
+          >
             <AreaChartComponent
               data={portfolio.performanceHistory.map((p) => ({
                 label: p.date,
                 value: p.value,
               }))}
               areas={[
-                { dataKey: "value", name: "Portfolio Value", color: CHART_COLORS.blue },
+                {
+                  dataKey: "value",
+                  name: "Portfolio Value",
+                  color: CHART_COLORS.blue,
+                },
               ]}
               height={280}
               currency
@@ -217,17 +260,18 @@ export default function PortfolioOverview() {
 interface SummaryCardProps {
   title: string;
   value: string;
+  /** Sets a word such as "Unavailable" smaller than a figure. */
+  isUnavailable?: boolean;
   subValue?: string;
   isPositive?: boolean;
-  icon: string;
 }
 
 function SummaryCard({
   title,
   value,
+  isUnavailable = false,
   subValue,
   isPositive,
-  icon,
 }: SummaryCardProps) {
   const valueTestId =
     title === "Total Value"
@@ -241,29 +285,15 @@ function SummaryCard({
       className="bg-white dark:bg-slate-800 rounded-lg shadow p-6"
       data-testid="summary-card"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-2xl">{icon}</span>
-        {isPositive !== undefined && (
-          <span
-            className={`text-sm font-medium ${isPositive ? "text-green-600" : "text-red-600 dark:text-red-400"}`}
-          >
-            {isPositive ? "▲" : "▼"}
-          </span>
-        )}
-      </div>
-      <p className="text-sm text-gray-500 dark:text-slate-400 mt-2">{title}</p>
+      <p className="text-sm text-gray-600 dark:text-slate-300">{title}</p>
       <p
-        className="text-2xl font-bold text-gray-900 dark:text-white mt-1"
+        className={`mt-1 font-bold text-gray-900 dark:text-white ${isUnavailable ? "text-lg" : "text-2xl"}`}
         data-testid={valueTestId}
       >
         {value}
       </p>
       {subValue && (
-        <p
-          className={`text-sm mt-1 ${isPositive !== undefined ? (isPositive ? "text-green-600" : "text-red-600") : "text-gray-500 dark:text-slate-400"}`}
-        >
-          {subValue}
-        </p>
+        <p className={`text-sm mt-1 ${changeTone(isPositive)}`}>{subValue}</p>
       )}
     </div>
   );
@@ -277,11 +307,12 @@ interface DateRangeSelectorProps {
 function DateRangeSelector({ selected, onSelect }: DateRangeSelectorProps) {
   const ranges: DateRange[] = ["1M", "3M", "6M", "1Y", "ALL"];
   return (
-    <div className="flex gap-1 mb-4">
+    <div className="flex gap-1" role="group" aria-label="Chart period">
       {ranges.map((range) => (
         <button
           type="button"
           key={range}
+          aria-pressed={selected === range}
           onClick={() => onSelect(range)}
           className={`px-3 py-1 text-sm rounded ${selected === range ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
         >
@@ -338,11 +369,16 @@ function HoldingsTable({ holdings, onAnalyze }: HoldingsTableProps) {
       data-testid="holdings-list"
     >
       <div className="px-6 py-4 border-b border-gray-200 dark:border-slate-700">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
           Holdings ({holdings.length})
-        </h3>
+        </h2>
       </div>
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label="Holdings, scrolls sideways"
+        tabIndex={0}
+      >
         <table className="w-full" aria-label="Holdings table">
           <thead className="bg-gray-50 dark:bg-slate-700">
             <tr>
@@ -400,21 +436,20 @@ function HoldingsTable({ holdings, onAnalyze }: HoldingsTableProps) {
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right text-gray-900 dark:text-white">
                   {formatCurrency(holding.currentPrice)}
+                  {holding.isPricedAtCost && (
+                    <span className="block text-xs text-gray-600 dark:text-slate-300">
+                      Your cost, no market price yet
+                    </span>
+                  )}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-gray-900 dark:text-white">
                   {formatCurrency(holding.totalValue)}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right">
-                  <div
-                    className={
-                      holding.gainLoss >= 0
-                        ? "text-green-600 dark:text-green-400"
-                        : "text-red-600 dark:text-red-400"
-                    }
-                  >
+                  <div className={changeTone(isGain(holding.gainLoss))}>
                     <div>{formatCurrency(holding.gainLoss)}</div>
                     <div className="text-sm">
-                      {holding.gainLoss >= 0 ? "+" : ""}
+                      {holding.gainLoss > 0 ? "+" : ""}
                       {holding.gainLossPercent.toFixed(2)}%
                     </div>
                   </div>

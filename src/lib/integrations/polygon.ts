@@ -72,6 +72,22 @@ const CACHE_TTL = {
   tickers: 60 * 60 * 1000, // 1 hour
 };
 
+/** Long enough to hold two trading days across any market closure. */
+const QUOTE_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
+
+interface DailyBar {
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+  t: number;
+}
+
+function toIsoDay(time: number): string {
+  return new Date(time).toISOString().split("T")[0];
+}
+
 const RATE_LIMIT = {
   free: { maxRequests: 5, windowMs: 60 * 1000 },
   starter: { maxRequests: 100, windowMs: 60 * 1000 },
@@ -125,10 +141,18 @@ export class PolygonClient {
     const cached = this.getFromCache<StockQuote>(cacheKey);
     if (cached) return cached;
 
-    const endpoint = `/v2/aggs/ticker/${symbol}/prev`;
-    const data = await this.makeRequest(endpoint);
+    // The /prev endpoint returns one bar, which cannot give a day's change.
+    // Two daily bars can, and both endpoints are open to every plan:
+    // https://massive.com/docs/rest/stocks/aggregates/custom-bars
+    const to = toIsoDay(Date.now());
+    const from = toIsoDay(Date.now() - QUOTE_LOOKBACK_MS);
+    const data = await this.makeRequest(
+      `/v2/aggs/ticker/${symbol}/range/1/day/${from}/${to}`,
+      { sort: "desc" },
+    );
+    const [latest, previous] = (data.results ?? []) as DailyBar[];
 
-    if (!data.results || data.results.length === 0) {
+    if (!latest || !previous) {
       throw new MarketDataAPIError(
         `No quote data found for symbol: ${symbol}`,
         "NO_DATA",
@@ -137,7 +161,7 @@ export class PolygonClient {
       );
     }
 
-    const quote = this.parseQuote(symbol, data.results[0]);
+    const quote = this.parseQuote(symbol, latest, previous);
     this.setCache(cacheKey, quote, CACHE_TTL.quote);
     return quote;
   }
@@ -479,21 +503,26 @@ export class PolygonClient {
   // PRIVATE METHODS - DATA PARSING
   // ============================================================================
 
-  private parseQuote(symbol: string, data: any): StockQuote {
+  private parseQuote(
+    symbol: string,
+    latest: DailyBar,
+    previous: DailyBar,
+  ): StockQuote {
+    const change = latest.c - previous.c;
     return {
       symbol,
-      price: data.c,
-      change: data.c - data.o,
-      changePercent: ((data.c - data.o) / data.o) * 100,
-      volume: data.v,
-      avgVolume: data.v, // Polygon doesn't provide avg volume in this endpoint
-      open: data.o,
-      high: data.h,
-      low: data.l,
-      previousClose: data.c,
-      week52High: data.h,
-      week52Low: data.l,
-      timestamp: new Date(data.t),
+      price: latest.c,
+      change,
+      changePercent: (change / previous.c) * 100,
+      volume: latest.v,
+      avgVolume: null,
+      open: latest.o,
+      high: latest.h,
+      low: latest.l,
+      previousClose: previous.c,
+      week52High: null,
+      week52Low: null,
+      timestamp: new Date(latest.t),
       marketStatus: this.getMarketStatus(),
     };
   }

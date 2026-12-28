@@ -451,13 +451,13 @@ export class AlphaVantageClient {
       change: parseFloat(data["09. change"]),
       changePercent: parseFloat(data["10. change percent"].replace("%", "")),
       volume: parseInt(data["06. volume"]),
-      avgVolume: parseInt(data["06. volume"]), // Alpha Vantage doesn't provide avg volume in quote
+      avgVolume: null,
       open: parseFloat(data["02. open"]),
       high: parseFloat(data["03. high"]),
       low: parseFloat(data["04. low"]),
       previousClose: parseFloat(data["08. previous close"]),
-      week52High: parseFloat(data["03. high"]), // Approximation
-      week52Low: parseFloat(data["04. low"]), // Approximation
+      week52High: null,
+      week52Low: null,
       timestamp: new Date(data["07. latest trading day"]),
       marketStatus: this.getMarketStatus(),
     };

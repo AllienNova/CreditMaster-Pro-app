@@ -143,6 +143,29 @@ describe("UnifiedMarketDataService", () => {
     });
   });
 
+  describe("provider health after a failed quote", () => {
+    const failWith = (code: string) => {
+      mockPolygon.getQuote = jest
+        .fn()
+        .mockRejectedValue(new MarketDataAPIError("x", code, "Polygon", false));
+      mockAlphaVantage.getQuote = jest
+        .fn()
+        .mockRejectedValue(new Error("down"));
+    };
+
+    it("keeps the provider in use when only the symbol is unknown", async () => {
+      failWith("NO_DATA");
+      await expect(service.getQuote("ZZZZ", AssetType.STOCK)).rejects.toThrow();
+      expect(service.isProviderHealthy("Polygon")).toBe(true);
+    });
+
+    it("sets the provider aside when it is rate limited", async () => {
+      failWith("RATE_LIMIT");
+      await expect(service.getQuote("AAPL", AssetType.STOCK)).rejects.toThrow();
+      expect(service.isProviderHealthy("Polygon")).toBe(false);
+    });
+  });
+
   // ============================================================================
   // CRYPTO QUOTE TESTS
   // ============================================================================
