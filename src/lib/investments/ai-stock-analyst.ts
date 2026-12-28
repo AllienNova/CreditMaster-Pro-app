@@ -285,14 +285,14 @@ export class AIStockAnalystService {
         low: q.low,
         previousClose: q.previousClose,
         volume: q.volume,
-        avgVolume: q.avgVolume,
+        avgVolume: q.avgVolume ?? 0,
         marketCap: q.marketCap ?? 0,
         peRatio: q.peRatio ?? null,
         eps: q.peRatio && q.price ? q.price / q.peRatio : null,
         dividend: null,
         dividendYield: null,
-        week52High: q.week52High,
-        week52Low: q.week52Low,
+        week52High: q.week52High ?? 0,
+        week52Low: q.week52Low ?? 0,
         timestamp: q.timestamp instanceof Date ? q.timestamp : new Date(q.timestamp),
       };
     } catch {

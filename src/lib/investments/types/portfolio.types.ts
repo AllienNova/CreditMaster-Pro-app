@@ -16,6 +16,8 @@ export interface Holding {
   shares: number;
   averageCostBasis: number;
   currentPrice: number;
+  /** True when no market price has been read, so `currentPrice` is the cost. */
+  isPricedAtCost?: boolean;
   totalValue: number;
   totalCost: number;
   gainLoss: number;
@@ -96,8 +98,9 @@ export interface Portfolio {
   totalCost: number;
   totalGainLoss: number;
   totalGainLossPercent: number;
-  dayChange: number;
-  dayChangePercent: number;
+  /** Null when a holding has no market quote. */
+  dayChange: number | null;
+  dayChangePercent: number | null;
   holdings: Holding[];
   allocation: AllocationItem[];
   performanceHistory: PerformancePoint[];

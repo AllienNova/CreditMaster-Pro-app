@@ -29,13 +29,9 @@ export function signedPercent(value: number | null | undefined): string {
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
-/** A price equal to the average cost is the API's stand-in for "no price". */
+/** The API stands the average cost in for a missing price, and says so. */
 export function hasSavedPrice(holding: Holding): boolean {
-  return (
-    isFigure(holding.currentPrice) &&
-    isFigure(holding.averageCostBasis) &&
-    holding.currentPrice !== holding.averageCostBasis
-  );
+  return isFigure(holding.currentPrice) && !holding.isPricedAtCost;
 }
 
 export interface HoldingSummary {

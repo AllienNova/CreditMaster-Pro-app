@@ -170,8 +170,7 @@ function PortfolioFigures({
   summary: HoldingSummary;
 }) {
   const count = portfolio.holdings.length;
-  // The API answers zero both for a flat day and when no quote came back.
-  const dayChange = portfolio.dayChange || null;
+  const { dayChange, dayChangePercent } = portfolio;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -183,8 +182,12 @@ function PortfolioFigures({
       />
       <FigureCard
         title="Day Change"
-        value={dayChange ? signedMoney(dayChange) : "No change reported"}
-        note={dayChange ? signedPercent(portfolio.dayChangePercent) : undefined}
+        value={signedMoney(dayChange)}
+        note={
+          dayChange === null
+            ? "Today's price is missing for at least one holding"
+            : signedPercent(dayChangePercent)
+        }
         trend={dayChange}
       />
       <FigureCard

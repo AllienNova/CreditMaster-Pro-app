@@ -28,12 +28,14 @@ const priced = {
   gainLoss: 200,
   gainLossPercent: 20,
   assetType: "stock",
+  isPricedAtCost: false,
 };
 const atCost = {
   ...priced,
   id: "h2",
   symbol: "BBB",
   name: "Beta",
+  isPricedAtCost: true,
   currentPrice: 100,
   totalValue: 1000,
   gainLoss: 0,
@@ -87,8 +89,8 @@ it("counts gain only over holdings with a saved price", async () => {
 it("shows missing figures as not available, never as $0", async () => {
   respond({
     ...portfolio,
-    dayChange: 0,
-    dayChangePercent: 0,
+    dayChange: null,
+    dayChangePercent: null,
     holdings: [
       {
         ...priced,
@@ -108,7 +110,7 @@ it("shows missing figures as not available, never as $0", async () => {
   expect(await screen.findByTestId("portfolio-value")).toHaveTextContent(
     "Not available",
   );
-  expect(screen.getByText("No change reported")).toBeInTheDocument();
+  expect(screen.getByText(/Today's price is missing/)).toBeInTheDocument();
   expect(screen.getByText(/The split is not available/)).toBeInTheDocument();
   expect(
     screen.getByText("No price history is available for this period."),
@@ -178,4 +180,12 @@ it("links to research, signals and the analysis of a holding", async () => {
     "/investments/analyze/AAA",
     "/investments/holdings",
   ]);
+});
+
+it("shows a flat day as no change, not as missing", async () => {
+  respond({ ...portfolio, dayChange: 0, dayChangePercent: 0 });
+  render(<PortfolioOverview />);
+  expect(await screen.findByText("$0.00")).toBeInTheDocument();
+  expect(screen.getByText("0.00%")).toBeInTheDocument();
+  expect(screen.queryByText(/Today's price is missing/)).toBeNull();
 });

@@ -1,8 +1,7 @@
 "use client";
 
-import { motion, type HTMLMotionProps } from "framer-motion";
-import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { fadeInUp, reducedMotion } from "@/lib/animations/variants";
+import { motion, MotionConfig, type HTMLMotionProps } from "framer-motion";
+import { fadeInUp } from "@/lib/animations/variants";
 import type { ReactNode } from "react";
 
 interface ScrollRevealProps extends Omit<HTMLMotionProps<"div">, "children"> {
@@ -13,6 +12,8 @@ interface ScrollRevealProps extends Omit<HTMLMotionProps<"div">, "children"> {
   margin?: string;
 }
 
+// The server cannot know the visitor's motion setting, so the markup must not
+// depend on it. "user" makes movement jump to its end state in the browser.
 export function ScrollReveal({
   children,
   className,
@@ -21,19 +22,19 @@ export function ScrollReveal({
   margin = "-50px",
   ...props
 }: ScrollRevealProps) {
-  const reduced = useReducedMotion();
-
   return (
-    <motion.div
-      variants={reduced ? reducedMotion.fadeIn : fadeInUp}
-      initial="initial"
-      whileInView="animate"
-      viewport={{ once, margin }}
-      transition={delay ? { delay } : undefined}
-      className={className}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        variants={fadeInUp}
+        initial="initial"
+        whileInView="animate"
+        viewport={{ once, margin }}
+        transition={delay ? { delay } : undefined}
+        className={className}
+        {...props}
+      >
+        {children}
+      </motion.div>
+    </MotionConfig>
   );
 }

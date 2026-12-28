@@ -26,6 +26,7 @@ const holding: Holding = {
   totalCost: 1000,
   gainLoss: -100,
   gainLossPercent: -10,
+  isPricedAtCost: false,
   assetType: "stock",
   lastUpdated: new Date("2026-12-01"),
   createdAt: new Date("2026-12-01"),
@@ -42,6 +43,7 @@ const fund: Holding = {
   totalCost: 250,
   gainLoss: 0,
   gainLossPercent: 0,
+  isPricedAtCost: true,
   assetType: "etf",
 };
 
@@ -218,6 +220,7 @@ it("saves edited shares and cost", async () => {
   );
   const [url, init] = writes()[0];
   expect(url).toBe("/api/investments/holdings/h1");
+  expect(init.method).toBe("PATCH");
   expect(JSON.parse(init.body)).toEqual({ shares: 12, averageCostBasis: 95 });
 });
 

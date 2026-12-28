@@ -55,15 +55,17 @@ export interface StockQuote {
   change: number;
   changePercent: number;
   volume: number;
-  avgVolume: number;
+  /** Null when the provider does not report it. */
+  avgVolume: number | null;
   open: number;
   high: number;
   low: number;
   previousClose: number;
   marketCap?: number;
   peRatio?: number;
-  week52High: number;
-  week52Low: number;
+  /** Null when the provider does not report it. */
+  week52High: number | null;
+  week52Low: number | null;
   timestamp: Date;
   marketStatus: MarketStatus;
 }

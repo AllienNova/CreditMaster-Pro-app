@@ -10,11 +10,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
+import {
+  HoldingUpdateSchema,
+  readPosition,
+  toHolding,
+  toPositionColumns,
+} from "@/lib/investments/holding-record";
+
 const supabase = getServiceRoleClient();
-import type {
-  Holding,
-  HoldingUpdateInput,
-} from "@/lib/investments/types/portfolio.types";
 
 export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
   try {
@@ -33,7 +36,7 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
       );
     }
 
-    return NextResponse.json({ success: true, data: transformHolding(data) });
+    return NextResponse.json({ success: true, data: toHolding(data) });
   } catch (_error) {
     // HoldingsRoute error: Failed to get holding
     void _error;
@@ -45,33 +48,45 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 });
 
 export const PATCH = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  const parsed = HoldingUpdateSchema.safeParse(
+    await request.json().catch(() => null),
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { success: false, error: parsed.error.issues[0].message },
+      { status: 400 },
+    );
+  }
+
   try {
     const id = request.nextUrl.pathname.split("/").pop() ?? "";
-    const body: HoldingUpdateInput = await request.json();
-
-    // Build update object
-    const updates: Record<string, unknown> = {
-      updated_at: new Date().toISOString(),
-    };
-
-    if (body.shares !== undefined) {
-      updates.shares = body.shares;
-    }
-    if (body.averageCostBasis !== undefined) {
-      updates.average_cost_basis = body.averageCostBasis;
-    }
-
-    // The mutation itself is scoped to the caller (id AND user_id): a holding
-    // owned by another user matches 0 rows and surfaces as 404. There is no
-    // separate ownership pre-check — the WHERE clause is the authorization.
-    const { data, error } = await supabase
+    const { data: held, error: readError } = await supabase
       .from("investment_holdings")
-      .update(updates)
+      .select("quantity, average_cost, current_price")
       .eq("id", id)
       .eq("user_id", user.id)
-      .select()
       .maybeSingle();
+    if (readError) throw readError;
 
+    const position = held && readPosition(held);
+    // The write is scoped to the caller as well (id AND user_id): the WHERE
+    // clause is the authorization, not the read above.
+    const { data, error } = position
+      ? await supabase
+          .from("investment_holdings")
+          .update({
+            ...toPositionColumns({
+              quantity: parsed.data.shares ?? position.quantity,
+              averageCost: parsed.data.averageCostBasis ?? position.averageCost,
+              currentPrice: position.currentPrice,
+            }),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .select()
+          .maybeSingle()
+      : { data: null, error: null };
     if (error) throw error;
 
     if (!data) {
@@ -81,12 +96,11 @@ export const PATCH = withAuth(async (request: NextRequest, user: AuthedUser) => 
       );
     }
 
-    return NextResponse.json({ success: true, data: transformHolding(data) });
-  } catch (_error) {
-    // HoldingsRoute error: Failed to update holding
-    void _error;
+    return NextResponse.json({ success: true, data: toHolding(data) });
+  } catch (error) {
+    console.error("Holding update failed:", error);
     return NextResponse.json(
-      { success: false, error: "Internal server error" },
+      { success: false, error: "We could not save that holding." },
       { status: 500 },
     );
   }
@@ -127,26 +141,3 @@ export const DELETE = withAuth(
   }
   },
 );
-
-function transformHolding(h: Record<string, unknown>): Holding {
-  const shares = h.shares as number;
-  const avgCost = h.average_cost_basis as number;
-  const currentPrice = (h.current_price as number) || avgCost;
-  return {
-    id: h.id as string,
-    userId: h.user_id as string,
-    symbol: h.symbol as string,
-    name: h.name as string,
-    shares,
-    averageCostBasis: avgCost,
-    currentPrice,
-    totalValue: shares * currentPrice,
-    totalCost: shares * avgCost,
-    gainLoss: shares * currentPrice - shares * avgCost,
-    gainLossPercent: (currentPrice / avgCost - 1) * 100,
-    sector: h.sector as string | undefined,
-    assetType: h.asset_type as Holding["assetType"],
-    lastUpdated: new Date(h.updated_at as string),
-    createdAt: new Date(h.created_at as string),
-  };
-}
