@@ -138,6 +138,17 @@ beforeEach(() => {
 });
 
 describe("Financial DebtScreen", () => {
+  it("shows no average rate once every debt is paid off", async () => {
+    const paid = debtPlan().debts.map((debt) => ({ ...debt, balance: 0 }));
+    mockGetDebtPlan.mockResolvedValue({
+      success: true,
+      data: { ...EMPTY_DEBT_PLAN, debts: paid },
+    });
+    render(<DebtScreen />);
+    expect(await screen.findByText("None")).toBeTruthy();
+    expect(screen.queryByText("0.0%")).toBeNull();
+  });
+
   it("fetches the debt plan from the API on mount, forwarding the default extra payment", async () => {
     mockGetDebtPlan.mockResolvedValue({ success: true, data: EMPTY_DEBT_PLAN });
     render(<DebtScreen />);

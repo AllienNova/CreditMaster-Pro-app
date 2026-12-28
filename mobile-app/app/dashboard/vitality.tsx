@@ -22,6 +22,7 @@ import { lightTheme as theme } from "../../src/constants/theme";
 import {
   vitalityApi,
   type VitalityData,
+  type PredictionTrend,
   type VitalityTrend,
 } from "../../src/services/api/financial";
 import { formatMoney } from "../../src/utils/money";
@@ -30,12 +31,12 @@ const TITLE = "Financial vitality";
 const LOAD_FAILED = "We could not load your score and insights.";
 
 const SCORE_TREND: Record<VitalityTrend, string | null> = {
-  up: "Up over the last two weeks",
-  down: "Down over the last two weeks",
+  improving: "Up over the last two weeks",
+  declining: "Down over the last two weeks",
   stable: null,
 };
 
-const PREDICTED: Record<VitalityTrend, string> = {
+const PREDICTED: Record<PredictionTrend, string> = {
   up: "Higher than now",
   down: "Lower than now",
   stable: "About the same as now",

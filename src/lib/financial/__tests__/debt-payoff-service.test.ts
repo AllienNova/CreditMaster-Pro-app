@@ -256,13 +256,13 @@ describe("DebtPayoffService", () => {
       expect(overview.debtCount).toBe(1);
     });
 
-    it("should return zero-count overview when all debts are inactive", () => {
-      const overview = service.calculateOverview([inactiveDebt]);
-      // The initial debts.length check is > 0 so it proceeds, but activeDebts will be empty
-      // This may cause issues with Math.max/Math.min on empty arrays
-      // The implementation filters to activeDebts but still tries to calculate
-      // With no activeDebts, reduce gives 0 but Math.max(...[]) = -Infinity
+    it("gives real numbers when every debt is paid off or closed", () => {
+      const overview = service.calculateOverview([inactiveDebt, zeroBal]);
+      expect(overview).toEqual(service.calculateOverview([]));
       expect(overview.debtCount).toBe(0);
+      const plan = service.calculatePayoffPlan([zeroBal], "avalanche", 0);
+      expect(Number.isFinite(plan.totalMonths)).toBe(true);
+      expect(Number.isFinite(plan.totalInterestPaid)).toBe(true);
     });
 
     describe("with monthly income (DTI)", () => {

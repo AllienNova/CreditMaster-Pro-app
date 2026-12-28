@@ -31,7 +31,7 @@ import AnalyticsHub from "../../../app/analytics/index";
 
 const ok = (data: unknown) => ({ success: true, data });
 const vitality = (over: Record<string, unknown> = {}) =>
-  ok({ score: 64, trend: "up", insights: [], predictions: [], ...over });
+  ok({ score: 64, trend: "improving", insights: [], predictions: [], ...over });
 const budgets = (over: Record<string, unknown> = {}) =>
   ok({ totalBudgeted: 900, totalSpent: 400, totalRemaining: 500, ...over });
 const day = (offset: number) =>
@@ -93,6 +93,15 @@ describe("vitality", () => {
     fireEvent.press(await screen.findByText("Link an account"));
     expect(router.push).toHaveBeenCalledWith("/financial/accounts");
     expect(screen.queryByText(/\/100/)).toBeNull();
+  });
+
+  it.each([
+    ["improving", "Up over the last two weeks"],
+    ["declining", "Down over the last two weeks"],
+  ])("says which way an %s score moved", async (trend, words) => {
+    mockVitality.mockResolvedValue(vitality({ trend }));
+    render(<VitalityScreen />);
+    expect(await screen.findByText(words)).toBeTruthy();
   });
 
   it("claims no direction for a steady score", async () => {

@@ -221,7 +221,9 @@ export default function DebtScreen() {
                 <View style={styles.summaryDivider} />
                 <View style={styles.summaryStat}>
                   <Text style={styles.statLabel}>Avg APR</Text>
-                  <Text style={styles.statValue}>{avgApr.toFixed(1)}%</Text>
+                  <Text style={styles.statValue}>
+                    {accountCount > 0 ? `${avgApr.toFixed(1)}%` : "None"}
+                  </Text>
                 </View>
                 <View style={styles.summaryDivider} />
                 <View style={styles.summaryStat}>

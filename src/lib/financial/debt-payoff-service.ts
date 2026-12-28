@@ -22,7 +22,8 @@ export class DebtPayoffService {
    * Calculate debt overview statistics
    */
   calculateOverview(debts: Debt[], monthlyIncome?: number): DebtOverview {
-    if (debts.length === 0) {
+    const activeDebts = debts.filter((d) => d.isActive && d.balance > 0);
+    if (activeDebts.length === 0) {
       return {
         totalDebt: 0,
         totalMinimumPayments: 0,
@@ -34,7 +35,6 @@ export class DebtPayoffService {
       };
     }
 
-    const activeDebts = debts.filter((d) => d.isActive && d.balance > 0);
     const totalDebt = activeDebts.reduce((sum, d) => sum + d.balance, 0);
     const totalMinimumPayments = activeDebts.reduce(
       (sum, d) => sum + d.minimumPayment,

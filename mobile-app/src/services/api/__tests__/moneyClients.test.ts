@@ -216,7 +216,7 @@ describe("vitalityApi", () => {
     mockGet.mockResolvedValue(
       ok({
         healthScore: 70,
-        healthTrend: "up",
+        healthTrend: "improving",
         insights: [
           { id: "i", type: "t", title: "T", description: "D", impact: "high" },
         ],
@@ -226,6 +226,7 @@ describe("vitalityApi", () => {
       }),
     );
     const { data } = await vitalityApi.get();
+    expect(data?.trend).toBe("improving");
     expect(data?.insights[0]).not.toHaveProperty("impact");
     expect(data?.predictions[0]).not.toHaveProperty("confidence");
   });

@@ -1828,7 +1828,11 @@ export const billsApi = {
 // Vitality score and insights: GET /api/financial/ai-insights
 // ---------------------------------------------------------------------------
 
-export type VitalityTrend = "up" | "down" | "stable";
+/** Which way the score is moving. */
+export type VitalityTrend = "improving" | "declining" | "stable";
+
+/** Which way a predicted figure is moving; the route words these differently. */
+export type PredictionTrend = "up" | "down" | "stable";
 
 export interface VitalityInsight {
   id: string;
@@ -1840,7 +1844,7 @@ export interface VitalityInsight {
 export interface VitalityPrediction {
   metric: string;
   currentValue: number;
-  trend: VitalityTrend;
+  trend: PredictionTrend;
 }
 
 export interface VitalityData {

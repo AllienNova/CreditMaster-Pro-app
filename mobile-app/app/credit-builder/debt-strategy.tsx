@@ -65,7 +65,11 @@ function DebtPlan({ plan }: { plan: DebtPlanData }) {
         />
         <Fact
           label="Average APR"
-          value={`${plan.overview.averageInterestRate.toFixed(1)}%`}
+          value={
+            plan.overview.debtCount > 0
+              ? `${plan.overview.averageInterestRate.toFixed(1)}%`
+              : "None"
+          }
         />
       </Section>
       <ChoiceGroup

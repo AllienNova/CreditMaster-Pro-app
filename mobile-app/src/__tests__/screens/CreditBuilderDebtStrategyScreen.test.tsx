@@ -138,6 +138,17 @@ beforeEach(() => {
 });
 
 describe("Credit Builder DebtStrategyScreen", () => {
+  it("shows no average rate once every debt is paid off", async () => {
+    const paid = debtPlan().debts.map((debt) => ({ ...debt, balance: 0 }));
+    mockGetDebtPlan.mockResolvedValue({
+      success: true,
+      data: { ...EMPTY_DEBT_PLAN, debts: paid },
+    });
+    render(<DebtStrategyScreen />);
+    expect(await screen.findByText("None")).toBeTruthy();
+    expect(screen.queryByText("0.0%")).toBeNull();
+  });
+
   it("fetches the debt plan on mount, forwarding the minimum-payment baseline (extraPayment 0)", async () => {
     mockGetDebtPlan.mockResolvedValue({ success: true, data: EMPTY_DEBT_PLAN });
     render(<DebtStrategyScreen />);
