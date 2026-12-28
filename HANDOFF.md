@@ -1,35 +1,35 @@
-# HANDOFF — Program 2026-12-11 (dogfood everything, agent runtime, Plaid, trading + credit-repair refresh)
+# HANDOFF: app-wide design, honesty and security review (2026-12-28)
 
-**Goal:** dogfood every web page, API handler and mobile screen against a real backend; move all model
-calls onto one AgentRuntime port with OpenAI Agents SDK, Anthropic SDK and Google ADK adapters in
-production; Plaid sandbox end to end; trading and credit-repair correctness, regulatory and broker refresh.
+**Goal:** review and fix every existing screen, route and journey (web and mobile), the agent and trading
+code, and reconcile M1. Program plan: `docs/specs/program-20261211/` (delivery-plan, remediation-plan).
 
-**State:** plan approved (team-plan-critic cycle 2, conditions in `docs/specs/program-20261211/delivery-plan.md` §8).
-R-D1-01 DONE 2026-12-12: 989c1a5 (dispute slices 9-9d, ADR-0019/0020) and 9a32c60 (audit ip_address null for
-inet), each verified in a clean worktree with only its paths applied; pushed to `feat/uiux-review`.
+**Branches** (sibling worktrees of the main checkout)
+- `program/dec14-batch-20261227` (`Fynvita-gem`): the working branch, pushed, last code commit 0bca644.
+- `program/m1` (`Fynvita-m1`) f808fd5: security milestone, pushed, not merged.
+- `trial/m1-into-program-20261227` (`Fynvita-m1trial`) 511fea5, local: proof that M1 merges. Carries the
+  migration `20261228000000_erasure_cascade_reunited.sql`; a plain merge without it leaves erased users' data.
+- `program/integration-20261227` (`Fynvita-int`): 75 uncommitted entries (stock-analysis rebuild, mobile holdings).
+- `feat/uiux-review` (`Fynvita`): about 240 uncommitted paths from other sessions. Do not touch.
 
-**Acceptance check for the program:** `docs/specs/evidence/dogfood-20261211/summary.json` complete for
-203 web × roles, 233 iOS + Android render, 8 journeys, 283 cross-user probes; zero open P0/P1; 3 adapters
-at 100% production per R-AG-10.
+**Last gates at 0bca644 (2026-12-28):** web types and lint 0; changed-line coverage pass (21,133 tests, 0 failed);
+mobile types 0, 2,940 tests; repo audits pass except rls and cascade, not run; build 0. Ten admin pages rendered at
+390/768/1280/1440, light and dark: 0 axe, overflow or load failures.
+Never run: Cypress, any phone or simulator render, a real AI or market-data provider, staging.
 
-**Next step:** M1 as a `long-run`. Needs the owner's approval in conversation, then the `long-run` skill
-(spec, script-checkable stop condition, caps). Check = remediation-plan.md M1 acceptance column.
-Grilling 2026-12-12 resolved D1-D10 except D4; glossary in `CONTEXT.md`. Total 120-197 days (hypothesis).
+**Waiting on the owner**
+1. Paid plans never grant paid permissions: `resolveRoleFromDb` reads `profiles.role`, payment sets
+   `subscription_tier`; 14 API routes refuse paying customers. Fix designed, not applied.
+2. Merge M1 using the trial's resolution.
+3. Web stock-analysis files in `Fynvita-int`; deletion of its four retired mobile analyze screens.
+4. The four billing screens (page heading, scroll focus, button colour).
+5. Mobile trading signal-detail, agents, history; the five mobile spending screens (approved, tool check still blocks).
+6. Rotate the leaked Supabase service-role key and admin password; revoke the App Store Connect key (8e5481d).
+7. Counsel (credit-repair fees, live trading), zero-retention terms with AI providers, Doppler keys, market data.
 
-**Urgent owner actions:**
-1. Revoke the App Store Connect key `mobile-app/credentials/asc_api_key.p8` (pushed to origin/main, 8e5481d).
-2. Request ZDR from OpenAI, Anthropic, Google (R-OWN-05).
-3. Create Doppler project `fynvita` with the six key names (R-OWN-03); import the newer Strativion Package (R-OWN-06).
-4. Engage counsel (CROA advance fees, platform-key live trading, adviser status) by 2026-12-22.
+**Next, needs no approval**
+- `/api/addons/subscribe` still sells `family_member`, which the app does not deliver: ask, then close.
+- Admin metrics count new users, value and success from at most 1,000 rows; disputes PATCH allows statuses the DB refuses.
+- Dashboard cards without a next step; paper/simulated label beside New Order on `/trading`.
+- Mobile rendering on a simulator; end-to-end journeys; agent runtime review; R-SEC-03 remainder; R-DEP-01; R-OBS-01.
 
-**Open decisions:** D4 only (counsel), delivery-plan.md §7.
-
-**Files:** `docs/specs/program-20261211/` (BRIEF, research-notes, codebase-index, current-architecture,
-route-inventory, security-findings + part2, regulatory-review, integration-review, smoke-test-report,
-product-spec, architecture, gap-analysis, remediation-plan, delivery-plan, contracts/ x7);
-`docs/specs/adr/0024..0034`; `CONTEXT.md`; `docs/specs/critic-review.md` (cycles 1-2).
-
-**Last gates (2026-12-12, after R-D1-01):** full working tree: lint PASS, web types PASS, web Jest 19,577 pass /
-0 fail. At 989c1a5 alone: mobile tsc PASS, mobile Jest 1,883 pass, build PASS. npm audit 69 (3 critical,
-26 high), not re-run. About 185 uncommitted paths from other slices (1-8, 10-11, staged payments) are untouched.
-Not run: commit-gate hook, `supabase/tests/audit_rows_test.sql`, device rendering of the dispute screens.
+**Local test stack:** Supabase `fynvita-int` (API 55321, DB 55322), QA users `qa-*@example.test`.
