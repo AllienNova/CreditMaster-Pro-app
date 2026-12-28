@@ -1,12 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { useReducedMotion } from "@/hooks/useReducedMotion";
-import {
-  staggerContainer,
-  staggerItem,
-  reducedMotion,
-} from "@/lib/animations/variants";
+import { motion, MotionConfig } from "framer-motion";
+import { staggerContainer, staggerItem } from "@/lib/animations/variants";
 import { Children, useMemo, type ReactNode } from "react";
 
 interface StaggerListProps {
@@ -16,31 +11,30 @@ interface StaggerListProps {
   as?: "div" | "ul" | "ol";
 }
 
+// The server cannot know the visitor's motion setting, so the markup must not
+// depend on it. "user" makes movement jump to its end state in the browser.
 export function StaggerList({
   children,
   stagger = 0.08,
   className,
   as: Tag = "div",
 }: StaggerListProps) {
-  const reduced = useReducedMotion();
   const MotionTag = useMemo(() => motion.create(Tag), [Tag]);
 
   return (
-    <MotionTag
-      variants={reduced ? reducedMotion.static : staggerContainer(stagger)}
-      initial="initial"
-      animate="animate"
-      className={className}
-    >
-      {Children.map(children, (child) =>
-        child ? (
-          <motion.div
-            variants={reduced ? reducedMotion.fadeIn : staggerItem}
-          >
-            {child}
-          </motion.div>
-        ) : null
-      )}
-    </MotionTag>
+    <MotionConfig reducedMotion="user">
+      <MotionTag
+        variants={staggerContainer(stagger)}
+        initial="initial"
+        animate="animate"
+        className={className}
+      >
+        {Children.map(children, (child) =>
+          child ? (
+            <motion.div variants={staggerItem}>{child}</motion.div>
+          ) : null,
+        )}
+      </MotionTag>
+    </MotionConfig>
   );
 }

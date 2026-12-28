@@ -1,14 +1,12 @@
 "use client";
 
-import { motion, type HTMLMotionProps } from "framer-motion";
-import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { motion, MotionConfig, type HTMLMotionProps } from "framer-motion";
 import {
   fadeIn,
   fadeInUp,
   fadeInDown,
   fadeInLeft,
   fadeInRight,
-  reducedMotion,
 } from "@/lib/animations/variants";
 import type { ReactNode } from "react";
 
@@ -28,6 +26,8 @@ interface FadeInProps extends Omit<HTMLMotionProps<"div">, "children"> {
   className?: string;
 }
 
+// The server cannot know the visitor's motion setting, so the markup must not
+// depend on it. "user" makes movement jump to its end state in the browser.
 export function FadeIn({
   children,
   direction = "up",
@@ -36,24 +36,23 @@ export function FadeIn({
   className,
   ...props
 }: FadeInProps) {
-  const reduced = useReducedMotion();
-  const variants = reduced ? reducedMotion.fadeIn : directionMap[direction];
-
   return (
-    <motion.div
-      variants={variants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      transition={
-        duration || delay
-          ? { delay, duration: duration ?? undefined }
-          : undefined
-      }
-      className={className}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        variants={directionMap[direction]}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        transition={
+          duration || delay
+            ? { delay, duration: duration ?? undefined }
+            : undefined
+        }
+        className={className}
+        {...props}
+      >
+        {children}
+      </motion.div>
+    </MotionConfig>
   );
 }

@@ -8,7 +8,6 @@
  */
 
 import { ReactNode } from "react";
-import { ResponsiveContainer } from "recharts";
 
 export interface ChartContainerProps {
   title?: string;
@@ -17,6 +16,8 @@ export interface ChartContainerProps {
   height?: number | string;
   loading?: boolean;
   error?: string | null;
+  /** Shown in place of the chart when there is nothing to plot. */
+  emptyMessage?: string;
   className?: string;
   actions?: ReactNode;
   footer?: ReactNode;
@@ -33,6 +34,7 @@ export default function ChartContainer({
   height = 300,
   loading = false,
   error = null,
+  emptyMessage,
   className = "",
   actions,
   footer,
@@ -181,9 +183,13 @@ export default function ChartContainer({
         style={{ height: typeof height === "number" ? `${height}px` : height }}
         aria-label={ariaLabel || `${title || "Chart"} visualization`}
       >
-        <ResponsiveContainer width="100%" height="100%">
-          {children as React.ReactElement}
-        </ResponsiveContainer>
+        {emptyMessage ? (
+          <p className="flex h-full items-center justify-center px-4 text-center text-sm text-gray-600 dark:text-slate-300">
+            {emptyMessage}
+          </p>
+        ) : (
+          children
+        )}
       </div>
 
       {footer && (
