@@ -68,6 +68,30 @@ const OPERATORS: Record<string, string> = {
   crosses_below: "crosses below",
 };
 
+const NAMES: Record<string, string> = {
+  close: "Closing price",
+  volume_ratio: "Shares traded, as a multiple of the 20-day average,",
+  gap_percent: "Gap from the last close to the open, in percent,",
+  macd: "MACD",
+  macd_signal: "MACD signal line",
+  bb_upper: "upper Bollinger band",
+  bb_middle: "middle Bollinger band",
+  bb_lower: "lower Bollinger band",
+};
+
+const FAMILIES: Record<string, string> = {
+  sma: "average price",
+  ema: "weighted average price",
+  rsi: "RSI",
+  atr: "average daily range",
+};
+
+/** "sma_20" as "20-day average price". A name it doesn't know is left alone. */
+function indicatorName(key: string): string {
+  const [, family, period] = /^([a-z]+)_(\d+)$/.exec(key) ?? [];
+  return NAMES[key] ?? (FAMILIES[family] ? `${period}-day ${FAMILIES[family]}` : key);
+}
+
 /** "rsi (period 14) is below 30". A rule that can't be read is said to be so. */
 function describeRule(rule: unknown): string {
   const { indicator, operator, value, params } = (rule ?? {}) as Record<string, unknown>;
@@ -76,12 +100,13 @@ function describeRule(rule: unknown): string {
     return "A rule this app can't read";
   }
   const settings =
-    typeof params === "object" && params !== null
+    typeof params === "object" && params !== null && indicatorName(indicator) === indicator
       ? Object.entries(params)
           .map(([key, setting]) => `${plainWords(key).toLowerCase()} ${String(setting)}`)
           .join(", ")
       : "";
-  return `${indicator}${settings ? ` (${settings})` : ""} ${words} ${value}`;
+  const other = typeof value === "string" ? indicatorName(value) : value;
+  return `${indicatorName(indicator)}${settings ? ` (${settings})` : ""} ${words} ${other}`;
 }
 
 export function rulesOf(row: StrategyRow, key: "entryRules" | "exitRules"): string[] {

@@ -12,16 +12,21 @@ import type { JWTUser } from "@/lib/auth/jwt-validation";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   createBacktestEngine,
+  MIN_WARM_UP_BARS,
+  type BacktestResult,
   type BacktestStrategy,
 } from "@/lib/trading/backtesting/backtest-engine";
 import { validateStrategy } from "@/lib/trading/strategies/strategy-validator";
+import {
+  configOf,
+  findVisibleStrategy,
+} from "@/lib/trading/strategies/strategy-store";
 import { marketDataService } from "@/lib/investments/market-data-service";
+import type { OHLCV } from "@/lib/trading/charts/technical-indicators";
 import { AssetType, TimeInterval } from "@/lib/investments/types/market-data.types";
 import { creditService, CREDIT_COSTS } from "@/lib/credits";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tables not in generated types yet
-const strategyLib = (): any => supabaseAdmin.from("strategy_library");
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- table not in generated types yet
 const backtestTable = (): any => supabaseAdmin.from("backtest_results");
 
 // ============================================================================
@@ -43,7 +48,9 @@ export const GET = withAuth(async (request: NextRequest, user: JWTUser) => {
       .range(offset, offset + limit - 1);
 
     if (strategyName) {
-      query = query.eq("strategy_name", strategyName);
+      // People type part of a name; % and _ in it are letters, not wildcards.
+      const part = strategyName.replace(/[\\%_]/g, "\\$&");
+      query = query.ilike("strategy_name", `%${part}%`);
     }
 
     if (symbol) {
@@ -90,9 +97,9 @@ export const POST = withAuth(async (request: NextRequest, user: JWTUser) => {
 
     switch (action) {
       case "run":
-        return handleRunBacktest(body, user);
+        return await handleRunBacktest(body, user);
       case "walk-forward":
-        return handleWalkForward(body, user);
+        return await handleWalkForward(body, user);
       default:
         return NextResponse.json(
           { error: "Invalid action. Must be 'run' or 'walk-forward'" },
@@ -100,6 +107,12 @@ export const POST = withAuth(async (request: NextRequest, user: JWTUser) => {
         );
     }
   } catch (err) {
+    if (err instanceof PricesUnavailableError) {
+      return NextResponse.json(
+        { error: err.message, code: "PRICES_UNAVAILABLE" },
+        { status: 503 },
+      );
+    }
     console.error("[trading/backtest] POST error:", err);
     return NextResponse.json(
       {
@@ -139,23 +152,14 @@ async function handleRunBacktest(
   let strategyConfig: BacktestStrategy | undefined = strategy;
 
   if (!strategyConfig && strategyId) {
-    // Load from strategy_library
-    const { data: libEntry, error } = await strategyLib()
-      .select("config, name")
-      .eq("id", strategyId)
-      .single();
-
-    if (error || !libEntry) {
+    const row = await findVisibleStrategy(strategyId, user.id);
+    if (!row) {
       return NextResponse.json(
         { error: "Strategy not found" },
         { status: 404 },
       );
     }
-
-    strategyConfig = libEntry.config as unknown as BacktestStrategy;
-    if (!strategyConfig.name) {
-      strategyConfig.name = libEntry.name;
-    }
+    strategyConfig = configOf(row);
   }
 
   if (!strategyConfig) {
@@ -185,6 +189,24 @@ async function handleRunBacktest(
     );
   }
 
+  if (
+    symbols.length > MAX_SYMBOLS ||
+    !symbols.every((s) => typeof s === "string" && SYMBOL.test(s))
+  ) {
+    return NextResponse.json(
+      { error: `symbols must be 1 to ${MAX_SYMBOLS} stock symbols like AAPL` },
+      { status: 400 },
+    );
+  }
+
+  const period = readPeriod(startDate, endDate);
+  if (!period) {
+    return NextResponse.json(
+      { error: "startDate must be a date before endDate" },
+      { status: 400 },
+    );
+  }
+
   const capital = initialCapital ?? 100000;
   if (typeof capital !== "number" || capital <= 0) {
     return NextResponse.json(
@@ -194,8 +216,7 @@ async function handleRunBacktest(
   }
 
   // Credit check before expensive backtest execution
-  const aiEnhanced = Boolean(body.aiEnhanced);
-  const backtestAction = aiEnhanced ? "backtest_ai" as const : "backtest_standard" as const;
+  const backtestAction = "backtest_standard" as const;
   const backtestCost = CREDIT_COSTS[backtestAction];
   const hasBacktestCredits = await creditService.checkSufficientCredits(user.id, backtestCost);
   if (!hasBacktestCredits) {
@@ -211,50 +232,49 @@ async function handleRunBacktest(
     );
   }
 
-  // Create backtest engine
-  const engine = createBacktestEngine({
-    initialCapital: capital,
-    startDate: startDate ? new Date(startDate) : undefined,
-    endDate: endDate ? new Date(endDate) : undefined,
-  });
+  const engine = createBacktestEngine({ initialCapital: capital, ...period });
 
-  // Run backtest for each symbol
-  const results = [];
-  let dataSource: "live" | "synthetic" = "live";
+  const results: BacktestResult[] = [];
   for (const symbol of symbols) {
-    const { data, source } = await fetchMarketData(
-      symbol,
-      365,
-      startDate ? new Date(startDate) : undefined,
-    );
-    if (source === "synthetic") dataSource = "synthetic";
-    engine.loadData(symbol, data);
-    const result = await engine.runBacktest(symbol, strategyConfig);
-    results.push(result);
+    const bars = await fetchPrices(symbol, period.startDate);
+    if (countTestedDays(bars, period) < MIN_TESTED_DAYS) {
+      return NextResponse.json(
+        {
+          error: `There aren't enough past prices for ${symbol} to test this period. You weren't charged.`,
+          code: "NOT_ENOUGH_PRICES",
+        },
+        { status: 422 },
+      );
+    }
+    engine.loadData(symbol, bars);
+    results.push(await engine.runBacktest(symbol, strategyConfig));
   }
 
-  // Persist results
-  for (const result of results) {
-    await backtestTable().insert({
+  const { error: saveError } = await backtestTable().insert(
+    results.map((result) => ({
       user_id: user.id,
       strategy_name: strategyConfig.name,
       strategy_config: strategyConfig as unknown as Record<string, unknown>,
-      start_date: startDate || new Date(Date.now() - 365 * 86400000).toISOString().split("T")[0],
-      end_date: endDate || new Date().toISOString().split("T")[0],
+      start_date: dayOf(result.equityCurve[0]?.date ?? period.startDate),
+      end_date: dayOf(result.equityCurve.at(-1)?.date ?? period.endDate),
       initial_capital: capital,
-      symbols: symbols,
+      symbols: [result.symbol],
       total_return: result.totalReturn,
       annualized_return: result.annualizedReturn ?? null,
       sharpe_ratio: result.sharpeRatio,
       sortino_ratio: result.sortinoRatio ?? null,
       max_drawdown: result.maxDrawdown,
       win_rate: result.winRate,
-      profit_factor: result.profitFactor ?? null,
+      // No losing trades makes this infinite, which the column can't hold.
+      profit_factor: Number.isFinite(result.profitFactor) ? result.profitFactor : null,
       total_trades: result.totalTrades,
       equity_curve: result.equityCurve,
       trades: result.trades,
       monthly_returns: result.monthlyReturns ?? null,
-    });
+    })),
+  );
+  if (saveError) {
+    console.error("[trading/backtest] results not saved:", saveError);
   }
 
   // Deduct credits after successful backtest
@@ -262,7 +282,6 @@ async function handleRunBacktest(
     await creditService.deductCredits(user.id, backtestAction, {
       symbols,
       strategyName: strategyConfig.name,
-      aiEnhanced,
     });
   } catch (deductErr) {
     console.error("[Credits] Failed to deduct for backtest:", deductErr);
@@ -272,7 +291,8 @@ async function handleRunBacktest(
     success: true,
     data: {
       results,
-      dataSource,
+      saved: !saveError,
+      dataSource: "live",
       summary: {
         symbols,
         strategyName: strategyConfig.name,
@@ -318,22 +338,14 @@ async function handleWalkForward(
   let strategyConfig: BacktestStrategy | undefined = strategy;
 
   if (!strategyConfig && strategyId) {
-    const { data: libEntry, error } = await strategyLib()
-      .select("config, name")
-      .eq("id", strategyId)
-      .single();
-
-    if (error || !libEntry) {
+    const row = await findVisibleStrategy(strategyId, user.id);
+    if (!row) {
       return NextResponse.json(
         { error: "Strategy not found" },
         { status: 404 },
       );
     }
-
-    strategyConfig = libEntry.config as unknown as BacktestStrategy;
-    if (!strategyConfig.name) {
-      strategyConfig.name = libEntry.name;
-    }
+    strategyConfig = configOf(row);
   }
 
   if (!strategyConfig) {
@@ -346,6 +358,13 @@ async function handleWalkForward(
   if (!symbol || typeof symbol !== "string") {
     return NextResponse.json(
       { error: "symbol is required for walk-forward analysis" },
+      { status: 400 },
+    );
+  }
+
+  if (!SYMBOL.test(symbol)) {
+    return NextResponse.json(
+      { error: "symbol must be a stock symbol like AAPL" },
       { status: 400 },
     );
   }
@@ -369,8 +388,7 @@ async function handleWalkForward(
   }
 
   // Credit check before expensive walk-forward execution
-  const wfAiEnhanced = Boolean(body.aiEnhanced);
-  const wfAction = wfAiEnhanced ? "backtest_ai" as const : "backtest_standard" as const;
+  const wfAction = "backtest_standard" as const;
   const wfCost = CREDIT_COSTS[wfAction];
   const hasWfCredits = await creditService.checkSufficientCredits(user.id, wfCost);
   if (!hasWfCredits) {
@@ -386,20 +404,17 @@ async function handleWalkForward(
     );
   }
 
-  const engine = createBacktestEngine({
-    initialCapital: capital,
-    startDate: startDate ? new Date(startDate) : undefined,
-    endDate: endDate ? new Date(endDate) : undefined,
-  });
-
-  // Fetch enough data for walk-forward (need at least windows * ~200 bars)
-  const barsNeeded = Math.max(numWindows * 200, 1000);
-  const { data: wfData, source: wfSource } = await fetchMarketData(
-    symbol,
-    barsNeeded,
-    startDate ? new Date(startDate) : undefined,
-  );
-  engine.loadData(symbol, wfData);
+  // Each window needs about 200 trading days, roughly 300 calendar days.
+  const windowsStart = new Date(Date.now() - numWindows * 300 * DAY_MS);
+  const period = readPeriod(startDate ?? windowsStart.toISOString(), endDate);
+  if (!period) {
+    return NextResponse.json(
+      { error: "startDate must be a date before endDate" },
+      { status: 400 },
+    );
+  }
+  const engine = createBacktestEngine({ initialCapital: capital, ...period });
+  engine.loadData(symbol, await fetchPrices(symbol, period.startDate));
 
   const result = await engine.runWalkForward(
     symbol,
@@ -409,15 +424,15 @@ async function handleWalkForward(
   );
 
   // Persist the walk-forward summary as a backtest result
-  await backtestTable().insert({
+  const { error: saveError } = await backtestTable().insert({
     user_id: user.id,
     strategy_name: `${strategyConfig.name} (Walk-Forward)`,
     strategy_config: {
       ...strategyConfig,
       walkForward: { windows: numWindows, inSampleRatio: ratio },
     } as unknown as Record<string, unknown>,
-    start_date: startDate || new Date(Date.now() - 365 * 86400000).toISOString().split("T")[0],
-    end_date: endDate || new Date().toISOString().split("T")[0],
+    start_date: dayOf(period.startDate),
+    end_date: dayOf(period.endDate),
     initial_capital: capital,
     symbols: [symbol],
     total_return: result.outOfSampleResults.length > 0
@@ -442,13 +457,16 @@ async function handleWalkForward(
     ),
   });
 
+  if (saveError) {
+    console.error("[trading/backtest] walk-forward not saved:", saveError);
+  }
+
   // Deduct credits after successful walk-forward
   try {
     await creditService.deductCredits(user.id, wfAction, {
       symbol,
       strategyName: strategyConfig.name,
       windows: numWindows,
-      aiEnhanced: wfAiEnhanced,
     });
   } catch (deductErr) {
     console.error("[Credits] Failed to deduct for walk-forward:", deductErr);
@@ -464,7 +482,8 @@ async function handleWalkForward(
       windows: numWindows,
       inSampleRatio: ratio,
       symbol,
-      dataSource: wfSource,
+      saved: !saveError,
+      dataSource: "live",
     },
   });
 }
@@ -473,24 +492,55 @@ async function handleWalkForward(
 // HELPERS
 // ============================================================================
 
-interface OHLCV {
-  timestamp: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
+const DAY_MS = 86_400_000;
+const MAX_SYMBOLS = 5;
+const SYMBOL = /^[A-Z][A-Z.-]{0,9}$/;
+/** Fewer tested days than this say nothing about a strategy. */
+const MIN_TESTED_DAYS = 20;
+/** Calendar days before the start that cover a 200-day average. */
+const WARM_UP_DAYS = 300;
+
+interface Period {
+  startDate: Date;
+  endDate: Date;
+}
+
+class PricesUnavailableError extends Error {
+  constructor(symbol: string, cause: unknown) {
+    super(`We couldn't get past prices for ${symbol}. You weren't charged. Try again later.`, {
+      cause,
+    });
+    this.name = "PricesUnavailableError";
+  }
+}
+
+const dayOf = (date: Date | string): string => new Date(date).toISOString().slice(0, 10);
+
+/** The dates to test, the last year by default, or null when they make no sense. */
+function readPeriod(start?: string, end?: string): Period | null {
+  const endDate = end ? new Date(end) : new Date();
+  const startDate = start ? new Date(start) : new Date(endDate.getTime() - 365 * DAY_MS);
+  return startDate < endDate ? { startDate, endDate } : null;
+}
+
+function countTestedDays(bars: OHLCV[], { startDate, endDate }: Period): number {
+  return bars.filter(
+    (bar, i) =>
+      i >= MIN_WARM_UP_BARS &&
+      bar.timestamp >= startDate.getTime() &&
+      bar.timestamp <= endDate.getTime(),
+  ).length;
 }
 
 /**
- * Fetch real OHLCV data from market data providers.
- * Falls back to synthetic data (tagged) if all providers fail.
+ * Daily prices from before `startDate` up to today, oldest first.
+ *
+ * There is no made-up stand-in when the providers fail, and no flag to ask for
+ * one. A backtest on invented prices gives a win rate computed from noise, and
+ * someone may put money behind it.
  */
-async function fetchMarketData(
-  symbol: string,
-  days: number,
-  baseDate?: Date,
-): Promise<{ data: OHLCV[]; source: "live" | "synthetic" }> {
+async function fetchPrices(symbol: string, startDate: Date): Promise<OHLCV[]> {
+  const days = Math.ceil((Date.now() - startDate.getTime()) / DAY_MS) + WARM_UP_DAYS;
   try {
     const history = await marketDataService.getHistory(
       symbol,
@@ -498,92 +548,21 @@ async function fetchMarketData(
       TimeInterval.ONE_DAY,
       days,
     );
-
-    // Map from StockHistory (OHLCVData with Date timestamps) to backtest OHLCV
-    const data: OHLCV[] = history.data
-      .map((bar) => ({
-        timestamp: bar.timestamp instanceof Date
-          ? bar.timestamp.getTime()
-          : new Date(bar.timestamp).getTime(),
-        open: bar.open,
-        high: bar.high,
-        low: bar.low,
-        close: bar.close,
-        volume: bar.volume,
+    if (history.data.length === 0) throw new Error("no prices returned");
+    return history.data
+      .map(({ timestamp, open, high, low, close, volume }) => ({
+        timestamp: new Date(timestamp).getTime(),
+        open,
+        high,
+        low,
+        close,
+        volume,
       }))
-      .sort((a, b) => a.timestamp - b.timestamp)
-      .slice(-days);
-
-    if (data.length === 0) {
-      throw new Error("Empty history returned from market data service");
-    }
-
-    return { data, source: "live" };
+      .sort((a, b) => a.timestamp - b.timestamp);
   } catch (err) {
-    // NO SILENT SYNTHETIC FALLBACK.
-    //
-    // This used to answer a market-data outage with generateSyntheticOHLCV() —
-    // a random walk — and run the backtest on it. The caller got a Sharpe
-    // ratio, a win rate and a drawdown computed from noise, labelled only by a
-    // `source: "synthetic"` field several layers up. Someone deciding whether
-    // to deploy a strategy on that number is being actively misled, and a
-    // strategy "backtested" on randomness is the most expensive kind of
-    // fabrication in this codebase.
-    //
-    // There is NO synthetic fallback and no opt-in flag. This comment
-    // previously pointed at an `allowSynthetic` parameter that was never
-    // built — a promise of a gated escape hatch that did not exist, which is
-    // exactly how a future change talks itself into reinstating the fallback
-    // "behind the existing flag". When market data is unavailable the request
-    // fails; that is the whole design.
-    throw new Error(
-      `Market data unavailable for backtest: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    );
+    console.error(`[trading/backtest] no prices for ${symbol}:`, err);
+    throw new PricesUnavailableError(symbol, err);
   }
-}
-
-/**
- * Random-walk OHLCV for demos and tests ONLY.
- *
- * Never reachable from a failed market-data fetch — see the throw above. A
- * backtest run on this produces meaningless statistics, so it must only ever
- * run when the caller explicitly opted in and knows the data is synthetic.
- */
-// mock-audit: not-user-data — explicit opt-in demo/test fixture; never substituted for real market history
-function generateSyntheticOHLCV(
-  days: number,
-  startPrice: number = 100,
-  baseDate?: Date,
-): OHLCV[] {
-  const data: OHLCV[] = [];
-  let price = startPrice;
-  const start = (baseDate || new Date(Date.now() - days * 86400000)).getTime();
-
-  for (let i = 0; i < days; i++) {
-    // mock-audit: not-user-data — opt-in demo fixture, never real market history
-    const change = (Math.random() - 0.48) * 2;
-    price = Math.max(10, price + change);
-    // mock-audit: not-user-data — opt-in demo fixture, never real market history
-    const high = price + Math.random() * 2;
-    // mock-audit: not-user-data — opt-in demo fixture, never real market history
-    const low = price - Math.random() * 2;
-    // mock-audit: not-user-data — opt-in demo fixture, never real market history
-    const open = price + (Math.random() - 0.5);
-
-    data.push({
-      timestamp: start + i * 86400000,
-      open,
-      high,
-      low,
-      close: price,
-      // mock-audit: not-user-data — opt-in demo fixture, never real market history
-      volume: 1000000 + Math.random() * 500000,
-    });
-  }
-
-  return data;
 }
 
 function summarizeResult(r: {

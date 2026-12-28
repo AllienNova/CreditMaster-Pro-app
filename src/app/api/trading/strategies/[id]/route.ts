@@ -10,29 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth/api-guard";
 import type { JWTUser } from "@/lib/auth/jwt-validation";
 import { supabaseAdmin } from "@/lib/supabase/server";
-
-// ============================================================================
-// TYPES
-// ============================================================================
-
-interface StrategyLibraryRow {
-  id: string;
-  user_id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  category: string;
-  config: Record<string, unknown>;
-  risk_params: Record<string, unknown> | null;
-  is_system: boolean;
-  is_public: boolean;
-  is_active: boolean;
-  usage_count?: number;
-  backtest_results?: Record<string, unknown> | null;
-  degradation_factor?: number | null;
-  created_at: string;
-  updated_at: string;
-}
+import { findVisibleStrategy, isBuiltIn } from "@/lib/trading/strategies/strategy-store";
 
 // strategy_library is not in the generated Database types yet.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,29 +32,16 @@ export const GET = withAuth(
         return NextResponse.json({ error: "Strategy ID required" }, { status: 400 });
       }
 
-      const { data, error } = await strategyLib()
-        .select("*")
-        .eq("id", id)
-        .single();
-
-      if (error || !data) {
+      const data = await findVisibleStrategy(id, user.id);
+      if (!data) {
         return NextResponse.json({ error: "Strategy not found" }, { status: 404 });
       }
 
-      // Check visibility: user must own it, or it must be system/public-active
-      const canAccess =
-        data.user_id === user.id ||
-        data.is_system ||
-        (data.is_public && data.is_active);
-
-      if (!canAccess) {
-        return NextResponse.json({ error: "Strategy not found" }, { status: 404 });
+      if (!isBuiltIn(id)) {
+        await strategyLib()
+          .update({ usage_count: (data.usage_count || 0) + 1 })
+          .eq("id", id);
       }
-
-      // Increment usage count
-      await strategyLib()
-        .update({ usage_count: (data.usage_count || 0) + 1 })
-        .eq("id", id);
 
       return NextResponse.json({ success: true, data });
     } catch (err) {

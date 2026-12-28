@@ -2,7 +2,7 @@
  * Volume Spike Strategy
  *
  * Enters when a price bar closes above the 20-SMA with volume exceeding
- * twice the 20-period average volume, indicating institutional buying.
+ * twice the 20-period average volume.
  * Filtered by RSI > 50 to avoid false signals in downtrends.
  */
 
@@ -13,9 +13,14 @@ const volumeSpike: StrategyDefinition = {
   strategy: {
     name: "Volume Spike",
     description:
-      "Detects unusual volume surges paired with bullish price action. Targets institutional-driven moves by requiring 2x average volume on breakout candles.",
+      "Buys when at least twice the usual number of shares change hands on a day the price is above its short-term averages. Sells when it drops below its 10-day average.",
 
     entryRules: [
+      {
+        indicator: "volume_ratio",
+        operator: "gte",
+        value: 2,
+      },
       {
         indicator: "close",
         operator: "gt",
@@ -55,7 +60,7 @@ const volumeSpike: StrategyDefinition = {
   metadata: {
     category: "volume",
     riskLevel: "high",
-    timeframe: "intraday",
+    timeframe: "swing",
     idealConditions: ["volatile", "trending"],
     suggestedSymbols: ["TSLA", "NVDA", "AMD", "MARA", "COIN"],
     indicators: ["SMA(20)", "EMA(10)", "RSI(14)", "Volume"],

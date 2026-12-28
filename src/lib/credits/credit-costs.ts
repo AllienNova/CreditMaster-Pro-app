@@ -42,7 +42,7 @@ export const ADDON_BUNDLES: AddonBundle[] = [
   {
     type: "ai_trading_boost",
     name: "AI Trading Boost",
-    description: "Extra credits for signal analysis and AI backtests",
+    description: "Extra credits for signal analysis and backtests",
     priceUsd: 19.99,
     creditsPerPeriod: 3000,
   },

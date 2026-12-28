@@ -3,23 +3,26 @@
 import React, { useState, useEffect, useCallback } from "react";
 import {
   ArrowLeftIcon as ArrowLeft,
-  ArrowTrendingUpIcon as TrendingUp,
   ChartBarIcon as BarChart,
-  ShieldCheckIcon as Shield,
   BoltIcon as Zap,
-  ClockIcon as Clock,
   BeakerIcon as Beaker,
-  PencilIcon as Pencil,
   TrashIcon as Trash,
   StarIcon as Star,
   ArrowPathIcon as RefreshCw,
   ExclamationTriangleIcon as AlertTriangle,
   InformationCircleIcon as Info,
-  CurrencyDollarIcon as DollarSign,
   TagIcon as Tag,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { RunBacktestForm } from "@/components/trading/strategies/RunBacktestForm";
+import {
+  categoryName,
+  holdingTime,
+  describeDistance,
+  describeRule,
+  describeSizing,
+} from "@/components/trading/strategies/strategyWording";
 
 // ============================================================================
 // TYPES
@@ -38,10 +41,8 @@ interface Strategy {
   is_system: boolean;
   is_public: boolean;
   is_active: boolean;
-  usage_count: number;
   user_id: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
 }
 
 // ============================================================================
@@ -127,7 +128,7 @@ export default function StrategyDetailPage() {
         role="status"
         className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center"
       >
-        <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
+        <RefreshCw className="h-6 w-6 animate-spin text-emerald-600" />
         <span className="ml-2 text-gray-500 dark:text-gray-400">Loading strategy...</span>
       </div>
     );
@@ -164,15 +165,17 @@ export default function StrategyDetailPage() {
   const riskStyle = (riskLevel && RISK_COLORS[riskLevel]) || UNRATED_RISK;
   const isOwned = !strategy.is_system && strategy.user_id;
 
-  const entryRules = (strategy.config?.entryRules as Record<string, unknown>[]) || [];
-  const exitRules = (strategy.config?.exitRules as Record<string, unknown>[]) || [];
+  const suggestedSymbols = (strategy.risk_params?.suggestedSymbols as string[]) || [];
+  const config = strategy.config ?? {};
+  const entryRules = (config.entryRules as unknown[]) || [];
+  const exitRules = (config.exitRules as unknown[]) || [];
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900 p-4 md:p-8">
       <div className="mx-auto max-w-5xl">
         {/* Breadcrumb */}
         <div className="mb-6 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-          <Link href="/trading/strategies" className="hover:text-blue-500 transition-colors">
+          <Link href="/trading/strategies" className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors">
             Strategy Library
           </Link>
           <span>/</span>
@@ -183,7 +186,7 @@ export default function StrategyDetailPage() {
         <div className="mb-6 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
                 <BarChart className="h-6 w-6" />
               </div>
               <div>
@@ -193,12 +196,12 @@ export default function StrategyDetailPage() {
                   </h1>
                   {strategy.is_system && (
                     <span className="flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/30 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                      <Star className="h-3 w-3" /> System
+                      <Star className="h-3 w-3" /> Built in
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400 capitalize">
-                  {strategy.category.replace(/_/g, " ")} Strategy
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  {categoryName(strategy.category)}
                 </p>
                 {strategy.description && (
                   <p className="mt-2 text-gray-600 dark:text-gray-300">{strategy.description}</p>
@@ -208,13 +211,6 @@ export default function StrategyDetailPage() {
 
             {/* Actions */}
             <div className="flex items-center gap-2">
-              <Link
-                href={`/trading/backtest?strategy=${strategy.id}`}
-                className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-              >
-                <Beaker className="h-4 w-4" />
-                Run Backtest
-              </Link>
               {isOwned && (
                 <>
                   <button
@@ -254,57 +250,39 @@ export default function StrategyDetailPage() {
           </div>
         )}
 
+        <RunBacktestForm
+          strategyId={strategy.id}
+          strategyName={strategy.name}
+          suggestedSymbols={suggestedSymbols}
+        />
+
         {/* Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column — Config Details */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Entry Rules */}
             <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
-              <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-                <TrendingUp className="h-5 w-5 text-green-500" />
-                Entry Rules ({entryRules.length})
+              <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
+                Buys when all of these are true
               </h2>
-              {entryRules.length > 0 ? (
-                <div className="space-y-3">
-                  {entryRules.map((rule, i) => (
-                    <RuleCard key={i} rule={rule} index={i} type="entry" />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-500 dark:text-gray-400">No entry rules defined</p>
-              )}
+              <RuleList rules={entryRules} />
             </div>
 
-            {/* Exit Rules */}
             <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
-              <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-                <Shield className="h-5 w-5 text-red-500" />
-                Exit Rules ({exitRules.length})
+              <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
+                Sells when all of these are true
               </h2>
-              {exitRules.length > 0 ? (
-                <div className="space-y-3">
-                  {exitRules.map((rule, i) => (
-                    <RuleCard key={i} rule={rule} index={i} type="exit" />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-500 dark:text-gray-400">No exit rules defined</p>
-              )}
+              <RuleList rules={exitRules} />
             </div>
 
-            {/* Position Sizing & Risk */}
             <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
-              <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-                <DollarSign className="h-5 w-5 text-blue-500" />
-                Position Management
+              <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
+                Size and limits
               </h2>
-              <dl className="grid grid-cols-2 gap-4">
-                <InfoItem label="Position Sizing" value={String(strategy.config?.positionSizing || "N/A")} />
-                <InfoItem label="Position Value" value={strategy.config?.positionValue ? `${strategy.config.positionValue}%` : "N/A"} />
-                <InfoItem label="Stop Loss" value={strategy.config?.stopLoss ? `${strategy.config.stopLoss}%` : "None"} />
-                <InfoItem label="Take Profit" value={strategy.config?.takeProfit ? `${strategy.config.takeProfit}%` : "None"} />
-                <InfoItem label="Trailing Stop" value={strategy.config?.trailingStop ? `${(strategy.config.trailingStop as Record<string, unknown>)?.percent || 0}%` : "None"} />
-                <InfoItem label="Trading Hours" value={strategy.config?.tradingHours ? `${(strategy.config.tradingHours as Record<string, unknown>)?.start}–${(strategy.config.tradingHours as Record<string, unknown>)?.end}` : "All"} />
+              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <InfoItem label="Trade size" value={describeSizing(config)} />
+                <InfoItem label="Stop loss below entry" value={describeDistance(config.stopLoss) ?? "None"} />
+                <InfoItem label="Profit target above entry" value={describeDistance(config.takeProfit) ?? "None"} />
+                <InfoItem label="Trailing stop below the highest price" value={describeDistance(config.trailingStop) ?? "None"} />
               </dl>
             </div>
 
@@ -312,7 +290,7 @@ export default function StrategyDetailPage() {
             {strategy.backtest_results && (
               <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
                 <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-                  <Beaker className="h-5 w-5 text-purple-500" />
+                  <Beaker className="h-5 w-5 text-emerald-600" />
                   Last Backtest Results
                 </h2>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -364,8 +342,8 @@ export default function StrategyDetailPage() {
                   <span className={`font-medium capitalize ${riskStyle.text}`}>{riskLevel ?? "Not set"}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className={riskStyle.text}>Timeframe</span>
-                  <span className={`font-medium capitalize ${riskStyle.text}`}>{timeframe?.replace(/_/g, " ") ?? "Not set"}</span>
+                  <span className={riskStyle.text}>Holding time</span>
+                  <span className={`text-right font-medium ${riskStyle.text}`}>{timeframe ? holdingTime(timeframe).replace("Holds for ", "") : "Not set"}</span>
                 </div>
               </div>
             </div>
@@ -379,7 +357,7 @@ export default function StrategyDetailPage() {
                 </h2>
                 <div className="flex flex-wrap gap-2">
                   {indicators.map((ind) => (
-                    <span key={ind} className="rounded-full bg-blue-50 dark:bg-blue-900/20 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
+                    <span key={ind} className="rounded-full bg-gray-100 dark:bg-slate-700 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:text-gray-200">
                       {ind}
                     </span>
                   ))}
@@ -392,11 +370,11 @@ export default function StrategyDetailPage() {
               <div className="rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5">
                 <h2 className="mb-3 font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                   <Zap className="h-4 w-4" />
-                  Ideal Conditions
+                  Written for
                 </h2>
                 <div className="flex flex-wrap gap-2">
                   {idealConditions.map((cond) => (
-                    <span key={cond} className="rounded-full bg-purple-50 dark:bg-purple-900/20 px-2.5 py-0.5 text-xs font-medium text-purple-700 dark:text-purple-300 capitalize">
+                    <span key={cond} className="rounded-full bg-gray-100 dark:bg-slate-700 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:text-gray-200 capitalize">
                       {cond.replace(/_/g, " ")}
                     </span>
                   ))}
@@ -409,29 +387,23 @@ export default function StrategyDetailPage() {
               <h2 className="mb-3 font-semibold text-gray-900 dark:text-white">Details</h2>
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <dt className="text-gray-500 dark:text-gray-400">Slug</dt>
-                  <dd className="font-mono text-gray-700 dark:text-gray-300">{strategy.slug}</dd>
-                </div>
-                <div className="flex justify-between">
                   <dt className="text-gray-500 dark:text-gray-400">Category</dt>
-                  <dd className="capitalize text-gray-700 dark:text-gray-300">{strategy.category.replace(/_/g, " ")}</dd>
+                  <dd className="text-gray-700 dark:text-gray-300">{categoryName(strategy.category)}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-gray-500 dark:text-gray-400">Visibility</dt>
                   <dd className="text-gray-700 dark:text-gray-300">
-                    {strategy.is_system ? "System" : strategy.is_public ? "Public" : "Private"}
+                    {strategy.is_system ? "Built in" : strategy.is_public ? "Public" : "Private"}
                   </dd>
                 </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500 dark:text-gray-400">Uses</dt>
-                  <dd className="text-gray-700 dark:text-gray-300">{strategy.usage_count ?? 0}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500 dark:text-gray-400">Created</dt>
-                  <dd className="text-gray-700 dark:text-gray-300">
-                    {new Date(strategy.created_at).toLocaleDateString()}
-                  </dd>
-                </div>
+                {strategy.created_at && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500 dark:text-gray-400">Created</dt>
+                    <dd className="text-gray-700 dark:text-gray-300">
+                      {new Date(strategy.created_at).toLocaleDateString()}
+                    </dd>
+                  </div>
+                )}
               </dl>
             </div>
           </div>
@@ -445,43 +417,16 @@ export default function StrategyDetailPage() {
 // SUB-COMPONENTS
 // ============================================================================
 
-function RuleCard({
-  rule,
-  index,
-  type,
-}: {
-  rule: Record<string, unknown>;
-  index: number;
-  type: "entry" | "exit";
-}) {
-  const indicator = (rule.indicator as string) || "unknown";
-  const condition = (rule.condition as string) || "";
-  const value = rule.value;
-  const weight = rule.weight as number | undefined;
-  const color = type === "entry" ? "green" : "red";
-
+function RuleList({ rules }: { rules: unknown[] }) {
+  if (rules.length === 0) {
+    return <p className="text-sm text-gray-600 dark:text-gray-400">No rules were saved.</p>;
+  }
   return (
-    <div className={`rounded-lg border border-${color}-100 dark:border-${color}-900/30 bg-${color}-50/50 dark:bg-${color}-900/10 p-3`}>
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className={`flex h-5 w-5 items-center justify-center rounded text-xs font-bold text-${color}-700 dark:text-${color}-300 bg-${color}-100 dark:bg-${color}-900/30`}>
-            {index + 1}
-          </span>
-          <span className="font-medium text-sm text-gray-900 dark:text-white uppercase">
-            {indicator}
-          </span>
-        </div>
-        {weight != null && (
-          <span className="text-xs text-gray-500 dark:text-gray-400">
-            weight: {weight}
-          </span>
-        )}
-      </div>
-      <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-        {condition} {value != null ? String(value) : ""}
-        {rule.params ? ` (${JSON.stringify(rule.params)})` : ""}
-      </p>
-    </div>
+    <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-700 marker:text-gray-500 dark:text-gray-300">
+      {rules.map((rule, i) => (
+        <li key={i}>{describeRule(rule)}</li>
+      ))}
+    </ol>
   );
 }
 
@@ -489,7 +434,7 @@ function InfoItem({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium text-gray-900 dark:text-white capitalize">
+      <dd className="mt-0.5 text-sm font-medium text-gray-900 dark:text-white">
         {value}
       </dd>
     </div>

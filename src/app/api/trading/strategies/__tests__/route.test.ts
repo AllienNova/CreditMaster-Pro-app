@@ -36,7 +36,10 @@ jest.mock("@/lib/trading/strategies/strategy-validator", () => ({
 }));
 
 import { validateStrategyDefinition } from "@/lib/trading/strategies/strategy-validator";
+import { BUILT_IN_STRATEGIES } from "@/lib/trading/strategies/strategy-store";
 import { GET, POST } from "../route";
+
+const BUILT_IN = BUILT_IN_STRATEGIES.length;
 
 // ============================================================================
 // TEST DATA
@@ -170,8 +173,11 @@ describe("GET /api/trading/strategies", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.data).toHaveLength(2);
-    expect(body.count).toBe(2);
+    // The built-in ones first, then what is saved.
+    expect(body.data).toHaveLength(BUILT_IN + 2);
+    expect(body.data[0].id).toBe(BUILT_IN_STRATEGIES[0].id);
+    expect(body.data.at(-1).id).toBe("strat-sys-001");
+    expect(body.count).toBe(BUILT_IN + 2);
     expect(body.limit).toBe(50);
     expect(body.offset).toBe(0);
   });
@@ -215,7 +221,7 @@ describe("GET /api/trading/strategies", () => {
     const req = createMockRequest("http://localhost/api/trading/strategies?limit=10&offset=20");
     await GET(req);
 
-    expect(chain.range).toHaveBeenCalledWith(20, 29);
+    expect(chain.range).toHaveBeenCalledWith(20 - BUILT_IN, 29 - BUILT_IN);
   });
 
   it("caps limit at 100", async () => {
@@ -225,8 +231,45 @@ describe("GET /api/trading/strategies", () => {
     const req = createMockRequest("http://localhost/api/trading/strategies?limit=500");
     await GET(req);
 
-    // limit = Math.min(500, 100) = 100, offset defaults to 0
-    expect(chain.range).toHaveBeenCalledWith(0, 99);
+    // 100 at most, and the built-in ones take their share of it.
+    expect(chain.range).toHaveBeenCalledWith(0, 99 - BUILT_IN);
+  });
+
+  it("fills a small page with built-in strategies and still counts the rest", async () => {
+    setupAuth(true);
+    setupSupabaseChain({ count: 4 });
+    const res = await GET(createMockRequest("http://localhost/api/trading/strategies?limit=3"));
+    const body = await res.json();
+    expect(body.data.map((row: { id: string }) => row.id)).toEqual(
+      BUILT_IN_STRATEGIES.slice(0, 3).map(({ id }) => id),
+    );
+    expect(body.count).toBe(BUILT_IN + 4);
+  });
+
+  it("still lists the built-in strategies when nothing is saved", async () => {
+    setupAuth(true);
+    const { chain } = setupSupabaseChain();
+    chain.range.mockResolvedValue({ data: null, count: null, error: null });
+    const res = await GET(createMockRequest("http://localhost/api/trading/strategies"));
+    const body = await res.json();
+    expect([body.data.length, body.count]).toEqual([BUILT_IN, BUILT_IN]);
+  });
+
+  it("applies the search and category to the built-in ones too", async () => {
+    setupAuth(true);
+    setupSupabaseChain({ data: [], count: 0 });
+    const ids = async (query: string) => {
+      const res = await GET(createMockRequest(`http://localhost/api/trading/strategies?${query}`));
+      return (await res.json()).data.map((row: { id: string }) => row.id);
+    };
+    expect(await ids("category=gap")).toEqual(["gap-fill"]);
+    expect(await ids("search=OVERSOLD")).toEqual(["mean-reversion", "gap-fill"]);
+    expect(await ids("search=nothing-like-this")).toEqual([]);
+  });
+
+  it("offers no return ranges, and nothing that needs prices from inside the day", () => {
+    expect(JSON.stringify(BUILT_IN_STRATEGIES)).not.toMatch(/expectedReturn|expectedDrawdown/);
+    expect(BUILT_IN_STRATEGIES.map(({ id }) => id)).not.toContain("opening-range-breakout");
   });
 
   it("returns 500 on Supabase error", async () => {

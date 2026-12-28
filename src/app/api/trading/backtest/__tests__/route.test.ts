@@ -36,6 +36,7 @@ const mockRunBacktest = jest.fn();
 const mockRunWalkForward = jest.fn();
 
 jest.mock("@/lib/trading/backtesting/backtest-engine", () => ({
+  MIN_WARM_UP_BARS: 50,
   createBacktestEngine: jest.fn(() => ({
     loadData: mockLoadData,
     runBacktest: mockRunBacktest,
@@ -108,10 +109,11 @@ import { GET, POST } from "../route";
  * be re-applied here, not just declared above. Without this getHistory() returns
  * undefined and the route reports "Market data unavailable".
  */
-function applyMarketDataFixture(days = 30) {
+function applyMarketDataFixture(days = 700) {
+  const first = Date.now() - days * 86400000;
   (_mds.getHistory as jest.Mock).mockImplementation(async () => ({
     data: Array.from({ length: days }, (_, i) => ({
-      timestamp: new Date(Date.UTC(2026, 0, 1) + i * 86400000),
+      timestamp: new Date(first + i * 86400000),
       open: 100 + i,
       high: 101 + i,
       low: 99 + i,
@@ -284,6 +286,18 @@ describe("GET /api/trading/backtest", () => {
 
     // Verifies the route processes the strategy param
     expect(selectMock).toHaveBeenCalledWith("*", { count: "exact" });
+  });
+
+  it("finds a strategy by part of its name, taking % literally", async () => {
+    setupAuth(true);
+    const query: Record<string, jest.Mock> = {};
+    for (const step of ["select", "eq", "order", "range"]) {
+      query[step] = jest.fn(() => query);
+    }
+    query.ilike = jest.fn().mockResolvedValue({ data: [], count: 0, error: null });
+    mockFrom.mockReturnValue(query);
+    await GET(createMockRequest("http://localhost/api/trading/backtest?strategy=mean%25"));
+    expect(query.ilike).toHaveBeenCalledWith("strategy_name", "%mean\\%%");
   });
 
   it("applies pagination with limit and offset", async () => {
@@ -467,6 +481,7 @@ describe("POST /api/trading/backtest action=run", () => {
     const dbStrategy = {
       config: validStrategy,
       name: "DB Strategy",
+      user_id: "user-123",
     };
 
     // First call: load strategy from DB
@@ -490,7 +505,8 @@ describe("POST /api/trading/backtest action=run", () => {
     });
     const res = await POST(req);
     expect(res.status).toBe(200);
-    expect(selectMock).toHaveBeenCalledWith("config, name");
+    expect(eqMock).toHaveBeenCalledWith("id", "strat-db-001");
+    expect(mockRunBacktest).toHaveBeenCalledWith("AAPL", validStrategy);
   });
 
   it("returns 404 when strategyId is not found", async () => {
@@ -528,15 +544,133 @@ describe("POST /api/trading/backtest action=run", () => {
     await POST(req);
 
     expect(mockFrom).toHaveBeenCalledWith("backtest_results");
-    expect(insertMock).toHaveBeenCalledWith(
+    expect(insertMock).toHaveBeenCalledWith([
       expect.objectContaining({
         user_id: "user-123",
         strategy_name: "Momentum Breakout",
         initial_capital: 100000,
+        symbols: ["AAPL"],
         total_return: 0.15,
         sharpe_ratio: 1.5,
       }),
+    ]);
+  });
+
+  const run = (body: Record<string, unknown>) =>
+    POST(
+      createMockRequest("http://localhost/api/trading/backtest", {
+        method: "POST",
+        body: { action: "run", strategy: validStrategy, symbols: ["AAPL"], ...body },
+      }),
     );
+  const acceptInserts = (error: unknown = null) => {
+    const insert = jest.fn().mockResolvedValue({ error });
+    mockFrom.mockReturnValue({ insert });
+    return insert;
+  };
+
+  it.each([
+    ["private", { is_public: false, is_active: true }],
+    ["shared but switched off", { is_public: true, is_active: false }],
+  ])("won't run another person's %s strategy", async (_label, visibility) => {
+    setupAuth(true);
+    const row = { config: validStrategy, name: "Theirs", user_id: "someone-else", ...visibility };
+    const single = jest.fn().mockResolvedValue({ data: row, error: null });
+    mockFrom.mockReturnValue({ select: () => ({ eq: () => ({ single }) }) });
+
+    const standard = await run({ strategy: undefined, strategyId: "theirs" });
+    const walkForward = await run({
+      action: "walk-forward",
+      strategy: undefined,
+      strategyId: "theirs",
+      symbol: "AAPL",
+    });
+    expect([standard.status, walkForward.status]).toEqual([404, 404]);
+    expect(mockRunBacktest).not.toHaveBeenCalled();
+    expect(mockRunWalkForward).not.toHaveBeenCalled();
+  });
+
+  it("runs a built-in strategy without asking the database for it", async () => {
+    setupAuth(true);
+    acceptInserts();
+    const res = await run({ strategy: undefined, strategyId: "mean-reversion" });
+    expect(res.status).toBe(200);
+    expect(mockRunBacktest).toHaveBeenCalledWith(
+      "AAPL",
+      expect.objectContaining({ name: "Mean Reversion" }),
+    );
+  });
+
+  it("says so when the results could not be saved", async () => {
+    setupAuth(true);
+    acceptInserts({ message: "disk full" });
+    const res = await run({});
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.saved).toBe(false);
+  });
+
+  it("stores no profit factor when nothing lost money", async () => {
+    setupAuth(true);
+    const insert = acceptInserts();
+    mockRunBacktest.mockReturnValue({ ...mockBacktestResult, profitFactor: Infinity });
+    await run({});
+    expect(insert.mock.calls[0][0][0].profit_factor).toBeNull();
+  });
+
+  it("charges nothing when there are too few prices", async () => {
+    setupAuth(true);
+    applyMarketDataFixture(60);
+    const res = await run({});
+    expect(res.status).toBe(422);
+    expect((await res.json()).code).toBe("NOT_ENOUGH_PRICES");
+    expect(mockDeductCredits).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["fail", () => Promise.reject(new Error("Polygon key missing"))],
+    ["send nothing", () => Promise.resolve({ data: [] })],
+  ])("charges nothing and names no supplier when prices %s", async (_label, answer) => {
+    setupAuth(true);
+    (_mds.getHistory as jest.Mock).mockImplementation(answer);
+    const res = await run({});
+    const body = await res.json();
+    expect(res.status).toBe(503);
+    expect(body.error).toMatch(/couldn't get past prices for AAPL/);
+    expect(JSON.stringify(body)).not.toContain("Polygon");
+    expect(mockDeductCredits).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["six symbols", { symbols: ["A", "B", "C", "D", "E", "F"] }],
+    ["something that is no symbol", { symbols: ["AAPL?x=1"] }],
+    ["a date that is no date", { startDate: "soon" }],
+    ["a start after the end", { startDate: "2026-05-01", endDate: "2026-04-01" }],
+    ["no money", { initialCapital: 0 }],
+  ])("refuses %s", async (_label, body) => {
+    setupAuth(true);
+    expect((await run(body)).status).toBe(400);
+  });
+
+  it("asks for prices from before the period, for the averages", async () => {
+    setupAuth(true);
+    acceptInserts();
+    await run({ startDate: new Date(Date.now() - 100 * 86400000).toISOString() });
+    const [, , , days] = (_mds.getHistory as jest.Mock).mock.calls[0];
+    expect(days).toBeGreaterThanOrEqual(400);
+  });
+
+  it("asks for credits before running", async () => {
+    setupAuth(true);
+    mockCheckSufficientCredits.mockResolvedValue(false);
+    const res = await run({});
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({ code: "INSUFFICIENT_CREDITS", required: 60 });
+  });
+
+  it("answers 500 when the engine breaks", async () => {
+    setupAuth(true);
+    mockRunBacktest.mockRejectedValue(new Error("boom"));
+    expect((await run({})).status).toBe(500);
   });
 
   it("defaults initialCapital to 100000", async () => {
@@ -715,6 +849,33 @@ describe("POST /api/trading/backtest action=walk-forward", () => {
     );
   });
 
+  it.each([
+    ["a bad symbol", { symbol: "not one" }],
+    ["a start after the end", { startDate: "2026-05-01", endDate: "2026-04-01" }],
+  ])("refuses %s", async (_label, body) => {
+    setupAuth(true);
+    const res = await POST(
+      createMockRequest("http://localhost/api/trading/backtest", {
+        method: "POST",
+        body: { action: "walk-forward", strategy: validStrategy, symbol: "AAPL", ...body },
+      }),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("says so when the walk-forward could not be saved, or paid for", async () => {
+    setupAuth(true);
+    mockFrom.mockReturnValue({ insert: jest.fn().mockResolvedValue({ error: { message: "x" } }) });
+    mockDeductCredits.mockRejectedValue(new Error("ledger down"));
+    const res = await POST(
+      createMockRequest("http://localhost/api/trading/backtest", {
+        method: "POST",
+        body: { action: "walk-forward", strategy: validStrategy, symbol: "AAPL" },
+      }),
+    );
+    expect((await res.json()).data.saved).toBe(false);
+  });
+
   it("defaults windows to 5 and inSampleRatio to 0.7", async () => {
     setupAuth(true);
 
@@ -733,7 +894,7 @@ describe("POST /api/trading/backtest action=walk-forward", () => {
   it("loads strategy from DB for walk-forward", async () => {
     setupAuth(true);
 
-    const dbStrategy = { config: validStrategy, name: "DB Strategy" };
+    const dbStrategy = { config: validStrategy, name: "DB Strategy", user_id: "user-123" };
     const singleMock = jest.fn().mockResolvedValue({ data: dbStrategy, error: null });
     const eqMock = jest.fn().mockReturnValue({ single: singleMock });
     const selectMock = jest.fn().mockReturnValue({ eq: eqMock });

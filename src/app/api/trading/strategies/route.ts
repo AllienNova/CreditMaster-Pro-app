@@ -10,29 +10,14 @@ import { withAuth } from "@/lib/auth/api-guard";
 import type { JWTUser } from "@/lib/auth/jwt-validation";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { validateStrategyDefinition } from "@/lib/trading/strategies/strategy-validator";
+import {
+  searchBuiltIn,
+  type StrategyLibraryRow,
+} from "@/lib/trading/strategies/strategy-store";
 
 // ============================================================================
 // TYPES
 // ============================================================================
-
-export interface StrategyLibraryRow {
-  id: string;
-  user_id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  category: string;
-  config: Record<string, unknown>;
-  risk_params: Record<string, unknown> | null;
-  is_system: boolean;
-  is_public: boolean;
-  is_active: boolean;
-  usage_count?: number;
-  backtest_results?: Record<string, unknown> | null;
-  degradation_factor?: number | null;
-  created_at: string;
-  updated_at: string;
-}
 
 type StrategyInsert = Omit<
   StrategyLibraryRow,
@@ -55,6 +40,12 @@ export const GET = withAuth(async (request: NextRequest, user: JWTUser) => {
     const systemOnly = params.get("system") === "true";
     const limit = Math.min(parseInt(params.get("limit") || "50", 10), 100);
     const offset = parseInt(params.get("offset") || "0", 10);
+
+    // The built-in strategies come first, then the saved ones carry on.
+    const builtIn = searchBuiltIn({ category, search });
+    const builtInPage = builtIn.slice(offset, offset + limit);
+    const savedLimit = limit - builtInPage.length;
+    const savedOffset = Math.max(0, offset - builtIn.length);
 
     let query = strategyLib().select("*", { count: "exact" });
 
@@ -79,7 +70,8 @@ export const GET = withAuth(async (request: NextRequest, user: JWTUser) => {
       .eq("is_active", true)
       .order("is_system", { ascending: false })
       .order("usage_count", { ascending: false })
-      .range(offset, offset + limit - 1);
+      // One row at least: the count comes with it.
+      .range(savedOffset, savedOffset + Math.max(savedLimit, 1) - 1);
 
     const {
       data,
@@ -101,8 +93,8 @@ export const GET = withAuth(async (request: NextRequest, user: JWTUser) => {
 
     return NextResponse.json({
       success: true,
-      data: data ?? [],
-      count: count ?? 0,
+      data: [...builtInPage, ...(data ?? []).slice(0, savedLimit)],
+      count: builtIn.length + (count ?? 0),
       limit,
       offset,
     });

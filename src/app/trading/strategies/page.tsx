@@ -16,6 +16,7 @@ import {
   StarIcon as Star,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
+import { categoryName, holdingTime } from "@/components/trading/strategies/strategyWording";
 
 // ============================================================================
 // TYPES
@@ -32,7 +33,7 @@ interface Strategy {
   is_system: boolean;
   is_public: boolean;
   is_active: boolean;
-  usage_count: number;
+  usage_count?: number;
   created_at: string;
   user_id: string | null;
 }
@@ -45,15 +46,15 @@ type RiskFilter = "all" | "low" | "medium" | "high";
 // ============================================================================
 
 const CATEGORIES: { value: CategoryFilter; label: string }[] = [
-  { value: "all", label: "All" },
+  { value: "all", label: "All categories" },
   { value: "momentum", label: "Momentum" },
-  { value: "mean_reversion", label: "Mean Reversion" },
-  { value: "trend_following", label: "Trend Following" },
+  { value: "mean_reversion", label: "Mean reversion" },
+  { value: "trend_following", label: "Trend following" },
   { value: "volatility", label: "Volatility" },
   { value: "volume", label: "Volume" },
   { value: "gap", label: "Gap" },
   { value: "breakout", label: "Breakout" },
-  { value: "pctt", label: "PCTT" },
+  { value: "pctt", label: "Trend pullback" },
 ];
 
 const RISK_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
@@ -182,7 +183,7 @@ export default function StrategyLibraryPage() {
               aria-label="Search strategies"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
@@ -193,7 +194,7 @@ export default function StrategyLibraryPage() {
               aria-label="Category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
-              className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
               {CATEGORIES.map((c) => (
                 <option key={c.value} value={c.value}>{c.label}</option>
@@ -206,9 +207,9 @@ export default function StrategyLibraryPage() {
             aria-label="Risk level"
             value={riskFilter}
             onChange={(e) => setRiskFilter(e.target.value as RiskFilter)}
-            className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
           >
-            <option value="all">All Risk</option>
+            <option value="all">Any risk</option>
             <option value="low">Low Risk</option>
             <option value="medium">Medium Risk</option>
             <option value="high">High Risk</option>
@@ -220,20 +221,20 @@ export default function StrategyLibraryPage() {
               type="checkbox"
               checked={systemOnly}
               onChange={(e) => setSystemOnly(e.target.checked)}
-              className="rounded border-gray-300 dark:border-slate-600 text-blue-500 focus:ring-blue-500"
+              className="rounded border-gray-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-600"
             />
-            System Only
+            Built in only
           </label>
         </div>
       </div>
 
       {/* Stats Bar */}
       <div className="mb-6 flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
-        {!loading && !error && <span>{totalCount} strategies found</span>}
+        {!loading && !error && <span>{totalCount} {totalCount === 1 ? "strategy" : "strategies"} found</span>}
         {strategies.filter((s) => s.is_system).length > 0 && (
           <span className="flex items-center gap-1">
             <Star className="h-3 w-3 text-amber-500" />
-            {strategies.filter((s) => s.is_system).length} system
+            {strategies.filter((s) => s.is_system).length} built in
           </span>
         )}
       </div>
@@ -241,7 +242,7 @@ export default function StrategyLibraryPage() {
       {/* Loading */}
       {loading && (
         <div role="status" className="flex items-center justify-center py-16">
-          <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
+          <RefreshCw className="h-6 w-6 animate-spin text-emerald-600" />
           <span className="ml-2 text-gray-500 dark:text-gray-400">Loading strategies...</span>
         </div>
       )}
@@ -288,6 +289,12 @@ export default function StrategyLibraryPage() {
 // STRATEGY CARD
 // ============================================================================
 
+/** Nobody counts the built-in ones, and "0 uses" would read as a verdict. */
+function usesLabel(count: number | undefined): string {
+  if (!count) return "";
+  return count === 1 ? "Opened once" : `Opened ${count} times`;
+}
+
 function StrategyCard({ strategy }: { strategy: Strategy }) {
   const riskLevel = ((strategy.risk_params as Record<string, unknown>)?.riskLevel as string) || null;
   const timeframe = ((strategy.risk_params as Record<string, unknown>)?.timeframe as string) || null;
@@ -297,27 +304,27 @@ function StrategyCard({ strategy }: { strategy: Strategy }) {
   return (
     <Link
       href={`/trading/strategies/${strategy.id}`}
-      className="group block rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-md transition-all"
+      className="group block rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-5 hover:border-emerald-400 dark:hover:border-emerald-600 hover:shadow-md transition-all"
     >
       {/* Header */}
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
             {categoryIcon}
           </div>
           <div>
-            <h2 className="font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+            <h2 className="font-semibold text-gray-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
               {strategy.name}
             </h2>
-            <span className="text-xs text-gray-500 dark:text-gray-400 capitalize">
-              {strategy.category.replace(/_/g, " ")}
+            <span className="text-xs text-gray-500 dark:text-gray-400">
+              {categoryName(strategy.category)}
             </span>
           </div>
         </div>
         {strategy.is_system && (
           <span className="flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
             <Star className="h-3 w-3" />
-            System
+            Built in
           </span>
         )}
       </div>
@@ -333,21 +340,21 @@ function StrategyCard({ strategy }: { strategy: Strategy }) {
       <div className="flex flex-wrap gap-2 mb-3">
         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${riskStyle.bg} ${riskStyle.text}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${riskStyle.dot}`} />
-          {riskLevel ? `${riskLevel} risk` : "Risk not rated"}
+          {riskLevel ? `${riskLevel.charAt(0).toUpperCase()}${riskLevel.slice(1)} risk` : "Risk not rated"}
         </span>
         {timeframe && (
           <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
             <Clock className="h-3 w-3" />
-            {timeframe.replace(/_/g, " ")}
+            {holdingTime(timeframe)}
           </span>
         )}
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between text-xs text-gray-400 dark:text-gray-500 pt-3 border-t border-gray-100 dark:border-slate-700">
-        <span>{strategy.usage_count ?? 0} uses</span>
-        <span className="flex items-center gap-1 text-blue-500 dark:text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity">
-          View Details <ChevronRight className="h-3 w-3" />
+      <div className="flex items-center justify-between text-xs text-gray-600 dark:text-gray-400 pt-3 border-t border-gray-100 dark:border-slate-700">
+        <span>{usesLabel(strategy.usage_count)}</span>
+        <span className="flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+          View and test <ChevronRight className="h-3 w-3" aria-hidden="true" />
         </span>
       </div>
     </Link>

@@ -6,6 +6,7 @@ jest.mock("next/navigation", () => {
   return { useParams: () => ({ id: "s1" }), useRouter: () => router };
 });
 
+import { BUILT_IN_STRATEGIES } from "@/lib/trading/strategies/strategy-store";
 import StrategyDetailPage from "../page";
 
 const mockFetch = jest.fn();
@@ -47,7 +48,7 @@ describe("Strategy detail", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Alpha" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Not set")).toHaveLength(2);
+    expect(screen.getAllByText("Not set")).toHaveLength(3);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete strategy" }));
     expect(screen.getByText(/cannot be undone/)).toBeInTheDocument();
@@ -68,7 +69,7 @@ describe("Strategy detail", () => {
     expect(await screen.findByText("12.5%")).toBeInTheDocument();
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
     expect(screen.getByText("high")).toBeInTheDocument();
-    expect(screen.getByText("intra day")).toBeInTheDocument();
+    expect(screen.getByText("Intra day")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "Indicators" }),
     ).toBeInTheDocument();
@@ -88,6 +89,17 @@ describe("Strategy detail", () => {
     expect(await screen.findByText("-20.0%")).toBeInTheDocument();
     expect(screen.getByText("30.0%")).toBeInTheDocument();
     expect(screen.getByText("60%")).toBeInTheDocument();
+  });
+
+  it("writes the rules and limits of a built-in strategy as sentences", async () => {
+    serve(BUILT_IN_STRATEGIES.find(({ id }) => id === "momentum-breakout"));
+    render(<StrategyDetailPage />);
+    expect(await screen.findByText("14-day RSI is above 60")).toBeInTheDocument();
+    expect(screen.getAllByText(/times the average daily range/)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Run test" })).toBeInTheDocument();
+    expect(screen.queryByText(/\[object|undefined|Invalid Date|NaN/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Created")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete strategy" })).not.toBeInTheDocument();
   });
 
   it("announces a strategy that cannot be loaded under a page heading", async () => {

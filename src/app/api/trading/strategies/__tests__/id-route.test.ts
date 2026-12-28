@@ -164,6 +164,14 @@ describe("GET /api/trading/strategies/[id]", () => {
     expect(body.success).toBe(true);
   });
 
+  it("returns a built-in strategy without touching the database", async () => {
+    setupAuth(true);
+    mockFrom.mockReset();
+    const res = await GET(createMockRequest("http://localhost/api/trading/strategies/gap-fill"));
+    expect((await res.json()).data).toMatchObject({ id: "gap-fill", is_system: true });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
   it("returns 404 for non-owned private strategy", async () => {
     setupAuth(true);
 

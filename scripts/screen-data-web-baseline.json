@@ -422,6 +422,11 @@
       "offline": false,
       "why": "Configuration or product content by role — navigation items, tab/filter/timeframe options, published bands, or written copy. Not a claim about the caller."
     },
+    "src/components/trading/strategies/RunBacktestForm.tsx: PERIODS": {
+      "classification": "catalogue",
+      "offline": false,
+      "why": "The periods offered in the backtest form. No user data."
+    },
     "src/components/ui/BottomNav.tsx: navItems": {
       "classification": "catalogue",
       "offline": false,

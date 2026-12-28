@@ -13,7 +13,7 @@ const momentumBreakout: StrategyDefinition = {
   strategy: {
     name: "Momentum Breakout",
     description:
-      "Captures momentum expansions when price breaks above the 20-SMA with RSI confirmation. Best in trending markets with clear directional moves.",
+      "Buys when the price climbs back above its 20-day average with strong momentum, while also above its 50-day average. Sells into very strong momentum, or at a stop that follows the price up.",
 
     entryRules: [
       {

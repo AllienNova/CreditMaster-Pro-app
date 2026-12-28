@@ -13,7 +13,7 @@ const bollingerSqueeze: StrategyDefinition = {
   strategy: {
     name: "Bollinger Squeeze",
     description:
-      "Identifies volatility compression via narrowing Bollinger Bands, then enters the breakout when price closes above the upper band with momentum confirmation.",
+      "Buys when the price breaks out above its recent range with rising momentum. Sells when it falls back below its 20-day average.",
 
     entryRules: [
       {

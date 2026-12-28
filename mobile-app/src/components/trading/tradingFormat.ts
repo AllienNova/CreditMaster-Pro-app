@@ -66,12 +66,17 @@ function parseDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** "2026-03-01" is that day everywhere; read as an instant it is Feb 28 in the US. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 export function day(value: unknown): string {
+  const timeZone = typeof value === "string" && DATE_ONLY.test(value) ? "UTC" : undefined;
   return (
     parseDate(value)?.toLocaleDateString("en-US", {
       year: "numeric",
       month: "short",
       day: "numeric",
+      timeZone,
     }) ?? NOT_AVAILABLE
   );
 }

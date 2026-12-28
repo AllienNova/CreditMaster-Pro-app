@@ -38,7 +38,7 @@ import {
 interface BacktestRow {
   id: string;
   strategy_name?: string | null;
-  /** Every symbol in the request. A request for several saves one row each. */
+  /** The symbol tested. Rows saved before 2026-12-28 list every one in the request. */
   symbols?: string[] | null;
   start_date?: string | null;
   end_date?: string | null;

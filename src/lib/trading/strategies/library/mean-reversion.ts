@@ -13,7 +13,7 @@ const meanReversion: StrategyDefinition = {
   strategy: {
     name: "Mean Reversion",
     description:
-      "Captures bounces from oversold conditions using Bollinger Bands and RSI. Enters when price dips below the lower band with RSI confirmation, exits at the middle band.",
+      "Buys when the price has fallen unusually far below its recent range and looks oversold. Sells when it returns to its 20-day average.",
 
     entryRules: [
       {

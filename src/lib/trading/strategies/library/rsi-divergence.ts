@@ -1,9 +1,10 @@
 /**
- * RSI Divergence Strategy
+ * RSI Recovery Strategy
  *
- * Enters when price makes a lower low but RSI makes a higher low (bullish
- * divergence), signaling weakening selling pressure. Uses RSI crossing
- * back above 40 as confirmation. Exits on overbought RSI or trend break.
+ * Enters when RSI crosses back above 40 while price is under its 20-SMA and
+ * above the lower Bollinger Band. Exits on overbought RSI. It does not compare
+ * price lows with RSI lows, so it is not a divergence test; the id is older
+ * than that finding and saved links use it.
  */
 
 import type { StrategyDefinition } from "../strategy-types";
@@ -11,9 +12,9 @@ import type { StrategyDefinition } from "../strategy-types";
 const rsiDivergence: StrategyDefinition = {
   id: "rsi-divergence",
   strategy: {
-    name: "RSI Divergence",
+    name: "RSI Recovery",
     description:
-      "Detects bullish RSI divergence patterns. Enters when RSI recovers from oversold while price is still near support, targeting a swing back to the mean.",
+      "Buys when momentum recovers from a weak spell while the price is still below its 20-day average. Sells when momentum becomes stretched.",
 
     entryRules: [
       {

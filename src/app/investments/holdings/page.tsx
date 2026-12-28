@@ -39,7 +39,7 @@ export default function HoldingsPage() {
         <nav className="mb-4 flex items-center text-sm text-gray-500 dark:text-slate-400">
           <Link
             href="/investments"
-            className="hover:text-blue-600 dark:hover:text-blue-400"
+            className="hover:text-emerald-700 dark:hover:text-emerald-400"
           >
             Portfolio
           </Link>

@@ -155,7 +155,7 @@ describe("One strategy", () => {
     expect(await screen.findByRole("header", { name: "Band squeeze" })).toBeTruthy();
     expect(client.get).toHaveBeenCalledWith("/trading/strategies/s1");
     expect(screen.getByText("1. RSI (period 14) is below 30")).toBeTruthy();
-    expect(screen.getByText("2. price crosses above sma_20")).toBeTruthy();
+    expect(screen.getByText("2. price crosses above 20-day average price")).toBeTruthy();
     expect(screen.getByText("3. A rule this app can't read")).toBeTruthy();
     expect(screen.getByText("No rules were saved.")).toBeTruthy();
     expect(screen.getByLabelText("Indicators: RSI")).toBeTruthy();
@@ -164,6 +164,27 @@ describe("One strategy", () => {
     expect(screen.getByLabelText("Take profit: 3 times the stop loss distance")).toBeTruthy();
     expect(screen.getByLabelText("Trailing stop: None set")).toBeTruthy();
     expect(screen.queryByText(/expected return|win rate|24|91|88/i)).toBeNull();
+  });
+
+  it("names the indicators the built-in strategies use", async () => {
+    client.get.mockResolvedValue(
+      ok({
+        ...BARE,
+        config: {
+          entryRules: [
+            { indicator: "close", operator: "lt", value: "bb_lower" },
+            { indicator: "rsi_14", operator: "lt", value: 30 },
+            { indicator: "rsi_7", operator: "lt", value: 35, params: { period: 7 } },
+          ],
+        },
+      }),
+    );
+    render(<StrategyDetailScreen />);
+    expect(
+      await screen.findByText("1. Closing price is below lower Bollinger band"),
+    ).toBeTruthy();
+    expect(screen.getByText("2. 14-day RSI is below 30")).toBeTruthy();
+    expect(screen.getByText("3. 7-day RSI is below 35")).toBeTruthy();
   });
 
   it("offers paper trading only, and claims no session was started", async () => {

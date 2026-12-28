@@ -158,6 +158,28 @@ export interface MonteCarloResult {
   worstCaseDrawdown: number;
 }
 
+/** Bars that only feed the averages; the first trade can come after them. */
+export const MIN_WARM_UP_BARS = 50;
+
+/** Stop distance when a strategy names no stop of its own. */
+const DEFAULT_STOP_PERCENT = 2;
+
+/** The price levels a trade leaves at, fixed when it opens. */
+interface ExitLevels {
+  stop: number | null;
+  target: number | null;
+  /** Where the trailing stop sits under a given high. */
+  trail: ((high: number) => number) | null;
+  /** The high that switches the trailing stop on. */
+  trailFrom: number;
+}
+
+function definedOnly<T extends object>(values: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
 // ============================================================================
 // BACKTEST ENGINE
 // ============================================================================
@@ -179,7 +201,9 @@ export class BacktestEngine {
       maxPositionSize: 10,
       maxOpenPositions: 10,
       riskPerTrade: 1,
-      ...config,
+      // A caller passing `startDate: undefined` means "the default", and must
+      // not blank it: every bar fails a comparison with undefined.
+      ...definedOnly(config),
     };
   }
 
@@ -188,15 +212,18 @@ export class BacktestEngine {
   // ============================================================================
 
   loadData(symbol: string, data: OHLCV[]): void {
-    // Filter data by date range
-    const filtered = data.filter((d) => {
-      const date = new Date(d.timestamp);
-      return date >= this.config.startDate && date <= this.config.endDate;
-    });
+    // Bars before the start stay: a 200-day average needs them to exist on day
+    // one. No trade is opened on them.
+    const usable = data.filter(
+      (d) => d.timestamp <= this.config.endDate.getTime(),
+    );
 
-    this.data.set(symbol, filtered);
-    this.precomputeIndicators(symbol, filtered);
+    this.data.set(symbol, usable);
+    this.precomputeIndicators(symbol, usable);
   }
+
+  private isInWindow = (bar: OHLCV): boolean =>
+    bar.timestamp >= this.config.startDate.getTime();
 
   private precomputeIndicators(symbol: string, data: OHLCV[]): void {
     const indicators = new Map<string, number[]>();
@@ -281,6 +308,24 @@ export class BacktestEngine {
       indicators.set("bb_lower", [...nanArr]);
     }
 
+    // Volume against the average of the 20 bars before it, and how far the bar
+    // opened from the last close, in percent.
+    indicators.set(
+      "volume_ratio",
+      data.map((bar, i) => {
+        if (i < 20) return NaN;
+        const before = data.slice(i - 20, i);
+        const average = before.reduce((sum, b) => sum + b.volume, 0) / 20;
+        return average > 0 ? bar.volume / average : NaN;
+      }),
+    );
+    indicators.set(
+      "gap_percent",
+      data.map((bar, i) =>
+        i > 0 ? (bar.open / data[i - 1].close - 1) * 100 : NaN,
+      ),
+    );
+
     this.indicators.set(symbol, indicators);
   }
 
@@ -325,7 +370,8 @@ export class BacktestEngine {
     const startTime = Date.now();
 
     const data = this.data.get(symbol);
-    if (!data || data.length === 0) {
+    const firstBar = data?.findIndex(this.isInWindow) ?? -1;
+    if (!data || firstBar === -1) {
       throw new Error(`No data loaded for ${symbol}`);
     }
 
@@ -335,68 +381,32 @@ export class BacktestEngine {
     }
 
     // Initialize state
-    let capital = this.config.initialCapital;
+    let realized = this.config.initialCapital;
+    let exits: ExitLevels | null = null;
+    let highSinceEntry = 0;
     let position: BacktestTrade | null = null;
     const trades: BacktestTrade[] = [];
     const equityCurve: { date: Date; equity: number; drawdown: number }[] = [];
-    let peakEquity = capital;
+    let peakEquity = realized;
     let maxDrawdown = 0;
 
     // Walk through each bar
-    for (let i = 50; i < data.length; i++) {
+    for (let i = Math.max(MIN_WARM_UP_BARS, firstBar); i < data.length; i++) {
       const bar = data[i];
       const date = new Date(bar.timestamp);
 
-      // Update position P&L
-      if (position) {
-        const currentPnl =
-          position.side === "long"
-            ? (bar.close - position.entryPrice) * position.quantity
-            : (position.entryPrice - bar.close) * position.quantity;
-
-        // Check stop loss
-        if (strategy.stopLoss) {
-          const stopPrice = this.calculateStopPrice(
+      if (position && exits) {
+        const exit = this.priceExit(bar, exits, highSinceEntry);
+        if (exit) {
+          position = this.closePosition(
             position,
-            strategy.stopLoss,
-            data,
-            i,
+            exit.price,
+            date,
+            exit.reason,
+            trades,
           );
-          if (
-            (position.side === "long" && bar.low <= stopPrice) ||
-            (position.side === "short" && bar.high >= stopPrice)
-          ) {
-            position = this.closePosition(
-              position,
-              stopPrice,
-              date,
-              "Stop Loss",
-              trades,
-            );
-          }
         }
-
-        // Check take profit
-        if (position && strategy.takeProfit) {
-          const targetPrice = this.calculateTargetPrice(
-            position,
-            strategy.takeProfit,
-            data,
-            i,
-          );
-          if (
-            (position.side === "long" && bar.high >= targetPrice) ||
-            (position.side === "short" && bar.low <= targetPrice)
-          ) {
-            position = this.closePosition(
-              position,
-              targetPrice,
-              date,
-              "Take Profit",
-              trades,
-            );
-          }
-        }
+        highSinceEntry = Math.max(highSinceEntry, bar.high);
 
         // Check exit rules
         if (
@@ -411,6 +421,7 @@ export class BacktestEngine {
             trades,
           );
         }
+        if (!position) realized += trades[trades.length - 1].pnl ?? 0;
       }
 
       // Check entry if no position
@@ -418,33 +429,37 @@ export class BacktestEngine {
         !position &&
         this.evaluateRules(strategy.entryRules, data, indicators, i)
       ) {
+        const entryPrice = bar.close * (1 + this.config.slippageBps / 10000);
         const quantity = this.calculatePositionSize(
-          capital,
-          bar.close,
+          realized,
+          entryPrice,
+          this.stopDistance(strategy, entryPrice, indicators, i),
           strategy,
         );
-        const commission = this.config.commissionPerTrade;
-        const slippage = bar.close * (this.config.slippageBps / 10000);
-
-        position = {
-          id: `bt_${i}`,
-          symbol,
-          side: "long", // Simplified - would determine from rules
-          entryDate: date,
-          entryPrice: bar.close + slippage,
-          entryReason: "Entry Signal",
-          quantity,
-          commission,
-          maxDrawdown: 0,
-          maxProfit: 0,
-        };
-
-        capital -= commission;
+        if (quantity > 0) {
+          position = {
+            id: `bt_${i}`,
+            symbol,
+            side: "long", // Simplified - would determine from rules
+            entryDate: date,
+            entryPrice,
+            entryReason: "Entry Signal",
+            quantity,
+            commission: this.config.commissionPerTrade,
+            maxDrawdown: 0,
+            maxProfit: 0,
+          };
+          exits = this.exitLevels(strategy, entryPrice, indicators, i);
+          highSinceEntry = entryPrice;
+        }
       }
 
-      // Calculate equity
-      const positionValue = position ? position.quantity * bar.close : 0;
-      const equity = capital + positionValue;
+      // Money made so far, plus what the open trade would add or take away.
+      const openPnl = position
+        ? (bar.close - position.entryPrice) * position.quantity -
+          position.commission
+        : 0;
+      const equity = realized + openPnl;
 
       // Track drawdown
       if (equity > peakEquity) {
@@ -472,7 +487,7 @@ export class BacktestEngine {
 
     // Calculate final capital
     const finalCapital = trades.reduce(
-      (cap, t) => cap + (t.pnl || 0) - t.commission,
+      (cap, t) => cap + (t.pnl || 0), // pnl is already net of commission
       this.config.initialCapital,
     );
 
@@ -578,103 +593,127 @@ export class BacktestEngine {
     if (indicator === "low") return data[index].low;
     if (indicator === "volume") return data[index].volume;
 
-    // Indicator with optional period
-    const match = indicator.match(/^(\w+)(?:_(\d+))?$/);
-    if (match) {
-      const [, name, period] = match;
-      const key = period
-        ? `${name}_${period}`
-        : `${name}_${params?.period || 14}`;
-      const values = indicators.get(key);
-      if (values && values[index] !== undefined) {
-        return values[index];
+    // "rsi_14" and "bb_upper" are stored under those names; "rsi" takes its
+    // period from params.
+    const exact = indicators.get(indicator);
+    if (exact) return exact[index] ?? NaN;
+    const values = indicators.get(`${indicator}_${params?.period || 14}`);
+    return values?.[index] ?? NaN;
+  }
+
+  /**
+   * The level this bar would have closed the trade at, if any. A bar that opens
+   * past a level fills at the open: the level itself was never on offer.
+   * When one bar reaches both, the stop is assumed to come first.
+   */
+  private priceExit(
+    bar: OHLCV,
+    exits: ExitLevels,
+    highSinceEntry: number,
+  ): { price: number; reason: string } | null {
+    const { stop, target, trail, trailFrom } = exits;
+    if (stop !== null && bar.low <= stop) {
+      return { price: Math.min(bar.open, stop), reason: "Stop Loss" };
+    }
+    if (trail && highSinceEntry >= trailFrom) {
+      const level = trail(highSinceEntry);
+      if (bar.low <= level) {
+        return { price: Math.min(bar.open, level), reason: "Trailing Stop" };
       }
     }
+    if (target !== null && bar.high >= target) {
+      return { price: Math.max(bar.open, target), reason: "Take Profit" };
+    }
+    return null;
+  }
 
-    return NaN;
+  /** What `value` of a unit is worth in price when the trade opens. */
+  private distance(
+    rule: { type: string; value: number },
+    price: number,
+    indicators: Map<string, number[]>,
+    index: number,
+  ): number {
+    switch (rule.type) {
+      case "fixed":
+        return rule.value;
+      case "atr":
+        return (indicators.get("atr_14")?.[index] || 0) * rule.value;
+      default:
+        return (price * rule.value) / 100;
+    }
+  }
+
+  private stopDistance(
+    strategy: BacktestStrategy,
+    price: number,
+    indicators: Map<string, number[]>,
+    index: number,
+  ): number {
+    const rule = strategy.stopLoss ?? {
+      type: "percent",
+      value: DEFAULT_STOP_PERCENT,
+    };
+    return this.distance(rule, price, indicators, index);
+  }
+
+  private exitLevels(
+    strategy: BacktestStrategy,
+    price: number,
+    indicators: Map<string, number[]>,
+    index: number,
+  ): ExitLevels {
+    const { stopLoss, takeProfit, trailingStop } = strategy;
+    const risk = this.stopDistance(strategy, price, indicators, index);
+    const measure = (rule: { type: string; value: number }) =>
+      this.distance(rule, price, indicators, index);
+    const reward =
+      takeProfit?.type === "risk_multiple"
+        ? risk * takeProfit.value
+        : takeProfit && measure(takeProfit);
+
+    return {
+      stop: stopLoss ? price - risk : null,
+      target: reward ? price + reward : null,
+      trail: trailingStop
+        ? (high) => high - this.distance(trailingStop, high, indicators, index)
+        : null,
+      trailFrom: trailingStop
+        ? price +
+          measure({ type: trailingStop.type, value: trailingStop.activation ?? 0 })
+        : Infinity,
+    };
   }
 
   private calculatePositionSize(
     capital: number,
     price: number,
+    stopDistance: number,
     strategy: BacktestStrategy,
   ): number {
-    const maxPositionValue = capital * (this.config.maxPositionSize / 100);
+    const limitPercent = this.config.maxPositionSize;
+    const maxPositionValue = capital * (limitPercent / 100);
 
     switch (strategy.positionSizing) {
       case "fixed":
         return Math.floor((strategy.positionValue || 10000) / price);
-      case "percent":
-        return Math.floor(maxPositionValue / price);
-      case "risk_based":
-        // Risk a fixed % of capital per trade
+      case "percent": {
+        const percent = Math.min(
+          strategy.positionValue ?? limitPercent,
+          limitPercent,
+        );
+        return Math.floor((capital * percent) / 100 / price);
+      }
+      case "risk_based": {
         const riskAmount = capital * (this.config.riskPerTrade / 100);
-        const stopDistance = price * 0.02; // Assume 2% stop
-        return Math.floor(riskAmount / stopDistance);
+        const byRisk = stopDistance > 0 ? riskAmount / stopDistance : 0;
+        return Math.floor(Math.min(byRisk, maxPositionValue / price));
+      }
       case "kelly":
         // Simplified Kelly - would need win rate and avg win/loss
         return Math.floor((maxPositionValue * 0.25) / price);
       default:
         return Math.floor(maxPositionValue / price);
-    }
-  }
-
-  private calculateStopPrice(
-    position: BacktestTrade,
-    stopLoss: NonNullable<BacktestStrategy["stopLoss"]>,
-    data: OHLCV[],
-    index: number,
-  ): number {
-    const multiplier = position.side === "long" ? -1 : 1;
-
-    switch (stopLoss.type) {
-      case "fixed":
-        return position.entryPrice + multiplier * stopLoss.value;
-      case "percent":
-        return position.entryPrice * (1 + (multiplier * stopLoss.value) / 100);
-      case "atr":
-        const atr =
-          this.indicators.get(position.symbol)?.get("atr_14")?.[index] || 0;
-        return position.entryPrice + multiplier * atr * stopLoss.value;
-      default:
-        return position.entryPrice * (1 + multiplier * 0.02);
-    }
-  }
-
-  private calculateTargetPrice(
-    position: BacktestTrade,
-    takeProfit: NonNullable<BacktestStrategy["takeProfit"]>,
-    data: OHLCV[],
-    index: number,
-  ): number {
-    const multiplier = position.side === "long" ? 1 : -1;
-
-    switch (takeProfit.type) {
-      case "fixed":
-        return position.entryPrice + multiplier * takeProfit.value;
-      case "percent":
-        return (
-          position.entryPrice * (1 + (multiplier * takeProfit.value) / 100)
-        );
-      case "atr":
-        const atr =
-          this.indicators.get(position.symbol)?.get("atr_14")?.[index] || 0;
-        return position.entryPrice + multiplier * atr * takeProfit.value;
-      case "risk_multiple":
-        const stopDistance = Math.abs(
-          position.entryPrice -
-            this.calculateStopPrice(
-              position,
-              { type: "percent", value: 2 },
-              data,
-              index,
-            ),
-        );
-        return (
-          position.entryPrice + multiplier * stopDistance * takeProfit.value
-        );
-      default:
-        return position.entryPrice * (1 + multiplier * 0.04);
     }
   }
 
@@ -920,8 +959,8 @@ export class BacktestEngine {
     inSampleRatio: number = 0.7,
     paramRanges?: Record<string, { min: number; max: number; step: number }>,
   ): Promise<WalkForwardResult> {
-    const data = this.data.get(symbol);
-    if (!data || data.length === 0) {
+    const data = (this.data.get(symbol) ?? []).filter(this.isInWindow);
+    if (data.length === 0) {
       throw new Error(`No data loaded for ${symbol}`);
     }
 

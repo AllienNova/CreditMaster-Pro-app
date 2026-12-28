@@ -37,7 +37,7 @@ describe("Strategy library", () => {
     expect(await screen.findByText("Beta")).toBeInTheDocument();
     expect(screen.getByText("Risk not rated")).toBeInTheDocument();
     expect(screen.queryByText(/medium risk$/i, { selector: "span" })).toBeNull();
-    expect(screen.queryByText(/swing/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/swing|holds for/i)).not.toBeInTheDocument();
     expect(screen.getByText("2 strategies found")).toBeInTheDocument();
     expect(screen.getByLabelText("Search strategies")).toBeInTheDocument();
     expect(screen.getByLabelText("Category")).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe("Strategy library", () => {
     fireEvent.change(screen.getByLabelText("Risk level"), {
       target: { value: "low" },
     });
-    expect(await screen.findByText("1 strategies found")).toBeInTheDocument();
+    expect(await screen.findByText("1 strategy found")).toBeInTheDocument();
   });
 
   it("announces a failed load and shows no count", async () => {
@@ -57,6 +57,24 @@ describe("Strategy library", () => {
     render(<StrategyLibraryPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Library is down");
     expect(screen.queryByText(/strategies found/)).not.toBeInTheDocument();
+  });
+
+  it("says how often a strategy was opened only when someone counted", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: [
+          strategy({}),
+          strategy({ id: "s2", name: "Beta", usage_count: 7 }),
+          strategy({ id: "s3", name: "Gamma", usage_count: undefined }),
+        ],
+        count: 3,
+      }),
+    });
+    render(<StrategyLibraryPage />);
+    expect(await screen.findByText("Opened once")).toBeInTheDocument();
+    expect(screen.getByText("Opened 7 times")).toBeInTheDocument();
+    expect(screen.queryByText(/0 uses|0 times/)).not.toBeInTheDocument();
   });
 
   it("shows an empty state", async () => {

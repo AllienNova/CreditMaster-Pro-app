@@ -13,7 +13,7 @@ const macdCrossover: StrategyDefinition = {
   strategy: {
     name: "MACD Crossover",
     description:
-      "Standard MACD/signal crossover with a 100-SMA trend filter. Captures medium-term momentum shifts with disciplined stop-loss management.",
+      "Buys when short-term momentum turns up (MACD crosses above its signal line) while the price is above its 100-day average. Sells when momentum turns back down.",
 
     entryRules: [
       {

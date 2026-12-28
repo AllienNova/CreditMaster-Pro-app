@@ -13,7 +13,7 @@ const trendFollowing: StrategyDefinition = {
   strategy: {
     name: "Trend Following",
     description:
-      "Dual-EMA crossover system with 200-SMA trend filter. Rides extended trends using a wide ATR trailing stop to let winners run.",
+      "Buys when the 20-day average crosses above the 50-day average in a long-term uptrend. Holds until they cross back, or until a wide stop that follows the price up is reached.",
 
     entryRules: [
       {

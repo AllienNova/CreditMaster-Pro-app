@@ -60,6 +60,8 @@ const VALID_INDICATORS = new Set([
   "high",
   "low",
   "volume",
+  "volume_ratio",
+  "gap_percent",
   "sma_10",
   "sma_20",
   "sma_50",

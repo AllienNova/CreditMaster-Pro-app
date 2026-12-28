@@ -1,9 +1,8 @@
 /**
  * Gap Fill Strategy
  *
- * Fades opening gaps by entering when price gaps below the previous close
- * (gap down) and RSI is oversold. Targets a fill back to the previous
- * close level. Uses tight stops since gap fills should happen quickly.
+ * Enters after a day that opened at least 1% below the previous close with RSI
+ * oversold. Exits when price is back above its 10-SMA. Tight stop.
  */
 
 import type { StrategyDefinition } from "../strategy-types";
@@ -13,9 +12,14 @@ const gapFill: StrategyDefinition = {
   strategy: {
     name: "Gap Fill",
     description:
-      "Fades opening gaps by entering oversold gap-downs, targeting a price fill back to the previous close. Fast intraday strategy with tight risk management.",
+      "Buys an oversold stock that opened at least 1% below the previous close. Sells when the price climbs back above its 10-day average.",
 
     entryRules: [
+      {
+        indicator: "gap_percent",
+        operator: "lte",
+        value: -1,
+      },
       {
         indicator: "rsi_7",
         operator: "lt",
@@ -56,10 +60,10 @@ const gapFill: StrategyDefinition = {
   metadata: {
     category: "gap",
     riskLevel: "high",
-    timeframe: "intraday",
+    timeframe: "swing",
     idealConditions: ["volatile", "any"],
     suggestedSymbols: ["SPY", "QQQ", "TSLA", "NVDA", "AAPL"],
-    indicators: ["RSI(7)", "SMA(10)", "Bollinger Bands(20,2)"],
+    indicators: ["Opening gap", "RSI(7)", "SMA(10)", "Bollinger Bands(20,2)"],
     expectedReturnRange: { min: 10, max: 35 },
     expectedDrawdownRange: { min: 5, max: 15 },
     minCapital: 10000,

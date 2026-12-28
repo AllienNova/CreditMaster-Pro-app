@@ -1,10 +1,9 @@
 /**
  * PCTT Boundary Retest Strategy
  *
- * Based on the Pivot-Constrained Trendline Trading methodology.
- * Enters when price retests a key trendline boundary (support/resistance)
- * with RSI confirmation and the overall regime is bullish (price > 100-SMA).
- * Uses tight ATR stops since boundary retests should hold quickly.
+ * A stand-in for a PCTT trendline retest that daily rules can express: price
+ * recovers above its 20-SMA while above the 100-SMA with RSI between 45 and 65.
+ * No trendline is drawn. Tight ATR stop.
  */
 
 import type { StrategyDefinition } from "../strategy-types";
@@ -14,7 +13,7 @@ const pcttBoundaryRetest: StrategyDefinition = {
   strategy: {
     name: "PCTT Boundary Retest",
     description:
-      "Trades pullbacks to key trendline boundaries identified by the PCTT framework. Enters on support retests in bullish regimes with momentum divergence.",
+      "Buys when the price recovers above its 20-day average during a longer uptrend, before momentum is stretched. A simple version of a trendline retest: it uses averages and does not draw trendlines.",
 
     entryRules: [
       {

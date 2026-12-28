@@ -56,6 +56,10 @@ function returnPercent(result: BacktestResult): number {
     : 0;
 }
 
+/** A date without a time is that day everywhere, so it is read and shown in UTC. */
+const testedDay = (date: string): string =>
+  new Date(date).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
+
 type SortField = "created_at" | "total_return" | "sharpe_ratio" | "max_drawdown" | "win_rate" | "total_trades";
 type SortDir = "asc" | "desc";
 
@@ -71,7 +75,7 @@ export default function BacktestResultsPage() {
         aria-label="Loading backtest results"
         className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center"
       >
-        <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
+        <RefreshCw className="h-6 w-6 animate-spin text-emerald-600" />
       </div>
     }>
       <BacktestResultsContent />
@@ -150,7 +154,7 @@ function BacktestResultsContent() {
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-              <Beaker className="h-7 w-7 text-purple-500" />
+              <Beaker className="h-7 w-7 text-emerald-600" />
               Backtest Results
             </h1>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -186,7 +190,7 @@ function BacktestResultsContent() {
               aria-label="Filter by strategy name"
               value={strategySearch}
               onChange={(e) => setStrategySearch(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
           <div className="relative">
@@ -197,12 +201,12 @@ function BacktestResultsContent() {
               aria-label="Filter by symbol"
               value={symbolFilter}
               onChange={(e) => setSymbolFilter(e.target.value)}
-              className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 w-40"
+              className="rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 pl-10 pr-4 py-2 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-600 w-40"
             />
           </div>
           <button
             onClick={fetchResults}
-            className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700 transition-colors"
+            className="flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 transition-colors"
           >
             <RefreshCw className="h-4 w-4" />
             Refresh
@@ -216,7 +220,7 @@ function BacktestResultsContent() {
       {/* Loading */}
       {loading && (
         <div role="status" className="flex items-center justify-center py-16">
-          <RefreshCw className="h-6 w-6 animate-spin text-purple-500" />
+          <RefreshCw className="h-6 w-6 animate-spin text-emerald-600" />
           <span className="ml-2 text-gray-500 dark:text-gray-400">Loading results...</span>
         </div>
       )}
@@ -242,11 +246,11 @@ function BacktestResultsContent() {
               <Beaker className="h-12 w-12 text-gray-300 dark:text-slate-600 mb-4" />
               <h2 className="text-lg font-medium text-gray-900 dark:text-white">No backtest results</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Run a backtest from the Strategy Library to see results here
+                Open a strategy and run a test to see results here
               </p>
               <Link
                 href="/trading/strategies"
-                className="mt-4 text-sm text-purple-600 dark:text-purple-400 hover:underline"
+                className="mt-4 text-sm text-emerald-700 dark:text-emerald-400 hover:underline"
               >
                 Browse Strategies
               </Link>
@@ -445,7 +449,7 @@ function ExpandedResultRow({ result }: { result: BacktestResult }) {
         <div>
           <p className="text-xs text-gray-500 dark:text-gray-400">Date Range</p>
           <p className="text-sm font-medium text-gray-900 dark:text-white">
-            {result.start_date} — {result.end_date}
+            {testedDay(result.start_date)} to {testedDay(result.end_date)}
           </p>
         </div>
         <div>
