@@ -18,11 +18,6 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 
 // Mock @supabase/supabase-js – stats and disputes routes create their own client
 const mockFrom = jest.fn();
-const mockAuth = {
-  admin: {
-    listUsers: jest.fn(),
-  },
-};
 const mockCreateClient = jest.fn();
 jest.mock("@supabase/supabase-js", () => ({
   createClient: mockCreateClient,
@@ -131,7 +126,13 @@ describe("Admin Stats API – GET /api/admin/stats", () => {
       process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
     });
 
-    it("should fetch and return stats from Supabase", async () => {
+    it.each([
+      // (50 - 40) / 40
+      [40, 50, 25],
+      [40, null, -100],
+      // No earlier month to compare with is not "no growth".
+      [0, 50, null],
+    ])("returns real stats; %s then %s sign-ups give growth %s", async (previous, recent, growth) => {
       // Mock chainable query builders
       // profiles select -> count
       const profilesSelect = jest.fn().mockResolvedValue({ count: 500 });
@@ -157,11 +158,11 @@ describe("Admin Stats API – GET /api/admin/stats", () => {
       const revenueSubsSelect = jest.fn().mockReturnValue({ eq: revenueSubsEq });
 
       // profiles for recent users count
-      const recentUsersGte = jest.fn().mockResolvedValue({ count: 50 });
+      const recentUsersGte = jest.fn().mockResolvedValue({ count: recent });
       const recentUsersSelect = jest.fn().mockReturnValue({ gte: recentUsersGte });
 
       // profiles for previous users count
-      const previousLt = jest.fn().mockResolvedValue({ count: 40 });
+      const previousLt = jest.fn().mockResolvedValue({ count: previous });
       const previousGte = jest.fn().mockReturnValue({ lt: previousLt });
       const previousSelect = jest.fn().mockReturnValue({ gte: previousGte });
 
@@ -211,8 +212,7 @@ describe("Admin Stats API – GET /api/admin/stats", () => {
       // Revenue: standard(29.99) + pro(99.99) + family(199.99) = 329.97
       // ADM-2: 6-tier priceMap replaces old 3-tier (price_basic/premium/enterprise) prices
       expect(body.monthlyRevenue).toBeCloseTo(329.97, 1);
-      // User growth: (50 - 40) / 40 * 100 = 25.0
-      expect(body.userGrowth).toBe(25);
+      expect(body.userGrowth).toBe(growth);
     });
 
     it("should return 500 with error on exception from Supabase", async () => {
@@ -286,9 +286,22 @@ describe("Admin Disputes API – GET /api/admin/disputes", () => {
 
   describe("Live data (with Supabase)", () => {
     const disputeRows = [
-      { id: "d1", user_id: "u1", status: "resolved", created_at: "2024-11-01" },
-      { id: "d2", user_id: "u2", status: "sent", created_at: "2024-11-10" },
+      {
+        id: "d1",
+        user_id: "u1",
+        status: "resolved",
+        created_at: "2024-11-01",
+        profiles: { email: "user1@example.com" },
+      },
+      {
+        id: "d2",
+        user_id: "u2",
+        status: "sent",
+        created_at: "2024-11-10",
+        profiles: null,
+      },
     ];
+    const selectMock = jest.fn();
 
     beforeEach(() => {
       authenticatedAdmin();
@@ -297,23 +310,14 @@ describe("Admin Disputes API – GET /api/admin/disputes", () => {
 
       const orderMock = jest.fn().mockResolvedValue({
         data: disputeRows,
+        count: 1500,
         error: null,
       });
-      const selectMock = jest.fn().mockReturnValue({ order: orderMock });
-
-      mockAuth.admin.listUsers.mockResolvedValue({
-        data: {
-          users: [
-            { id: "u1", email: "user1@example.com" },
-            { id: "u2", email: "user2@example.com" },
-          ],
-        },
-      });
+      selectMock.mockReturnValue({ order: orderMock });
 
       mockFrom.mockReturnValue({ select: selectMock });
       mockCreateClient.mockReturnValue({
         from: mockFrom,
-        auth: mockAuth,
       });
     });
 
@@ -322,30 +326,43 @@ describe("Admin Disputes API – GET /api/admin/disputes", () => {
       delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     });
 
-    it("should return enriched disputes from Supabase", async () => {
+    it("names each member from the joined profile, or says Unknown", async () => {
       const res = await getDisputes(
         makeRequest("http://localhost:3000/api/admin/disputes"),
       );
       const body = await res.json();
 
       expect(res.status).toBe(200);
-      expect(body.disputes.length).toBe(2);
-      expect(body.total).toBe(2);
+      expect(body.disputes).toHaveLength(2);
       expect(body.disputes[0].user_email).toBe("user1@example.com");
-      expect(body.disputes[1].user_email).toBe("user2@example.com");
+      expect(body.disputes[0].profiles).toBeUndefined();
+      expect(body.disputes[1].user_email).toBe("Unknown");
     });
 
-    it("should return 'Unknown' for users not found in auth", async () => {
-      mockAuth.admin.listUsers.mockResolvedValue({
-        data: { users: [] },
-      });
-
+    it("counts the whole table, not the rows one response can hold", async () => {
       const res = await getDisputes(
         makeRequest("http://localhost:3000/api/admin/disputes"),
       );
-      const body = await res.json();
+      expect((await res.json()).total).toBe(1500);
+    });
 
-      expect(body.disputes[0].user_email).toBe("Unknown");
+    it("answers an empty list when there are no rows", async () => {
+      selectMock.mockReturnValue({
+        order: jest
+          .fn()
+          .mockResolvedValue({ data: null, count: null, error: null }),
+      });
+      const res = await getDisputes(
+        makeRequest("http://localhost:3000/api/admin/disputes"),
+      );
+      expect(await res.json()).toEqual({ disputes: [], total: 0 });
+    });
+
+    it("never asks for the letter, the notes or the account number", async () => {
+      await getDisputes(makeRequest("http://localhost:3000/api/admin/disputes"));
+      expect(selectMock.mock.calls[0][0]).not.toMatch(
+        /\*|letter|notes|account_number|description/,
+      );
     });
 
     it("should return 500 when Supabase returns an error", async () => {
@@ -357,7 +374,6 @@ describe("Admin Disputes API – GET /api/admin/disputes", () => {
       mockFrom.mockReturnValue({ select: selectMock });
       mockCreateClient.mockReturnValue({
         from: mockFrom,
-        auth: mockAuth,
       });
 
       const res = await getDisputes(

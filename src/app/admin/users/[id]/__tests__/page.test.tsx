@@ -197,8 +197,26 @@ describe("Admin member detail — real subscriptions, payments and disputes", ()
     render(<AdminUserDetailPage />);
 
     expect(await screen.findByText("Late Payment")).toBeInTheDocument();
-    expect(screen.getByText(/experian/)).toBeInTheDocument();
+    expect(screen.getByText(/Experian/)).toBeInTheDocument();
     expect(screen.getByText("under review")).toBeInTheDocument();
+  });
+
+  it("words a stored item type, and says when the item or bureau is missing", async () => {
+    const [dispute] = payload().disputes;
+    serve(
+      payload({
+        disputes: [
+          { ...dispute, item_type: "account_not_mine" },
+          { ...dispute, id: "d-2", item_type: null, bureau: null },
+        ],
+      }),
+    );
+
+    render(<AdminUserDetailPage />);
+
+    expect(await screen.findByText("account not mine")).toBeInTheDocument();
+    expect(screen.getByText("Dispute")).toBeInTheDocument();
+    expect(screen.getByText(/Bureau not recorded/)).toBeInTheDocument();
   });
 });
 
@@ -307,7 +325,7 @@ describe("Admin member detail — nothing invented, nothing pretending to act", 
     render(<AdminUserDetailPage />);
 
     expect(
-      await screen.findByText(/whether support may read a member/i),
+      await screen.findByText(/private to the member and are not shown here/i),
     ).toBeInTheDocument();
   });
 });

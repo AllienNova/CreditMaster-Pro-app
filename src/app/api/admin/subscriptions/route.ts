@@ -42,7 +42,8 @@ export const GET = withRole(
         *,
         profiles:user_id (
           id,
-          full_name
+          full_name,
+          email
         )
       `,
       )
@@ -56,16 +57,13 @@ export const GET = withRole(
       );
     }
 
-    // Get auth users to merge email data
-    const { data: authUsers } = await supabase.auth.admin.listUsers();
-
-    // Enrich with email and the plan the price ID names
+    // Enrich with email and the plan the price ID names. The email comes from
+    // the profile: listing accounts returned only the first 50.
     const enrichedSubscriptions = subscriptions?.map((sub) => {
-      const authUser = authUsers?.users?.find((u) => u.id === sub.user_id);
       const plan = lookupPlanByPriceId(sub.stripe_price_id);
       return {
         ...sub,
-        user_email: authUser?.email || "Unknown",
+        user_email: sub.profiles?.email || "Unknown",
         // null, not "free": an unrecognised price ID is a provisioning gap to
         // show, never a silent downgrade (the bug FND-018 recorded).
         tier: plan?.tier ?? null,

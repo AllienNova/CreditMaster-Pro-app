@@ -132,7 +132,9 @@ describe("Admin subscriptions — counts come from the rows", () => {
 
     render(<AdminSubscriptionsPage />);
 
-    const total = await screen.findByText("Subscriptions");
+    const total = await screen.findByText("Subscriptions", {
+      selector: "p",
+    });
     expect(
       within(total.parentElement as HTMLElement).getByText("3"),
     ).toBeInTheDocument();

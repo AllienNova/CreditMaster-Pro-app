@@ -442,8 +442,8 @@ export const adminAuditApi = {
 // column. GET /api/admin/logs answers honestly and always has:
 //
 //   { logs: [], total: 0, dataAvailable: false,
-//     message: "System logs are not yet available. A system_logs table and
-//               writer are needed to populate this view." }
+//     message: "System logs are not collected yet, so there is nothing to
+//               show here." }
 //
 // So the real work here is NOT to render log lines — there are none to render —
 // but to surface that message. Somebody already made the honest call on the
@@ -510,8 +510,8 @@ export interface AdminPlatformStats {
   totalDisputes: number;
   resolvedDisputes: number;
   monthlyRevenue: number;
-  /** Percent change in users over the period — the ONLY real trend here. */
-  userGrowth: number;
+  /** Percent change in sign-ups on the month before; null without one. */
+  userGrowth: number | null;
 }
 
 export const adminStatsApi = {
@@ -526,7 +526,7 @@ export const adminStatsApi = {
           totalDisputes: res.data.totalDisputes ?? 0,
           resolvedDisputes: res.data.resolvedDisputes ?? 0,
           monthlyRevenue: res.data.monthlyRevenue ?? 0,
-          userGrowth: res.data.userGrowth ?? 0,
+          userGrowth: res.data.userGrowth ?? null,
         },
         timestamp: res.timestamp,
       };
@@ -555,8 +555,8 @@ export interface AdminSubscriptionRow {
   plan_name?: string;
   tier?: string;
   status?: string;
-  amount?: number;
-  amount_cents?: number;
+  /** Dollars per month at list price; null when the price ID is unknown. */
+  monthly_list_price?: number | null;
   current_period_end?: string | null;
   created_at?: string;
 }
@@ -571,7 +571,7 @@ export interface AdminSubscription {
   user: string;
   plan: string;
   status: string;
-  /** Dollars. Null when the row carries no amount — see mapAdminSubscription. */
+  /** Dollars per month at list price, or null when the price is unknown. */
   amount: number | null;
   /** ISO 8601, or "" when the row has no period end. */
   nextBilling: string;
@@ -580,16 +580,6 @@ export interface AdminSubscription {
 export function mapAdminSubscription(
   row: AdminSubscriptionRow,
 ): AdminSubscription {
-  // amount_cents is the canonical money column; `amount` is tolerated for
-  // rows written before it existed. Null rather than 0 when neither is
-  // present: "$0.00" states a price, "—" states that we do not have one.
-  const amount =
-    typeof row.amount_cents === "number"
-      ? row.amount_cents / 100
-      : typeof row.amount === "number"
-        ? row.amount
-        : null;
-
   return {
     id: row.id ?? "",
     user: row.user_email ?? "Unknown",
@@ -597,7 +587,9 @@ export function mapAdminSubscription(
     // the row was written. None of them is invented if all are absent.
     plan: row.plan ?? row.plan_name ?? row.tier ?? "",
     status: row.status ?? "",
-    amount,
+    // The table stores no amount; the route prices the row from the plan list.
+    // Null, not 0: "$0.00" states a price.
+    amount: row.monthly_list_price ?? null,
     nextBilling: row.current_period_end ?? "",
   };
 }

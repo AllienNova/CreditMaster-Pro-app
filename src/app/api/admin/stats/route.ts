@@ -116,10 +116,12 @@ export const GET = withRole(
 
       if (previousError) throw previousError;
 
-      const userGrowth =
-        previousUsers && previousUsers > 0
-          ? (((recentUsers ?? 0) - previousUsers) / previousUsers) * 100
-          : 0;
+      // Null without an earlier month: "+0%" would claim no growth.
+      const userGrowth = previousUsers
+        ? Math.round(
+            (((recentUsers ?? 0) - previousUsers) / previousUsers) * 1000,
+          ) / 10
+        : null;
 
       return NextResponse.json({
         totalUsers: usersResult.count ?? 0,
@@ -127,7 +129,7 @@ export const GET = withRole(
         totalDisputes: disputesResult.count ?? 0,
         resolvedDisputes: resolvedDisputesResult.count ?? 0,
         monthlyRevenue,
-        userGrowth: Math.round(userGrowth * 10) / 10,
+        userGrowth,
       });
     } catch (_error) {
       return NextResponse.json(

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 
 interface AdminNavItem {
   href: string;
@@ -190,16 +190,23 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const nav = useRef<HTMLElement>(null);
+
+  // Below xl the strip is wider than the screen: bring the open section into it.
+  useEffect(() => {
+    const open = nav.current?.querySelector<HTMLElement>("[aria-current]");
+    if (nav.current && open) nav.current.scrollLeft = open.offsetLeft - 16;
+  }, [pathname]);
 
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-slate-900">
+    <div className="-mb-24 flex min-h-screen flex-col bg-gray-100 dark:bg-slate-900">
       {/* Top Header */}
       <header className="on-dark bg-gray-900 dark:bg-slate-950 text-white">
-        <div className="flex items-center justify-between px-6 py-4">
+        <div className="flex items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-4">
             <Link
               href="/admin"
-              className="text-xl font-bold flex items-center gap-2"
+              className="text-base font-bold flex items-center gap-2"
             >
               <svg
                 className="w-5 h-5 text-emerald-400"
@@ -214,40 +221,39 @@ export default function AdminLayout({
                   d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"
                 />
               </svg>
-              Admin Panel
+              Admin
             </Link>
-            <span className="text-xs bg-red-500 px-2 py-1 rounded">ADMIN</span>
           </div>
-          <div className="flex items-center gap-4">
-            <Link
-              href="/dashboard"
-              className="text-sm text-gray-300 hover:text-white transition-colors"
-            >
-              Back to App
-            </Link>
-            <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-sm font-bold">
-              A
-            </div>
-          </div>
+          <Link
+            href="/dashboard"
+            className="text-sm text-gray-300 hover:text-white transition-colors"
+          >
+            Back to app
+          </Link>
         </div>
       </header>
 
-      <div className="flex">
-        {/* Sidebar */}
-        <aside className="on-dark w-64 bg-gray-800 dark:bg-slate-800 min-h-[calc(100vh-64px)] text-white">
-          <nav className="p-4">
-            <ul className="space-y-1">
+      <div className="flex-1 xl:flex">
+        {/* A side list from xl up; below that, a strip that scrolls sideways. */}
+        <div className="on-dark bg-gray-800 text-white dark:bg-slate-800 xl:w-56 xl:shrink-0">
+          <nav
+            ref={nav}
+            aria-label="Admin"
+            className="relative overflow-x-auto p-2 xl:p-4"
+          >
+            <ul className="flex gap-1 xl:block xl:space-y-1">
               {adminNavItems.map((item) => {
                 const isActive =
                   pathname === item.href ||
                   (item.href !== "/admin" && pathname?.startsWith(item.href));
                 return (
-                  <li key={item.href}>
+                  <li key={item.href} className="shrink-0">
                     <Link
                       href={item.href}
-                      className={`flex items-center gap-3 px-4 py-3 rounded-lg transition ${
+                      aria-current={isActive ? "page" : undefined}
+                      className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-3 text-sm transition ${
                         isActive
-                          ? "bg-emerald-600 text-white"
+                          ? "bg-emerald-700 text-white"
                           : "text-gray-300 hover:bg-gray-700 dark:hover:bg-slate-700 hover:text-white"
                       }`}
                     >
@@ -259,10 +265,10 @@ export default function AdminLayout({
               })}
             </ul>
           </nav>
-        </aside>
+        </div>
 
         {/* Main Content */}
-        <div className="flex-1 p-8">{children}</div>
+        <div className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-6 lg:px-8">{children}</div>
       </div>
     </div>
   );

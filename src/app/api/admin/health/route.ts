@@ -19,6 +19,6 @@ import { probeAllServices } from "@/lib/monitoring/service-probes";
 export const dynamic = "force-dynamic";
 
 export const GET = withRole("admin", async () => {
-  const health = await probeAllServices();
-  return NextResponse.json(health);
+  const { status, checkedAt, services } = await probeAllServices();
+  return NextResponse.json({ status, checkedAt, services });
 });

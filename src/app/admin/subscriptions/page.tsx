@@ -197,8 +197,8 @@ export default function AdminSubscriptionsPage() {
   return (
     <div>
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-          Subscription Management
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+          Subscriptions
         </h1>
         <p className="text-gray-600 dark:text-slate-300 mt-1">
           Every subscription row on the platform, and what the plans list for
@@ -395,7 +395,7 @@ export default function AdminSubscriptionsPage() {
             )}
           </div>
 
-          <p className="mt-6 text-sm text-gray-500 dark:text-slate-400">
+          <p className="mt-6 text-sm text-gray-600 dark:text-slate-400">
             Churn, ARPU and month-over-month movement are not shown: a
             subscription row carries no cancellation reason and no prior-period
             snapshot, and a trend needs two points in time. Money actually

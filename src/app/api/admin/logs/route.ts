@@ -25,7 +25,7 @@ export const GET = withRole(
       total: 0,
       dataAvailable: false,
       message:
-        "System logs are not yet available. A system_logs table and writer are needed to populate this view.",
+        "System logs are not collected yet, so there is nothing to show here.",
     });
   },
 );

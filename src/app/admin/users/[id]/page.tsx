@@ -39,6 +39,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
+import { bureauName } from "@/components/admin/AdminUI";
 
 interface AdminUser {
   id: string;
@@ -157,7 +158,7 @@ function Section({
       {unavailable ? (
         <p className="p-4 text-sm text-amber-700 dark:text-amber-400">
           We could not load this section. That is not the same as there being
-          none — try again in a moment.
+          none. Try again in a moment.
         </p>
       ) : isEmpty ? (
         <p className="p-4 text-sm text-gray-600 dark:text-slate-300">
@@ -191,7 +192,7 @@ export default function AdminUserDetailPage() {
       } else if (!res.ok) {
         setData(null);
         setError(
-          "We could not load this member. Nothing is filled in for them — try again in a moment.",
+          "We could not load this member. Try again in a moment.",
         );
       } else {
         setData(json as Payload);
@@ -214,7 +215,7 @@ export default function AdminUserDetailPage() {
       <div className="flex items-center gap-4 mb-8">
         <Link
           href="/admin/users"
-          className="text-gray-500 hover:text-gray-700 dark:hover:text-slate-200 dark:text-slate-200"
+          className="text-gray-600 hover:underline dark:text-slate-200"
         >
           ← Back to Users
         </Link>
@@ -238,7 +239,7 @@ export default function AdminUserDetailPage() {
         <>
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-6 mb-6">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-gradient-to-r from-emerald-400 to-blue-500 flex items-center justify-center text-white text-2xl font-bold">
+              <div className="w-16 h-16 rounded-full shrink-0 bg-emerald-700 flex items-center justify-center text-white text-xl font-bold">
                 {initials(data.user.full_name, data.user.email)}
               </div>
               <div className="min-w-0">
@@ -371,11 +372,11 @@ export default function AdminUserDetailPage() {
                     className="p-4 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-gray-900 dark:text-white truncate">
-                        {dispute.item_type || "Dispute"}
+                      <p className="font-medium text-gray-900 dark:text-white truncate first-letter:uppercase">
+                        {(dispute.item_type || "Dispute").replace(/_/g, " ")}
                       </p>
-                      <p className="text-sm text-gray-500 dark:text-slate-400 capitalize">
-                        {dispute.bureau ?? "Bureau not recorded"}
+                      <p className="text-sm text-gray-500 dark:text-slate-400">
+                        {bureauName(dispute.bureau)}
                         {formatDate(dispute.created_at) &&
                           ` • ${formatDate(dispute.created_at)}`}
                       </p>
@@ -391,12 +392,9 @@ export default function AdminUserDetailPage() {
             </Section>
           </div>
 
-          <p className="mt-6 text-sm text-gray-500 dark:text-slate-400">
-            Credit score is not shown here: whether support may read a
-            member&apos;s score is a privacy decision, not a default. Dispute
-            letters are not shown either — the metadata above answers what is
-            happening without opening the member&apos;s own account of their
-            finances.
+          <p className="mt-6 text-sm text-gray-600 dark:text-slate-400">
+            Credit scores and dispute letters are private to the member and are
+            not shown here.
           </p>
         </>
       )}

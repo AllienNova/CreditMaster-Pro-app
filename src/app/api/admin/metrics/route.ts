@@ -95,7 +95,15 @@ export const GET = withRole(
       );
     }
 
-    // Same rule for subscribers: a failed query is not zero subscribers.
+    // Same rule for users, disputes and subscribers.
+    if (usersResult.error) {
+      throw new Error(`Failed to load users: ${usersResult.error.message}`);
+    }
+    if (disputesResult.error) {
+      throw new Error(
+        `Failed to load disputes: ${disputesResult.error.message}`,
+      );
+    }
     if (subscriptionsResult.error) {
       throw new Error(
         `Failed to load subscriptions: ${subscriptionsResult.error.message}`,

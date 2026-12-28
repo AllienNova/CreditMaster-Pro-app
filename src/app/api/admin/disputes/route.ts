@@ -10,6 +10,18 @@ import { createClient } from "@supabase/supabase-js";
 import { withRole } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
 
+// Named, never "*": the letter, the notes and the account number stay with the
+// member. The email comes from the profile, which the database keeps in step
+// with the sign-in address; listing accounts returned only the first 50.
+const DISPUTE_LIST_COLUMNS =
+  "id, user_id, bureau, status, item_type, outcome, created_at, sent_at, resolved_at, profiles(email)";
+
+interface DisputeListRow {
+  id: string;
+  user_id: string;
+  profiles: { email: string | null } | null;
+}
+
 export const GET = withRole(
   "admin",
   async (_request: NextRequest, _user: AuthedUser) => {
@@ -27,10 +39,10 @@ export const GET = withRole(
 
     try {
     // Fetch disputes
-    const { data: disputes, error } = await supabase
+    const { data: disputes, count, error } = await supabase
       // idor-audit: cross-user — platform-wide admin report; spans users by definition and the route is gated by withRole("admin")
       .from("disputes")
-      .select("*")
+      .select(DISPUTE_LIST_COLUMNS, { count: "exact" })
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -41,21 +53,15 @@ export const GET = withRole(
       );
     }
 
-    // Get auth users to merge email data
-    const { data: authUsers } = await supabase.auth.admin.listUsers();
-
-    // Enrich with email data
-    const enrichedDisputes = disputes?.map((dispute) => {
-      const authUser = authUsers?.users?.find((u) => u.id === dispute.user_id);
-      return {
-        ...dispute,
-        user_email: authUser?.email || "Unknown",
-      };
-    });
+    const rows = (disputes ?? []) as unknown as DisputeListRow[];
 
     return NextResponse.json({
-      disputes: enrichedDisputes || [],
-      total: disputes?.length || 0,
+      disputes: rows.map(({ profiles, ...dispute }) => ({
+        ...dispute,
+        user_email: profiles?.email || "Unknown",
+      })),
+      // One response holds at most 1,000 rows; the count is of the table.
+      total: count ?? rows.length,
     });
     } catch (_error) {
       // AdminDisputesRoute error: Admin disputes operation failed

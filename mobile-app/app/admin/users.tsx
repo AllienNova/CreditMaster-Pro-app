@@ -3,7 +3,7 @@
  * View and manage users fetched from the API
  */
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -26,11 +26,9 @@ interface UserProfile {
   id: string;
   full_name: string | null;
   email: string | null;
-  status: string | null;
-  avatar_url: string | null;
-  phone: string | null;
+  subscription_tier: string | null;
+  subscription_status: string | null;
   created_at: string;
-  subscriptions: { plan: string; status: string } | null;
 }
 
 interface UsersResponse {
@@ -41,7 +39,14 @@ interface UsersResponse {
   totalPages: number;
 }
 
-const STATUS_FILTERS = ["all", "active", "inactive", "suspended"] as const;
+const SEARCH_PAUSE_MS = 300;
+
+/** Billing states the profiles table allows; anything else matches nobody. */
+const STATUS_FILTERS = ["all", "active", "past_due", "canceled"] as const;
+
+/** "past_due" and "family-duo" read as "Past due" and "Family duo". */
+const words = (value: string): string =>
+  value.replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 export default function AdminUsersScreen() {
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -49,13 +54,18 @@ export default function AdminUsersScreen() {
   const [totalPages, setTotalPages] = useState(0);
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
+  const [search, setSearch] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const limit = 20;
 
+  // Only the newest request may fill the list.
+  const newest = useRef(0);
+
   const fetchUsers = useCallback(async () => {
+    const mine = ++newest.current;
     setLoading(true);
     setError(null);
     try {
@@ -63,13 +73,14 @@ export default function AdminUsersScreen() {
         page: String(page),
         limit: String(limit),
       });
-      if (searchQuery) params.set("search", searchQuery);
+      if (search) params.set("search", search);
       if (selectedFilter !== "all") params.set("status", selectedFilter);
 
       const response = await api.get<UsersResponse>(
         `/admin/users?${params.toString()}`,
       );
 
+      if (mine !== newest.current) return;
       if (response.success && response.data) {
         setUsers(toArray<UserProfile>(response?.data?.users));
         setTotal(response.data.total);
@@ -78,41 +89,36 @@ export default function AdminUsersScreen() {
         throw new Error(response.error?.message || "Failed to fetch users");
       }
     } catch (err) {
+      if (mine !== newest.current) return;
+      setUsers([]);
       setError(err instanceof Error ? err.message : "Failed to fetch users");
     } finally {
-      setLoading(false);
+      if (mine === newest.current) setLoading(false);
     }
-  }, [page, searchQuery, selectedFilter]);
+  }, [page, search, selectedFilter]);
 
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
 
   useEffect(() => {
-    setPage(1);
-  }, [searchQuery, selectedFilter]);
+    const typed = searchQuery.trim();
+    if (typed === search) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      setSearch(typed);
+    }, SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [searchQuery, search]);
 
   const getStatusColor = (status: string | null) => {
     switch (status) {
       case "active":
         return "#22C55E";
-      case "inactive":
+      case "past_due":
         return "#F59E0B";
-      case "suspended":
+      case "canceled":
         return "#EF4444";
-      default:
-        return theme.colors.textSecondary;
-    }
-  };
-
-  const getPlanColor = (plan: string | undefined) => {
-    switch (plan) {
-      case "Enterprise":
-        return "#8B5CF6";
-      case "Premium":
-        return theme.colors.primary;
-      case "Basic":
-        return "#3B82F6";
       default:
         return theme.colors.textSecondary;
     }
@@ -134,6 +140,8 @@ export default function AdminUsersScreen() {
           <TouchableOpacity
             onPress={() => router.back()}
             style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
             <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
           </TouchableOpacity>
@@ -163,11 +171,17 @@ export default function AdminUsersScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
         </TouchableOpacity>
         <Text style={styles.title}>User Management</Text>
-        <TouchableOpacity onPress={fetchUsers}>
+        <TouchableOpacity
+          onPress={fetchUsers}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh"
+        >
           <Ionicons name="refresh" size={24} color={theme.colors.text} />
         </TouchableOpacity>
       </View>
@@ -177,6 +191,7 @@ export default function AdminUsersScreen() {
         <Ionicons name="search" size={20} color={theme.colors.textSecondary} />
         <TextInput
           style={styles.searchInput}
+          accessibilityLabel="Search by name or email"
           placeholder="Search by name or email..."
           placeholderTextColor={theme.colors.textSecondary}
           value={searchQuery}
@@ -185,7 +200,11 @@ export default function AdminUsersScreen() {
           autoCorrect={false}
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery("")}>
+          <TouchableOpacity
+            onPress={() => setSearchQuery("")}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
             <Ionicons
               name="close-circle"
               size={20}
@@ -208,7 +227,12 @@ export default function AdminUsersScreen() {
               styles.filterChip,
               selectedFilter === filter && styles.filterChipActive,
             ]}
-            onPress={() => setSelectedFilter(filter)}
+            onPress={() => {
+              setPage(1);
+              setSelectedFilter(filter);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: selectedFilter === filter }}
           >
             <Text
               style={[
@@ -216,7 +240,7 @@ export default function AdminUsersScreen() {
                 selectedFilter === filter && styles.filterTextActive,
               ]}
             >
-              {filter === "all" ? "All Users" : filter.charAt(0).toUpperCase() + filter.slice(1)}
+              {filter === "all" ? "All users" : words(filter)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -272,34 +296,29 @@ export default function AdminUsersScreen() {
                   style={[
                     styles.statusBadge,
                     {
-                      backgroundColor: `${getStatusColor(item.status)}20`,
+                      backgroundColor: `${getStatusColor(item.subscription_status)}20`,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.statusText,
-                      { color: getStatusColor(item.status) },
+                      { color: getStatusColor(item.subscription_status) },
                     ]}
                   >
-                    {item.status || "unknown"}
+                    {item.subscription_status
+                      ? words(item.subscription_status)
+                      : "No subscription"}
                   </Text>
                 </View>
               </View>
               <View style={styles.userDetails}>
                 <View style={styles.detailItem}>
                   <Text style={styles.detailLabel}>Plan</Text>
-                  <Text
-                    style={[
-                      styles.detailValue,
-                      {
-                        color: getPlanColor(
-                          item.subscriptions?.plan,
-                        ),
-                      },
-                    ]}
-                  >
-                    {item.subscriptions?.plan || "Free"}
+                  <Text style={styles.detailValue}>
+                    {item.subscription_tier
+                      ? words(item.subscription_tier)
+                      : "Not recorded"}
                   </Text>
                 </View>
                 <View style={styles.detailItem}>
@@ -308,31 +327,6 @@ export default function AdminUsersScreen() {
                     {new Date(item.created_at).toLocaleDateString()}
                   </Text>
                 </View>
-              </View>
-              <View style={styles.actionsRow}>
-                <TouchableOpacity style={styles.actionBtn}>
-                  <Ionicons
-                    name="eye"
-                    size={18}
-                    color={theme.colors.primary}
-                  />
-                  <Text style={styles.actionText}>View</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.actionBtn}>
-                  <Ionicons
-                    name="mail"
-                    size={18}
-                    color={theme.colors.primary}
-                  />
-                  <Text style={styles.actionText}>Email</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.actionBtn}>
-                  <Ionicons
-                    name="ellipsis-horizontal"
-                    size={18}
-                    color={theme.colors.textSecondary}
-                  />
-                </TouchableOpacity>
               </View>
             </Card>
           )}
@@ -509,18 +503,6 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     marginTop: 2,
   },
-  actionsRow: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    paddingTop: theme.spacing.sm,
-  },
-  actionBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  actionText: { fontSize: 13, color: theme.colors.primary, marginLeft: 4 },
   emptyState: { alignItems: "center", paddingVertical: 40 },
   emptyTitle: {
     fontSize: 16,

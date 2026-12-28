@@ -140,7 +140,6 @@ const OUT_OF_REACH = new Map([
   // file, or its fetch gets a URL this check can read.
   //
   // Calls to routes whose answers cannot be read statically.
-  ["src/app/admin/health/page.tsx::/api/admin/health::route's answers cannot be read", 1],
   ["src/app/badges/page.tsx::/api/gamification/badges::route's answers cannot be read", 1],
   ["src/app/experts/page.tsx::/api/experts::route's answers cannot be read", 1],
   ["src/app/financial-intelligence/page.tsx::/api/financial/aggregated::route's answers cannot be read", 1],

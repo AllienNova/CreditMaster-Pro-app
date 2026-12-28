@@ -5,6 +5,7 @@ import type { AuthedUser } from "@/lib/auth/api-guard";
 import { clientInet } from "@/lib/audit/client-inet";
 
 const MAX_LIMIT = 100;
+const SEVERITIES = ["low", "medium", "high", "critical"];
 
 function getSupabaseClient() {
   return createClient(
@@ -34,9 +35,17 @@ export const GET = withRole(
       const page = clampPage(searchParams.get("page"));
       const limit = clampLimit(searchParams.get("limit"));
       const action = searchParams.get("action") || "";
+      const severity = searchParams.get("severity");
       const userId = searchParams.get("userId") || "";
       const startDate = searchParams.get("startDate");
       const endDate = searchParams.get("endDate");
+
+      if (severity && !SEVERITIES.includes(severity)) {
+        return NextResponse.json(
+          { error: "Unknown severity" },
+          { status: 400 },
+        );
+      }
 
       const offset = (page - 1) * limit;
 
@@ -47,6 +56,10 @@ export const GET = withRole(
 
       if (action && action !== "all") {
         query = query.eq("action", action);
+      }
+
+      if (severity) {
+        query = query.eq("severity", severity);
       }
 
       if (userId) {

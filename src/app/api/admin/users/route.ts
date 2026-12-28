@@ -11,6 +11,11 @@ function getSupabaseClient() {
   );
 }
 
+// Named, never "*": a profile row also holds bank details, a date of birth and
+// a home address, which no list of users needs.
+const USER_LIST_COLUMNS =
+  "id, full_name, email, subscription_tier, subscription_status, created_at";
+
 // Strict schema for GET search params — sanitize search to prevent injection
 const AdminUserListSchema = z.object({
   page: z.coerce.number().int().min(1).max(10000).default(1),
@@ -18,7 +23,7 @@ const AdminUserListSchema = z.object({
   search: z
     .string()
     .max(200)
-    .regex(/^[a-zA-Z0-9@._\s-]*$/, "Invalid search characters")
+    .regex(/^[a-zA-Z0-9@._+\s-]*$/, "Invalid search characters")
     .default(""),
   status: z
     .string()
@@ -28,7 +33,7 @@ const AdminUserListSchema = z.object({
   plan: z
     .string()
     .max(50)
-    .regex(/^[a-zA-Z_]*$/, "Invalid plan value")
+    .regex(/^[a-zA-Z-]*$/, "Invalid plan value")
     .default(""),
 });
 
@@ -65,15 +70,10 @@ export const GET = withRole(
 
     const offset = (params.page - 1) * params.limit;
 
-    // `subscriptions.plan` does not exist. 001_initial_schema.sql:63 declares
-    // stripe_price_id, and 20260110000002 only ever ADDs tracker columns; no
-    // migration creates `plan`. PostgREST rejects the unknown column, `if
-    // (error) throw error` below caught it, and this route answered 500 for
-    // every request. The real column is selected instead; the caller resolves
-    // the plan name from it via lookupPlanByPriceId.
+    // The plan and billing state are on the profile, written by the Stripe sync.
     let query = supabase
       .from("profiles")
-      .select("*, subscriptions(stripe_price_id, status)", { count: "exact" });
+      .select(USER_LIST_COLUMNS, { count: "exact" });
 
     if (params.search) {
       query = query.or(
@@ -86,6 +86,10 @@ export const GET = withRole(
       // is `subscription_status` (001_initial_schema.sql:15). Filtering on
       // `status` made every filtered request a 500.
       query = query.eq("subscription_status", params.status);
+    }
+
+    if (params.plan) {
+      query = query.eq("subscription_tier", params.plan);
     }
 
     const {

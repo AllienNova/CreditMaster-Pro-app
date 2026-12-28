@@ -81,7 +81,7 @@ describe("AdminHealthPage", () => {
     expect(screen.getByText(/network down/i)).toBeInTheDocument();
   });
 
-  it("re-probes when 'Run Health Check' is clicked", async () => {
+  it("re-probes when 'Run health check' is clicked", async () => {
     mockFetch.mockResolvedValue(jsonResponse(SAMPLE));
     render(<AdminHealthPage />);
     await waitFor(() =>

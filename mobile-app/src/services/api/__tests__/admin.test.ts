@@ -14,6 +14,8 @@ import {
   mapAdminDispute,
   ADMIN_DISPUTE_STATUSES,
   adminHealthApi,
+  adminStatsApi,
+  adminSubscriptionsApi,
   mapWebServiceHealth,
   mapWebSystemHealth,
   SERVICE_HEALTH_STATUSES,
@@ -342,5 +344,33 @@ describe("adminHealthApi.getSystemHealth", () => {
     expect(res.success).toBe(false);
     expect(res.data).toBeUndefined();
     expect(res.error?.message).toBe("Forbidden");
+  });
+});
+
+describe("adminStatsApi.getStats", () => {
+  it("keeps an unknown growth unknown", async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      success: true,
+      data: { totalUsers: 3, userGrowth: null },
+    });
+    const res = await adminStatsApi.getStats();
+    expect(res.data?.totalUsers).toBe(3);
+    expect(res.data?.userGrowth).toBeNull();
+  });
+});
+
+describe("adminSubscriptionsApi.getSubscriptions", () => {
+  it("takes the amount from the price the route worked out", async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      success: true,
+      data: {
+        subscriptions: [
+          { id: "a", user_id: "u1", monthly_list_price: 99.99 },
+          { id: "b", user_id: "u2", monthly_list_price: null },
+        ],
+      },
+    });
+    const res = await adminSubscriptionsApi.getSubscriptions();
+    expect(res.data?.map((row) => row.amount)).toEqual([99.99, null]);
   });
 });

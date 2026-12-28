@@ -116,6 +116,15 @@ describe("admin/metrics", () => {
     });
   });
 
+  it("states no figure that nothing measures", async () => {
+    render(<AdminMetricsScreen />);
+    await waitFor(() => expect(mockGetAnalytics).toHaveBeenCalled());
+    expect(
+      screen.queryByText(/Conversion|Churn|Session|NPS|Most Used|89%/),
+    ).toBeNull();
+    expect(screen.getByText(/Not\s+money received/)).toBeTruthy();
+  });
+
   describe("empty series", () => {
     it("says so rather than drawing an empty chart silently", async () => {
       mockGetAnalytics.mockResolvedValue(
@@ -124,7 +133,7 @@ describe("admin/metrics", () => {
       render(<AdminMetricsScreen />);
 
       expect(
-        await screen.findByText(/No revenue recorded in this period/i),
+        await screen.findByText(/No subscriptions started in this period/i),
       ).toBeTruthy();
       expect(
         screen.getByText(/No disputes recorded in this period/i),
@@ -167,7 +176,7 @@ describe("admin/metrics", () => {
     render(<AdminMetricsScreen />);
 
     expect(await screen.findByText(/could not load the metrics/i)).toBeTruthy();
-    expect(screen.queryByText(/No revenue recorded/i)).toBeNull();
+    expect(screen.queryByText(/No subscriptions started/i)).toBeNull();
 
     mockGetAnalytics.mockResolvedValue(ok(analytics()));
     fireEvent.press(screen.getByText("Try again"));

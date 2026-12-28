@@ -30,7 +30,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -69,8 +68,6 @@ const seriesColor = (index: number): string =>
 /** "in_progress" -> "In progress". Status values are lower_snake slugs. */
 const prettyStatus = (value: string): string =>
   value ? value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "";
-
-const { width } = Dimensions.get("window");
 
 export default function AdminMetricsScreen() {
   const [selectedPeriod, setSelectedPeriod] = useState<string>("month");
@@ -127,9 +124,7 @@ export default function AdminMetricsScreen() {
             <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
           </TouchableOpacity>
           <Text style={styles.title}>Metrics</Text>
-          <TouchableOpacity>
-            <Ionicons name="download" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
+          <View style={styles.headerSpacer} />
         </View>
 
         {/* Period Selector */}
@@ -172,13 +167,19 @@ export default function AdminMetricsScreen() {
         <Card style={styles.chartCard}>
           {/* Was "Revenue Breakdown" over invented plan tiers. Revenue by
               tier is not computed anywhere; revenue by month is. */}
-          <Text style={styles.chartTitle}>Revenue by month</Text>
+          <Text style={styles.chartTitle}>
+            New subscription value by month
+          </Text>
+          <Text style={styles.emptySeriesText}>
+            List price of active subscriptions, by the month they started. Not
+            money received.
+          </Text>
           <Text style={styles.chartTotal}>
             ${totalRevenue.toLocaleString()}
           </Text>
           {!loading && !error && revenueByMonth.length === 0 ? (
             <Text style={styles.emptySeriesText}>
-              No revenue recorded in this period.
+              No subscriptions started in this period.
             </Text>
           ) : null}
           <View style={styles.barChart}>
@@ -243,75 +244,6 @@ export default function AdminMetricsScreen() {
           </View>
         </Card>
 
-        {/* Key Metrics */}
-        <Text style={styles.sectionTitle}>Key Performance Indicators</Text>
-        <View style={styles.kpiGrid}>
-          {[
-            {
-              title: "Conversion Rate",
-              value: "12.5%",
-              change: "+2.3%",
-              icon: "trending-up",
-            },
-            {
-              title: "Churn Rate",
-              value: "3.2%",
-              change: "-0.5%",
-              icon: "trending-down",
-            },
-            {
-              title: "Avg Session",
-              value: "8m 32s",
-              change: "+1m 12s",
-              icon: "time",
-            },
-            { title: "NPS Score", value: "72", change: "+5", icon: "happy" },
-          ].map((kpi, idx) => (
-            <Card key={idx} style={styles.kpiCard}>
-              <Ionicons
-                name={kpi.icon as keyof typeof Ionicons.glyphMap}
-                size={20}
-                color={theme.colors.primary}
-              />
-              <Text style={styles.kpiValue}>{kpi.value}</Text>
-              <Text style={styles.kpiTitle}>{kpi.title}</Text>
-              <Text
-                style={[
-                  styles.kpiChange,
-                  { color: kpi.change.startsWith("+") ? "#22C55E" : "#EF4444" },
-                ]}
-              >
-                {kpi.change}
-              </Text>
-            </Card>
-          ))}
-        </View>
-
-        {/* Top Features */}
-        <Text style={styles.sectionTitle}>Most Used Features</Text>
-        <Card style={styles.featuresCard}>
-          {[
-            { name: "Credit Score Check", usage: 89 },
-            { name: "Dispute Generation", usage: 76 },
-            { name: "Score Simulator", usage: 65 },
-            { name: "Budget Tracking", usage: 54 },
-            { name: "Bill Reminders", usage: 43 },
-          ].map((feature, idx) => (
-            <View
-              key={idx}
-              style={[styles.featureItem, idx < 4 && styles.featureBorder]}
-            >
-              <Text style={styles.featureName}>{feature.name}</Text>
-              <View style={styles.featureBarBg}>
-                <View
-                  style={[styles.featureBar, { width: `${feature.usage}%` }]}
-                />
-              </View>
-              <Text style={styles.featureUsage}>{feature.usage}%</Text>
-            </View>
-          ))}
-        </Card>
-
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
@@ -328,6 +260,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.lg,
   },
   backButton: { padding: 4 },
+  headerSpacer: { width: 32 },
   title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   periodRow: {
     flexDirection: "row",
@@ -408,61 +341,4 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   horizontalBar: { height: "100%", borderRadius: 4 },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginBottom: theme.spacing.sm,
-  },
-  kpiGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginHorizontal: -4,
-    marginBottom: theme.spacing.lg,
-  },
-  kpiCard: {
-    width: "48%",
-    margin: "1%",
-    alignItems: "center",
-    paddingVertical: theme.spacing.md,
-  },
-  kpiValue: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: theme.colors.text,
-    marginTop: 8,
-  },
-  kpiTitle: { fontSize: 11, color: theme.colors.textSecondary, marginTop: 2 },
-  kpiChange: { fontSize: 12, fontWeight: "600", marginTop: 4 },
-  featuresCard: { padding: 0 },
-  featureItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.md,
-  },
-  featureBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
-  featureName: { width: 120, fontSize: 13, color: theme.colors.text },
-  featureBarBg: {
-    flex: 1,
-    height: 8,
-    backgroundColor: theme.colors.border,
-    borderRadius: 4,
-    marginHorizontal: 12,
-    overflow: "hidden",
-  },
-  featureBar: {
-    height: "100%",
-    backgroundColor: theme.colors.primary,
-    borderRadius: 4,
-  },
-  featureUsage: {
-    width: 40,
-    fontSize: 13,
-    fontWeight: "600",
-    color: theme.colors.text,
-    textAlign: "right",
-  },
 });

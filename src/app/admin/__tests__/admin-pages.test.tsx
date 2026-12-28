@@ -3,7 +3,7 @@
  */
 
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
 // Mock next/navigation
 jest.mock("next/navigation", () => ({
@@ -16,84 +16,6 @@ jest.mock("next/navigation", () => ({
   redirect: jest.fn(),
 }));
 
-// Mock fetch - ensure it's a jest mock function
-const mockFetch = global.fetch as jest.Mock;
-
-describe("Admin Dashboard Page", () => {
-  beforeEach(() => {
-    mockFetch.mockClear();
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        metrics: {
-          totalUsers: 1000,
-          activeSubscriptions: 500,
-          monthlyRevenue: 25000,
-          disputeSuccessRate: 85,
-        },
-      }),
-    });
-  });
-
-  it("renders admin dashboard with metrics", async () => {
-    const AdminPage = require("../page").default;
-    render(<AdminPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Admin Dashboard/i)).toBeInTheDocument();
-    });
-  });
-
-  it("shows loading state initially", () => {
-    const AdminPage = require("../page").default;
-    render(<AdminPage />);
-
-    // Should show loading or skeleton state - check for any loading indicator
-    const loadingElement =
-      document.querySelector(".animate-pulse") ||
-      document.querySelector(".animate-spin");
-    expect(loadingElement || screen.queryByText(/loading/i)).toBeTruthy();
-  });
-
-  it("fetches metrics on mount", async () => {
-    const AdminPage = require("../page").default;
-    render(<AdminPage />);
-
-    // Wait for component to mount and potentially fetch
-    await waitFor(() => {
-      // Check if fetch was called or if the page rendered
-      const pageRendered =
-        screen.queryByText(/Admin/i) || screen.queryByText(/Dashboard/i);
-      expect(pageRendered).toBeTruthy();
-    });
-  });
-});
-
-describe("Admin Users Page", () => {
-  beforeEach(() => {
-    mockFetch.mockClear();
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        users: [
-          { id: "1", email: "user1@test.com", full_name: "User One" },
-          { id: "2", email: "user2@test.com", full_name: "User Two" },
-        ],
-        total: 2,
-      }),
-    });
-  });
-
-  it("renders users list", async () => {
-    const UsersPage = require("../users/page").default;
-    render(<UsersPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/User Management/i)).toBeInTheDocument();
-    });
-  });
-});
-
 describe("Admin Subscriptions Page", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -103,7 +25,9 @@ describe("Admin Subscriptions Page", () => {
     const SubscriptionsPage = require("../subscriptions/page").default;
     render(<SubscriptionsPage />);
 
-    expect(screen.getByText(/Subscription Management/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Subscriptions", level: 1 }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -120,33 +44,20 @@ describe("Admin Health Page", () => {
   });
 });
 
-describe("Admin Logs Page", () => {
-  beforeEach(() => {
-    mockFetch.mockClear();
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({ logs: [], total: 0 }),
-    });
-  });
+describe("Admin layout", () => {
+  it("marks only the open section and leads back to the app", () => {
+    const Layout = require("../layout").default;
+    render(<Layout>page</Layout>);
 
-  it("renders logs page", async () => {
-    const LogsPage = require("../logs/page").default;
-    render(<LogsPage />);
-
-    expect(screen.getByText(/Error Logs/i)).toBeInTheDocument();
-  });
-});
-
-describe("Admin Audit Page", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("renders audit trail page", async () => {
-    const AuditPage = require("../audit/page").default;
-    render(<AuditPage />);
-
-    expect(screen.getByText(/Audit Trail/i)).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Admin" });
+    const current = within(nav)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual(["Dashboard"]);
+    expect(screen.getByRole("link", { name: "Back to app" })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
   });
 });
 

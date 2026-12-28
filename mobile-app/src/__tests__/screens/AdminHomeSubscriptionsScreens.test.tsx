@@ -32,8 +32,10 @@ import type {
 
 const mockGetStats = jest.fn();
 const mockGetSubscriptions = jest.fn();
+const mockGetAuditLog = jest.fn();
 
 jest.mock("../../services/api/admin", () => ({
+  adminAuditApi: { getAuditLog: (...a: unknown[]) => mockGetAuditLog(...a) },
   adminStatsApi: { getStats: (...a: unknown[]) => mockGetStats(...a) },
   adminSubscriptionsApi: {
     getSubscriptions: (...a: unknown[]) => mockGetSubscriptions(...a),
@@ -73,6 +75,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetStats.mockResolvedValue({ success: true, data: stats() });
   mockGetSubscriptions.mockResolvedValue({ success: true, data: [sub()] });
+  mockGetAuditLog.mockResolvedValue({ success: true, data: { events: [] } });
+});
+
+const event = (id: number, over: Record<string, unknown> = {}) => ({
+  id: `e${id}`,
+  action: `action.${id}`,
+  user: "real@fynvita.test",
+  timestamp: "2026-12-28T15:00:00.000Z",
+  ...over,
 });
 
 describe("admin/index", () => {
@@ -115,7 +126,17 @@ describe("admin/index", () => {
   describe("change percentages", () => {
     it("shows the one trend the route actually computes", async () => {
       render(<AdminHomeScreen />);
-      expect(await screen.findByText("+12.5%")).toBeTruthy();
+      expect(await screen.findByText("+12.5% sign-ups on last month")).toBeTruthy();
+    });
+
+    it("claims no trend without an earlier month to compare with", async () => {
+      mockGetStats.mockResolvedValue({
+        success: true,
+        data: stats({ userGrowth: null }),
+      });
+      render(<AdminHomeScreen />);
+      expect(await screen.findByText("1,240")).toBeTruthy();
+      expect(screen.queryByText(/sign-ups on last month/)).toBeNull();
     });
 
     it("shows no others, because nothing measures them", async () => {
@@ -124,6 +145,51 @@ describe("admin/index", () => {
       for (const invented of ["+8%", "+15%", "+3%", "-15%"]) {
         expect(screen.queryByText(invented)).toBeNull();
       }
+    });
+  });
+
+  describe("recent activity", () => {
+    it("lists the five newest audit events, and what a row leaves out", async () => {
+      mockGetAuditLog.mockResolvedValue({
+        success: true,
+        data: {
+          events: [
+            event(1),
+            event(2, { action: "", user: "" }),
+            event(3),
+            event(4),
+            event(5),
+            event(6),
+          ],
+        },
+      });
+      render(<AdminHomeScreen />);
+      expect(await screen.findByText("action.1")).toBeTruthy();
+      expect(screen.getByText("Action not recorded")).toBeTruthy();
+      expect(screen.getByText(/No user recorded/)).toBeTruthy();
+      expect(screen.getByText("action.5")).toBeTruthy();
+      expect(screen.queryByText("action.6")).toBeNull();
+      expect(screen.queryByText(/john@example\.com|#4521/)).toBeNull();
+    });
+
+    it("says so when there are none", async () => {
+      render(<AdminHomeScreen />);
+      expect(
+        await screen.findByText("No events have been recorded."),
+      ).toBeTruthy();
+    });
+
+    it("fails on its own and tries again", async () => {
+      mockGetAuditLog.mockResolvedValueOnce({ success: false });
+      render(<AdminHomeScreen />);
+      expect(
+        await screen.findByText("We could not load recent activity."),
+      ).toBeTruthy();
+      expect(screen.getByText("1,240")).toBeTruthy();
+      fireEvent.press(screen.getByText("Try again"));
+      expect(
+        await screen.findByText("No events have been recorded."),
+      ).toBeTruthy();
     });
   });
 
@@ -186,7 +252,7 @@ describe("admin/subscriptions", () => {
         success: true,
         data: [
           sub({ id: "a", amount: 100, status: "active" }),
-          sub({ id: "b", amount: 50, status: "cancelled" }),
+          sub({ id: "b", amount: 50, status: "canceled" }),
         ],
       });
       render(<AdminSubscriptionsScreen />);
@@ -206,14 +272,14 @@ describe("admin/subscriptions", () => {
 
       expect(await screen.findByText("$100.00")).toBeTruthy();
       expect(
-        screen.getByText(/1 active subscription has no recorded amount/i),
+        screen.getByText(/1 active subscription has no known price/i),
       ).toBeTruthy();
     });
 
     it("says nothing about exclusions when every row is priced", async () => {
       render(<AdminSubscriptionsScreen />);
       await waitFor(() => expect(mockGetSubscriptions).toHaveBeenCalled());
-      expect(screen.queryByText(/no recorded amount/i)).toBeNull();
+      expect(screen.queryByText(/no known price/i)).toBeNull();
     });
   });
 

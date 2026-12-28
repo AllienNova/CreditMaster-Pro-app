@@ -208,6 +208,24 @@ describe("Admin Metrics API – GET /api/admin/metrics", () => {
       expect(body.metrics.activeSubscriptions).toBe(2);
     });
 
+    it.each(["profiles", "disputes"])(
+      "answers 500, not zero, when %s cannot be read",
+      async (broken) => {
+        mockFrom.mockImplementation((table: string) =>
+          table === "subscription_invoices"
+            ? { select: jest.fn().mockReturnValue({ gte: jest.fn().mockResolvedValue({ data: [] }) }) }
+            : {
+                select: jest.fn().mockResolvedValue(
+                  table === broken
+                    ? { data: null, count: null, error: { message: "down" } }
+                    : { data: [], count: 0, error: null },
+                ),
+              },
+        );
+        expect((await GET(makeRequest())).status).toBe(500);
+      },
+    );
+
     it("prices MRR from the catalogue for active subscriptions only", async () => {
       // Stripe rows carry a price ID, not an amount: the `amount` this read
       // was the tracker's column and null on every one of them, so MRR was 0.

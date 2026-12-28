@@ -87,7 +87,7 @@ export default function AdminSubscriptionsScreen() {
     switch (status) {
       case "active":
         return theme.colors.success;
-      case "cancelled":
+      case "canceled":
         return theme.colors.error;
       case "past_due":
         return theme.colors.warning;
@@ -133,7 +133,7 @@ export default function AdminSubscriptionsScreen() {
           </TouchableOpacity>
           <View style={styles.headerContent}>
             <Text style={styles.title}>Subscriptions</Text>
-            <Text style={styles.subtitle}>Manage billing & plans</Text>
+            <Text style={styles.subtitle}>Every subscription and its plan</Text>
           </View>
         </View>
 
@@ -148,7 +148,7 @@ export default function AdminSubscriptionsScreen() {
             <Text style={[styles.statValue, { color: theme.colors.success }]}>
               ${totalMRR.toFixed(2)}
             </Text>
-            <Text style={styles.statLabel}>Monthly Revenue</Text>
+            <Text style={styles.statLabel}>Monthly value at list price</Text>
           </Card>
           <Card style={styles.statCard}>
             <Text style={styles.statValue}>{activeCount}</Text>
@@ -173,8 +173,8 @@ export default function AdminSubscriptionsScreen() {
           <Text style={styles.loadingText}>
             {unpricedCount} active{" "}
             {unpricedCount === 1 ? "subscription has" : "subscriptions have"} no
-            recorded amount and {unpricedCount === 1 ? "is" : "are"} excluded
-            from MRR.
+            known price and {unpricedCount === 1 ? "is" : "are"} left out of the
+            monthly value.
           </Text>
         )}
 
@@ -266,7 +266,7 @@ export default function AdminSubscriptionsScreen() {
                   </Text>
                 </View>
                 <View style={styles.detailItem}>
-                  <Text style={styles.detailLabel}>Next Billing</Text>
+                  <Text style={styles.detailLabel}>Period ends</Text>
                   <Text style={styles.detailValue}>
                     {sub.nextBilling
                       ? new Date(sub.nextBilling).toLocaleDateString()

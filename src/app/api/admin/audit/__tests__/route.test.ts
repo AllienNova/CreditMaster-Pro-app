@@ -21,6 +21,7 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 
 // Supabase builder mock — the GET query chains: from().select().eq().gte().lte().range().order()
 const mockOrder = jest.fn();
+const mockEq = jest.fn();
 const mockInsert = jest.fn();
 const mockFrom = jest.fn();
 const mockCreateClient = jest.fn();
@@ -80,7 +81,7 @@ beforeEach(() => {
   mockOrder.mockResolvedValue({ data: [], count: 0, error: null });
   const builder: Record<string, jest.Mock> = {
     select: jest.fn(),
-    eq: jest.fn(),
+    eq: mockEq,
     gte: jest.fn(),
     lte: jest.fn(),
     range: jest.fn(),
@@ -195,6 +196,20 @@ describe("Admin Audit API – /api/admin/audit", () => {
       const body = await res.json();
       expect(body.limit).toBe(25);
       expect(body.page).toBe(3);
+    });
+  });
+
+  describe("severity filter", () => {
+    it("reaches the query", async () => {
+      const res = await GET(makeGetRequest({ severity: "critical" }));
+      expect(res.status).toBe(200);
+      expect(mockEq).toHaveBeenCalledWith("severity", "critical");
+    });
+
+    it("refuses a value no row can hold instead of finding nothing", async () => {
+      const res = await GET(makeGetRequest({ severity: "urgent" }));
+      expect(res.status).toBe(400);
+      expect(mockEq).not.toHaveBeenCalled();
     });
   });
 

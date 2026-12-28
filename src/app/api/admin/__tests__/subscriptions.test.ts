@@ -18,11 +18,6 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 }));
 
 const mockFrom = jest.fn();
-const mockAuth = {
-  admin: {
-    listUsers: jest.fn(),
-  },
-};
 const mockCreateClient = jest.fn();
 jest.mock("@supabase/supabase-js", () => ({
   createClient: mockCreateClient,
@@ -133,6 +128,7 @@ describe("Admin Subscriptions API – GET /api/admin/subscriptions", () => {
       {
         id: "s1",
         user_id: "u1",
+        profiles: { id: "u1", full_name: "One", email: "user1@example.com" },
         stripe_subscription_id: "sub_abc",
         status: "active",
         created_at: "2024-11-01",
@@ -140,6 +136,7 @@ describe("Admin Subscriptions API – GET /api/admin/subscriptions", () => {
       {
         id: "s2",
         user_id: "u2",
+        profiles: { id: "u2", full_name: "Two", email: "user2@example.com" },
         stripe_subscription_id: "sub_def",
         status: "canceled",
         created_at: "2024-10-15",
@@ -165,18 +162,8 @@ describe("Admin Subscriptions API – GET /api/admin/subscriptions", () => {
       const selectMock = jest.fn().mockReturnValue({ order: orderMock });
       mockFrom.mockReturnValue({ select: selectMock });
 
-      mockAuth.admin.listUsers.mockResolvedValue({
-        data: {
-          users: [
-            { id: "u1", email: "user1@example.com" },
-            { id: "u2", email: "user2@example.com" },
-          ],
-        },
-      });
-
       mockCreateClient.mockReturnValue({
         from: mockFrom,
-        auth: mockAuth,
       });
 
       const res = await GET(
@@ -191,21 +178,16 @@ describe("Admin Subscriptions API – GET /api/admin/subscriptions", () => {
       expect(body.subscriptions[1].user_email).toBe("user2@example.com");
     });
 
-    it("should return 'Unknown' for users not found in auth", async () => {
+    it("should return 'Unknown' when the profile has no email", async () => {
       const orderMock = jest.fn().mockResolvedValue({
-        data: subscriptionRows,
+        data: subscriptionRows.map((row) => ({ ...row, profiles: null })),
         error: null,
       });
       const selectMock = jest.fn().mockReturnValue({ order: orderMock });
       mockFrom.mockReturnValue({ select: selectMock });
 
-      mockAuth.admin.listUsers.mockResolvedValue({
-        data: { users: [] },
-      });
-
       mockCreateClient.mockReturnValue({
         from: mockFrom,
-        auth: mockAuth,
       });
 
       const res = await GET(
@@ -227,7 +209,6 @@ describe("Admin Subscriptions API – GET /api/admin/subscriptions", () => {
 
       mockCreateClient.mockReturnValue({
         from: mockFrom,
-        auth: mockAuth,
       });
 
       const res = await GET(

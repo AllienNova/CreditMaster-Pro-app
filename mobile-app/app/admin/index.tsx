@@ -37,7 +37,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
 import {
+  adminAuditApi,
   adminStatsApi,
+  type AdminAuditEvent,
   type AdminPlatformStats,
 } from "../../src/services/api/admin";
 
@@ -68,8 +70,11 @@ function metricsFrom(stats: AdminPlatformStats) {
       id: "users",
       title: "Total Users",
       value: formatCount(stats.totalUsers),
-      change: `${stats.userGrowth >= 0 ? "+" : ""}${stats.userGrowth}%`,
-      changeType: stats.userGrowth >= 0 ? "positive" : "negative",
+      change:
+        stats.userGrowth === null
+          ? null
+          : `${stats.userGrowth > 0 ? "+" : ""}${stats.userGrowth}% sign-ups on last month`,
+      changeType: (stats.userGrowth ?? 0) >= 0 ? "positive" : "negative",
       icon: "people" as const,
     },
     {
@@ -82,7 +87,7 @@ function metricsFrom(stats: AdminPlatformStats) {
     },
     {
       id: "revenue",
-      title: "Monthly Revenue",
+      title: "Monthly value at list price",
       value: formatMoney(stats.monthlyRevenue),
       change: null,
       changeType: "positive",
@@ -90,7 +95,7 @@ function metricsFrom(stats: AdminPlatformStats) {
     },
     {
       id: "disputes",
-      title: "Dispute Success Rate",
+      title: "Disputes resolved",
       // Null, and rendered as "—", when no dispute has been filed. The old
       // screen's flat "78%" asserted a rate for a platform with no disputes.
       value: successRate === null ? "—" : `${successRate}%`,
@@ -100,6 +105,8 @@ function metricsFrom(stats: AdminPlatformStats) {
     },
   ];
 }
+
+const RECENT_EVENTS = 5;
 
 interface QuickAction {
   id: string;
@@ -126,6 +133,18 @@ export default function AdminDashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activity, setActivity] = useState<AdminAuditEvent[] | null>(null);
+  const [activityFailed, setActivityFailed] = useState(false);
+
+  const loadActivity = useCallback(async () => {
+    setActivityFailed(false);
+    const res = await adminAuditApi.getAuditLog(1);
+    if (res.success && res.data) {
+      setActivity(res.data.events.slice(0, RECENT_EVENTS));
+    } else {
+      setActivityFailed(true);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
@@ -144,13 +163,14 @@ export default function AdminDashboardScreen() {
 
   useEffect(() => {
     load();
-  }, [load]);
+    loadActivity();
+  }, [load, loadActivity]);
 
   // Was `await new Promise((r) => setTimeout(r, 1000))` — a spinner that
   // refreshed nothing.
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await Promise.all([load(), loadActivity()]);
     setRefreshing(false);
   };
 
@@ -181,17 +201,13 @@ export default function AdminDashboardScreen() {
           <TouchableOpacity
             onPress={() => router.back()}
             style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
             <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
           </TouchableOpacity>
           <Text style={styles.title}>Admin Dashboard</Text>
-          <TouchableOpacity>
-            <Ionicons
-              name="notifications"
-              size={24}
-              color={theme.colors.text}
-            />
-          </TouchableOpacity>
+          <View style={styles.headerSpacer} />
         </View>
 
         {/* Admin Badge */}
@@ -277,47 +293,46 @@ export default function AdminDashboardScreen() {
 
         {/* Recent Activity */}
         <Text style={styles.sectionTitle}>Recent Activity</Text>
-        <Card style={styles.activityCard}>
-          {[
-            {
-              time: "2 min ago",
-              text: "New user registered: john@example.com",
-              icon: "person-add",
-            },
-            {
-              time: "15 min ago",
-              text: "Dispute #4521 resolved successfully",
-              icon: "checkmark-circle",
-            },
-            {
-              time: "1 hour ago",
-              text: "Premium subscription: sarah@example.com",
-              icon: "card",
-            },
-            {
-              time: "2 hours ago",
-              text: "Support ticket #892 closed",
-              icon: "help-circle",
-            },
-          ].map((activity, idx) => (
-            <View
-              key={idx}
-              style={[styles.activityItem, idx < 3 && styles.activityBorder]}
-            >
-              <View style={styles.activityIcon}>
-                <Ionicons
-                  name={activity.icon as keyof typeof Ionicons.glyphMap}
-                  size={16}
-                  color={theme.colors.primary}
-                />
+        {activityFailed ? (
+          <Card>
+            <Text style={styles.metricTitle}>
+              We could not load recent activity.
+            </Text>
+            <TouchableOpacity onPress={loadActivity} accessibilityRole="button">
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          </Card>
+        ) : activity === null ? (
+          <Card>
+            <Text style={styles.metricTitle}>Loading activity…</Text>
+          </Card>
+        ) : activity.length === 0 ? (
+          <Card>
+            <Text style={styles.metricTitle}>No events have been recorded.</Text>
+          </Card>
+        ) : (
+          <Card style={styles.activityCard}>
+            {activity.map((event, idx) => (
+              <View
+                key={event.id}
+                style={[
+                  styles.activityItem,
+                  idx < activity.length - 1 && styles.activityBorder,
+                ]}
+              >
+                <View style={styles.activityContent}>
+                  <Text style={styles.activityText}>
+                    {event.action || "Action not recorded"}
+                  </Text>
+                  <Text style={styles.activityTime}>
+                    {event.user || "No user recorded"},{" "}
+                    {new Date(event.timestamp).toLocaleString()}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.activityContent}>
-                <Text style={styles.activityText}>{activity.text}</Text>
-                <Text style={styles.activityTime}>{activity.time}</Text>
-              </View>
-            </View>
-          ))}
-        </Card>
+            ))}
+          </Card>
+        )}
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -335,6 +350,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.md,
   },
   backButton: { padding: 4 },
+  headerSpacer: { width: 32 },
   title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   adminBadge: {
     flexDirection: "row",
@@ -412,15 +428,6 @@ const styles = StyleSheet.create({
   activityBorder: {
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
-  },
-  activityIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: `${theme.colors.primary}15`,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 12,
   },
   activityContent: { flex: 1 },
   activityText: { fontSize: 13, color: theme.colors.text },
