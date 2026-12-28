@@ -68,8 +68,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             placeholder={placeholder}
             disabled={disabled}
             rows={1}
+            aria-label="Message"
             data-testid="chat-input"
-            className={`w-full px-4 py-2 border rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 ${disabled ? "bg-gray-100 cursor-not-allowed" : "bg-white dark:bg-slate-800"} ${isAtLimit ? "border-red-500" : "border-gray-300 dark:border-slate-600"}`}
+            className={`w-full px-4 py-2 border rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500 ${disabled ? "bg-gray-100 dark:bg-slate-700 cursor-not-allowed" : "bg-white dark:bg-slate-800"} ${isAtLimit ? "border-red-500" : "border-gray-300 dark:border-slate-600"}`}
             style={{ minHeight: "44px", maxHeight: "150px" }}
           />
 
@@ -78,10 +79,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             data-testid={isAtLimit ? "char-counter-error" : "char-counter"}
             className={`absolute bottom-2 right-2 text-xs ${
               isAtLimit
-                ? "text-red-600 font-semibold"
+                ? "text-red-700 dark:text-red-300 font-semibold"
                 : isNearLimit
-                  ? "text-yellow-600"
-                  : "text-gray-400 dark:text-slate-500"
+                  ? "text-yellow-800 dark:text-yellow-300"
+                  : "text-gray-600 dark:text-slate-300"
             }`}
           >
             {characterCount}/{maxLength}
@@ -91,16 +92,19 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         <button
           onClick={handleSend}
           disabled={disabled || !message.trim()}
+          type="button"
+          aria-label="Send message"
           data-testid="send-button"
           className={`px-6 py-2 rounded-lg font-medium transition-colors ${
             disabled || !message.trim()
-              ? "bg-gray-300 text-gray-500 dark:text-slate-400 cursor-not-allowed"
-              : "bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800"
+              ? "bg-gray-300 dark:bg-slate-700 text-gray-500 dark:text-slate-400 cursor-not-allowed"
+              : "bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800"
           }`}
           style={{ minHeight: "44px" }}
         >
           <svg
             className="w-5 h-5"
+            aria-hidden="true"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"

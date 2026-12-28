@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, Code2, Play, Sparkles, Upload } from "lucide-react";
-import { gated } from "@/components/ai/GeminiGate";
+import { Calculator, Code2, Play, Upload } from "lucide-react";
+import { documentMimeType, fileToBase64 } from "@/components/ai/read-file";
+import { gated, IfAllowed } from "@/components/ai/GeminiGate";
+import { postGemini } from "@/components/ai/gemini-request";
 
 type ScenarioType =
 	| "debt_payoff"
@@ -59,18 +61,6 @@ const SCENARIOS: Array<{
 	},
 ];
 
-function fileToBase64(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const res = typeof reader.result === "string" ? reader.result : "";
-			resolve(res.replace(/^data:[^;]+;base64,/, ""));
-		};
-		reader.onerror = () => reject(new Error("Could not read attachment"));
-		reader.readAsDataURL(file);
-	});
-}
-
 function GeminiQuantSimulator() {
 	const [scenarioType, setScenarioType] = useState<ScenarioType>("debt_payoff");
 	const [prompt, setPrompt] = useState(SCENARIOS[0].samplePrompt);
@@ -98,18 +88,17 @@ function GeminiQuantSimulator() {
 				| undefined;
 
 			if (!chainPrevious && attachmentFile) {
-				const base64Data = await fileToBase64(attachmentFile);
+				const base64Data = await fileToBase64(attachmentFile, "Could not read attachment");
 				attachment = {
-					mimeType: attachmentFile.type || "application/pdf",
+					mimeType: documentMimeType(attachmentFile),
 					base64Data,
 					fileName: attachmentFile.name,
 				};
 			}
 
-			const res = await fetch("/api/ai/gemini/simulate", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const data = await postGemini<SimulationResponseData>(
+				"/api/ai/gemini/simulate",
+				{
 					scenarioType,
 					prompt: targetPrompt.trim(),
 					previousInteractionId:
@@ -117,21 +106,12 @@ function GeminiQuantSimulator() {
 							? previousInteractionId
 							: undefined,
 					attachment,
-				}),
-			});
+				},
+				"Failed to execute simulation",
+			);
 
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: SimulationResponseData;
-			};
-
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Failed to execute simulation");
-			}
-
-			setResult(payload.data);
-			setPreviousInteractionId(payload.data.interactionId);
+			setResult(data);
+			setPreviousInteractionId(data.interactionId);
 			if (chainPrevious) setFollowUpPrompt("");
 		} catch (err) {
 			setErrorMsg(
@@ -151,18 +131,14 @@ function GeminiQuantSimulator() {
 					</div>
 					<div>
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-							Verified Quantitative Financial Simulator
+							Money Scenario Calculator
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							Sandboxed Python code execution &amp; Matplotlib charts—every number
-							is computed rather than estimated.
+							Describe a situation and get worked figures. The calculation runs as
+							code you can read and check.
 						</p>
 					</div>
 				</div>
-				<span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 dark:bg-blue-900/40 px-3 py-1 text-xs font-semibold text-blue-800 dark:text-blue-200">
-					<Sparkles className="w-3.5 h-3.5" />
-					code_execution + HIGH thinking
-				</span>
 			</div>
 
 			<div className="flex flex-wrap gap-2">
@@ -199,7 +175,7 @@ function GeminiQuantSimulator() {
 					htmlFor="quant-scenario-prompt"
 					className="block text-sm font-medium text-gray-800 dark:text-slate-200 mb-1.5"
 				>
-					Scenario parameters or question
+					Your scenario or question
 				</label>
 				<textarea
 					id="quant-scenario-prompt"
@@ -211,16 +187,18 @@ function GeminiQuantSimulator() {
 			</div>
 
 			<div className="flex flex-wrap items-center justify-between gap-4">
-				<label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
-					<Upload className="w-4 h-4 text-blue-600" />
-					<span>Attach Loan Estimate / CSV / Statement (optional):</span>
-					<input
-						type="file"
-						accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx,.pptx"
-						onChange={(e) => setAttachmentFile(e.target.files?.[0] ?? null)}
-						className="text-xs text-gray-600 dark:text-slate-300"
-					/>
-				</label>
+				<IfAllowed need="documents">
+					<label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+						<Upload className="w-4 h-4 text-blue-600" />
+						<span>Add a loan estimate or statement (optional):</span>
+						<input
+							type="file"
+							accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx,.pptx"
+							onChange={(e) => setAttachmentFile(e.target.files?.[0] ?? null)}
+							className="text-xs text-gray-600 dark:text-slate-300"
+						/>
+					</label>
+				</IfAllowed>
 
 				<button
 					type="button"
@@ -229,7 +207,7 @@ function GeminiQuantSimulator() {
 					className="inline-flex items-center gap-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
 				>
 					<Play className="w-4 h-4" />
-					{loading ? "Running Python Sandbox..." : "Run Verified Simulation"}
+					{loading ? "Calculating…" : "Calculate"}
 				</button>
 			</div>
 
@@ -237,7 +215,7 @@ function GeminiQuantSimulator() {
 				<div className="space-y-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/50 p-5">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<h3 className="text-base font-bold text-gray-900 dark:text-white">
-							Verified Output
+							Result
 						</h3>
 						{(result.codeBlocks.length > 0 || result.stdoutBlocks.length > 0) && (
 							<button
@@ -246,7 +224,7 @@ function GeminiQuantSimulator() {
 								className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-gray-800 dark:text-slate-100"
 							>
 								<Code2 className="w-3.5 h-3.5" />
-								{showCode ? "Hide Executed Math" : "Inspect Python & Stdout"}
+								{showCode ? "Hide the working" : "Show the working"}
 							</button>
 						)}
 					</div>

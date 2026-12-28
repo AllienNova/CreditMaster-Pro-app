@@ -228,12 +228,6 @@ jest.mock("@/lib/ai/entity-extractor", () => ({
     extract: jest.fn().mockResolvedValue(null),
   }),
 }));
-jest.mock("@/lib/ai/action-executor", () => ({
-  getActionExecutor: () => ({
-    canExecute: jest.fn().mockReturnValue({ canExecute: false }),
-    execute: jest.fn(),
-  }),
-}));
 
 import { getChatEngine } from "@/lib/ai/chat-engine";
 import { chatDbService } from "@/lib/ai/chat-db-service";
@@ -296,6 +290,20 @@ describe("chat-engine.ts (FinancialChatEngine) — PII redaction before AI call"
     const messagesArg: Array<{ role: string; content: string }> = callArgs[1];
     const allContent = messagesArg.map((m) => m.content).join("\n");
     expect(allContent).not.toContain("456-78-9012");
+  });
+
+  it("reports that nothing was done when a caller asks for an action", async () => {
+    const response = await getChatEngine().sendMessage(
+      "user-2",
+      { sessionId: "sess-2", message: "Create a $5,000 emergency fund goal" },
+      { executeAction: true },
+    );
+
+    expect(response.actionResult).toMatchObject({
+      success: false,
+      data: null,
+      error: "ACTIONS_NOT_AVAILABLE",
+    });
   });
 
   it("injection attempt in user message is stripped before AI call", async () => {

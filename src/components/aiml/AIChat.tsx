@@ -18,7 +18,7 @@ interface AIChatProps {
 export default function AIChat({
   taskType = TaskType.GENERAL_CHAT,
   systemPrompt,
-  placeholder = "Ask me anything about credit repair...",
+  placeholder = "Type your question",
 }: AIChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -26,12 +26,10 @@ export default function AIChat({
   const [error, setError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    // With no messages this would scroll the whole page on arrival.
+    if (messages.length === 0) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   const handleSend = async () => {
@@ -109,18 +107,20 @@ export default function AIChat({
   return (
     <div className="ai-chat flex flex-col h-full">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-600 to-blue-600 text-white p-4 rounded-t-lg">
+      <div className="border-b border-gray-200 bg-white px-4 py-3 rounded-t-lg dark:border-slate-700 dark:bg-slate-800">
         <div className="flex justify-between items-center">
           <div>
-            <h3 className="text-lg font-semibold">AI Assistant</h3>
-            <p className="text-sm opacity-90">
-              Powered by AIML API • {taskType.replace(/_/g, " ")}
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              Chat
+            </h2>
+            <p className="text-sm text-gray-600 dark:text-slate-300">
+              Answers can be wrong. Check anything important.
             </p>
           </div>
           {messages.length > 0 && (
             <button
               onClick={clearChat}
-              className="px-3 py-1 bg-white dark:bg-slate-800 bg-opacity-20 rounded hover:bg-opacity-30 transition-colors text-sm"
+              className="min-h-[44px] rounded-lg px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Clear
             </button>
@@ -145,10 +145,11 @@ export default function AIChat({
                 d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"
               />
             </svg>
-            <p>Start a conversation with the AI assistant</p>
-            <p className="text-sm mt-2">
-              Ask questions about credit repair, student loans, or financial
-              advice
+            <p className="font-medium text-gray-700 dark:text-slate-200">
+              What would you like to know?
+            </p>
+            <p className="text-sm mt-2 text-gray-600 dark:text-slate-300">
+              Try &ldquo;What affects my credit score?&rdquo;
             </p>
           </div>
         )}
@@ -161,7 +162,7 @@ export default function AIChat({
             <div
               className={`max-w-[80%] rounded-lg p-4 ${
                 message.role === "user"
-                  ? "bg-blue-600 text-white"
+                  ? "bg-emerald-700 text-white"
                   : "bg-white dark:bg-slate-800 text-gray-800 dark:text-slate-100 shadow"
               }`}
             >
@@ -169,7 +170,7 @@ export default function AIChat({
               <p
                 className={`text-xs mt-2 ${
                   message.role === "user"
-                    ? "text-blue-100"
+                    ? "text-emerald-50"
                     : "text-gray-500 dark:text-slate-400"
                 }`}
               >
@@ -180,7 +181,7 @@ export default function AIChat({
         ))}
 
         {loading && (
-          <div className="flex justify-start">
+          <div className="flex justify-start" role="status" aria-label="Waiting for an answer">
             <div className="bg-white dark:bg-slate-800 rounded-lg p-4 shadow">
               <div className="flex space-x-2">
                 <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
@@ -202,7 +203,7 @@ export default function AIChat({
 
       {/* Error Message */}
       {error && (
-        <div className="bg-red-50 border-t border-red-200 text-red-700 px-4 py-2 text-sm">
+        <div role="alert" className="bg-red-50 border-t border-red-200 text-red-700 px-4 py-2 text-sm">
           {error}
         </div>
       )}
@@ -211,18 +212,19 @@ export default function AIChat({
       <div className="bg-white dark:bg-slate-800 border-t p-4 rounded-b-lg">
         <div className="flex space-x-2">
           <textarea
+            aria-label="Your message"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={handleKeyPress}
             placeholder={placeholder}
-            className="flex-1 px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 resize-none"
+            className="flex-1 px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 resize-none"
             rows={2}
             disabled={loading}
           />
           <button
             onClick={handleSend}
             disabled={loading || !input.trim()}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+            className="px-6 py-2 bg-emerald-700 text-white rounded-lg font-semibold hover:bg-emerald-800 disabled:bg-gray-200 disabled:text-gray-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
           >
             {loading ? (
               <svg

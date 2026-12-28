@@ -80,7 +80,6 @@ describe("/api/ai/gemini/live-token", () => {
 			voiceName: "Kore",
 			systemInstruction: "You are Fynvita's live voice financial coach.",
 			inactivityTimeoutSeconds: 120,
-			tools: [],
 		});
 
 		const res = await POST(makeReq({ voiceName: "Kore", focusArea: "credit" }));
@@ -90,5 +89,12 @@ describe("/api/ai/gemini/live-token", () => {
 		expect(json.success).toBe(true);
 		expect(json.data.token).toBe("authTokens/ephemeral-abc");
 		expect(json.data.model).toBe("gemini-4-live");
+	});
+
+	it("returns 400 for a body that is not JSON", async () => {
+		const req = makeReq();
+		(req.json as jest.Mock).mockRejectedValue(new SyntaxError("bad json"));
+		expect((await POST(req)).status).toBe(400);
+		expect(mockCreateLiveCoachSessionToken).not.toHaveBeenCalled();
 	});
 });

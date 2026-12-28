@@ -6,11 +6,11 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Goal Tracker | AI Financial Coach | Fynvita",
   description:
-    "Track and optimize your financial goals with AI-powered progress monitoring and recommendations",
+    "Your goals, their progress and what each one still needs",
   openGraph: {
     title: "Goal Tracker | AI Financial Coach | Fynvita",
     description:
-      "Track and optimize your financial goals with AI-powered progress monitoring and recommendations",
+      "Your goals, their progress and what each one still needs",
     type: "website",
   },
 };
@@ -107,37 +107,8 @@ export default function GoalsPage() {
             Goal Tracker
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-400">
-            Track, manage, and optimize your financial goals with AI-powered
-            insights and progress monitoring
+            See how each goal is going and what it needs to finish on time
           </p>
-        </div>
-
-        {/* Info Banner */}
-        <div className="mb-6 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-          <div className="flex items-start">
-            <svg
-              className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5 mr-3 flex-shrink-0"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path
-                fillRule="evenodd"
-                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <div className="flex-1">
-              <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1">
-                AI-Powered Goal Tracking
-              </h3>
-              <p className="text-sm text-blue-800 dark:text-blue-400">
-                Your AI coach monitors progress across all your financial goals,
-                identifies opportunities to accelerate timelines, and
-                recommends contribution adjustments based on your spending
-                patterns and income.
-              </p>
-            </div>
-          </div>
         </div>
 
         {/* Goals Content */}

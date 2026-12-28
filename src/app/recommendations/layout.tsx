@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     default: "Recommendations | Fynvita",
   },
   description:
-    "AI-powered personalized financial recommendations for credit cards, loans, and financial insights.",
+    "Suggestions worked out from your budgets, goals, bills and accounts.",
 };
 
 export default function RecommendationsLayout({
@@ -14,5 +14,9 @@ export default function RecommendationsLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {children}
+    </div>
+  );
 }

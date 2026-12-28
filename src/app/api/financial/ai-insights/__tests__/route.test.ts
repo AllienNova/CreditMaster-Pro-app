@@ -6,7 +6,7 @@
  *   vitalityScoreService, and predictions from spendingForecastService — the
  *   route previously hardcoded healthScore = 78 and a fabricated predictions
  *   array with a lying "ML forecasting model" comment.
- * - Fallback: on a service error the route returns empty/zeroed fallback data.
+ * - Fallback: on a service error the route returns empty fallback data and no score.
  */
 
 import fs from "fs";
@@ -169,6 +169,16 @@ describe("GET /api/financial/ai-insights", () => {
     expect(data.healthScore).toBe(82); // health score still real
   });
 
+  it("names no recommendation when there are no insights", async () => {
+    (smartInsightsEngine.generateInsights as jest.Mock).mockResolvedValue({
+      ...mockInsightsResult,
+      insights: [],
+    });
+    const { data } = await (await GET(createMockRequest())).json();
+    expect(data.insights).toEqual([]);
+    expect(data.topRecommendation).toBeNull();
+  });
+
   it("no longer contains the hardcoded 78 / 3200 / ML-model fabrications in source", () => {
     const source = fs.readFileSync(
       path.join(__dirname, "..", "route.ts"),
@@ -188,7 +198,9 @@ describe("GET /api/financial/ai-insights", () => {
     expect(body._meta.fallback).toBe(true);
     expect(body.data.insights).toEqual([]);
     expect(body.data.predictions).toEqual([]);
-    expect(body.data.healthScore).toBe(0);
+    expect(body.degraded).toBe(true);
+    expect(body.data.healthScore).toBeNull();
+    expect(body.data.topRecommendation).toBeNull();
   });
 
   it("surfaces the real health score even when the vitality service had a transient persistence failure (finding 1: never launders to 0)", async () => {

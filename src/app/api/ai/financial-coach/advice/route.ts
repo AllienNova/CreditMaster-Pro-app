@@ -108,7 +108,6 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
         error: {
           code: "INTERNAL_ERROR",
           message: "Failed to get personalized advice",
-          details: error instanceof Error ? error.message : "Unknown error",
         },
       },
       { status: 500 },

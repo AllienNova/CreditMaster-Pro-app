@@ -23,12 +23,6 @@ jest.mock("@/lib/auth/rbac", () => ({
     hasPermission: (...args: unknown[]) => mockHasPermission(...args),
   },
 }));
-jest.mock("@/lib/student-loan-ai-engine", () => ({
-  studentLoanAIEngine: { orchestrateStrategies: jest.fn() },
-}));
-jest.mock("@/lib/security/audit-logging", () => ({
-  logAIInteraction: jest.fn(),
-}));
 
 import { GET, POST } from "../route";
 
@@ -76,5 +70,16 @@ describe("negative-auth – /api/ai/orchestrate", () => {
     mockHasPermission.mockReturnValue(false);
     const res = await GET(createMockRequest("GET"));
     expect(res.status).toBe(403);
+  });
+
+  it.each([
+    ["GET", GET],
+    ["POST", POST],
+  ])("%s answers 501 with no strategy or prediction", async (method, handler) => {
+    const res = await handler(createMockRequest(method));
+    const body = await res.json();
+    expect(res.status).toBe(501);
+    expect(Object.keys(body).sort()).toEqual(["error", "success"]);
+    expect(body.error).toContain("Nothing was analyzed.");
   });
 });

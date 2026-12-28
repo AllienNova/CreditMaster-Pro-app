@@ -55,7 +55,7 @@ describe("gemini-intelligence-service", () => {
 		).rejects.toBeInstanceOf(GeminiConfigurationError);
 	});
 
-	it("creates an ephemeral Live API coach token with NON_BLOCKING tools", async () => {
+	it("creates an ephemeral Live API coach token locked to its instructions", async () => {
 		mockAuthTokensCreate.mockResolvedValue({ name: "authTokens/ephemeral-123" });
 
 		const session = await createLiveCoachSessionToken({
@@ -82,9 +82,7 @@ describe("gemini-intelligence-service", () => {
 		expect(session.apiVersion).toBe("v1beta");
 		expect(session.voiceName).toBe("Aoede");
 		expect(session.inactivityTimeoutSeconds).toBe(120);
-		expect(session.tools.every((t) => t.behavior === "NON_BLOCKING")).toBe(
-			true,
-		);
+		expect(session).not.toHaveProperty("tools");
 		expect(mockAuthTokensCreate).toHaveBeenCalledWith(
 			expect.objectContaining({
 				config: expect.objectContaining({ uses: 1 }),

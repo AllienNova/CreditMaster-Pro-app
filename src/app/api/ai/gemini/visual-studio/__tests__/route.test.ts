@@ -105,4 +105,30 @@ describe("/api/ai/gemini/visual-studio", () => {
 		expect(json.success).toBe(true);
 		expect(json.data.model).toBe("gemini-nano-banana-3");
 	});
+
+	describe("while document reading is off", () => {
+		beforeEach(() => mockFlagsOff.add("tax_doc_extraction"));
+		afterEach(() => mockFlagsOff.clear());
+
+		it("refuses a file but still runs without one", async () => {
+			mockGenerateFinancialVisual.mockResolvedValue({});
+			expect((await POST(makeReq({ preset: "goal_poster", prompt: "House", referenceImages: [{ mimeType: "image/png", base64Data: "YQ==" }] }))).status).toBe(404);
+			expect(mockGenerateFinancialVisual).not.toHaveBeenCalled();
+			expect((await POST(makeReq({ preset: "goal_poster", prompt: "House" }))).status).toBe(200);
+		});
+	});
+
+	it("names the limit when one image is too large", async () => {
+		const image = { mimeType: "image/png", base64Data: Buffer.alloc(12 * 1024 * 1024).toString("base64") };
+		const res = await POST(makeReq({ preset: "goal_poster", prompt: "House", referenceImages: [image] }));
+		expect(res.status).toBe(400);
+		expect((await res.json()).details).toEqual(["Each file must be 10 MB or less"]);
+	});
+
+	it("refuses images that are each allowed but too large together", async () => {
+		const image = { mimeType: "image/png", base64Data: Buffer.alloc(8 * 1024 * 1024).toString("base64") };
+		const res = await POST(makeReq({ preset: "goal_poster", prompt: "House", referenceImages: [image, image, image] }));
+		expect(res.status).toBe(400);
+		expect((await res.json()).details).toEqual(["Files must total 20 MB or less"]);
+	});
 });

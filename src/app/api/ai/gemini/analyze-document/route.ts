@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/lib/auth/api-guard";
 import { withGemini } from "@/lib/ai/gemini-access";
+import { uploadedFile } from "@/lib/ai/upload-limit";
 import {
 	analyzeFinancialDocument,
 	MAX_DOCUMENT_BYTES,
@@ -18,10 +19,7 @@ import {
 
 const analyzeDocumentSchema = z.object({
 	mimeType: z.enum(SUPPORTED_DOCUMENT_MIME_TYPES),
-	base64Data: z
-		.string()
-		.min(1, "Document payload is required")
-		.max(Math.ceil(MAX_DOCUMENT_BYTES * 1.45), "Document exceeds 10 MB limit"),
+	base64Data: uploadedFile(MAX_DOCUMENT_BYTES),
 	fileName: z.string().trim().max(180).optional(),
 	userGoal: z.string().trim().max(300).optional(),
 });

@@ -1,90 +1,22 @@
 /**
- * AI Strategy Orchestration API
+ * Student loan strategies: not available.
  *
- * Orchestrates multiple strategies in parallel for optimal results
+ * The engine behind this route gave every loan the same answer: the same
+ * strategy, a 70 to 75% chance of success and a 90 day timeline, whatever the
+ * loan was.
  */
 
-import { NextRequest, NextResponse } from "next/server";
-import { withPermission, type AuthedUser } from "@/lib/auth/api-guard";
-import { studentLoanAIEngine } from "@/lib/student-loan-ai-engine";
-import { logAIInteraction } from "@/lib/security/audit-logging";
+import { NextResponse } from "next/server";
+import { withPermission } from "@/lib/auth/api-guard";
 
-export const POST = withPermission(
-  "ai:orchestrate_strategies",
-  async (request: NextRequest, user: AuthedUser) => {
-    try {
-      // Parse request body
-      const body = await request.json();
-      const { strategies, loans, portfolio_analysis } = body;
+const notAvailable = async () =>
+  NextResponse.json(
+    {
+      success: false,
+      error: "Student loan strategies are not available yet. Nothing was analyzed.",
+    },
+    { status: 501 },
+  );
 
-      // Validate required fields
-      if (!strategies || !Array.isArray(strategies) || strategies.length === 0) {
-        return NextResponse.json(
-          { error: "Missing required field: strategies (non-empty array)" },
-          { status: 400 },
-        );
-      }
-
-      if (!loans || !Array.isArray(loans)) {
-        return NextResponse.json(
-          { error: "Missing required field: loans (array)" },
-          { status: 400 },
-        );
-      }
-
-      // Track timing
-      const startTime = Date.now();
-
-      // Orchestrate strategies
-      const orchestration = await studentLoanAIEngine.orchestrateStrategies(
-        strategies,
-        loans,
-      );
-
-      const duration = Date.now() - startTime;
-
-      // Audit log
-      logAIInteraction({
-        userId: user.id,
-        model: "student-loan-ai-engine",
-        prompt: JSON.stringify({ strategies, loans, portfolio_analysis }),
-        response: JSON.stringify(orchestration),
-        tokens: 0,
-        cost: 0,
-        duration,
-        inputValid: true,
-        outputValid: true,
-      });
-
-      return NextResponse.json({
-        success: true,
-        orchestration,
-        timestamp: new Date().toISOString(),
-      });
-    } catch (_error) {
-      // Error logged
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            _error instanceof Error
-              ? _error.message
-              : "Failed to orchestrate strategies",
-        },
-        { status: 500 },
-      );
-    }
-  },
-);
-
-export const GET = withPermission("ai:orchestrate_strategies", async () => {
-  return NextResponse.json({
-    message: "AI Strategy Orchestration API",
-    method: "POST",
-    endpoint: "/api/ai/orchestrate",
-    requiredFields: ["strategies", "loans"],
-    optionalFields: ["portfolio_analysis"],
-    description:
-      "Orchestrates multiple strategies in parallel for optimal results",
-  });
-});
+export const GET = withPermission("ai:orchestrate_strategies", notAvailable);
+export const POST = withPermission("ai:orchestrate_strategies", notAvailable);

@@ -10,7 +10,6 @@ import { sanitizeUserInput } from "@/lib/aiml/sanitizer";
 import { chatDbService } from "./chat-db-service";
 import { getIntentRecognizer } from "./intent-recognizer";
 import { getEntityExtractor } from "./entity-extractor";
-import { getActionExecutor } from "./action-executor";
 import { ChatError } from "./types/chat.types";
 import type {
   ChatSession,
@@ -140,46 +139,18 @@ export class FinancialChatEngine {
       );
       const entities = await this.extractEntities(request.message, intent);
 
-      // 8. Execute action if requested and intent is clear
-      let actionResult: ActionResult | null = null;
-      if (
-        options.executeAction &&
-        intent.confidence > 0.8 &&
-        !intent.requiresConfirmation
-      ) {
-        const actionExecutor = getActionExecutor();
-
-        // Validate action can be executed
-        const validation = actionExecutor.canExecute(intent.type, entities);
-
-        if (validation.canExecute) {
-          try {
-            actionResult = await actionExecutor.execute(
-              userId,
-              intent.type,
-              entities,
-              context,
-            );
-          } catch (error) {
-            // Action execution failed
-            actionResult = {
-              success: false,
-              type: intent.type,
-              data: null,
-              message: "Failed to execute action",
-              error: error instanceof Error ? error.message : "Unknown error",
-            };
-          }
-        } else {
-          actionResult = {
+      // 8. Chat cannot act on an account yet. Say so, rather than let a caller
+      // that asked for an action assume it happened.
+      const actionResult: ActionResult | null = options.executeAction
+        ? {
             success: false,
             type: intent.type,
             data: null,
-            message: validation.reason || "Cannot execute action",
-            error: validation.missingData?.join(", "),
-          };
-        }
-      }
+            message:
+              "Chat cannot make changes or look up your accounts yet. Nothing was saved.",
+            error: "ACTIONS_NOT_AVAILABLE",
+          }
+        : null;
 
       // 9. Calculate latency
       const latency = Date.now() - startTime;
@@ -374,7 +345,9 @@ export class FinancialChatEngine {
       `- Monthly Expenses: $${snapshot.monthlyExpenses.toLocaleString()}`,
     );
     parts.push(`- Monthly Cash Flow: $${snapshot.cashFlow.toLocaleString()}`);
-    parts.push(`- Financial Health Score: ${snapshot.healthScore}/100`);
+    if (snapshot.healthScore !== null) {
+      parts.push(`- Financial Health Score: ${snapshot.healthScore}/100`);
+    }
     parts.push(`- Total Debt: $${snapshot.totalDebt.toLocaleString()}`);
     parts.push(`- Total Savings: $${snapshot.totalSavings.toLocaleString()}`);
     parts.push(`- Active Goals: ${snapshot.activeGoals}`);

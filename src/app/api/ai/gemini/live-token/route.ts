@@ -25,7 +25,7 @@ const liveTokenSchema = z.object({
 });
 
 export const POST = withAuth(withGemini({ failureMessage: "The voice session could not be started. Please try again." }, async (request: NextRequest, user: AuthedUser) => {
-	const rawBody = await request.json().catch(() => ({}));
+	const rawBody = await request.json().catch(() => null);
 	const parsed = liveTokenSchema.safeParse(rawBody);
 	if (!parsed.success) {
 		return NextResponse.json(

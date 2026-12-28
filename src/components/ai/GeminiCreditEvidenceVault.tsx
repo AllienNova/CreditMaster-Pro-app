@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Database, FileSearch, Search, ShieldCheck, Upload } from "lucide-react";
-import { gated } from "@/components/ai/GeminiGate";
+import { fileToBase64 } from "@/components/ai/read-file";
+import { gated, IfAllowed } from "@/components/ai/GeminiGate";
+import { geminiRequest, postGemini } from "@/components/ai/gemini-request";
 
 interface CreditEvidenceData {
 	sourceMode: "bureau_pdf" | "physical_mail_photo";
@@ -37,18 +39,6 @@ interface VaultItem {
 	similarity?: number;
 }
 
-function fileToBase64(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const res = typeof reader.result === "string" ? reader.result : "";
-			resolve(res.replace(/^data:[^;]+;base64,/, ""));
-		};
-		reader.onerror = () => reject(new Error("Could not read file"));
-		reader.readAsDataURL(file);
-	});
-}
-
 function GeminiCreditEvidenceVault() {
 	const [sourceMode, setSourceMode] = useState<
 		"bureau_pdf" | "physical_mail_photo"
@@ -63,7 +53,7 @@ function GeminiCreditEvidenceVault() {
 	// Vault search state
 	const [vaultQuery, setVaultQuery] = useState("");
 	const [searchingVault, setSearchingVault] = useState(false);
-	const [vaultItems, setVaultItems] = useState<VaultItem[]>([]);
+	const [vaultItems, setVaultItems] = useState<VaultItem[] | null>(null);
 
 	const analyzeEvidence = async () => {
 		if (!selectedFile) {
@@ -73,31 +63,21 @@ function GeminiCreditEvidenceVault() {
 		setAnalyzing(true);
 		setErrorMsg(null);
 		try {
-			const base64Data = await fileToBase64(selectedFile);
-			const res = await fetch("/api/ai/gemini/credit-evidence", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const base64Data = await fileToBase64(selectedFile, "Could not read file");
+			const data = await postGemini<CreditEvidenceData>(
+				"/api/ai/gemini/credit-evidence",
+				{
 					sourceMode,
 					mimeType: selectedFile.type || "application/pdf",
 					base64Data,
 					fileName: selectedFile.name,
 					userNote: userNote.trim() || undefined,
 					indexIntoVault,
-				}),
-			});
+				},
+				"Failed to analyze credit evidence",
+			);
 
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: CreditEvidenceData;
-			};
-
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Failed to analyze credit evidence");
-			}
-
-			setEvidence(payload.data);
+			setEvidence(data);
 		} catch (err) {
 			setErrorMsg(
 				err instanceof Error ? err.message : "Failed to analyze credit evidence",
@@ -111,18 +91,11 @@ function GeminiCreditEvidenceVault() {
 		setSearchingVault(true);
 		setErrorMsg(null);
 		try {
-			const res = await fetch(
+			const { items } = await geminiRequest<{ items: VaultItem[] }>(
 				`/api/ai/gemini/vault?q=${encodeURIComponent(vaultQuery.trim())}`,
+				"Failed to query evidence vault",
 			);
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: { mode: "list" | "search"; items: VaultItem[] };
-			};
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Failed to query evidence vault");
-			}
-			setVaultItems(payload.data.items);
+			setVaultItems(items);
 		} catch (err) {
 			setErrorMsg(
 				err instanceof Error ? err.message : "Failed to query evidence vault",
@@ -141,11 +114,11 @@ function GeminiCreditEvidenceVault() {
 					</div>
 					<div>
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-							Dual-Resolution Credit Evidence &amp; Cross-Modal Vault
+							Credit letters and reports
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							Low-token 3-bureau PDF scanning, high-res mail postmark extraction,
-							and Gemini Embedding 2 cross-modal evidence retrieval.
+							Pull the dates, amounts and possible errors out of a credit report or
+							a letter you received.
 						</p>
 					</div>
 				</div>
@@ -170,7 +143,7 @@ function GeminiCreditEvidenceVault() {
 							: "bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-800 dark:text-slate-200"
 					}`}
 				>
-					Physical Mail Photo (High-Res Postmark)
+					Photo of a letter
 				</button>
 				<button
 					type="button"
@@ -181,7 +154,7 @@ function GeminiCreditEvidenceVault() {
 							: "bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-800 dark:text-slate-200"
 					}`}
 				>
-					3-Bureau PDF (Low-Token Scan)
+					Credit report PDF
 				</button>
 			</div>
 
@@ -191,7 +164,7 @@ function GeminiCreditEvidenceVault() {
 					<span className="text-sm font-semibold text-gray-800 dark:text-slate-100 text-center">
 						{selectedFile
 							? selectedFile.name
-							: "Upload bureau PDF or snail-mail photo"}
+							: "Choose a credit report PDF or a photo of a letter"}
 					</span>
 					<input
 						type="file"
@@ -206,24 +179,26 @@ function GeminiCreditEvidenceVault() {
 						htmlFor="credit-evidence-note"
 						className="block text-sm font-medium text-gray-800 dark:text-slate-200"
 					>
-						Dispute or timeline note (optional)
+						What should we look for? (optional)
 					</label>
 					<input
 						id="credit-evidence-note"
 						type="text"
 						value={userNote}
 						onChange={(e) => setUserNote(e.target.value)}
-						placeholder="e.g., Check postmark against 30-day FCRA Section 611 window"
+						placeholder="e.g., did they reply within 30 days?"
 						className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white"
 					/>
-					<label className="inline-flex items-center gap-2 text-xs text-gray-700 dark:text-slate-300">
-						<input
-							type="checkbox"
-							checked={indexIntoVault}
-							onChange={(e) => setIndexIntoVault(e.target.checked)}
-						/>
-						Index into personal Cross-Modal Evidence Vault (gemini-embedding-2)
-					</label>
+					<IfAllowed need="vault">
+						<label className="inline-flex items-center gap-2 text-xs text-gray-700 dark:text-slate-300">
+							<input
+								type="checkbox"
+								checked={indexIntoVault}
+								onChange={(e) => setIndexIntoVault(e.target.checked)}
+							/>
+							Save it so I can search for it later
+						</label>
+					</IfAllowed>
 					<div>
 						<button
 							type="button"
@@ -232,7 +207,7 @@ function GeminiCreditEvidenceVault() {
 							className="inline-flex items-center gap-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white"
 						>
 							<FileSearch className="w-4 h-4" />
-							{analyzing ? "Extracting Evidence..." : "Analyze Credit Evidence"}
+							{analyzing ? "Reading…" : "Read this document"}
 						</button>
 					</div>
 				</div>
@@ -242,18 +217,15 @@ function GeminiCreditEvidenceVault() {
 				<div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/50 p-5 space-y-3">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<h3 className="text-base font-bold text-gray-900 dark:text-white">
-							{evidence.extraction.bureauOrCollector || "Evidence Summary"}
+							{evidence.extraction.bureauOrCollector || "What we found"}
 						</h3>
-						<span className="rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-							Resolution: {evidence.resolutionUsed}
-						</span>
 					</div>
 					<p className="text-sm text-gray-800 dark:text-slate-100">
 						{evidence.extraction.summary}
 					</p>
 					{evidence.triage && (
 						<p className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-							Calibrated signal:{" "}
+							Possible issue:{" "}
 							{evidence.triage.discrepancyType.replace(/_/g, " ")} (
 							{Math.round(evidence.triage.discrepancyConfidence * 100)}%
 							confidence)
@@ -262,60 +234,67 @@ function GeminiCreditEvidenceVault() {
 				</div>
 			)}
 
-			<div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-3">
-				<h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-					<Database className="w-4 h-4 text-blue-600" />
-					Cross-Modal Evidence Vault Search
-				</h3>
-				<div className="flex gap-2">
-					<label htmlFor="vault-search-input" className="sr-only">
-						Search cross-modal evidence vault
-					</label>
-					<input
-						id="vault-search-input"
-						type="text"
-						value={vaultQuery}
-						onChange={(e) => setVaultQuery(e.target.value)}
-						placeholder="Search receipts, postmarks, stall letters, or call notes..."
-						className="flex-1 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white"
-					/>
-					<button
-						type="button"
-						onClick={searchVault}
-						disabled={searchingVault}
-						className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 dark:bg-slate-700 hover:bg-gray-800 px-4 py-2 text-sm font-semibold text-white"
-					>
-						<Search className="w-4 h-4" />
-						{searchingVault ? "Searching..." : "Search Vault"}
-					</button>
-				</div>
-				{vaultItems.length > 0 && (
-					<div className="space-y-2">
-						{vaultItems.map((item) => (
-							<div
-								key={item.id}
-								className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 text-xs"
-							>
-								<div className="flex items-center justify-between font-semibold text-gray-900 dark:text-white">
-									<span>{item.title}</span>
-									{typeof item.similarity === "number" && (
-										<span className="text-emerald-700 dark:text-emerald-300">
-											Match {Math.round(item.similarity * 100)}%
-										</span>
-									)}
-								</div>
-								<p className="text-gray-600 dark:text-slate-300 mt-1">
-									{item.summary}
-								</p>
-							</div>
-						))}
+			<IfAllowed need="vault">
+				<div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-3">
+					<h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+						<Database className="w-4 h-4 text-blue-600" />
+						Search saved documents
+					</h3>
+					<div className="flex gap-2">
+						<label htmlFor="vault-search-input" className="sr-only">
+							Search saved documents
+						</label>
+						<input
+							id="vault-search-input"
+							type="text"
+							value={vaultQuery}
+							onChange={(e) => setVaultQuery(e.target.value)}
+							placeholder="e.g., reply from the credit bureau"
+							className="flex-1 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white"
+						/>
+						<button
+							type="button"
+							onClick={searchVault}
+							disabled={searchingVault}
+							className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 dark:bg-slate-700 hover:bg-gray-800 px-4 py-2 text-sm font-semibold text-white"
+						>
+							<Search className="w-4 h-4" />
+							{searchingVault ? "Searching…" : "Search"}
+						</button>
 					</div>
-				)}
-			</div>
+					{vaultItems?.length === 0 && (
+						<p role="status" className="text-sm text-gray-600 dark:text-slate-300">
+							No saved documents matched.
+						</p>
+					)}
+					{vaultItems && vaultItems.length > 0 && (
+						<div className="space-y-2">
+							{vaultItems.map((item) => (
+								<div
+									key={item.id}
+									className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 text-xs"
+								>
+									<div className="flex items-center justify-between font-semibold text-gray-900 dark:text-white">
+										<span>{item.title}</span>
+										{typeof item.similarity === "number" && (
+											<span className="text-emerald-700 dark:text-emerald-300">
+												Match {Math.round(item.similarity * 100)}%
+											</span>
+										)}
+									</div>
+									<p className="text-gray-600 dark:text-slate-300 mt-1">
+										{item.summary}
+									</p>
+								</div>
+							))}
+						</div>
+					)}
+				</div>
+			</IfAllowed>
 
 			<p className="text-xs text-gray-500 dark:text-slate-400">
-				Educational credit-evidence organization only—not legal or credit-repair
-				advice. Review all dates and letters before sending.
+				This is not legal or credit-repair advice. Check every date and figure
+				against the original.
 			</p>
 		</div>
 	);

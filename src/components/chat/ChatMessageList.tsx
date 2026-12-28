@@ -13,12 +13,19 @@ interface ChatMessageListProps {
   messages: ChatMessage[];
   isLoading: boolean;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
+  /** The messages could not be loaded, so an empty list proves nothing. */
+  loadFailed?: boolean;
+  hasSession?: boolean;
+  onSuggestedAction?: (label: string) => void;
 }
 
 export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   messages,
   isLoading,
   messagesEndRef,
+  loadFailed = false,
+  hasSession = true,
+  onSuggestedAction,
 }) => {
   const formatTimestamp = (timestamp: Date) => {
     return format(new Date(timestamp), "h:mm a");
@@ -27,7 +34,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   const getMessageStyles = (role: MessageRole) => {
     switch (role) {
       case MessageRole.USER:
-        return "bg-blue-600 text-white ml-auto";
+        return "bg-emerald-600 text-white ml-auto";
       case MessageRole.ASSISTANT:
         return "bg-gray-200 dark:bg-slate-700 text-gray-900 dark:text-white mr-auto";
       case MessageRole.SYSTEM:
@@ -51,12 +58,18 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4">
-      {messages.length === 0 && !isLoading && (
+    <div
+      className="flex-1 overflow-y-auto p-4 space-y-4"
+      role="log"
+      aria-label="Conversation"
+      tabIndex={0}
+    >
+      {messages.length === 0 && !isLoading && !loadFailed && (
         <div className="flex items-center justify-center h-full">
           <div className="text-center text-gray-500 dark:text-slate-400">
             <svg
               className="mx-auto h-12 w-12 text-gray-400 dark:text-slate-500"
+              aria-hidden="true"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -69,7 +82,9 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
               />
             </svg>
             <p className="mt-2 text-sm">
-              No messages yet. Start a conversation!
+              {hasSession
+                ? "No messages yet. Ask a question to begin."
+                : "Choose a chat to read its messages."}
             </p>
           </div>
         </div>
@@ -94,7 +109,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
               {message.content}
             </div>
             <div
-              className={`text-xs mt-1 ${message.role === MessageRole.USER ? "text-blue-100" : "text-gray-500 dark:text-slate-400"}`}
+              className={`text-xs mt-1 ${message.role === MessageRole.USER ? "text-emerald-100" : "text-gray-500 dark:text-slate-400"}`}
               data-testid="message-timestamp"
             >
               {formatTimestamp(message.timestamp)}
@@ -112,8 +127,11 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
                     ) => (
                       <button
                         key={index}
+                        type="button"
+                        onClick={() => onSuggestedAction?.(action.label)}
+                        disabled={isLoading || !onSuggestedAction}
                         data-testid="suggested-action"
-                        className="block w-full text-left text-xs bg-white dark:bg-slate-800 bg-opacity-20 hover:bg-opacity-30 rounded px-2 py-1 transition-colors"
+                        className="block w-full text-left text-xs bg-white dark:bg-slate-800 hover:underline rounded px-2 py-1"
                       >
                         {action.label}
                       </button>
@@ -134,7 +152,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
                     ) => (
                       <div
                         key={index}
-                        className="text-xs bg-white dark:bg-slate-800 bg-opacity-20 rounded px-2 py-1"
+                        className="text-xs bg-white dark:bg-slate-800 rounded px-2 py-1"
                       >
                         <p className="font-medium">{content.title}</p>
                         <p className="text-xs opacity-90">{content.summary}</p>
@@ -149,7 +167,11 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
 
       {isLoading && (
         <div className="flex justify-start">
-          <div className="bg-gray-200 dark:bg-slate-700 rounded-lg px-4 py-2">
+          <div
+            className="bg-gray-200 dark:bg-slate-700 rounded-lg px-4 py-2"
+            role="status"
+          >
+            <span className="sr-only">Loading</span>
             <div className="flex space-x-2">
               <div
                 className="w-2 h-2 bg-gray-500 rounded-full animate-bounce"

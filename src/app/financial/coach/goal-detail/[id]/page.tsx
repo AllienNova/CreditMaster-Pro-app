@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, use } from "react";
 import GoalProgressBar from "@/components/financial/GoalProgressBar";
 import MilestoneTimeline from "@/components/financial/MilestoneTimeline";
 import Link from "next/link";
+import { toCalendarDate } from "@/components/financial/calendarDate";
 
 interface Milestone {
   id: string;
@@ -86,6 +87,25 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+function percentOfTarget(current: number, target: number): number {
+  return target > 0 ? Math.min((current / target) * 100, 100) : 0;
+}
+
+/** Null when the goal has no usable target date. */
+function daysUntil(targetDate: string | null | undefined): number | null {
+  if (!targetDate) return null;
+  const time = toCalendarDate(targetDate).getTime();
+  return Number.isFinite(time)
+    ? Math.ceil((time - Date.now()) / (1000 * 60 * 60 * 24))
+    : null;
+}
+
+function describeDeadline(days: number | null, status: string): string {
+  if (status === "completed") return "Completed";
+  if (days === null) return "No target date";
+  return days > 0 ? `${days} days remaining` : "Past the target date";
+}
+
 function getGoalTypeLabel(type: string): string {
   switch (type) {
     case "emergency_fund":
@@ -163,15 +183,10 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
   }, [fetchGoal]);
 
   const progress = goal
-    ? Math.min((goal.currentAmount / goal.targetAmount) * 100, 100)
+    ? percentOfTarget(goal.currentAmount, goal.targetAmount)
     : 0;
 
-  const daysRemaining = goal
-    ? Math.ceil(
-        (new Date(goal.targetDate).getTime() - Date.now()) /
-          (1000 * 60 * 60 * 24)
-      )
-    : 0;
+  const daysRemaining = goal ? daysUntil(goal.targetDate) : null;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900 py-8">
@@ -192,7 +207,7 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
                   >
                     <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
                   </svg>
-                  AI Coach
+                  Coach
                 </Link>
               </li>
               <li>
@@ -241,43 +256,18 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
             Goal Details
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-400">
-            Detailed analytics, milestones, and AI-powered insights for your
-            financial goal
+            Progress, milestones and target date
           </p>
         </div>
 
-        {/* Info Banner */}
-        <div className="mb-6 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-          <div className="flex items-start">
-            <svg
-              className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5 mr-3 flex-shrink-0"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path
-                fillRule="evenodd"
-                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <div className="flex-1">
-              <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1">
-                Detailed Goal Analytics
-              </h3>
-              <p className="text-sm text-blue-800 dark:text-blue-400">
-                View your goal progress, milestone timeline, contribution
-                history, and AI-generated recommendations to help you reach your
-                target faster.
-              </p>
-            </div>
-          </div>
-        </div>
 
         {/* Goal Detail Content */}
         {loading && <GoalDetailLoadingSkeleton />}
 
         {error && (
-          <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6 text-center">
+          <div
+            role="alert"
+            className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6 text-center">
             <p className="text-red-700 dark:text-red-400 mb-4">{error}</p>
             <button
               onClick={fetchGoal}
@@ -340,9 +330,7 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
                 <div className="flex items-center justify-between mt-2 text-xs text-gray-500 dark:text-slate-400">
                   <span>{progress.toFixed(1)}% complete</span>
                   <span>
-                    {daysRemaining > 0
-                      ? `${daysRemaining} days remaining`
-                      : "Overdue"}
+                    {describeDeadline(daysRemaining, goal.status)}
                   </span>
                 </div>
               </div>
@@ -365,11 +353,13 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
                   Target Date
                 </p>
                 <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                  {new Date(goal.targetDate).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
+                  {daysRemaining === null
+                    ? "Not set"
+                    : toCalendarDate(goal.targetDate).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
                 </p>
               </div>
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
@@ -389,9 +379,9 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
             {/* Auto-Save Status */}
             {goal.autoSaveEnabled !== undefined && (
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
                   Auto-Save
-                </h3>
+                </h2>
                 <div className="flex items-center gap-3">
                   <span
                     className={`inline-block w-3 h-3 rounded-full ${
@@ -400,7 +390,7 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
                   />
                   <span className="text-gray-700 dark:text-slate-300">
                     {goal.autoSaveEnabled
-                      ? `Active - ${formatCurrency(goal.autoSaveAmount || 0)}/month`
+                      ? `Planned: ${formatCurrency(goal.autoSaveAmount || 0)}/month. Move the money yourself; transfers are not made for you.`
                       : "Not enabled"}
                   </span>
                 </div>
@@ -410,11 +400,11 @@ export default function GoalDetailPage({ params }: GoalDetailPageProps) {
             {/* Milestones */}
             {goal.milestones && goal.milestones.length > 0 && (
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow p-6">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
                   Milestones (
                   {goal.milestones.filter((m) => m.achieved).length}/
                   {goal.milestones.length} achieved)
-                </h3>
+                </h2>
                 <MilestoneTimeline milestones={goal.milestones} />
               </div>
             )}

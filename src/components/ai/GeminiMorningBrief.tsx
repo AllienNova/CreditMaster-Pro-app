@@ -9,7 +9,9 @@ import {
 	Upload,
 } from "lucide-react";
 import GeminiLiveCoach from "./GeminiLiveCoach";
-import { gated } from "@/components/ai/GeminiGate";
+import { fileToBase64 } from "@/components/ai/read-file";
+import { gated, IfAllowed } from "@/components/ai/GeminiGate";
+import { postGemini } from "@/components/ai/gemini-request";
 
 interface MorningBriefResponseData {
 	tickers: string[];
@@ -30,18 +32,6 @@ interface MorningBriefResponseData {
 	triageWarning?: string;
 }
 
-function fileToBase64(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const res = typeof reader.result === "string" ? reader.result : "";
-			resolve(res.replace(/^data:[^;]+;base64,/, ""));
-		};
-		reader.onerror = () => reject(new Error("Could not read attachment"));
-		reader.readAsDataURL(file);
-	});
-}
-
 function inferAttachmentKind(
 	file: File,
 ): "csv" | "document" | "image" | "video" {
@@ -53,11 +43,7 @@ function inferAttachmentKind(
 	return "document";
 }
 
-function GeminiMorningBrief({
-	defaultShowCopilot = false,
-}: {
-	defaultShowCopilot?: boolean;
-}) {
+function GeminiMorningBrief() {
 	const [tickersText, setTickersText] = useState("SPY, AAPL, MSFT");
 	const [focusPrompt, setFocusPrompt] = useState("");
 	const [escalateToCarbon, setEscalateToCarbon] = useState(false);
@@ -65,7 +51,7 @@ function GeminiMorningBrief({
 	const [loading, setLoading] = useState(false);
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
 	const [brief, setBrief] = useState<MorningBriefResponseData | null>(null);
-	const [showCopilot, setShowCopilot] = useState(defaultShowCopilot);
+	const [showCopilot, setShowCopilot] = useState(false);
 
 	const runMorningBrief = async () => {
 		const tickers = tickersText
@@ -90,7 +76,7 @@ function GeminiMorningBrief({
 			}> = [];
 
 			for (const f of files.slice(0, 3)) {
-				const base64Data = await fileToBase64(f);
+				const base64Data = await fileToBase64(f, "Could not read attachment");
 				attachments.push({
 					kind: inferAttachmentKind(f),
 					mimeType: f.type || "application/octet-stream",
@@ -99,28 +85,18 @@ function GeminiMorningBrief({
 				});
 			}
 
-			const res = await fetch("/api/ai/gemini/morning-brief", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const data = await postGemini<MorningBriefResponseData>(
+				"/api/ai/gemini/morning-brief",
+				{
 					tickers,
 					focusPrompt: focusPrompt.trim() || undefined,
 					escalateToCarbon,
 					attachments: attachments.length > 0 ? attachments : undefined,
-				}),
-			});
+				},
+				"Failed to generate morning brief",
+			);
 
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: MorningBriefResponseData;
-			};
-
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Failed to generate morning brief");
-			}
-
-			setBrief(payload.data);
+			setBrief(data);
 		} catch (err) {
 			setErrorMsg(
 				err instanceof Error ? err.message : "Failed to generate morning brief",
@@ -139,11 +115,11 @@ function GeminiMorningBrief({
 					</div>
 					<div>
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-							Multimodal Morning Instrument Brief &amp; Scanner
+							Morning Market Brief
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							Analyze OHLCV CSVs, 10-Q/8-K PDFs, decks, chart screenshots, and
-							earnings clips with Python verification &amp; Google Search.
+							Get a summary of recent news and price data for the tickers you
+							follow, with links to the sources.
 						</p>
 					</div>
 				</div>
@@ -153,7 +129,7 @@ function GeminiMorningBrief({
 					className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 dark:bg-emerald-900/30 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200"
 				>
 					<MonitorUp className="w-4 h-4" />
-					{showCopilot ? "Hide Live Screen Co-Pilot" : "Launch Live Screen Co-Pilot"}
+					{showCopilot ? "Hide screen helper" : "Talk through a chart on screen"}
 				</button>
 			</div>
 
@@ -194,7 +170,7 @@ function GeminiMorningBrief({
 						type="text"
 						value={focusPrompt}
 						onChange={(e) => setFocusPrompt(e.target.value)}
-						placeholder="e.g., Implied volatility ahead of earnings & support regimes"
+						placeholder="e.g., what to watch before earnings"
 						className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white"
 					/>
 				</div>
@@ -202,19 +178,21 @@ function GeminiMorningBrief({
 
 			<div className="flex flex-wrap items-center justify-between gap-4">
 				<div className="flex flex-wrap items-center gap-4">
-					<label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
-						<Upload className="w-4 h-4 text-emerald-700" />
-						<span>Attach CSV, PDF, PPTX/XLSX, Chart PNG, or Video:</span>
-						<input
-							type="file"
-							multiple
-							accept=".csv,.pdf,.xlsx,.docx,.pptx,image/*,video/mp4,video/webm"
-							onChange={(e) =>
-								setFiles(Array.from(e.target.files ?? []).slice(0, 3))
-							}
-							className="text-xs text-gray-600 dark:text-slate-300"
-						/>
-					</label>
+					<IfAllowed need="documents">
+						<label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+							<Upload className="w-4 h-4 text-emerald-700" />
+							<span>Add up to 3 files (optional):</span>
+							<input
+								type="file"
+								multiple
+								accept=".csv,.pdf,.xlsx,.docx,.pptx,image/*,video/mp4,video/webm"
+								onChange={(e) =>
+									setFiles(Array.from(e.target.files ?? []).slice(0, 3))
+								}
+								className="text-xs text-gray-600 dark:text-slate-300"
+							/>
+						</label>
+					</IfAllowed>
 
 					<label className="inline-flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-slate-300">
 						<input
@@ -223,7 +201,7 @@ function GeminiMorningBrief({
 							onChange={(e) => setEscalateToCarbon(e.target.checked)}
 							className="rounded border-gray-300"
 						/>
-						Escalate to Gemini 4 Carbon
+						Think longer (slower, more detail)
 					</label>
 				</div>
 
@@ -234,7 +212,7 @@ function GeminiMorningBrief({
 					className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white"
 				>
 					<Sparkles className="w-4 h-4" />
-					{loading ? "Analyzing Catalysts..." : "Generate Morning Brief"}
+					{loading ? "Preparing the brief…" : "Prepare the brief"}
 				</button>
 			</div>
 
@@ -246,7 +224,7 @@ function GeminiMorningBrief({
 						</h3>
 						{brief.triage && (
 							<span className="rounded-full bg-blue-100 dark:bg-blue-900/40 px-3 py-1 text-xs font-semibold text-blue-800 dark:text-blue-200">
-								Regime: {brief.triage.volatilityRegime.replace(/_/g, " ")} (
+								Market conditions: {brief.triage.volatilityRegime.replace(/_/g, " ")} (
 								{Math.round(brief.triage.regimeConfidence * 100)}%)
 							</span>
 						)}
@@ -259,7 +237,7 @@ function GeminiMorningBrief({
 					{brief.catalysts && (
 						<div className="rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4">
 							<h4 className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
-								Pre-Market &amp; Macro Catalysts
+								In the news
 							</h4>
 							<p className="text-sm text-gray-800 dark:text-slate-100 whitespace-pre-wrap">
 								{brief.catalysts}
@@ -273,7 +251,7 @@ function GeminiMorningBrief({
 								<img
 									key={`brief-chart-${idx}`}
 									src={`data:${chart.mimeType};base64,${chart.base64Data}`}
-									alt={`Quant chart ${idx + 1}`}
+									alt={`Chart ${idx + 1} for this brief`}
 									className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-slate-950"
 								/>
 							))}
@@ -310,8 +288,8 @@ function GeminiMorningBrief({
 			)}
 
 			<p className="text-xs text-gray-500 dark:text-slate-400">
-				Informational, probabilistic scenario analysis only—not personalized
-				investment advice or buy/sell recommendations.
+				For information only. This is not investment advice or a
+				recommendation to buy or sell.
 			</p>
 		</div>
 	);

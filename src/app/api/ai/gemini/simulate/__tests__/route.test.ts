@@ -124,4 +124,16 @@ describe("/api/ai/gemini/simulate", () => {
 		);
 		mockFlagsOff.clear();
 	});
+
+	it("refuses a file on a follow-up, which would otherwise be ignored", async () => {
+		const res = await POST(
+			makeReq({
+				prompt: "And with this?",
+				previousInteractionId: "sim-1",
+				attachment: { mimeType: "application/pdf", base64Data: "JVBERi0=" },
+			}),
+		);
+		expect(res.status).toBe(400);
+		expect(mockRunVerifiedFinancialSimulation).not.toHaveBeenCalled();
+	});
 });

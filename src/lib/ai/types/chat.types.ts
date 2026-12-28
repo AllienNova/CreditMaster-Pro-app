@@ -39,7 +39,7 @@ export interface FinancialSnapshot {
   monthlyIncome: number;
   monthlyExpenses: number;
   cashFlow: number;
-  healthScore: number;
+  healthScore: number | null;
   totalDebt: number;
   totalSavings: number;
   activeGoals: number;

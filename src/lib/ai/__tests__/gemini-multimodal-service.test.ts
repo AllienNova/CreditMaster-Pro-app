@@ -328,7 +328,14 @@ describe("gemini-multimodal-service", () => {
 	});
 
 	it("does not keep a simulation that has a file attached", async () => {
-		mockInteractionsCreate.mockResolvedValue({ id: "sim-50", output_text: "ok", steps: [] });
+		mockInteractionsCreate.mockResolvedValue({
+			id: "sim-50",
+			output_text: "ok",
+			steps: [
+				{ type: "code_execution_call", arguments: { code: "print(1)" } },
+				{ type: "code_execution_result", result: "1" },
+			],
+		});
 		const res = await runVerifiedFinancialSimulation({
 			userId: "user-a",
 			scenarioType: "custom",

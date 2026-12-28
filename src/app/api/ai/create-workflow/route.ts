@@ -1,90 +1,22 @@
 /**
- * AI Automation Workflow API
+ * Student loan strategies: not available.
  *
- * Creates automated workflows for student loan strategies
+ * The engine behind this route gave every loan the same answer: the same
+ * strategy, a 70 to 75% chance of success and a 90 day timeline, whatever the
+ * loan was.
  */
 
-import { NextRequest, NextResponse } from "next/server";
-import { withPermission, type AuthedUser } from "@/lib/auth/api-guard";
-import { studentLoanAIEngine } from "@/lib/student-loan-ai-engine";
-import { logAIInteraction } from "@/lib/security/audit-logging";
+import { NextResponse } from "next/server";
+import { withPermission } from "@/lib/auth/api-guard";
 
-export const POST = withPermission(
-  "ai:create_workflow",
-  async (request: NextRequest, user: AuthedUser) => {
-    try {
-      // Parse request body
-      const body = await request.json();
-      const { strategy, loans, automation_preferences } = body;
+const notAvailable = async () =>
+  NextResponse.json(
+    {
+      success: false,
+      error: "Student loan strategies are not available yet. Nothing was analyzed.",
+    },
+    { status: 501 },
+  );
 
-      // Validate required fields
-      if (!strategy) {
-        return NextResponse.json(
-          { error: "Missing required field: strategy" },
-          { status: 400 },
-        );
-      }
-
-      if (!loans || !Array.isArray(loans)) {
-        return NextResponse.json(
-          { error: "Missing required field: loans (array)" },
-          { status: 400 },
-        );
-      }
-
-      // Track timing
-      const startTime = Date.now();
-
-      // Create automation workflow
-      const workflow = await studentLoanAIEngine.createAutomationWorkflow(
-        strategy,
-        loans,
-        automation_preferences,
-      );
-
-      const duration = Date.now() - startTime;
-
-      // Audit log
-      logAIInteraction({
-        userId: user.id,
-        model: "student-loan-ai-engine",
-        prompt: JSON.stringify({ strategy, loans, automation_preferences }),
-        response: JSON.stringify(workflow),
-        tokens: 0,
-        cost: 0,
-        duration,
-        inputValid: true,
-        outputValid: true,
-      });
-
-      return NextResponse.json({
-        success: true,
-        workflow,
-        timestamp: new Date().toISOString(),
-      });
-    } catch (_error) {
-      // Error logged
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            _error instanceof Error
-              ? _error.message
-              : "Failed to create workflow",
-        },
-        { status: 500 },
-      );
-    }
-  },
-);
-
-export const GET = withPermission("ai:create_workflow", async () => {
-  return NextResponse.json({
-    message: "AI Automation Workflow API",
-    method: "POST",
-    endpoint: "/api/ai/create-workflow",
-    requiredFields: ["strategy", "loans"],
-    optionalFields: ["automation_preferences"],
-    description: "Creates automated workflows for student loan strategies",
-  });
-});
+export const GET = withPermission("ai:create_workflow", notAvailable);
+export const POST = withPermission("ai:create_workflow", notAvailable);

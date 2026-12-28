@@ -42,8 +42,8 @@ const serverRecommendationSchema = z.object({
 });
 
 const snapshotSchema = z.object({
-  healthScore: z.number(),
-  healthGrade: z.enum(["A", "B", "C", "D", "F"]),
+  healthScore: z.number().nullable(),
+  healthGrade: z.enum(["A", "B", "C", "D", "F"]).nullable(),
   netWorth: z.number(),
   totalDebt: z.number(),
   monthlyIncome: z.number(),
@@ -64,8 +64,8 @@ export type CoachDashboardResponse = z.infer<
 >;
 
 export interface CoachSnapshotView {
-  healthScore: number;
-  healthGrade: string;
+  healthScore: number | null;
+  healthGrade: string | null;
   netWorth: number;
   totalDebt: number;
   monthlyIncome: number;

@@ -8,6 +8,7 @@
 import { ModelRouter, getModelRouter, TaskType } from "@/lib/model-router";
 import { financialContextEngine } from "@/lib/financial/financial-context-engine";
 import { FinancialContext } from "@/lib/financial/types/financial-context.types";
+import { logger } from "@/lib/monitoring/logger";
 import {
   FINANCIAL_COACH_SYSTEM_PROMPT,
   ANALYSIS_SYSTEM_PROMPT,
@@ -235,7 +236,8 @@ export class FinancialCoach {
   }
 
   /**
-   * Get personalized advice for a specific question
+   * Get personalized advice for a specific question. Throws when the model does
+   * not answer: a stock reply would pass for advice about this member.
    */
   async getPersonalizedAdvice(
     userId: string,
@@ -244,53 +246,28 @@ export class FinancialCoach {
     const context = await financialContextEngine.getFinancialContext(userId);
     const currentBabyStep = this.determineCurrentBabyStep(context);
 
-    try {
-      const prompt = this.buildAdvicePrompt(context, question);
+    const response = await getModelRouterInstance().complete(
+      TaskType.FINANCIAL_ADVICE,
+      [
+        { role: "system", content: FINANCIAL_COACH_SYSTEM_PROMPT },
+        { role: "user", content: this.buildAdvicePrompt(context, question) },
+      ],
+      { temperature: 0.4, max_tokens: 1500 },
+    );
+    const aiAdvice = this.parseAdviceResponse(
+      response.choices[0]?.message?.content || "",
+    );
+    if (!aiAdvice.answer) throw new Error("The model gave no answer");
 
-      const response = await getModelRouterInstance().complete(
-        TaskType.FINANCIAL_ADVICE,
-        [
-          { role: "system", content: FINANCIAL_COACH_SYSTEM_PROMPT },
-          { role: "user", content: prompt },
-        ],
-        { temperature: 0.4, max_tokens: 1500 },
-      );
-
-      const aiAdvice = this.parseAdviceResponse(
-        response.choices[0]?.message?.content || "",
-      );
-
-      return {
-        question,
-        answer: aiAdvice.answer,
-        relevantBabyStep: aiAdvice.relevantBabyStep || currentBabyStep,
-        actionSteps: aiAdvice.actionSteps,
-        resources: aiAdvice.resources,
-        encouragement: aiAdvice.encouragement,
-        generatedAt: new Date(),
-      };
-    } catch (error) {
-      // FinancialCoach error: AI advice failed
-      // Return fallback advice
-      return {
-        question,
-        answer:
-          "I recommend starting with the Baby Steps. First, save $1,000 for emergencies, then focus on paying off debt using the debt snowball method.",
-        relevantBabyStep: currentBabyStep,
-        actionSteps: [
-          "Create a written budget",
-          "Track all expenses for one month",
-          "Identify areas to cut spending",
-          "Start your emergency fund",
-        ],
-        resources: [
-          "Dave Ramsey Baby Steps Guide",
-          "EveryDollar Budgeting App",
-        ],
-        encouragement: "You can do this! Small steps lead to big changes.",
-        generatedAt: new Date(),
-      };
-    }
+    return {
+      question,
+      answer: aiAdvice.answer,
+      relevantBabyStep: aiAdvice.relevantBabyStep || currentBabyStep,
+      actionSteps: aiAdvice.actionSteps ?? [],
+      resources: aiAdvice.resources ?? [],
+      encouragement: aiAdvice.encouragement ?? "",
+      generatedAt: new Date(),
+    };
   }
 
   /**
@@ -520,7 +497,7 @@ export class FinancialCoach {
 
     // High-interest debt
     const highInterestDebt = context.debts.debts.filter(
-      (d) => d.interestRate > 15,
+      (d) => d.interestRate !== null && d.interestRate > 15,
     );
     if (highInterestDebt.length > 0) {
       const totalHighInterest = highInterestDebt.reduce(
@@ -654,21 +631,14 @@ Respond in JSON format with keys: behavioralInsights (array), nextSteps (array),
       return {
         behavioralInsights: parsed.behavioralInsights || [],
         nextSteps: parsed.nextSteps || [],
-        encouragement:
-          parsed.encouragement ||
-          "You can do this! Every step forward is progress.",
+        encouragement: parsed.encouragement || "",
       };
     } catch (error) {
-      // FinancialCoach error: AI analysis failed
-      return {
-        behavioralInsights: [
-          "Track every dollar",
-          "Build your emergency fund",
-          "Focus on one step at a time",
-        ],
-        nextSteps: ["Create a budget", "Save $1,000", "List all debts"],
-        encouragement: "You can do this! Every step forward is progress.",
-      };
+      logger.error(
+        "Coach analysis failed",
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      return { behavioralInsights: [], nextSteps: [], encouragement: "" };
     }
   }
 
@@ -719,30 +689,9 @@ Generate 3-5 prioritized recommendations with specific action steps.`;
   }
 
   private parseActionPlanResponse(content: string): any {
-    try {
-      const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]);
-      }
-    } catch (error) {
-      // FinancialCoach error: Failed to parse action plan
-    }
-
-    return {
-      targetBabyStep: 2,
-      milestones: [],
-      weeklyActions: [
-        "Track all spending",
-        "Review budget",
-        "Find extra income",
-      ],
-      monthlyReviews: ["Review progress", "Adjust budget", "Celebrate wins"],
-      celebrationPoints: [
-        "First $100 saved",
-        "First debt paid off",
-        "Emergency fund complete",
-      ],
-    };
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("The model gave no action plan");
+    return JSON.parse(jsonMatch[0]);
   }
 
   private parseAdviceResponse(content: string): any {
@@ -755,13 +704,7 @@ Generate 3-5 prioritized recommendations with specific action steps.`;
       // FinancialCoach error: Failed to parse advice
     }
 
-    return {
-      answer: content,
-      relevantBabyStep: 1,
-      actionSteps: ["Take action on this advice"],
-      resources: [],
-      encouragement: "You're making great progress!",
-    };
+    return { answer: content };
   }
 
   private parseRecommendationsResponse(content: string): any[] {

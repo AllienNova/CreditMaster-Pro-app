@@ -5,10 +5,10 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Action Plan | Fynvita",
-  description: "Track and manage your personalized financial action plans",
+  description: "The steps behind each recommendation, in order",
   openGraph: {
     title: "Action Plan | Fynvita",
-    description: "Track and manage your personalized financial action plans",
+    description: "The steps behind each recommendation, in order",
     type: "website",
   },
 };
@@ -84,8 +84,7 @@ export default function ActionPlanPage() {
             Your Action Plan
           </h1>
           <p className="mt-2 text-gray-600 dark:text-slate-400">
-            Track and complete your personalized financial action plans to
-            achieve your goals
+            The steps behind each recommendation, in order
           </p>
         </div>
 

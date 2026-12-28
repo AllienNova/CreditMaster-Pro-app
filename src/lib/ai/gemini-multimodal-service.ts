@@ -22,8 +22,16 @@ import {
 	MAX_DOCUMENT_BYTES,
 	type GroundedCitation,
 	resolveGeminiApiKey,
+	UNCLEAR_CATEGORY,
 } from "./gemini-intelligence-service";
 import { openInteractionHandle, sealInteractionId } from "@/lib/ai/interaction-handle";
+import {
+	lastFourDigits,
+	maskAccountNumbers,
+	maskedOrNull,
+	maskedTextList,
+	parseModelJson,
+} from "@/lib/ai/model-output";
 import { logger } from "@/lib/monitoring/logger";
 
 export const MAX_MEDIA_BYTES = 20 * 1024 * 1024; // 20 MB inline API guard
@@ -403,15 +411,6 @@ function cosineSimilarity(a: number[], b: number[]): number {
 	return denom === 0 ? 0 : dot / denom;
 }
 
-function safeParseJson<T>(raw: string | undefined, fallback: T): T {
-	if (!raw) return fallback;
-	try {
-		return JSON.parse(raw) as T;
-	} catch {
-		return fallback;
-	}
-}
-
 // ============================================================================
 // Module 1: Multimodal Morning Stock & Instrument Advisor Agent
 // ============================================================================
@@ -608,7 +607,7 @@ export async function generateMorningInstrumentBrief(params: {
 			const urgency = answers.attention_urgency;
 			triage = {
 				volatilityRegime:
-					regime?.type === "choice" ? regime.choice : "normal",
+					regime?.type === "choice" ? regime.choice : UNCLEAR_CATEGORY,
 				regimeConfidence: regime?.confidence ?? 0,
 				materialCatalystDetected: {
 					probability: catalyst?.type === "noul" ? catalyst.noul : 0,
@@ -854,30 +853,27 @@ export async function analyzeCreditEvidence(params: {
 		store: false,
 	});
 
-	const parsed = safeParseJson<Partial<CreditEvidenceExtraction>>(
+	const parsed = parseModelJson<Partial<CreditEvidenceExtraction>>(
 		interaction.output_text,
-		{},
+		"credit evidence",
 	);
 
 	const extraction: CreditEvidenceExtraction = {
-		summary: parsed.summary || interaction.output_text || "Credit evidence analyzed.",
-		bureauOrCollector: parsed.bureauOrCollector ?? null,
+		summary: maskAccountNumbers(parsed.summary || "No summary was returned."),
+		bureauOrCollector: maskedOrNull(parsed.bureauOrCollector),
 		postmarkDate: parsed.postmarkDate ?? null,
 		responseDeadlineDate: parsed.responseDeadlineDate ?? null,
 		fcraClockDaysRemaining:
 			typeof parsed.fcraClockDaysRemaining === "number"
 				? parsed.fcraClockDaysRemaining
 				: null,
-		accountLast4: parsed.accountLast4 ?? null,
-		detectedAnomalies: Array.isArray(parsed.detectedAnomalies)
-			? parsed.detectedAnomalies
-			: [],
-		statutoryAngles: Array.isArray(parsed.statutoryAngles)
-			? parsed.statutoryAngles
-			: [],
-		recommendedNextStep:
+		accountLast4: lastFourDigits(parsed.accountLast4),
+		detectedAnomalies: maskedTextList(parsed.detectedAnomalies),
+		statutoryAngles: maskedTextList(parsed.statutoryAngles),
+		recommendedNextStep: maskAccountNumbers(
 			parsed.recommendedNextStep ||
-			"Verify dates and account numbers before preparing a draft response.",
+				"Verify dates and account numbers before preparing a draft response.",
+		),
 	};
 
 	let triage: CreditEvidenceTriage | null = null;
@@ -938,7 +934,7 @@ export async function analyzeCreditEvidence(params: {
 			const urg = answers.urgency;
 			triage = {
 				discrepancyType:
-					dtype?.type === "choice" ? dtype.choice : "verified_accurate",
+					dtype?.type === "choice" ? dtype.choice : UNCLEAR_CATEGORY,
 				discrepancyConfidence: dtype?.confidence ?? 0,
 				fcra611ClockTriggered: {
 					probability: clock?.type === "noul" ? clock.noul : 0,
@@ -971,7 +967,9 @@ export async function analyzeCreditEvidence(params: {
 			summary: `${extraction.summary} Anomalies: ${extraction.detectedAnomalies.join("; ")}`,
 			mimeType: params.mimeType,
 			base64Data: cleaned,
-			tags: [params.sourceMode, ...(triage ? [triage.discrepancyType] : [])],
+			tags: [params.sourceMode, ...(triage && triage.discrepancyType !== UNCLEAR_CATEGORY
+					? [triage.discrepancyType]
+					: [])],
 		});
 		vaultRecordId = indexed.id;
 	}
@@ -1081,43 +1079,24 @@ export async function generateFinancialPodcast(params: {
 		store: false,
 	});
 
-	const fallbackScript = {
-		title: params.topic,
-		summary: "Two-host Fynvita audio briefing.",
-		turns: [
-			{
-				speaker: "Maya" as const,
-				style: "warm, engaging",
-				text: `Welcome to your Fynvita briefing on ${params.topic}.`,
-				estimatedSeconds: 5,
-			},
-			{
-				speaker: "Devon" as const,
-				style: "calm, analytical",
-				text: "Let's walk through the key numbers and educational next steps.",
-				estimatedSeconds: 5,
-			},
-		],
-	};
-
-	const parsed = safeParseJson<{
+	const parsed = parseModelJson<{
 		title?: string;
 		summary?: string;
 		turns?: PodcastTurn[];
-	}>(scriptInteraction.output_text, fallbackScript);
+	}>(scriptInteraction.output_text, "podcast script");
 
-	const turns: PodcastTurn[] =
-		Array.isArray(parsed.turns) && parsed.turns.length > 0
-			? parsed.turns.map((t) => ({
-					speaker: t.speaker === "Devon" ? "Devon" : "Maya",
-					style: t.style || "natural",
-					text: String(t.text || "").trim(),
-					estimatedSeconds:
-						typeof t.estimatedSeconds === "number" && t.estimatedSeconds > 0
-							? t.estimatedSeconds
-							: 6,
-				}))
-			: fallbackScript.turns;
+	const turns: PodcastTurn[] = (Array.isArray(parsed.turns) ? parsed.turns : [])
+		.map((t) => ({
+			speaker: t.speaker === "Devon" ? ("Devon" as const) : ("Maya" as const),
+			style: t.style || "natural",
+			text: String(t.text || "").trim(),
+			estimatedSeconds:
+				typeof t.estimatedSeconds === "number" && t.estimatedSeconds > 0
+					? t.estimatedSeconds
+					: 6,
+		}))
+		.filter((t) => t.text);
+	if (turns.length === 0) throw new Error("The podcast script came back empty");
 
 	// Build full transcript with byte-accurate speech_metadata annotations
 	let fullScript = "";
@@ -1130,7 +1109,6 @@ export async function generateFinancialPodcast(params: {
 	}> = [];
 
 	for (const turn of turns) {
-		if (!turn.text) continue;
 		const line = `${turn.speaker}: ${turn.text}\n`;
 		const startIndex = Buffer.byteLength(fullScript, "utf8");
 		fullScript += line;
@@ -1291,12 +1269,17 @@ export async function runVerifiedFinancialSimulation(params: {
 		interaction.steps,
 	);
 
+	if (codeBlocks.length === 0 || (stdoutBlocks.length === 0 && charts.length === 0)) {
+		throw new Error("The simulation ran no code, so its figures cannot be checked");
+	}
+	if (!interaction.output_text) throw new Error("The simulation returned no answer");
+
 	return {
 		interactionId: params.attachment
 			? null
 			: sealInteractionId(interaction.id, params.userId, resolveGeminiApiKey()),
 		scenarioType: params.scenarioType,
-		answer: interaction.output_text || "Simulation completed.",
+		answer: interaction.output_text,
 		codeBlocks,
 		stdoutBlocks,
 		charts,
@@ -1455,6 +1438,19 @@ const CALL_EXTRACTION_SCHEMA: Record<string, unknown> = {
 	],
 };
 
+function readCallExtraction(raw: string | undefined, what: string): CallExtraction {
+	const parsed = parseModelJson<Partial<CallExtraction>>(raw, what);
+	return {
+		summary: maskAccountNumbers(parsed.summary || "No summary was returned."),
+		speakers: maskedTextList(parsed.speakers),
+		promisedTerms: maskedTextList(parsed.promisedTerms),
+		// Left whole: a confirmation number is only useful in full.
+		referenceNumbers: Array.isArray(parsed.referenceNumbers) ? parsed.referenceNumbers : [],
+		keyDates: maskedTextList(parsed.keyDates),
+		followUpActions: maskedTextList(parsed.followUpActions),
+	};
+}
+
 export async function analyzeCallOrPortalRecording(params: {
 	mediaKind: "audio" | "video";
 	mimeType: string;
@@ -1505,13 +1501,16 @@ export async function analyzeCallOrPortalRecording(params: {
 			store: false,
 		});
 
-		transcript = transcribeInteraction.output_text || "";
+		const spoken = transcribeInteraction.output_text ?? "";
+		if (!spoken.trim()) throw new Error("No speech was found in the recording");
+		transcript = maskAccountNumbers(spoken);
 
 		const extractPrompt = [
 			STATIC_MULTIMODAL_COMPLIANCE_PREFIX,
 			params.counterparty ? `Counterparty: ${params.counterparty}.` : "",
 			"Extract speakers, promised settlement/payment terms, confirmation or reference numbers, key dates, and recommended follow-up checklist items from this call transcript:",
-			transcript,
+			// Unmasked, or a long confirmation number would be lost before it could be extracted.
+			spoken,
 		]
 			.filter(Boolean)
 			.join("\n");
@@ -1531,24 +1530,7 @@ export async function analyzeCallOrPortalRecording(params: {
 			store: false,
 		});
 
-		const parsed = safeParseJson<Partial<CallExtraction>>(
-			extractInteraction.output_text,
-			{},
-		);
-		extraction = {
-			summary: parsed.summary || "Audio call analyzed.",
-			speakers: Array.isArray(parsed.speakers) ? parsed.speakers : [],
-			promisedTerms: Array.isArray(parsed.promisedTerms)
-				? parsed.promisedTerms
-				: [],
-			referenceNumbers: Array.isArray(parsed.referenceNumbers)
-				? parsed.referenceNumbers
-				: [],
-			keyDates: Array.isArray(parsed.keyDates) ? parsed.keyDates : [],
-			followUpActions: Array.isArray(parsed.followUpActions)
-				? parsed.followUpActions
-				: [],
-		};
+		extraction = readCallExtraction(extractInteraction.output_text, "call recording");
 	} else {
 		// Screen-recorded lender/debt portal walkthrough video using agentic video processing
 		const videoPrompt = [
@@ -1583,25 +1565,8 @@ export async function analyzeCallOrPortalRecording(params: {
 			store: false,
 		});
 
-		const parsed = safeParseJson<Partial<CallExtraction>>(
-			videoInteraction.output_text,
-			{},
-		);
-		transcript = parsed.summary || videoInteraction.output_text || "";
-		extraction = {
-			summary: parsed.summary || "Portal recording analyzed.",
-			speakers: Array.isArray(parsed.speakers) ? parsed.speakers : [],
-			promisedTerms: Array.isArray(parsed.promisedTerms)
-				? parsed.promisedTerms
-				: [],
-			referenceNumbers: Array.isArray(parsed.referenceNumbers)
-				? parsed.referenceNumbers
-				: [],
-			keyDates: Array.isArray(parsed.keyDates) ? parsed.keyDates : [],
-			followUpActions: Array.isArray(parsed.followUpActions)
-				? parsed.followUpActions
-				: [],
-		};
+		extraction = readCallExtraction(videoInteraction.output_text, "portal recording");
+		transcript = extraction.summary;
 	}
 
 	let triage: CallShieldTriage | null = null;
@@ -1667,7 +1632,7 @@ export async function analyzeCallOrPortalRecording(params: {
 			const urg = answers.urgency;
 			triage = {
 				callCategory:
-					cat?.type === "choice" ? cat.choice : "personal_voice_memo",
+					cat?.type === "choice" ? cat.choice : UNCLEAR_CATEGORY,
 				categoryConfidence: cat?.confidence ?? 0,
 				possibleFdcpaSignal: {
 					probability: fdcpa?.type === "noul" ? fdcpa.noul : 0,

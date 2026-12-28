@@ -101,4 +101,23 @@ describe("/api/ai/gemini/morning-brief", () => {
 		expect(json.success).toBe(true);
 		expect(json.data.tickers).toEqual(["SPY"]);
 	});
+
+	describe("while document reading is off", () => {
+		beforeEach(() => mockFlagsOff.add("tax_doc_extraction"));
+		afterEach(() => mockFlagsOff.clear());
+
+		it("refuses a file but still runs without one", async () => {
+			mockGenerateMorningInstrumentBrief.mockResolvedValue({});
+			expect((await POST(makeReq({ tickers: ["SPY"], attachments: [{ kind: "csv", mimeType: "text/csv", base64Data: "YQ==" }] }))).status).toBe(404);
+			expect(mockGenerateMorningInstrumentBrief).not.toHaveBeenCalled();
+			expect((await POST(makeReq({ tickers: ["SPY"] }))).status).toBe(200);
+		});
+	});
+
+	it("refuses files that are each allowed but too large together", async () => {
+		const file = { kind: "document", mimeType: "application/pdf", base64Data: Buffer.alloc(11 * 1024 * 1024).toString("base64") };
+		const res = await POST(makeReq({ tickers: ["SPY"], attachments: [file, file] }));
+		expect(res.status).toBe(400);
+		expect((await res.json()).details).toEqual(["Files must total 20 MB or less"]);
+	});
 });

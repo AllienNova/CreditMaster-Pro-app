@@ -32,7 +32,6 @@ export default function RecommendationsContent() {
         </h2>
         <AIBudgetRecommendations
           onApply={handleApplyBudgetRecommendations}
-          period="monthly"
         />
       </section>
 

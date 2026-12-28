@@ -100,4 +100,16 @@ describe("/api/ai/gemini/podcast", () => {
 		expect(json.success).toBe(true);
 		expect(json.data.audioMimeType).toBe("audio/wav");
 	});
+
+	describe("while document reading is off", () => {
+		beforeEach(() => mockFlagsOff.add("tax_doc_extraction"));
+		afterEach(() => mockFlagsOff.clear());
+
+		it("refuses a file but still runs without one", async () => {
+			mockGenerateFinancialPodcast.mockResolvedValue({});
+			expect((await POST(makeReq({ topic: "Budget", chartImage: { mimeType: "image/png", base64Data: "YQ==" } }))).status).toBe(404);
+			expect(mockGenerateFinancialPodcast).not.toHaveBeenCalled();
+			expect((await POST(makeReq({ topic: "Budget" }))).status).toBe(200);
+		});
+	});
 });

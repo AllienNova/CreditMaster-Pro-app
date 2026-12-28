@@ -10,7 +10,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/lib/auth/api-guard";
-import { withGemini } from "@/lib/ai/gemini-access";
+import { geminiNotAvailable, withGemini } from "@/lib/ai/gemini-access";
+import { TOTAL_UPLOAD_MESSAGE, uploadedFile, withinTotalUploadLimit } from "@/lib/ai/upload-limit";
 import {
 	generateMorningInstrumentBrief,
 	MAX_MEDIA_BYTES,
@@ -38,18 +39,16 @@ const morningBriefSchema = z.object({
 			z.object({
 				kind: z.enum(["csv", "document", "image", "video"]),
 				mimeType: z.string().trim().min(3).max(120),
-				base64Data: z
-					.string()
-					.min(1)
-					.max(Math.ceil(MAX_MEDIA_BYTES * 1.45)),
+				base64Data: uploadedFile(MAX_MEDIA_BYTES),
 				fileName: z.string().trim().max(180).optional(),
 			}),
 		)
 		.max(5)
+		.refine(withinTotalUploadLimit, TOTAL_UPLOAD_MESSAGE)
 		.optional(),
 });
 
-export const POST = withAuth(withGemini({ failureMessage: "The brief could not be prepared. Please try again." }, async (request: NextRequest) => {
+export const POST = withAuth(withGemini({ failureMessage: "The brief could not be prepared. Please try again." }, async (request: NextRequest, _user, available) => {
 	const rawBody = await request.json().catch(() => null);
 	const parsed = morningBriefSchema.safeParse(rawBody);
 	if (!parsed.success) {
@@ -62,6 +61,8 @@ export const POST = withAuth(withGemini({ failureMessage: "The brief could not b
 			{ status: 400 },
 		);
 	}
+
+	if (parsed.data.attachments?.length && !available.documents) return geminiNotAvailable();
 
 	const result = await generateMorningInstrumentBrief(parsed.data);
 

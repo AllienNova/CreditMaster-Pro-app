@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Globe, Search, Sparkles } from "lucide-react";
+import { geminiRequest, postGemini } from "@/components/ai/gemini-request";
 import { gated } from "@/components/ai/GeminiGate";
 
 interface Citation {
@@ -24,69 +25,148 @@ const SAMPLE_QUERIES = [
 	"What should I check before disputing a paid medical collection under FCRA?",
 ];
 
+const errorText = (err: unknown) =>
+	err instanceof Error ? err.message : "The research could not be completed. Please try again.";
+
+type ResearchMode = ResearchTurn["mode"];
+
+interface ResearchStart {
+	mode: ResearchMode;
+	interactionId: string;
+	answer?: string;
+	report?: string | null;
+	status?: string;
+	citations?: Citation[];
+}
+
+interface DeepResearchProgress {
+	status: string;
+	report: string | null;
+	citations: Citation[];
+}
+
+const POLL_INTERVAL_MS = 4000;
+/** The provider documents deep research as taking up to an hour; most finish within 20 minutes. */
+const MAX_POLLS = 300;
+/** One failed check can be a dropped connection. Several in a row will not recover alone. */
+const MAX_FAILED_POLLS = 3;
+const ENDED_STATUSES = new Set(["failed", "cancelled", "incomplete"]);
+
+const DEEP_STATUS_LABELS: Record<string, string> = {
+	completed: "Detailed report",
+	failed: "Failed",
+	cancelled: "Cancelled",
+	incomplete: "Not finished",
+	unknown: "Lost contact",
+};
+
+const turnLabel = (turn: ResearchTurn) =>
+	turn.mode === "grounded" ? "Quick answer" : DEEP_STATUS_LABELS[turn.status ?? ""] ?? "In progress";
+
 function GeminiResearchPanel({
 	focusArea = "personal finance",
 }: {
 	focusArea?: string;
 }) {
 	const [query, setQuery] = useState("");
-	const [mode, setMode] = useState<"grounded" | "deep">("grounded");
+	const [mode, setMode] = useState<ResearchMode>("grounded");
 	const [loading, setLoading] = useState(false);
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
-	const [lastInteractionId, setLastInteractionId] = useState<string | null>(
-		null,
-	);
+	const [lastInteractionId, setLastInteractionId] = useState<string | null>(null);
 	const [turns, setTurns] = useState<ResearchTurn[]>([]);
-	const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+	const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const mountedRef = useRef(true);
 
 	useEffect(() => {
+		mountedRef.current = true;
 		return () => {
-			if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+			mountedRef.current = false;
+			if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
 		};
 	}, []);
 
-	const pollDeepResearch = (interactionId: string, originalQuery: string) => {
-		if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-		pollTimerRef.current = setInterval(async () => {
-			try {
-				const res = await fetch(
-					`/api/ai/gemini/research/${encodeURIComponent(interactionId)}`,
-				);
-				const payload = (await res.json()) as {
-					success: boolean;
-					data?: {
-						status: string;
-						report: string | null;
-						citations: Citation[];
-					};
-				};
-				if (!res.ok || !payload.success || !payload.data) return;
+	const updateTurn = (id: string, change: Partial<ResearchTurn>) =>
+		setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, ...change } : turn)));
 
-				const { status, report, citations } = payload.data;
-				if (status === "completed") {
-					if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-					setLoading(false);
-					setTurns((prev) =>
-						prev.map((t) =>
-							t.id === interactionId
-								? {
-										...t,
-										status: "completed",
-										answer: report || "Research completed.",
-										citations,
-									}
-								: t,
-						),
-					);
-				} else if (status === "failed" || status === "cancelled") {
-					if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-					setLoading(false);
-					setErrorMsg(`Deep research ${status} for "${originalQuery}".`);
-				}
-			} catch {
-				// continue polling until settled
+	const endDeepResearch = (id: string, status: string, message: string) => {
+		updateTurn(id, { status, answer: message });
+		setErrorMsg(message);
+		setLoading(false);
+	};
+
+	/** Returns true once the job has reached an end, good or bad. */
+	const applyProgress = (id: string, progress: DeepResearchProgress): boolean => {
+		if (progress.status === "completed") {
+			if (progress.report) {
+				updateTurn(id, {
+					status: "completed",
+					answer: progress.report,
+					citations: progress.citations,
+				});
+				setLoading(false);
+			} else {
+				endDeepResearch(id, "failed", "The research finished without a report. Please try again.");
 			}
-		}, 4000);
+			return true;
+		}
+		if (ENDED_STATUSES.has(progress.status)) {
+			endDeepResearch(id, progress.status, "The research did not finish. Please try again.");
+			return true;
+		}
+		return false;
+	};
+
+	const pollDeepResearch = (id: string, polls = 1, failures = 0) => {
+		pollTimerRef.current = setTimeout(async () => {
+			let failed = failures;
+			try {
+				const progress = await geminiRequest<DeepResearchProgress>(
+					`/api/ai/gemini/research/${encodeURIComponent(id)}`,
+					"The research could not be checked. Please try again.",
+				);
+				if (!mountedRef.current || applyProgress(id, progress)) return;
+				failed = 0;
+			} catch (err) {
+				if (!mountedRef.current) return;
+				failed += 1;
+				if (failed >= MAX_FAILED_POLLS) {
+					endDeepResearch(id, "unknown", errorText(err));
+					return;
+				}
+			}
+			if (polls >= MAX_POLLS) {
+				endDeepResearch(id, "unknown", "The research is taking too long. Please try again later.");
+				return;
+			}
+			pollDeepResearch(id, polls + 1, failed);
+		}, POLL_INTERVAL_MS);
+	};
+
+	const showStarted = (started: ResearchStart, askedQuery: string) => {
+		const isDeep = started.mode === "deep";
+		setTurns((prev) => [
+			...prev,
+			{
+				id: started.interactionId,
+				query: askedQuery,
+				answer: started.answer || (isDeep ? "This can take several minutes. Keep this page open." : ""),
+				citations: started.citations ?? [],
+				mode: started.mode,
+				status: started.status,
+			},
+		]);
+		setQuery("");
+		if (!isDeep) {
+			setLastInteractionId(started.interactionId);
+			setLoading(false);
+			return;
+		}
+		const progress = {
+			status: started.status ?? "in_progress",
+			report: started.report ?? null,
+			citations: started.citations ?? [],
+		};
+		if (!applyProgress(started.interactionId, progress)) pollDeepResearch(started.interactionId);
 	};
 
 	const runResearch = async (inputQuery?: string) => {
@@ -99,75 +179,21 @@ function GeminiResearchPanel({
 		setErrorMsg(null);
 
 		try {
-			const res = await fetch("/api/ai/gemini/research", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const started = await postGemini<ResearchStart>(
+				"/api/ai/gemini/research",
+				{
 					query: targetQuery,
 					mode,
 					previousInteractionId:
 						mode === "grounded" ? lastInteractionId || undefined : undefined,
 					focusArea,
-				}),
-			});
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: {
-					mode: "grounded" | "deep";
-					interactionId: string;
-					answer?: string;
-					report?: string | null;
-					status?: string;
-					citations?: Citation[];
-				};
-			};
-
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Research request failed");
-			}
-
-			if (payload.data.mode === "deep") {
-				const id = payload.data.interactionId;
-				setTurns((prev) => [
-					...prev,
-					{
-						id,
-						query: targetQuery,
-						answer:
-							payload.data?.report ||
-							"Deep Research job running in background. Polling for report...",
-						citations: payload.data?.citations || [],
-						mode: "deep",
-						status: payload.data?.status || "in_progress",
-					},
-				]);
-				setQuery("");
-				if (payload.data.status !== "completed") {
-					pollDeepResearch(id, targetQuery);
-				} else {
-					setLoading(false);
-				}
-				return;
-			}
-
-			setLastInteractionId(payload.data.interactionId);
-			setTurns((prev) => [
-				...prev,
-				{
-					id: payload.data!.interactionId,
-					query: targetQuery,
-					answer: payload.data!.answer || "",
-					citations: payload.data!.citations || [],
-					mode: "grounded",
 				},
-			]);
-			setQuery("");
-			setLoading(false);
-		} catch (err) {
-			setErrorMsg(
-				err instanceof Error ? err.message : "Failed to run financial research",
+				"The research could not be completed. Please try again.",
 			);
+			if (mountedRef.current) showStarted(started, targetQuery);
+		} catch (err) {
+			if (!mountedRef.current) return;
+			setErrorMsg(errorText(err));
 			setLoading(false);
 		}
 	};
@@ -181,11 +207,11 @@ function GeminiResearchPanel({
 					</div>
 					<div>
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-							Grounded Financial Research (Gemini 4 + Google Search)
+							Ask a money question
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							Verify rates, IRS limits, and federal rules with live web citations
-							or launch background Deep Research.
+							Get answers from the web, with links to where they came from. Check
+							important figures at the source.
 						</p>
 					</div>
 				</div>
@@ -193,6 +219,8 @@ function GeminiResearchPanel({
 				<div className="inline-flex rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 p-1">
 					<button
 						type="button"
+						aria-pressed={mode === "grounded"}
+						disabled={loading}
 						onClick={() => setMode("grounded")}
 						className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
 							mode === "grounded"
@@ -200,10 +228,12 @@ function GeminiResearchPanel({
 								: "text-gray-700 dark:text-slate-300"
 						}`}
 					>
-						Fast Grounded
+						Quick answer
 					</button>
 					<button
 						type="button"
+						aria-pressed={mode === "deep"}
+						disabled={loading}
 						onClick={() => setMode("deep")}
 						className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
 							mode === "deep"
@@ -211,7 +241,7 @@ function GeminiResearchPanel({
 								: "text-gray-700 dark:text-slate-300"
 						}`}
 					>
-						Deep Research Agent
+						Detailed report
 					</button>
 				</div>
 			</div>
@@ -221,8 +251,9 @@ function GeminiResearchPanel({
 					<button
 						key={q}
 						type="button"
+						disabled={loading}
 						onClick={() => runResearch(q)}
-						className="rounded-full border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/60 px-3 py-1.5 text-xs text-gray-700 dark:text-slate-200 hover:border-emerald-600"
+						className="rounded-full border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/60 px-3 py-1.5 text-xs text-gray-700 dark:text-slate-200 hover:border-emerald-600 disabled:opacity-50"
 					>
 						{q}
 					</button>
@@ -244,7 +275,7 @@ function GeminiResearchPanel({
 					type="text"
 					value={query}
 					onChange={(e) => setQuery(e.target.value)}
-					placeholder="Ask a current-rules, tax-limit, or market research question..."
+					placeholder="e.g., what is the 401(k) limit this year?"
 					className="flex-1 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm text-gray-900 dark:text-white"
 				/>
 				<button
@@ -259,11 +290,11 @@ function GeminiResearchPanel({
 					)}
 					{loading
 						? mode === "deep"
-							? "Researching..."
-							: "Searching..."
+							? "Working on it…"
+							: "Searching…"
 						: mode === "deep"
-							? "Launch Deep Research"
-							: "Search & Ground"}
+							? "Start report"
+							: "Search"}
 				</button>
 			</form>
 
@@ -276,7 +307,7 @@ function GeminiResearchPanel({
 				</div>
 			)}
 
-			<div className="space-y-4">
+			<div className="space-y-4" aria-live="polite">
 				{turns.map((turn) => (
 					<div
 						key={turn.id}
@@ -287,9 +318,7 @@ function GeminiResearchPanel({
 								{turn.query}
 							</p>
 							<span className="rounded-full bg-gray-200 dark:bg-slate-700 px-2.5 py-0.5 text-[11px] font-semibold text-gray-800 dark:text-slate-200">
-								{turn.mode === "deep"
-									? `Deep (${turn.status || "running"})`
-									: "Grounded Search"}
+								{turnLabel(turn)}
 							</span>
 						</div>
 						<p className="text-sm text-gray-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">

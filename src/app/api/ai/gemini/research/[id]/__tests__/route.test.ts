@@ -88,4 +88,26 @@ describe("/api/ai/gemini/research/[id]", () => {
 		expect(json.success).toBe(true);
 		expect(json.data.status).toBe("completed");
 	});
+
+	it.each([
+		["a missing id", ""],
+		["an over-long id", "x".repeat(401)],
+	])("returns 400 for %s without contacting the provider", async (_label, id) => {
+		const res = await GET(makeReq(id));
+		expect(res.status).toBe(400);
+		expect(mockGetDeepResearchStatus).not.toHaveBeenCalled();
+	});
+
+	it("looks up the decoded id for the signed-in user only", async () => {
+		mockGetDeepResearchStatus.mockResolvedValue({ status: "in_progress" });
+		await GET(makeReq("abc%2Edef"));
+		expect(mockGetDeepResearchStatus).toHaveBeenCalledWith({ userId: "user-1", interactionId: "abc.def" });
+	});
+
+	it("does not leak the provider's error text", async () => {
+		mockGetDeepResearchStatus.mockRejectedValue(new Error("SECRET-UPSTREAM-DETAIL"));
+		const res = await GET(makeReq("deep-1"));
+		expect(res.status).toBeGreaterThanOrEqual(500);
+		expect(JSON.stringify(await res.json())).not.toContain("SECRET-UPSTREAM-DETAIL");
+	});
 });

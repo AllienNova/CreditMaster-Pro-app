@@ -5,17 +5,9 @@ jest.mock("@/components/aiml/AIChat", () =>
   function Chat() {
     return <p>chat tool</p>;
   });
-jest.mock("@/components/aiml/CreditAnalyzer", () =>
-  function Analyzer() {
-    return <p>analyzer tool</p>;
-  });
 jest.mock("@/components/aiml/DisputeGenerator", () =>
   function Dispute() {
     return <p>dispute tool</p>;
-  });
-jest.mock("@/components/aiml/LoanStrategyCalculator", () =>
-  function Loan() {
-    return <p>loan tool</p>;
   });
 
 const originalFetch = global.fetch;
@@ -39,7 +31,7 @@ describe("AI tools page", () => {
     render(<AIToolsPage />);
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     expect(screen.getByText("chat tool")).toBeInTheDocument();
-    expect(names()).toHaveLength(3);
+    expect(names()).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: /Dispute letters/ }));
     expect(screen.getByText("dispute tool")).toBeInTheDocument();
   });

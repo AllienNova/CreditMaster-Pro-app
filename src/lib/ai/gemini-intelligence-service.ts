@@ -11,6 +11,13 @@
 
 import { GoogleGenAI, Modality, type LiveConnectConfig } from "@google/genai";
 import { openInteractionHandle, sealInteractionId } from "@/lib/ai/interaction-handle";
+import {
+	lastFourDigits,
+	maskAccountNumbers,
+	maskedOrNull,
+	maskedTextList,
+	parseModelJson,
+} from "@/lib/ai/model-output";
 import { logger } from "@/lib/monitoring/logger";
 
 export const SUPPORTED_LIVE_VOICES = [
@@ -48,17 +55,6 @@ export type LiveSessionMode = "coach" | "live_transcribe" | "screen_copilot";
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB
 
-export interface LiveToolDeclaration {
-	name: string;
-	description: string;
-	behavior: "NON_BLOCKING";
-	parameters: {
-		type: "object";
-		properties: Record<string, { type: string; description: string }>;
-		required?: string[];
-	};
-}
-
 export interface LiveCoachSessionConfig {
 	token: string;
 	model: "gemini-4-live" | "gemini-3.5-transcribe-live";
@@ -70,7 +66,6 @@ export interface LiveCoachSessionConfig {
 	inactivityTimeoutSeconds: number;
 	mode?: LiveSessionMode;
 	proactiveVideo?: boolean;
-	tools: LiveToolDeclaration[];
 }
 
 export interface ExtractedDocumentData {
@@ -293,7 +288,10 @@ export function deriveRoutedActions(
 		});
 	}
 
-	if (triage.containsBillingOrReportingError.probability >= 0.6) {
+	if (
+		triage.containsBillingOrReportingError.probability >= 0.6 &&
+		triage.containsBillingOrReportingError.confidence >= 0.65
+	) {
 		actions.push({
 			id: "billing-review",
 			label: "Plan Billing Dispute in Coach",
@@ -397,7 +395,6 @@ export async function createLiveCoachSessionToken(params: {
 			inactivityTimeoutSeconds: 120,
 			mode: "live_transcribe",
 			proactiveVideo: false,
-			tools: [],
 		};
 	}
 
@@ -453,54 +450,32 @@ export async function createLiveCoachSessionToken(params: {
 		inactivityTimeoutSeconds: 120,
 		mode: sessionMode,
 		proactiveVideo,
-		tools: [
-			{
-				name: "get_credit_overview",
-				description:
-					"Summarize the user's credit utilization, recent inquiries, and key score factors.",
-				behavior: "NON_BLOCKING",
-				parameters: {
-					type: "object",
-					properties: {
-						bureau: {
-							type: "string",
-							description: "Optional bureau filter: experian, equifax, transunion, or all.",
-						},
-					},
-				},
-			},
-			{
-				name: "get_budget_summary",
-				description:
-					"Retrieve monthly income, fixed bills, discretionary spending, and emergency-fund surplus.",
-				behavior: "NON_BLOCKING",
-				parameters: {
-					type: "object",
-					properties: {
-						month: {
-							type: "string",
-							description: "Optional YYYY-MM month.",
-						},
-					},
-				},
-			},
-			{
-				name: "simulate_debt_payoff",
-				description:
-					"Compare avalanche vs snowball payoff timelines and utilization impact for an extra monthly payment.",
-				behavior: "NON_BLOCKING",
-				parameters: {
-					type: "object",
-					properties: {
-						extraMonthlyUsd: {
-							type: "string",
-							description: "Extra monthly payment amount in USD.",
-						},
-					},
-					required: ["extraMonthlyUsd"],
-				},
-			},
-		],
+	};
+}
+
+/** Shown when the model gave no usable answer; never a real category. */
+export const UNCLEAR_CATEGORY = "unclear";
+
+/** Throws when the reply is not the requested JSON, so a failed read is never shown as a result. */
+function readExtraction(raw: string | undefined): ExtractedDocumentData {
+	const parsed = parseModelJson<Partial<ExtractedDocumentData>>(raw, "document extraction");
+	return {
+		summary: maskAccountNumbers(parsed.summary || "No summary was returned."),
+		issuerOrMerchant: maskedOrNull(parsed.issuerOrMerchant),
+		documentDate: parsed.documentDate ?? null,
+		dueDate: parsed.dueDate ?? null,
+		totalAmount: parsed.totalAmount ?? null,
+		aprPercent: parsed.aprPercent ?? null,
+		accountLast4: lastFourDigits(parsed.accountLast4),
+		lineItems: Array.isArray(parsed.lineItems)
+			? parsed.lineItems.map((item) => ({ ...item, label: maskAccountNumbers(String(item.label)) }))
+			: [],
+		potentialIssues: maskedTextList(parsed.potentialIssues),
+		recommendedNextStep: maskAccountNumbers(
+			parsed.recommendedNextStep ||
+				"Review the extracted amounts and verify against your linked accounts.",
+		),
+		educationalDisclaimer: DEFAULT_EDUCATIONAL_DISCLAIMER,
 	};
 }
 
@@ -560,43 +535,7 @@ export async function analyzeFinancialDocument(params: {
 		store: false,
 	});
 
-	let extraction: ExtractedDocumentData;
-	try {
-		const rawJson = extractionInteraction.output_text || "{}";
-		const parsed = JSON.parse(rawJson) as Partial<ExtractedDocumentData>;
-		extraction = {
-			summary: parsed.summary || "Document analyzed.",
-			issuerOrMerchant: parsed.issuerOrMerchant ?? null,
-			documentDate: parsed.documentDate ?? null,
-			dueDate: parsed.dueDate ?? null,
-			totalAmount: parsed.totalAmount ?? null,
-			aprPercent: parsed.aprPercent ?? null,
-			accountLast4: parsed.accountLast4 ?? null,
-			lineItems: Array.isArray(parsed.lineItems) ? parsed.lineItems : [],
-			potentialIssues: Array.isArray(parsed.potentialIssues)
-				? parsed.potentialIssues
-				: [],
-			recommendedNextStep:
-				parsed.recommendedNextStep ||
-				"Review the extracted amounts and verify against your linked accounts.",
-			educationalDisclaimer:
-				parsed.educationalDisclaimer || DEFAULT_EDUCATIONAL_DISCLAIMER,
-		};
-	} catch {
-		extraction = {
-			summary: extractionInteraction.output_text || "Document analyzed.",
-			issuerOrMerchant: null,
-			documentDate: null,
-			dueDate: null,
-			totalAmount: null,
-			aprPercent: null,
-			accountLast4: null,
-			lineItems: [],
-			potentialIssues: [],
-			recommendedNextStep: "Review the extracted text before taking action.",
-			educationalDisclaimer: DEFAULT_EDUCATIONAL_DISCLAIMER,
-		};
-	}
+	const extraction = readExtraction(extractionInteraction.output_text);
 
 	let triage: DocumentTriageResult | null = null;
 	let triageWarning: string | undefined;
@@ -667,7 +606,7 @@ export async function analyzeFinancialDocument(params: {
 
 			triage = {
 				documentCategory:
-					cat?.type === "choice" ? cat.choice : "other_financial",
+					cat?.type === "choice" ? cat.choice : UNCLEAR_CATEGORY,
 				categoryConfidence: cat?.confidence ?? 0,
 				categoryProbabilities:
 					cat?.type === "choice" ? cat.probabilities : {},

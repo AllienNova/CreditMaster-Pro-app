@@ -7,7 +7,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
-import { createClient } from "@/lib/supabase/server";
+import {
+  denyUnlessSessionOwned,
+  SESSION_UUID_REGEX,
+} from "@/lib/ai/chat-session-access";
 import { FinancialChatEngine } from "@/lib/ai/financial-chat-engine";
 import { SendMessageRequest } from "@/lib/ai/types/financial-chat.types";
 
@@ -110,29 +113,15 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       );
     }
 
-    // Verify session belongs to user (ownership check preserved)
-    const supabase = await createClient();
-    const { data: session, error: sessionError } = await supabase
-      .from("chat_sessions")
-      .select("user_id")
-      .eq("id", body.sessionId)
-      .single();
-
-    if (sessionError || !session) {
+    if (!SESSION_UUID_REGEX.test(body.sessionId)) {
       return NextResponse.json(
-        { error: "Not found", message: "Session not found" },
-        { status: 404 },
+        { error: "Validation error", message: "Invalid session ID format" },
+        { status: 400 },
       );
     }
 
-    // Type assertion needed due to Supabase type inference
-    const sessionData = session as { user_id: string };
-    if (sessionData.user_id !== user.id) {
-      return NextResponse.json(
-        { error: "Forbidden", message: "Access denied to this session" },
-        { status: 403 },
-      );
-    }
+    const denied = await denyUnlessSessionOwned(body.sessionId, user.id);
+    if (denied) return denied;
 
     // Initialize chat engine
     const chatEngine = new FinancialChatEngine();

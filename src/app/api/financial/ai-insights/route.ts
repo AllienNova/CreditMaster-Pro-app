@@ -88,10 +88,7 @@ export const GET = withPermission(
     const healthTrend = vitality.trend;
 
     // Get top recommendation
-    const topRecommendation =
-      insights.length > 0
-        ? insights[0].title
-        : "Keep up the great work! Your finances are on track.";
+    const topRecommendation = insights.length > 0 ? insights[0].title : null;
 
     return NextResponse.json({
       success: true,
@@ -120,10 +117,9 @@ export const GET = withPermission(
       data: {
         insights: [],
         predictions: [],
-        healthScore: 0,
+        healthScore: null,
         healthTrend: "stable",
-        topRecommendation:
-          "Connect your accounts to get personalized AI insights",
+        topRecommendation: null,
       },
       _meta: {
         generatedAt: new Date().toISOString(),

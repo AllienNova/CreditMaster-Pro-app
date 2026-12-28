@@ -123,4 +123,18 @@ describe("/api/ai/gemini/transcribe-call", () => {
 		expect(json.success).toBe(true);
 		expect(json.data.transcriptionModel).toBe("gemini-3.5-transcribe");
 	});
+
+	it("refuses a video labelled as audio", async () => {
+		const res = await POST(makeReq({ mediaKind: "audio", mimeType: "video/mp4", base64Data: "bXAz" }));
+		expect(res.status).toBe(400);
+		expect(mockAnalyzeCallOrPortalRecording).not.toHaveBeenCalled();
+	});
+
+	it("is off while document reading is off", async () => {
+		mockFlagsOff.add("tax_doc_extraction");
+		const res = await POST(makeReq({ mediaKind: "audio", mimeType: "audio/mp3", base64Data: "bXAz" }));
+		mockFlagsOff.clear();
+		expect(res.status).toBe(404);
+		expect(mockAnalyzeCallOrPortalRecording).not.toHaveBeenCalled();
+	});
 });

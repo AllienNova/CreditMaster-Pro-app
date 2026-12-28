@@ -3,9 +3,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { Icon } from "@/components/ui/Icon";
 import AIChat from "@/components/aiml/AIChat";
-import CreditAnalyzer from "@/components/aiml/CreditAnalyzer";
 import DisputeGenerator from "@/components/aiml/DisputeGenerator";
-import LoanStrategyCalculator from "@/components/aiml/LoanStrategyCalculator";
 import GeminiCallShield from "@/components/ai/GeminiCallShield";
 import GeminiCreditEvidenceVault from "@/components/ai/GeminiCreditEvidenceVault";
 import GeminiDocumentScanner from "@/components/ai/GeminiDocumentScanner";
@@ -51,20 +49,6 @@ const TOOLS: readonly AiTool[] = [
     description: "Draft a letter to review and send yourself",
     icon: "document-text",
     Tool: DisputeGenerator,
-  },
-  {
-    id: "analyzer",
-    name: "Credit analyzer",
-    description: "See what is helping and hurting your credit",
-    icon: "chart-bar",
-    Tool: CreditAnalyzer,
-  },
-  {
-    id: "loan",
-    name: "Loan strategy",
-    description: "Compare student loan repayment and forgiveness options",
-    icon: "banknotes",
-    Tool: LoanStrategyCalculator,
   },
   {
     id: "live",

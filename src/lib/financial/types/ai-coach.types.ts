@@ -56,7 +56,6 @@ export interface Recommendation {
   relatedResources?: RelatedResource[];
 
   // Personalization
-  confidenceScore: number; // 0-100
   personalizedFactors: string[];
 
   // Tracking
@@ -290,7 +289,7 @@ export interface DebtStrategyAnalysis {
   // Current debt state
   totalDebt: number;
   debtCount: number;
-  averageInterestRate: number;
+  averageInterestRate: number | null;
   monthlyPayments: number;
   debtToIncomeRatio: number;
 
@@ -422,11 +421,15 @@ export interface CreateGoalPlanRequest {
   name: string;
   description?: string;
   targetAmount: number;
+  /** What the user has already put aside. */
+  currentAmount?: number;
   targetDate: Date;
   monthlyContribution?: number;
   linkedAccountId?: string;
   autoSaveEnabled?: boolean;
   priority?: number;
+  /** False when the caller will not show tips, so none are asked for. */
+  withAdvice?: boolean;
 }
 
 export interface SimulateGoalRequest {
@@ -485,9 +488,8 @@ export interface CoachDashboard {
   userId: string;
   generatedAt: Date;
 
-  // Financial health summary
-  healthScore: number;
-  healthTrend: "improving" | "stable" | "declining";
+  // Financial health summary, null when nothing could be measured
+  healthScore: number | null;
 
   // Top recommendations
   topRecommendations: Recommendation[];
@@ -499,14 +501,9 @@ export interface CoachDashboard {
   nextMilestone?: GoalMilestone & { goalName: string };
 
   // Budget status
-  budgetHealth: "healthy" | "warning" | "critical";
+  budgetHealth: "healthy" | "warning" | "critical" | null; // null without budgets
   monthlyUnallocated: number;
   potentialSavings: number;
-
-  // Debt progress
-  debtFreeDate?: Date;
-  monthsToDebtFree?: number;
-  currentDebtProgress: number;
 
   // AI message
   coachMessage: string;
@@ -524,8 +521,8 @@ export interface CoachDashboard {
  * recomputing a whole second context per request.
  */
 export interface CoachFinancialSnapshot {
-  healthScore: number;
-  healthGrade: "A" | "B" | "C" | "D" | "F";
+  healthScore: number | null;
+  healthGrade: "A" | "B" | "C" | "D" | "F" | null;
   netWorth: number;
   totalDebt: number;
   monthlyIncome: number;

@@ -15,6 +15,8 @@ interface ChatSidebarProps {
   onSessionSelect: (sessionId: string) => void;
   onNewSession: (title?: string) => void;
   onDeleteSession: (sessionId: string) => void;
+  /** The chats could not be loaded, so an empty list proves nothing. */
+  loadFailed?: boolean;
 }
 
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({
@@ -23,6 +25,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onSessionSelect,
   onNewSession,
   onDeleteSession,
+  loadFailed = false,
 }) => {
   const [isCreating, setIsCreating] = useState(false);
   const [newSessionTitle, setNewSessionTitle] = useState("");
@@ -43,8 +46,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
     setNewSessionTitle("");
   };
 
-  const handleDeleteClick = (sessionId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteClick = (sessionId: string) => {
     if (deleteConfirmId === sessionId) {
       onDeleteSession(sessionId);
       setDeleteConfirmId(null);
@@ -59,14 +61,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   };
 
   return (
-    <div className="w-80 bg-white dark:bg-slate-800 border-r border-gray-200 dark:border-slate-700 flex flex-col">
+    <div className="w-full max-h-64 md:max-h-none md:w-80 flex-shrink-0 bg-white dark:bg-slate-800 border-r border-gray-200 dark:border-slate-700 flex flex-col">
       {/* Header */}
       <div className="p-4 border-b border-gray-200 dark:border-slate-700">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-          Financial Chat
+          Your chats
         </h2>
         <p className="text-sm text-gray-500 dark:text-slate-400">
-          AI-powered financial advisor
+          Ask questions about your money
         </p>
       </div>
 
@@ -78,21 +80,24 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               type="text"
               value={newSessionTitle}
               onChange={(e) => setNewSessionTitle(e.target.value)}
-              placeholder="Session title (optional)"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Chat title (optional)"
+              aria-label="Chat title (optional)"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
               maxLength={200}
               autoFocus
               data-testid="new-session-input"
             />
             <div className="flex space-x-2">
               <button
+                type="button"
                 onClick={handleCreateSession}
                 data-testid="save-session-button"
-                className="flex-1 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                className="flex-1 px-3 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium"
               >
                 Create
               </button>
               <button
+                type="button"
                 onClick={handleCancelCreate}
                 className="flex-1 px-3 py-2 bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-300 text-sm font-medium"
               >
@@ -102,12 +107,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </div>
         ) : (
           <button
+            type="button"
             onClick={handleCreateSession}
             data-testid="new-session-button"
-            className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium flex items-center justify-center space-x-2"
+            className="w-full px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium flex items-center justify-center space-x-2"
           >
             <svg
               className="w-5 h-5"
+              aria-hidden="true"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -127,61 +134,78 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
       {/* Sessions List */}
       <div className="flex-1 overflow-y-auto">
         {sessions.length === 0 ? (
-          <div className="p-4 text-center text-gray-500 dark:text-slate-400 text-sm">
-            No chat sessions yet. Create one to get started!
-          </div>
+          <p className="p-4 text-center text-gray-500 dark:text-slate-400 text-sm">
+            {loadFailed
+              ? "Your chats could not be loaded."
+              : "No chats yet. Create one to get started."}
+          </p>
         ) : (
-          <div
+          <ul
             className="divide-y divide-gray-200 dark:divide-slate-700"
             data-testid="chat-session"
           >
-            {sessions.map((session) => (
-              <div
-                key={session.id}
-                onClick={() => onSessionSelect(session.id)}
-                className={`p-4 cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 ${
-                  currentSessionId === session.id
-                    ? "bg-blue-50 border-l-4 border-blue-600"
-                    : ""
-                }`}
-                data-testid="session-item"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                      {session.title || "Untitled Chat"}
-                    </h3>
-                    {currentSessionId === session.id && (
+            {sessions.map((session) => {
+              const title = session.title || "Untitled chat";
+              const isCurrent = currentSessionId === session.id;
+              const isConfirming = deleteConfirmId === session.id;
+              const messageCount = session.metadata?.messageCount ?? 0;
+
+              return (
+                <li
+                  key={session.id}
+                  className={`flex items-start transition-colors hover:bg-gray-50 dark:hover:bg-slate-700 ${
+                    isCurrent
+                      ? "bg-emerald-50 dark:bg-slate-900 border-l-4 border-emerald-600"
+                      : ""
+                  }`}
+                  data-testid="session-item"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSessionSelect(session.id)}
+                    aria-current={isCurrent ? "true" : undefined}
+                    className="flex-1 min-w-0 p-4 text-left"
+                  >
+                    <span className="block text-sm font-medium text-gray-900 dark:text-white truncate">
+                      {title}
+                    </span>
+                    {isCurrent && (
                       <span
-                        className="inline-flex items-center text-xs text-blue-600 mt-1"
+                        className="block text-xs text-emerald-600 dark:text-emerald-400 mt-1"
                         data-testid="active-session"
                       >
                         Active
                       </span>
                     )}
-                    <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                    <span className="block text-xs text-gray-500 dark:text-slate-400 mt-1">
                       {formatSessionDate(session.updatedAt)}
-                    </p>
-                    {session.metadata?.messageCount && (
-                      <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
-                        {session.metadata.messageCount} messages
-                      </p>
+                    </span>
+                    {messageCount > 0 && (
+                      <span className="block text-xs text-gray-500 dark:text-slate-400 mt-1">
+                        {messageCount}{" "}
+                        {messageCount === 1 ? "message" : "messages"}
+                      </span>
                     )}
-                  </div>
+                  </button>
                   <button
-                    onClick={(e) => handleDeleteClick(session.id, e)}
-                    className={`ml-2 p-1 rounded hover:bg-red-100 transition-colors ${
-                      deleteConfirmId === session.id ? "bg-red-100" : ""
+                    type="button"
+                    onClick={() => handleDeleteClick(session.id)}
+                    className={`m-3 p-1 rounded hover:bg-red-100 transition-colors ${
+                      isConfirming
+                        ? "bg-red-100 text-red-600"
+                        : "text-gray-500 dark:text-slate-400"
                     }`}
-                    title={
-                      deleteConfirmId === session.id
-                        ? "Click again to confirm"
-                        : "Delete session"
+                    aria-label={
+                      isConfirming
+                        ? `Confirm deleting ${title}`
+                        : `Delete ${title}`
                     }
+                    title={isConfirming ? "Click again to confirm" : "Delete"}
                     data-testid="delete-session-button"
                   >
                     <svg
-                      className={`w-4 h-4 ${deleteConfirmId === session.id ? "text-red-600" : "text-gray-400 dark:text-slate-500"}`}
+                      className="w-4 h-4"
+                      aria-hidden="true"
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -194,10 +218,10 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       />
                     </svg>
                   </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </div>

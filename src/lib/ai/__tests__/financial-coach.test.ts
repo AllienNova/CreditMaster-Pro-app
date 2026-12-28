@@ -169,14 +169,7 @@ const mockFinancialContext: FinancialContext = {
         factors: [],
       },
       credit: { score: 60, weight: 0.2, status: "fair" as const, factors: [] },
-      insurance: {
-        score: 70,
-        weight: 0.1,
-        status: "good" as const,
-        factors: [],
-      },
     },
-    trend: "stable" as const,
     calculatedAt: new Date(),
   },
   investments: {
@@ -425,17 +418,18 @@ describe("FinancialCoach", () => {
       expect(result.opportunities[0]).toHaveProperty("estimatedImpact");
     });
 
-    it("should handle AI service errors gracefully", async () => {
+    it("offers no stock insight when the model is down", async () => {
       mockModelRouter.complete.mockRejectedValue(
         new Error("AI service unavailable"),
       );
 
       const result = await coach.analyzeFinancialSituation("test-user-123");
 
-      // Should still return analysis with fallback insights
-      expect(result).toBeDefined();
-      expect(result.behavioralInsights.length).toBeGreaterThan(0);
-      expect(result.nextSteps.length).toBeGreaterThan(0);
+      // The parts worked out from the member's figures are still there.
+      expect(result.currentBabyStep).toBeDefined();
+      expect(result.behavioralInsights).toEqual([]);
+      expect(result.nextSteps).toEqual([]);
+      expect(result.encouragement).toBe("");
     });
   });
 
@@ -496,21 +490,15 @@ describe("FinancialCoach", () => {
       expect(mockModelRouter.complete).toHaveBeenCalled();
     });
 
-    it("should handle AI parsing errors gracefully", async () => {
+    it("fails when the model gives no plan", async () => {
       mockModelRouter.complete.mockResolvedValue({
         choices: [{ message: { content: "Invalid JSON response" } }],
         usage: { total_tokens: 100 },
       } as any);
 
-      const result = await coach.generateActionPlan(
-        "test-user-123",
-        ["Pay off debt"],
-        "1-5 years",
-      );
-
-      // Should return fallback plan
-      expect(result).toBeDefined();
-      expect(result.weeklyActions.length).toBeGreaterThan(0);
+      await expect(
+        coach.generateActionPlan("test-user-123", ["Pay off debt"], "1-5 years"),
+      ).rejects.toThrow("The model gave no action plan");
     });
   });
 
@@ -567,17 +555,37 @@ describe("FinancialCoach", () => {
       expect(systemPrompt).toContain("Baby Step"); // Singular form is used in the prompt
     });
 
-    it("should handle AI errors with fallback advice", async () => {
+    it("fails when the model is down instead of giving stock advice", async () => {
       mockModelRouter.complete.mockRejectedValue(new Error("AI unavailable"));
+
+      await expect(
+        coach.getPersonalizedAdvice("test-user-123", "How do I start budgeting?"),
+      ).rejects.toThrow("AI unavailable");
+    });
+
+    it("fails on an empty answer", async () => {
+      mockModelRouter.complete.mockResolvedValue({
+        choices: [{ message: { content: "" } }],
+      } as any);
+
+      await expect(
+        coach.getPersonalizedAdvice("test-user-123", "How do I start budgeting?"),
+      ).rejects.toThrow("The model gave no answer");
+    });
+
+    it("passes a plain-text answer on without adding steps to it", async () => {
+      mockModelRouter.complete.mockResolvedValue({
+        choices: [{ message: { content: "Start with your last three bills." } }],
+      } as any);
 
       const result = await coach.getPersonalizedAdvice(
         "test-user-123",
         "How do I start budgeting?",
       );
 
-      expect(result).toBeDefined();
-      expect(result.answer).toBeTruthy();
-      expect(result.actionSteps.length).toBeGreaterThan(0);
+      expect(result.answer).toBe("Start with your last three bills.");
+      expect(result.actionSteps).toEqual([]);
+      expect(result.encouragement).toBe("");
     });
   });
 
@@ -754,8 +762,8 @@ describe("FinancialCoach", () => {
 
       const result = await coach.analyzeFinancialSituation("test-user-123");
 
-      expect(result).toBeDefined();
-      expect(result.behavioralInsights.length).toBeGreaterThan(0);
+      expect(result.currentBabyStep).toBeDefined();
+      expect(result.behavioralInsights).toEqual([]);
     });
 
     it("should handle malformed AI responses", async () => {

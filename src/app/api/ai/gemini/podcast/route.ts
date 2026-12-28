@@ -9,7 +9,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/lib/auth/api-guard";
-import { withGemini } from "@/lib/ai/gemini-access";
+import { geminiNotAvailable, withGemini } from "@/lib/ai/gemini-access";
+import { uploadedFile } from "@/lib/ai/upload-limit";
 import {
 	MAX_DOCUMENT_BYTES,
 } from "@/lib/ai/gemini-intelligence-service";
@@ -22,10 +23,7 @@ const podcastSchema = z.object({
 	chartImage: z
 		.object({
 			mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]),
-			base64Data: z
-				.string()
-				.min(1)
-				.max(Math.ceil(MAX_DOCUMENT_BYTES * 1.45)),
+			base64Data: uploadedFile(MAX_DOCUMENT_BYTES),
 		})
 		.optional(),
 	hostVoices: z
@@ -36,7 +34,7 @@ const podcastSchema = z.object({
 		.optional(),
 });
 
-export const POST = withAuth(withGemini({ failureMessage: "The podcast could not be created. Please try again." }, async (request: NextRequest) => {
+export const POST = withAuth(withGemini({ failureMessage: "The podcast could not be created. Please try again." }, async (request: NextRequest, _user, available) => {
 	const rawBody = await request.json().catch(() => null);
 	const parsed = podcastSchema.safeParse(rawBody);
 	if (!parsed.success) {
@@ -49,6 +47,8 @@ export const POST = withAuth(withGemini({ failureMessage: "The podcast could not
 			{ status: 400 },
 		);
 	}
+
+	if (parsed.data.chartImage && !available.documents) return geminiNotAvailable();
 
 	const result = await generateFinancialPodcast(parsed.data);
 

@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, PhoneCall, ShieldAlert, Upload } from "lucide-react";
-import { gated } from "@/components/ai/GeminiGate";
+import { fileToBase64 } from "@/components/ai/read-file";
+import { gated, useAllowed } from "@/components/ai/GeminiGate";
+import { postGemini } from "@/components/ai/gemini-request";
+import {
+	MIC_MIME_TYPE,
+	startMicCapture,
+	type MicCapture,
+} from "@/components/ai/mic-capture";
 
 interface CallShieldResponseData {
 	mediaKind: "audio" | "video";
@@ -34,29 +41,21 @@ interface LiveTranscribeHandle {
 	close: () => void;
 }
 
-function fileToBase64(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const res = typeof reader.result === "string" ? reader.result : "";
-			resolve(res.replace(/^data:[^;]+;base64,/, ""));
-		};
-		reader.onerror = () => reject(new Error("Could not read recording"));
-		reader.readAsDataURL(file);
-	});
-}
+/** Browsers report some recordings under older names that the server does not list. */
+const RECORDING_MIME_ALIASES: Record<string, string> = {
+	"audio/x-m4a": "audio/m4a",
+	"audio/x-wav": "audio/wav",
+	"audio/vnd.wave": "audio/wav",
+	"": "audio/mp3",
+};
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-	const bytes = new Uint8Array(buffer);
-	let binary = "";
-	for (let i = 0; i < bytes.byteLength; i++) {
-		binary += String.fromCharCode(bytes[i]);
-	}
-	return btoa(binary);
-}
+const recordingMimeType = (file: File) => RECORDING_MIME_ALIASES[file.type] ?? file.type;
 
 function GeminiCallShield() {
-	const [activeTab, setActiveTab] = useState<"upload" | "live">("upload");
+	const canUpload = useAllowed("documents");
+	const [activeTab, setActiveTab] = useState<"upload" | "live">(
+		canUpload ? "upload" : "live",
+	);
 	const [selectedFile, setSelectedFile] = useState<File | null>(null);
 	const [transcriptionMode, setTranscriptionMode] = useState<
 		"smart" | "verbatim"
@@ -73,37 +72,32 @@ function GeminiCallShield() {
 	const [interimCaption, setInterimCaption] = useState("");
 	const [finalCaptions, setFinalCaptions] = useState<string[]>([]);
 	const sessionRef = useRef<LiveTranscribeHandle | null>(null);
-	const streamRef = useRef<MediaStream | null>(null);
-	const processorRef = useRef<ScriptProcessorNode | null>(null);
+	const micRef = useRef<MicCapture | null>(null);
+	// Counts starts and stops. Work that began under an older number belongs to
+	// a call that has ended, and has to release what it opened.
+	const runRef = useRef(0);
 
-	const stopLiveShield = useCallback(() => {
-		if (processorRef.current) {
-			processorRef.current.disconnect();
-			processorRef.current = null;
+	const releaseLiveShield = useCallback(() => {
+		runRef.current += 1;
+		micRef.current?.stop();
+		micRef.current = null;
+		const session = sessionRef.current;
+		sessionRef.current = null;
+		try {
+			session?.sendRealtimeInput({ audioStreamEnd: true });
+			session?.close();
+		} catch {
+			// The socket is already closed.
 		}
-		if (streamRef.current) {
-			for (const track of streamRef.current.getTracks()) {
-				track.stop();
-			}
-			streamRef.current = null;
-		}
-		if (sessionRef.current) {
-			try {
-				sessionRef.current.sendRealtimeInput({ audioStreamEnd: true });
-				sessionRef.current.close();
-			} catch {
-				// already closed
-			}
-			sessionRef.current = null;
-		}
-		setLiveStatus("idle");
 	}, []);
 
-	useEffect(() => {
-		return () => {
-			stopLiveShield();
-		};
-	}, [stopLiveShield]);
+	const stopLiveShield = useCallback(() => {
+		releaseLiveShield();
+		setInterimCaption("");
+		setLiveStatus("idle");
+	}, [releaseLiveShield]);
+
+	useEffect(() => releaseLiveShield, [releaseLiveShield]);
 
 	const analyzeRecording = async () => {
 		if (!selectedFile) {
@@ -115,32 +109,22 @@ function GeminiCallShield() {
 
 		try {
 			const isVideo = selectedFile.type.startsWith("video/");
-			const base64Data = await fileToBase64(selectedFile);
+			const base64Data = await fileToBase64(selectedFile, "Could not read recording");
 
-			const res = await fetch("/api/ai/gemini/transcribe-call", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const data = await postGemini<CallShieldResponseData>(
+				"/api/ai/gemini/transcribe-call",
+				{
 					mediaKind: isVideo ? "video" : "audio",
-					mimeType: selectedFile.type || (isVideo ? "video/mp4" : "audio/mp3"),
+					mimeType: recordingMimeType(selectedFile),
 					base64Data,
 					fileName: selectedFile.name,
 					transcriptionMode,
 					counterparty: counterparty.trim() || undefined,
-				}),
-			});
+				},
+				"Failed to analyze recording",
+			);
 
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: CallShieldResponseData;
-			};
-
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Failed to analyze recording");
-			}
-
-			setResult(payload.data);
+			setResult(data);
 		} catch (err) {
 			setErrorMsg(
 				err instanceof Error ? err.message : "Failed to analyze recording",
@@ -151,43 +135,45 @@ function GeminiCallShield() {
 	};
 
 	const startLiveShield = async () => {
+		releaseLiveShield();
+		const run = runRef.current;
+		const isCurrent = () => runRef.current === run;
+		const fail = (message: string) => {
+			if (!isCurrent()) return;
+			releaseLiveShield();
+			setErrorMsg(message);
+			setLiveStatus("error");
+		};
 		setLiveStatus("connecting");
 		setErrorMsg(null);
 		try {
-			const res = await fetch("/api/ai/gemini/live-token", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					mode: "live_transcribe",
-					focusArea: counterparty.trim() || "lender or collector call",
-				}),
-			});
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: { token: string; model: string };
-			};
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(
-					payload.error || "Unable to start live transcription session",
-				);
-			}
-
+			const { token, model } = await postGemini<{
+				token: string;
+				model: string;
+			}>(
+				"/api/ai/gemini/live-token",
+				{ mode: "live_transcribe" },
+				"Unable to start live transcription session",
+			);
 			const { GoogleGenAI } = await import("@google/genai");
+			if (!isCurrent()) return;
 			const ai = new GoogleGenAI({
-				apiKey: payload.data.token,
+				apiKey: token,
 				httpOptions: { apiVersion: "v1beta" },
 			});
 
-			const session = await ai.live.connect({
-				model: payload.data.model,
+			const session = (await ai.live.connect({
+				model,
 				config: {
 					responseModalities: ["text"] as unknown as never,
 					inputAudioTranscription: {},
 				},
 				callbacks: {
-					onopen: () => setLiveStatus("live"),
+					onopen: () => {
+						if (isCurrent()) setLiveStatus("live");
+					},
 					onmessage: (msg) => {
+						if (!isCurrent()) return;
 						const sc = msg.serverContent as
 							| {
 									interimInputTranscription?: { text?: string };
@@ -205,55 +191,32 @@ function GeminiCallShield() {
 							}
 						}
 					},
-					onerror: (err) => {
-						setErrorMsg(err?.message || "Live transcription error");
-						setLiveStatus("error");
+					onerror: (err) => fail(err?.message || "Live transcription error"),
+					onclose: () => {
+						if (isCurrent()) stopLiveShield();
 					},
-					onclose: () => setLiveStatus("idle"),
 				},
-			});
+			})) as unknown as LiveTranscribeHandle;
+			if (!isCurrent()) {
+				session.close();
+				return;
+			}
+			sessionRef.current = session;
 
-			sessionRef.current = session as unknown as LiveTranscribeHandle;
-
-			const mediaStream = await navigator.mediaDevices.getUserMedia({
-				audio: {
-					channelCount: 1,
-					sampleRate: 16000,
-					echoCancellation: true,
-					noiseSuppression: true,
-				},
-			});
-			streamRef.current = mediaStream;
-			const Ctx =
-				window.AudioContext ||
-				(window as unknown as { webkitAudioContext: typeof AudioContext })
-					.webkitAudioContext;
-			const micCtx = new Ctx({ sampleRate: 16000 });
-			const source = micCtx.createMediaStreamSource(mediaStream);
-			const processor = micCtx.createScriptProcessor(2048, 1, 1);
-			processor.onaudioprocess = (event) => {
-				if (!sessionRef.current) return;
-				const input = event.inputBuffer.getChannelData(0);
-				const pcm = new Int16Array(input.length);
-				for (let i = 0; i < input.length; i++) {
-					const s = Math.max(-1, Math.min(1, input[i]));
-					pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-				}
-				sessionRef.current.sendRealtimeInput({
-					audio: {
-						data: arrayBufferToBase64(pcm.buffer),
-						mimeType: "audio/pcm;rate=16000",
-					},
-				});
-			};
-			source.connect(processor);
-			processor.connect(micCtx.destination);
-			processorRef.current = processor;
-		} catch (err) {
-			setErrorMsg(
-				err instanceof Error ? err.message : "Could not start Live Call Shield",
+			const mic = await startMicCapture((data) =>
+				sessionRef.current?.sendRealtimeInput({
+					audio: { data, mimeType: MIC_MIME_TYPE },
+				}),
 			);
-			setLiveStatus("error");
+			if (!isCurrent()) {
+				mic.stop();
+				return;
+			}
+			micRef.current = mic;
+		} catch (err) {
+			fail(
+				err instanceof Error ? err.message : "Captions could not be started",
+			);
 		}
 	};
 
@@ -266,38 +229,42 @@ function GeminiCallShield() {
 					</div>
 					<div>
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-							Lender / Collector Call &amp; Live Shield
+							Lender and Collector Call Notes
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							Diarized call transcription (Gemini 3.5 Transcribe), portal
-							walkthrough video review, and real-time Live STT captions.
+							Get a transcript of a call with each speaker marked, see what was
+							promised, or caption a call while it happens.
 						</p>
 					</div>
 				</div>
-				<div className="flex gap-2">
-					<button
-						type="button"
-						onClick={() => setActiveTab("upload")}
-						className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold border ${
-							activeTab === "upload"
-								? "bg-amber-600 border-amber-600 text-white"
-								: "bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200"
-						}`}
-					>
-						Upload Recording
-					</button>
-					<button
-						type="button"
-						onClick={() => setActiveTab("live")}
-						className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold border ${
-							activeTab === "live"
-								? "bg-amber-600 border-amber-600 text-white"
-								: "bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200"
-						}`}
-					>
-						Live Call Shield
-					</button>
-				</div>
+				{canUpload && (
+					<div className="flex gap-2">
+						<button
+							type="button"
+							aria-pressed={activeTab === "upload"}
+							onClick={() => setActiveTab("upload")}
+							className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold border ${
+								activeTab === "upload"
+									? "bg-amber-600 border-amber-600 text-white"
+									: "bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200"
+							}`}
+						>
+							Upload a recording
+						</button>
+						<button
+							type="button"
+							aria-pressed={activeTab === "live"}
+							onClick={() => setActiveTab("live")}
+							className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold border ${
+								activeTab === "live"
+									? "bg-amber-600 border-amber-600 text-white"
+									: "bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200"
+							}`}
+						>
+							Caption a live call
+						</button>
+					</div>
+				)}
 			</div>
 
 			{errorMsg && (
@@ -315,7 +282,7 @@ function GeminiCallShield() {
 						htmlFor="call-counterparty"
 						className="block text-sm font-medium text-gray-800 dark:text-slate-200 mb-1.5"
 					>
-						Counterparty or lender name (optional)
+						Who is the call with? (optional)
 					</label>
 					<input
 						id="call-counterparty"
@@ -343,8 +310,8 @@ function GeminiCallShield() {
 							}
 							className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white"
 						>
-							<option value="smart">Smart (Cleaned &amp; Punctuated)</option>
-							<option value="verbatim">Verbatim (Word-for-Word)</option>
+							<option value="smart">Easy to read (tidied up)</option>
+							<option value="verbatim">Word for word</option>
 						</select>
 					</div>
 				)}
@@ -374,7 +341,7 @@ function GeminiCallShield() {
 						className="inline-flex items-center gap-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white"
 					>
 						<ShieldAlert className="w-4 h-4" />
-						{loading ? "Transcribing & Scoring..." : "Transcribe & Check Signals"}
+						{loading ? "Transcribing…" : "Transcribe and check"}
 					</button>
 
 					{result && (
@@ -386,7 +353,7 @@ function GeminiCallShield() {
 								<div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
 									<div className="rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3">
 										<span className="font-semibold text-gray-700 dark:text-slate-300">
-											FDCPA Review Signal
+											Possible collector rule problem
 										</span>
 										<p className="text-base font-bold text-gray-900 dark:text-white mt-1">
 											{Math.round(
@@ -397,7 +364,7 @@ function GeminiCallShield() {
 									</div>
 									<div className="rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3">
 										<span className="font-semibold text-gray-700 dark:text-slate-300">
-											FCRA Dispute Signal
+											Possible credit report error
 										</span>
 										<p className="text-base font-bold text-gray-900 dark:text-white mt-1">
 											{Math.round(
@@ -409,7 +376,7 @@ function GeminiCallShield() {
 									</div>
 									<div className="rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3">
 										<span className="font-semibold text-gray-700 dark:text-slate-300">
-											Hidden Fee / Discrepancy
+											Possible hidden fee
 										</span>
 										<p className="text-base font-bold text-gray-900 dark:text-white mt-1">
 											{Math.round(
@@ -441,8 +408,8 @@ function GeminiCallShield() {
 							>
 								<Mic className="w-4 h-4" />
 								{liveStatus === "connecting"
-									? "Connecting Live STT..."
-									: "Start Live Call Captioning"}
+									? "Connecting…"
+									: "Start captions"}
 							</button>
 						) : (
 							<button
@@ -451,7 +418,7 @@ function GeminiCallShield() {
 								className="inline-flex items-center gap-2 rounded-lg bg-red-600 hover:bg-red-700 px-5 py-2.5 text-sm font-semibold text-white"
 							>
 								<MicOff className="w-4 h-4" />
-								Stop Live Captioning
+								Stop captions
 							</button>
 						)}
 					</div>
@@ -461,9 +428,9 @@ function GeminiCallShield() {
 					>
 						{finalCaptions.length === 0 && !interimCaption ? (
 							<p className="text-gray-500 dark:text-slate-400">
-								Start Live Call Captioning to stream audio to Gemini 3.5
-								Transcribe Live. Always follow local two-party call recording
-								consent laws.
+								Start captions to turn the call into text as people speak. The
+								audio goes to Google while captions are on. Many states need
+								everyone on the call to agree first.
 							</p>
 						) : (
 							<>
@@ -484,9 +451,9 @@ function GeminiCallShield() {
 			)}
 
 			<p className="text-xs text-gray-500 dark:text-slate-400">
-				Informational FDCPA/FCRA signal indicators only—not legal advice. Consult
-				a qualified attorney before taking legal action, and verify call
-				recording consent laws in your jurisdiction.
+				These checks can be wrong and are not legal advice. Talk to a lawyer
+				before taking legal action, and check the call recording law in your
+				state.
 			</p>
 		</div>
 	);

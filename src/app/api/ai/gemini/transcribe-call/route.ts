@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/lib/auth/api-guard";
 import { withGemini } from "@/lib/ai/gemini-access";
+import { uploadedFile } from "@/lib/ai/upload-limit";
 import {
 	analyzeCallOrPortalRecording,
 	MAX_MEDIA_BYTES,
@@ -37,17 +38,16 @@ const ALLOWED_VIDEO_MIMES = [
 const transcribeCallSchema = z.object({
 	mediaKind: z.enum(["audio", "video"]),
 	mimeType: z.enum([...ALLOWED_AUDIO_MIMES, ...ALLOWED_VIDEO_MIMES]),
-	base64Data: z
-		.string()
-		.min(1, "Recording payload is required")
-		.max(Math.ceil(MAX_MEDIA_BYTES * 1.45), "Recording exceeds 20 MB limit"),
+	base64Data: uploadedFile(MAX_MEDIA_BYTES),
 	fileName: z.string().trim().max(180).optional(),
 	transcriptionMode: z.enum(["smart", "verbatim"]).optional(),
 	counterparty: z.string().trim().max(150).optional(),
 	customVocabulary: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
+}).refine((body) => body.mimeType.startsWith(`${body.mediaKind}/`), {
+	message: "The file type does not match the kind of recording",
 });
 
-export const POST = withAuth(withGemini({ failureMessage: "The recording could not be analyzed. Please try again." }, async (request: NextRequest) => {
+export const POST = withAuth(withGemini({ need: "documents", failureMessage: "The recording could not be analyzed. Please try again." }, async (request: NextRequest) => {
 	const rawBody = await request.json().catch(() => null);
 	const parsed = transcribeCallSchema.safeParse(rawBody);
 	if (!parsed.success) {

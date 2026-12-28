@@ -178,10 +178,8 @@ describe("AI API Endpoints", () => {
       const data = await response.json();
 
       expect(response.ok).toBe(true);
-      expect(data.data).toHaveProperty("strategyScore");
-      expect(data.data).toHaveProperty("disputes");
-      expect(data.data).toHaveProperty("recommendations");
-      expect(data.data).toHaveProperty("templates");
+      expect(data.data.items).toHaveLength(1);
+      expect(data.data).toHaveProperty("accountsRead");
     });
   });
 

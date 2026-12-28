@@ -5,10 +5,10 @@
  * fills in a form that can only be refused.
  */
 
-import type { ComponentType, ReactNode } from "react";
+import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { isGeminiToolOn, useGeminiAvailability } from "@/hooks/useGeminiAvailability";
-import type { GeminiNeed } from "@/lib/ai/gemini-access";
+import type { GeminiAvailability, GeminiNeed } from "@/lib/ai/gemini-access";
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -21,6 +21,9 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
 
 const linkClass =
   "mt-4 inline-flex min-h-11 items-center font-semibold text-emerald-700 underline underline-offset-4 dark:text-emerald-400";
+
+/** What the server said is on, for the tool inside the gate. */
+const GateContext = createContext<GeminiAvailability | null>(null);
 
 function GeminiGate({ need, children }: { need?: GeminiNeed; children: ReactNode }) {
   const available = useGeminiAvailability();
@@ -55,7 +58,16 @@ function GeminiGate({ need, children }: { need?: GeminiNeed; children: ReactNode
       </Notice>
     );
   }
-  return <>{children}</>;
+  return <GateContext.Provider value={available}>{children}</GateContext.Provider>;
+}
+
+/** Whether part of a tool that is already open may be used, e.g. adding a file. */
+export function useAllowed(need: GeminiNeed): boolean {
+  return isGeminiToolOn(useContext(GateContext), need);
+}
+
+export function IfAllowed({ need, children }: { need: GeminiNeed; children: ReactNode }) {
+  return useAllowed(need) ? <>{children}</> : null;
 }
 
 /** Wraps a tool so every page that shows it gets the same checks. */

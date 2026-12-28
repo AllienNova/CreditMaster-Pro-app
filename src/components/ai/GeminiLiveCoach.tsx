@@ -3,6 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MonitorUp, Mic, MicOff, PhoneOff, Send, Sparkles, Volume2 } from "lucide-react";
 import { gated } from "@/components/ai/GeminiGate";
+import { postGemini } from "@/components/ai/gemini-request";
+import {
+	MIC_MIME_TYPE,
+	createAudioContext,
+	startMicCapture,
+	type MicCapture,
+} from "@/components/ai/mic-capture";
 
 type ConnectionState = "idle" | "connecting" | "connected" | "error";
 
@@ -13,17 +20,11 @@ interface TranscriptEntry {
 	timestamp: string;
 }
 
-interface LiveTokenResponse {
-	success: boolean;
-	error?: string;
-	data?: {
-		token: string;
-		model: string;
-		apiVersion: "v1beta";
-		voiceName: string;
-		systemInstruction: string;
-		inactivityTimeoutSeconds: number;
-	};
+interface LiveToken {
+	token: string;
+	model: string;
+	voiceName: string;
+	systemInstruction: string;
 }
 
 interface LiveSessionHandle {
@@ -50,15 +51,6 @@ const QUICK_PROMPTS = [
 ];
 
 const IDLE_CLOSE_MS = 110_000; // Close cleanly before the 120s Gemini Live WS timeout
-
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-	const bytes = new Uint8Array(buffer);
-	let binary = "";
-	for (let i = 0; i < bytes.byteLength; i++) {
-		binary += String.fromCharCode(bytes[i]);
-	}
-	return btoa(binary);
-}
 
 function base64ToFloat32Pcm(base64: string): Float32Array {
 	const binary = atob(base64);
@@ -97,9 +89,10 @@ function GeminiLiveCoach({
 
 	const sessionRef = useRef<LiveSessionHandle | null>(null);
 	const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const mediaStreamRef = useRef<MediaStream | null>(null);
+	const micRef = useRef<MicCapture | null>(null);
+	// Counts starts and stops, so work begun for an ended session is released.
+	const runRef = useRef(0);
 	const audioCtxRef = useRef<AudioContext | null>(null);
-	const processorRef = useRef<ScriptProcessorNode | null>(null);
 	const playbackQueueRef = useRef<AudioBufferSourceNode[]>([]);
 	const nextPlayTimeRef = useRef<number>(0);
 
@@ -139,12 +132,8 @@ function GeminiLiveCoach({
 	const enqueuePcmAudio = useCallback((base64Pcm: string) => {
 		if (typeof window === "undefined") return;
 		if (!audioCtxRef.current) {
-			const Ctx =
-				window.AudioContext ||
-				(window as unknown as { webkitAudioContext: typeof AudioContext })
-					.webkitAudioContext;
-			if (!Ctx) return;
-			audioCtxRef.current = new Ctx({ sampleRate: 24000 });
+			audioCtxRef.current = createAudioContext(24000);
+			if (!audioCtxRef.current) return;
 		}
 		const ctx = audioCtxRef.current;
 		const samples = base64ToFloat32Pcm(base64Pcm);
@@ -167,44 +156,42 @@ function GeminiLiveCoach({
 	}, []);
 
 	const stopMic = useCallback(() => {
-		if (processorRef.current) {
-			processorRef.current.disconnect();
-			processorRef.current = null;
-		}
-		if (mediaStreamRef.current) {
-			for (const track of mediaStreamRef.current.getTracks()) {
-				track.stop();
-			}
-			mediaStreamRef.current = null;
-		}
-		if (sessionRef.current) {
-			try {
-				sessionRef.current.sendRealtimeInput({ audioStreamEnd: true });
-			} catch {
-				// ignore if closing
-			}
+		if (!micRef.current) return;
+		micRef.current.stop();
+		micRef.current = null;
+		try {
+			sessionRef.current?.sendRealtimeInput({ audioStreamEnd: true });
+		} catch {
+			// The socket is already closed.
 		}
 		setMicActive(false);
 	}, []);
 
-	const disconnect = useCallback(() => {
+	const releaseSession = useCallback(() => {
+		runRef.current += 1;
 		if (idleTimerRef.current) {
 			clearTimeout(idleTimerRef.current);
 			idleTimerRef.current = null;
 		}
 		stopMic();
 		clearPlaybackQueue();
-		if (sessionRef.current) {
-			try {
-				sessionRef.current.close();
-			} catch {
-				// already closed
-			}
-			sessionRef.current = null;
+		void audioCtxRef.current?.close();
+		audioCtxRef.current = null;
+		nextPlayTimeRef.current = 0;
+		const session = sessionRef.current;
+		sessionRef.current = null;
+		try {
+			session?.close();
+		} catch {
+			// The socket is already closed.
 		}
 		setInteractionStatus("IDLE");
-		setStatus("idle");
 	}, [clearPlaybackQueue, stopMic]);
+
+	const disconnect = useCallback(() => {
+		releaseSession();
+		setStatus("idle");
+	}, [releaseSession]);
 
 	const resetIdleTimer = useCallback(() => {
 		if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -224,34 +211,42 @@ function GeminiLiveCoach({
 	}, [disconnect]);
 
 	const startSession = async () => {
+		releaseSession();
+		const run = runRef.current;
+		const isCurrent = () => runRef.current === run;
+		const fail = (message: string) => {
+			if (!isCurrent()) return;
+			releaseSession();
+			setErrorMsg(message);
+			setStatus("error");
+		};
 		setStatus("connecting");
 		setErrorMsg(null);
 		try {
-			const res = await fetch("/api/ai/gemini/live-token", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const {
+				token,
+				model,
+				systemInstruction,
+				voiceName: resolvedVoice,
+			} = await postGemini<LiveToken>(
+				"/api/ai/gemini/live-token",
+				{
 					voiceName,
 					focusArea,
 					contextSummary: initialContext?.slice(0, 500),
 					mode,
 					proactiveVideo: mode === "screen_copilot",
-				}),
-			});
-			const payload = (await res.json()) as LiveTokenResponse;
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Unable to start Live Coach session");
-			}
-
-			const { token, model, systemInstruction, voiceName: resolvedVoice } =
-				payload.data;
+				},
+				"Unable to start Live Coach session",
+			);
 			const { GoogleGenAI, Modality } = await import("@google/genai");
+			if (!isCurrent()) return;
 			const ai = new GoogleGenAI({
 				apiKey: token,
 				httpOptions: { apiVersion: "v1beta" },
 			});
 
-			const session = await ai.live.connect({
+			const session = (await ai.live.connect({
 				model,
 				config: {
 					responseModalities: [Modality.AUDIO],
@@ -269,14 +264,16 @@ function GeminiLiveCoach({
 				},
 				callbacks: {
 					onopen: () => {
+						if (!isCurrent()) return;
 						setStatus("connected");
 						resetIdleTimer();
 						appendTranscript(
 							"system",
-							`Connected to Gemini 4 Live (${resolvedVoice}). Speak or type a financial question below.`,
+							`Connected. Speak, or type a question below.`,
 						);
 					},
 					onmessage: (msg) => {
+						if (!isCurrent()) return;
 						resetIdleTimer();
 						const serverContent = msg.serverContent as
 							| {
@@ -317,28 +314,22 @@ function GeminiLiveCoach({
 							);
 						}
 					},
-					onerror: (err) => {
-						setErrorMsg(
-							err?.message || "Live audio connection encountered an error.",
-						);
-						setStatus("error");
-					},
+					onerror: (err) =>
+						fail(err?.message || "Live audio connection encountered an error."),
 					onclose: () => {
-						setMicActive(false);
-						setInteractionStatus("IDLE");
-						setStatus((prev) => (prev === "error" ? "error" : "idle"));
+						if (isCurrent()) disconnect();
 					},
 				},
-			});
-
-			sessionRef.current = session as unknown as LiveSessionHandle;
+			})) as unknown as LiveSessionHandle;
+			if (!isCurrent()) {
+				session.close();
+				return;
+			}
+			sessionRef.current = session;
 		} catch (err) {
-			setErrorMsg(
-				err instanceof Error
-					? err.message
-					: "Failed to connect to Gemini Live Coach",
+			fail(
+				err instanceof Error ? err.message : "Failed to connect to the live coach",
 			);
-			setStatus("error");
 		}
 	};
 
@@ -348,41 +339,18 @@ function GeminiLiveCoach({
 			return;
 		}
 		if (!sessionRef.current || status !== "connected") return;
+		const run = runRef.current;
 		try {
-			const stream = await navigator.mediaDevices.getUserMedia({
-				audio: {
-					channelCount: 1,
-					sampleRate: 16000,
-					echoCancellation: true,
-					noiseSuppression: true,
-				},
-			});
-			mediaStreamRef.current = stream;
-			const Ctx =
-				window.AudioContext ||
-				(window as unknown as { webkitAudioContext: typeof AudioContext })
-					.webkitAudioContext;
-			const micCtx = new Ctx({ sampleRate: 16000 });
-			const source = micCtx.createMediaStreamSource(stream);
-			const processor = micCtx.createScriptProcessor(2048, 1, 1);
-			processor.onaudioprocess = (event) => {
-				if (!sessionRef.current) return;
-				const input = event.inputBuffer.getChannelData(0);
-				const pcm = new Int16Array(input.length);
-				for (let i = 0; i < input.length; i++) {
-					const s = Math.max(-1, Math.min(1, input[i]));
-					pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-				}
-				sessionRef.current.sendRealtimeInput({
-					audio: {
-						data: arrayBufferToBase64(pcm.buffer),
-						mimeType: "audio/pcm;rate=16000",
-					},
-				});
-			};
-			source.connect(processor);
-			processor.connect(micCtx.destination);
-			processorRef.current = processor;
+			const mic = await startMicCapture((data) =>
+				sessionRef.current?.sendRealtimeInput({
+					audio: { data, mimeType: MIC_MIME_TYPE },
+				}),
+			);
+			if (runRef.current !== run) {
+				mic.stop();
+				return;
+			}
+			micRef.current = mic;
 			setMicActive(true);
 			resetIdleTimer();
 		} catch {
@@ -427,11 +395,13 @@ function GeminiLiveCoach({
 			ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 			const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
 			const base64 = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
+			// The session can end while the browser's share dialog is open.
+			if (!sessionRef.current) return;
 			resetIdleTimer();
 			sessionRef.current.sendRealtimeInput({
 				video: { data: base64, mimeType: "image/jpeg" },
 			});
-			appendTranscript("system", "Shared a live screen snapshot with Gemini 4 Live.");
+			appendTranscript("system", "Shared a picture of your screen.");
 		} catch {
 			setErrorMsg("Screen snapshot was cancelled or unavailable.");
 		} finally {
@@ -454,12 +424,12 @@ function GeminiLiveCoach({
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
 							{title ||
 								(mode === "screen_copilot"
-									? "Gemini 4 Live Screen & Chart Co-Pilot"
-									: "Gemini 4 Live Voice Coach")}
+									? "Screen helper"
+									: "Voice coach")}
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							Bidirectional voice &amp; text session with ephemeral auth token
-							security.
+							Talk or type, and get spoken answers. What you say goes to Google
+							while you are connected.
 						</p>
 					</div>
 				</div>
@@ -493,10 +463,10 @@ function GeminiLiveCoach({
 					>
 						{status === "connected"
 							? interactionStatus === "IN_PROGRESS"
-								? "Reasoning..."
+								? "Thinking…"
 								: "Live"
 							: status === "connecting"
-								? "Connecting..."
+								? "Connecting…"
 								: status === "error"
 									? "Error"
 									: "Ready"}

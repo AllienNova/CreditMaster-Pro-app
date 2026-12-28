@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { FileSearch, ShieldAlert, Upload, ArrowRight } from "lucide-react";
+import { fileToBase64 } from "@/components/ai/read-file";
 import { gated } from "@/components/ai/GeminiGate";
+import { postGemini } from "@/components/ai/gemini-request";
 
 interface RoutedAction {
 	id: string;
@@ -48,18 +50,6 @@ const ACCEPTED_TYPES = [
 	"image/jpeg",
 	"image/webp",
 ];
-
-function fileToBase64(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const res = typeof reader.result === "string" ? reader.result : "";
-			resolve(res.replace(/^data:[^;]+;base64,/, ""));
-		};
-		reader.onerror = () => reject(new Error("Could not read file"));
-		reader.readAsDataURL(file);
-	});
-}
 
 function Meter({
 	label,
@@ -116,26 +106,18 @@ function GeminiDocumentScanner() {
 		setLoading(true);
 		setErrorMsg(null);
 		try {
-			const base64Data = await fileToBase64(selectedFile);
-			const res = await fetch("/api/ai/gemini/analyze-document", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const base64Data = await fileToBase64(selectedFile, "Could not read file");
+			const data = await postGemini<DocumentAnalysisData>(
+				"/api/ai/gemini/analyze-document",
+				{
 					mimeType: selectedFile.type,
 					base64Data,
 					fileName: selectedFile.name,
 					userGoal: userGoal.trim() || undefined,
-				}),
-			});
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: DocumentAnalysisData;
-			};
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Document analysis failed");
-			}
-			setResult(payload.data);
+				},
+				"Document analysis failed",
+			);
+			setResult(data);
 		} catch (err) {
 			setErrorMsg(
 				err instanceof Error ? err.message : "Failed to analyze document",
@@ -153,11 +135,11 @@ function GeminiDocumentScanner() {
 				</div>
 				<div>
 					<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-						Multimodal Document Scanner &amp; Calibrated Triage
+						Document reader
 					</h2>
 					<p className="text-sm text-gray-600 dark:text-slate-300">
-						Extract figures with Gemini 4 Hydrogen and score dispute, billing, or
-						tax relevance with Gemini Decision 1.
+						Pull the key figures and dates out of a document, and see whether it
+						is worth disputing, querying or keeping for taxes.
 					</p>
 				</div>
 			</div>
@@ -168,7 +150,7 @@ function GeminiDocumentScanner() {
 						htmlFor="gemini-doc-upload"
 						className="block text-sm font-medium text-gray-800 dark:text-slate-200 mb-2"
 					>
-						Financial document (PDF, PNG, JPEG, WebP — max 10 MB)
+						Document (PDF, PNG, JPEG or WebP, up to 10 MB)
 					</label>
 					<label
 						htmlFor="gemini-doc-upload"
@@ -207,7 +189,7 @@ function GeminiDocumentScanner() {
 							type="text"
 							value={userGoal}
 							onChange={(e) => setUserGoal(e.target.value)}
-							placeholder="e.g., Check for duplicate charges or FCRA dispute grounds"
+							placeholder="e.g., was I charged twice?"
 							className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm text-gray-900 dark:text-white"
 						/>
 					</div>
@@ -219,7 +201,7 @@ function GeminiDocumentScanner() {
 						className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
 					>
 						<FileSearch className="w-4 h-4" />
-						{loading ? "Extracting & Scoring..." : "Analyze with Gemini 4"}
+						{loading ? "Reading…" : "Read this document"}
 					</button>
 				</div>
 			</div>
@@ -237,7 +219,7 @@ function GeminiDocumentScanner() {
 				<div className="space-y-6 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 p-5">
 					<div>
 						<h3 className="text-base font-bold text-gray-900 dark:text-white">
-							Extracted Summary
+							What it says
 						</h3>
 						<p className="mt-1 text-sm text-gray-700 dark:text-slate-200">
 							{result.extraction.summary}
@@ -276,7 +258,7 @@ function GeminiDocumentScanner() {
 						<div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 p-4">
 							<p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
 								<ShieldAlert className="w-4 h-4" />
-								Flagged Items to Review
+								Check these
 							</p>
 							<ul className="mt-2 list-disc list-inside text-sm text-amber-900 dark:text-amber-100 space-y-1">
 								{result.extraction.potentialIssues.map((issue) => (
@@ -290,7 +272,7 @@ function GeminiDocumentScanner() {
 						<div>
 							<div className="flex flex-wrap items-center justify-between gap-2 mb-3">
 								<h4 className="text-sm font-bold text-gray-900 dark:text-white">
-									Calibrated Triage (Gemini Decision 1)
+									What it might be
 								</h4>
 								<span className="rounded-full bg-blue-100 dark:bg-blue-900/40 px-3 py-1 text-xs font-semibold text-blue-800 dark:text-blue-200">
 									Category: {result.triage.documentCategory.replace(/_/g, " ")} (
@@ -299,7 +281,7 @@ function GeminiDocumentScanner() {
 							</div>
 							<div className="grid gap-3 sm:grid-cols-3">
 								<Meter
-									label="Billing / Reporting Error"
+									label="Billing or reporting error"
 									probability={
 										result.triage.containsBillingOrReportingError.probability
 									}
@@ -308,12 +290,12 @@ function GeminiDocumentScanner() {
 									}
 								/>
 								<Meter
-									label="FCRA Dispute Signal"
+									label="Worth disputing"
 									probability={result.triage.fcraDisputeViable.probability}
 									confidence={result.triage.fcraDisputeViable.confidence}
 								/>
 								<Meter
-									label="Tax-Deductible Signal"
+									label="Useful for taxes"
 									probability={result.triage.taxDeductibleCandidate.probability}
 									confidence={result.triage.taxDeductibleCandidate.confidence}
 								/>
@@ -329,7 +311,7 @@ function GeminiDocumentScanner() {
 
 					<div>
 						<h4 className="text-sm font-bold text-gray-900 dark:text-white mb-2">
-							Recommended Next Actions
+							What you can do next
 						</h4>
 						<div className="grid gap-3 sm:grid-cols-2">
 							{result.routedActions.map((action) => (

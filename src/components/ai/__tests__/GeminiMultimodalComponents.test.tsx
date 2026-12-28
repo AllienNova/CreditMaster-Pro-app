@@ -51,14 +51,14 @@ describe("Gemini Any-to-Any Multimodal Studio Components", () => {
 
 		render(<GeminiPodcastStudio />);
 		fireEvent.click(
-			screen.getByRole("button", { name: /Generate 2-Host Audio/i }),
+			screen.getByRole("button", { name: /Create the audio/ }),
 		);
 
 		await waitFor(() => {
 			expect(screen.getByText(/Weekly Vitality Check/i)).toBeInTheDocument();
 		});
 		expect(
-			screen.getByRole("button", { name: /Interrupt & Ask Live/i }),
+			screen.getByRole("button", { name: /Ask a question out loud/ }),
 		).toBeInTheDocument();
 	});
 
@@ -82,7 +82,7 @@ describe("Gemini Any-to-Any Multimodal Studio Components", () => {
 
 		render(<GeminiQuantSimulator />);
 		fireEvent.click(
-			screen.getByRole("button", { name: /Run Verified Simulation/i }),
+			screen.getByRole("button", { name: /^Calculate$/ }),
 		);
 
 		await waitFor(() => {
@@ -91,7 +91,7 @@ describe("Gemini Any-to-Any Multimodal Studio Components", () => {
 			).toBeInTheDocument();
 		});
 		expect(
-			screen.getByRole("button", { name: /Inspect Python & Stdout/i }),
+			screen.getByRole("button", { name: /Show the working/ }),
 		).toBeInTheDocument();
 	});
 
@@ -116,7 +116,7 @@ describe("Gemini Any-to-Any Multimodal Studio Components", () => {
 
 		render(<GeminiVisualStudio />);
 		fireEvent.click(
-			screen.getByRole("button", { name: /Generate Visual Asset/i }),
+			screen.getByRole("button", { name: /Create the image/ }),
 		);
 
 		await waitFor(() => {
@@ -131,12 +131,12 @@ describe("Gemini Any-to-Any Multimodal Studio Components", () => {
 		render(<GeminiCallShield />);
 		expect(
 			screen.getByRole("heading", {
-				name: /Lender \/ Collector Call & Live Shield/i,
+				name: /Lender and Collector Call Notes/,
 			}),
 		).toBeInTheDocument();
-		fireEvent.click(screen.getByRole("button", { name: /Live Call Shield/i }));
+		fireEvent.click(screen.getByRole("button", { name: /Caption a live call/ }));
 		expect(
-			screen.getByRole("button", { name: /Start Live Call Captioning/i }),
+			screen.getByRole("button", { name: /Start captions/ }),
 		).toBeInTheDocument();
 	});
 
@@ -168,7 +168,7 @@ describe("Gemini Any-to-Any Multimodal Studio Components", () => {
 
 		render(<GeminiMorningBrief />);
 		fireEvent.click(
-			screen.getByRole("button", { name: /Generate Morning Brief/i }),
+			screen.getByRole("button", { name: /Prepare the brief/ }),
 		);
 
 		await waitFor(() => {
@@ -205,10 +205,10 @@ describe("Gemini Any-to-Any Multimodal Studio Components", () => {
 
 		render(<GeminiCreditEvidenceVault />);
 		fireEvent.change(
-			screen.getByLabelText(/Search cross-modal evidence vault/i),
+			screen.getByLabelText("Search saved documents"),
 			{ target: { value: "USPS receipt" } },
 		);
-		fireEvent.click(screen.getByRole("button", { name: /Search Vault/i }));
+		fireEvent.click(screen.getByRole("button", { name: /^Search$/ }));
 
 		await waitFor(() => {
 			expect(screen.getByText(/USPS Certified Receipt/i)).toBeInTheDocument();

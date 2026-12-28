@@ -135,4 +135,51 @@ describe("goal detail page", () => {
     });
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
+
+  it("says what is not set instead of inventing a date or an amount", async () => {
+    respondWith({
+      success: true,
+      data: goal({ targetDate: null, targetAmount: 0, type: "custom" }),
+    });
+    await renderPage();
+    await screen.findByText("Rainy Day Fund");
+    expect(screen.getByText("No target date")).toBeInTheDocument();
+    expect(screen.getAllByText("Not set")).toHaveLength(2);
+    expect(screen.queryByText(/NaN|Invalid/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["debt_payoff", "Debt Payoff"],
+    ["investment", "Investment"],
+    ["retirement", "Retirement"],
+  ])("states the deadline of a %s goal", async (type, label) => {
+    respondWith({
+      success: true,
+      data: goal({
+        type,
+        targetDate: "2020-01-01T00:00:00.000Z",
+        monthlyContribution: 150,
+        autoSaveEnabled: true,
+        autoSaveAmount: 75,
+      }),
+    });
+    await renderPage();
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByText("Past the target date")).toBeInTheDocument();
+    expect(screen.getByText("$150")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Planned: \$75\/month\. Move the money yourself/),
+    ).toBeInTheDocument();
+  });
+
+  it("does not count down to a goal that is already complete", async () => {
+    respondWith({
+      success: true,
+      data: goal({ status: "completed", autoSaveEnabled: false }),
+    });
+    await renderPage();
+    await screen.findByText("Rainy Day Fund");
+    expect(screen.queryByText(/days remaining/)).not.toBeInTheDocument();
+    expect(screen.getByText("Not enabled")).toBeInTheDocument();
+  });
 });

@@ -1,13 +1,17 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import Link from "next/link";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
-  timestamp: Date;
+  /**
+   * Absent on the greeting. The greeting is rendered on the server, so a clock
+   * time there is formatted once with the server's clock and locale and again
+   * with the browser's, and React reports a hydration mismatch (error #418).
+   */
+  timestamp?: Date;
 }
 
 export default function AIChatPage() {
@@ -16,20 +20,17 @@ export default function AIChatPage() {
       id: "1",
       role: "assistant",
       content:
-        "Hello! I'm your AI Credit Advisor. I can help you with:\n\n• Understanding your credit report\n• Dispute strategies and letter generation\n• Credit score improvement tips\n• Debt management advice\n\nHow can I assist you today?",
-      timestamp: new Date(),
+        "Hello. You can ask about:\n\n• Understanding your credit report\n• How disputes work and what a letter should say\n• What affects a credit score\n• Ways to pay down debt\n\nWhat would you like to know?",
     },
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    // Only the greeting is showing: scrolling now would move the whole page.
+    if (messages.length <= 1) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   const handleSend = async () => {
@@ -90,39 +91,25 @@ export default function AIChatPage() {
   };
 
   const quickActions = [
-    "How can I improve my credit score?",
+    "What affects my credit score?",
     "Help me dispute a late payment",
     "What is credit utilization?",
     "Generate a goodwill letter",
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-blue-50 flex flex-col">
-      <header className="bg-white dark:bg-slate-800/80 backdrop-blur-sm shadow-sm border-b border-white/20 sticky top-0 z-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-4">
-              <Link
-                href="/dashboard"
-                className="text-gray-600 hover:text-gray-900 dark:text-white dark:hover:text-white"
-              >
-                ← Back
-              </Link>
-              <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-                AI Credit Advisor
-              </h1>
-            </div>
-            <span className="text-sm text-green-600 flex items-center">
-              <span className="w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse"></span>
-              Online
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-6 flex flex-col">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex flex-col">
+      <div className="flex-1 max-w-4xl w-full mx-auto px-4 py-6 flex flex-col">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
+          Credit assistant
+        </h1>
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto space-y-4 mb-4">
+        <div
+          role="log"
+          aria-label="Conversation"
+          tabIndex={0}
+          className="flex-1 overflow-y-auto space-y-4 mb-4"
+        >
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -136,19 +123,22 @@ export default function AIChatPage() {
                 }`}
               >
                 <p className="whitespace-pre-wrap text-sm">{msg.content}</p>
-                <p
-                  className={`text-xs mt-1 ${msg.role === "user" ? "text-blue-200" : "text-gray-400 dark:text-slate-500"}`}
-                >
-                  {msg.timestamp.toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </p>
+                {msg.timestamp && (
+                  <p
+                    className={`text-xs mt-1 ${msg.role === "user" ? "text-blue-200" : "text-gray-400 dark:text-slate-500"}`}
+                  >
+                    {msg.timestamp.toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </p>
+                )}
               </div>
             </div>
           ))}
           {loading && (
-            <div className="flex justify-start">
+            <div className="flex justify-start" role="status">
+              <span className="sr-only">Waiting for a reply</span>
               <div className="bg-white dark:bg-slate-800 shadow-sm border border-gray-200 dark:border-slate-700 rounded-xl px-4 py-3">
                 <div className="flex space-x-2">
                   <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
@@ -173,6 +163,7 @@ export default function AIChatPage() {
             {quickActions.map((action, i) => (
               <button
                 key={i}
+                type="button"
                 onClick={() => setInput(action)}
                 className="px-3 py-2 bg-white border border-gray-200 dark:border-slate-700 rounded-full text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
               >
@@ -186,14 +177,16 @@ export default function AIChatPage() {
         <div className="flex items-center space-x-3 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-2">
           <input
             type="text"
+            aria-label="Your message"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyPress={(e) => e.key === "Enter" && handleSend()}
+            onKeyDown={(e) => e.key === "Enter" && handleSend()}
             placeholder="Ask me anything about credit repair..."
             className="flex-1 px-4 py-2 focus:outline-none"
             disabled={loading}
           />
           <button
+            type="button"
             onClick={handleSend}
             disabled={loading || !input.trim()}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -201,7 +194,7 @@ export default function AIChatPage() {
             Send
           </button>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

@@ -141,7 +141,7 @@ describe("Insights — dismiss only after the server agrees", () => {
 
     render(<InsightsPage />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Dismiss" }),
+      await screen.findByRole("button", { name: /^Dismiss / }),
     );
 
     await waitFor(() =>
@@ -152,19 +152,29 @@ describe("Insights — dismiss only after the server agrees", () => {
     expect(body).toEqual({ insightId: "i-1", action: "dismiss" });
   });
 
-  it("keeps the card when the dismissal fails", async () => {
+  it.each([
+    ["is refused", 500],
+    ["never arrives", null],
+  ])("keeps the card when the dismissal %s", async (_label, status) => {
     serve();
-    server.use(rest.post(INSIGHTS, (_req, res, ctx) => res(ctx.status(500))));
+    server.use(
+      rest.post(INSIGHTS, (_req, res, ctx) =>
+        status === null ? res.networkError("down") : res(ctx.status(status)),
+      ),
+    );
 
     render(<InsightsPage />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Dismiss" }),
+      await screen.findByRole("button", { name: /^Dismiss / }),
     );
 
     // A dismissal that did not happen must not look like one that did.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That insight was not dismissed.",
+    );
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Dismiss" }),
+        screen.getByRole("button", { name: /^Dismiss / }),
       ).toBeInTheDocument(),
     );
     expect(

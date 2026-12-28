@@ -43,6 +43,8 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
+import { LoadError, LoadingCards } from "@/components/marketplace/ui";
+
 /** Mirrors InsightCategory in types/insight.types.ts:25. */
 const CATEGORY_LABELS: Record<string, string> = {
   spending: "Spending",
@@ -112,6 +114,7 @@ export default function InsightsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState<string | null>(null);
+  const [dismissError, setDismissError] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -122,7 +125,7 @@ export default function InsightsPage() {
       if (!res.ok) {
         setInsights([]);
         setError(
-          "We could not load your insights. Nothing is estimated in their place — try again in a moment.",
+          "We could not load your insights. Nothing is estimated in their place.",
         );
       } else {
         setInsights(Array.isArray(json?.data) ? (json.data as Insight[]) : []);
@@ -140,6 +143,7 @@ export default function InsightsPage() {
 
   const dismiss = useCallback(async (insightId: string) => {
     setDismissing(insightId);
+    setDismissError(false);
     try {
       const res = await fetch("/api/financial/insights", {
         method: "POST",
@@ -150,10 +154,13 @@ export default function InsightsPage() {
         setInsights((current) =>
           current.filter((insight) => insight.id !== insightId),
         );
+      } else {
+        setDismissError(true);
       }
     } catch {
       // Left in place on failure: a dismissal that did not happen must not
       // look like one that did.
+      setDismissError(true);
     }
     setDismissing(null);
   }, []);
@@ -165,7 +172,7 @@ export default function InsightsPage() {
           href="/recommendations"
           className="text-gray-500 hover:text-gray-700 dark:text-slate-300 dark:hover:text-white"
         >
-          ← Recommendations
+          Back to recommendations
         </Link>
       </div>
 
@@ -179,23 +186,21 @@ export default function InsightsPage() {
       </div>
 
       {error && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-amber-200 dark:border-amber-900/50">
-          <p className="font-medium text-gray-900 dark:text-white mb-1">
-            Insights are unavailable
-          </p>
-          <p className="text-sm text-gray-600 dark:text-slate-300">{error}</p>
-        </div>
+        <LoadError
+          title="Insights are unavailable"
+          message={error}
+          onRetry={load}
+        />
+      )}
+
+      {dismissError && (
+        <p role="alert" className="text-sm text-gray-900 dark:text-white">
+          That insight was not dismissed. Please try again.
+        </p>
       )}
 
       {loading ? (
-        <div className="space-y-4 animate-pulse">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-32 bg-gray-200 dark:bg-slate-700 rounded-xl"
-            />
-          ))}
-        </div>
+        <LoadingCards label="Loading your insights" />
       ) : insights.length === 0 ? (
         !error && (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-8 border border-gray-200 dark:border-slate-700">
@@ -209,7 +214,7 @@ export default function InsightsPage() {
             </p>
             <Link
               href="/financial"
-              className="inline-block mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+              className="inline-block mt-4 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700"
             >
               Go to your finances
             </Link>
@@ -289,12 +294,18 @@ export default function InsightsPage() {
                     <Link
                       key={action.id}
                       href={action.href as string}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                      className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700"
                     >
                       {action.label}
                     </Link>
                   ))}
                 <button
+                  type="button"
+                  aria-label={
+                    dismissing === insight.id
+                      ? undefined
+                      : `Dismiss ${insight.title}`
+                  }
                   onClick={() => dismiss(insight.id)}
                   disabled={dismissing === insight.id}
                   className="px-4 py-2 text-sm text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-60"

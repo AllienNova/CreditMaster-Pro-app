@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Image as ImageIcon, Layers, Sparkles } from "lucide-react";
-import { gated } from "@/components/ai/GeminiGate";
+import { Download, Image as ImageIcon, Layers } from "lucide-react";
+import { readImageFile } from "@/components/ai/read-file";
+import { gated, IfAllowed } from "@/components/ai/GeminiGate";
+import { postGemini } from "@/components/ai/gemini-request";
 
 type VisualPreset = "goal_poster" | "svg_infographic" | "milestone_badge";
 type VisualAspectRatio = "1:1" | "3:4" | "4:3" | "16:9" | "9:16";
@@ -18,18 +20,6 @@ interface VisualResponseData {
 	aspectRatio: VisualAspectRatio;
 	imageSize: VisualImageSize;
 	disclaimer: string;
-}
-
-function fileToBase64(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const res = typeof reader.result === "string" ? reader.result : "";
-			resolve(res.replace(/^data:[^;]+;base64,/, ""));
-		};
-		reader.onerror = () => reject(new Error("Could not read reference image"));
-		reader.readAsDataURL(file);
-	});
 }
 
 function GeminiVisualStudio({
@@ -55,50 +45,25 @@ function GeminiVisualStudio({
 		setErrorMsg(null);
 
 		try {
-			const referenceImages: Array<{
-				mimeType: "image/png" | "image/jpeg" | "image/webp";
-				base64Data: string;
-			}> = [];
+			const referenceImages = await Promise.all(refFiles.map(readImageFile));
 
-			for (const file of refFiles.slice(0, 4)) {
-				const mime = file.type as "image/png" | "image/jpeg" | "image/webp";
-				if (
-					mime === "image/png" ||
-					mime === "image/jpeg" ||
-					mime === "image/webp"
-				) {
-					const base64Data = await fileToBase64(file);
-					referenceImages.push({ mimeType: mime, base64Data });
-				}
-			}
-
-			const res = await fetch("/api/ai/gemini/visual-studio", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const data = await postGemini<VisualResponseData>(
+				"/api/ai/gemini/visual-studio",
+				{
 					preset,
 					prompt: prompt.trim(),
 					aspectRatio,
 					imageSize,
 					referenceImages:
 						referenceImages.length > 0 ? referenceImages : undefined,
-				}),
-			});
+				},
+				"The image could not be created",
+			);
 
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: VisualResponseData;
-			};
-
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Failed to generate visual asset");
-			}
-
-			setResult(payload.data);
+			setResult(data);
 		} catch (err) {
 			setErrorMsg(
-				err instanceof Error ? err.message : "Failed to generate visual asset",
+				err instanceof Error ? err.message : "The image could not be created",
 			);
 		} finally {
 			setLoading(false);
@@ -122,18 +87,14 @@ function GeminiVisualStudio({
 					</div>
 					<div>
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-							Financial Roadmap &amp; Milestone Visual Studio
+							Goal Poster Maker
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							2K/4K goal posters, editable layered SVGs, and transparent PNG
-							milestone badges powered by Nano Banana 3.
+							Make a poster, roadmap or badge for a money goal you are working
+							towards.
 						</p>
 					</div>
 				</div>
-				<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-					<Sparkles className="w-3.5 h-3.5" />
-					gemini-nano-banana-3
-				</span>
 			</div>
 
 			{errorMsg && (
@@ -151,7 +112,7 @@ function GeminiVisualStudio({
 						htmlFor="visual-preset"
 						className="block text-sm font-medium text-gray-800 dark:text-slate-200 mb-1.5"
 					>
-						Asset preset
+						What to make
 					</label>
 					<select
 						id="visual-preset"
@@ -165,12 +126,12 @@ function GeminiVisualStudio({
 						}}
 						className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white"
 					>
-						<option value="goal_poster">Goal Poster (2K/4K PNG)</option>
+						<option value="goal_poster">Goal poster</option>
 						<option value="svg_infographic">
-							Editable Layered SVG Infographic
+							Roadmap (editable SVG)
 						</option>
 						<option value="milestone_badge">
-							Transparent PNG Milestone Badge
+							Milestone badge (clear background)
 						</option>
 					</select>
 				</div>
@@ -204,7 +165,7 @@ function GeminiVisualStudio({
 						htmlFor="visual-size"
 						className="block text-sm font-medium text-gray-800 dark:text-slate-200 mb-1.5"
 					>
-						Resolution
+						Image size
 					</label>
 					<select
 						id="visual-size"
@@ -224,7 +185,7 @@ function GeminiVisualStudio({
 					htmlFor="visual-prompt"
 					className="block text-sm font-medium text-gray-800 dark:text-slate-200 mb-1.5"
 				>
-					Visual design prompt
+					Describe it
 				</label>
 				<textarea
 					id="visual-prompt"
@@ -236,18 +197,20 @@ function GeminiVisualStudio({
 			</div>
 
 			<div className="flex flex-wrap items-center justify-between gap-4">
-				<label className="text-sm text-gray-700 dark:text-slate-300 flex items-center gap-2">
-					<span>Reference images (up to 4, optional):</span>
-					<input
-						type="file"
-						multiple
-						accept="image/png,image/jpeg,image/webp"
-						onChange={(e) =>
-							setRefFiles(Array.from(e.target.files ?? []).slice(0, 4))
-						}
-						className="text-xs text-gray-600 dark:text-slate-300"
-					/>
-				</label>
+				<IfAllowed need="documents">
+					<label className="text-sm text-gray-700 dark:text-slate-300 flex items-center gap-2">
+						<span>Reference images (up to 4, optional):</span>
+						<input
+							type="file"
+							multiple
+							accept="image/png,image/jpeg,image/webp"
+							onChange={(e) =>
+								setRefFiles(Array.from(e.target.files ?? []).slice(0, 4))
+							}
+							className="text-xs text-gray-600 dark:text-slate-300"
+						/>
+					</label>
+				</IfAllowed>
 
 				<button
 					type="button"
@@ -256,7 +219,7 @@ function GeminiVisualStudio({
 					className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
 				>
 					<ImageIcon className="w-4 h-4" />
-					{loading ? "Rendering Asset..." : "Generate Visual Asset"}
+					{loading ? "Creating the image…" : "Create the image"}
 				</button>
 			</div>
 

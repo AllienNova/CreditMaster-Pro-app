@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { geminiNotAvailable, withGemini } from "@/lib/ai/gemini-access";
+import { uploadedFile } from "@/lib/ai/upload-limit";
 import {
 	MAX_DOCUMENT_BYTES,
 } from "@/lib/ai/gemini-intelligence-service";
@@ -24,10 +25,7 @@ const indexVaultSchema = z.object({
 	modality: z.enum(["text", "image", "document", "audio", "video"]),
 	summary: z.string().trim().min(3, "Summary must be at least 3 characters").max(4000),
 	mimeType: z.string().trim().max(120).optional(),
-	base64Data: z
-		.string()
-		.min(1)
-		.max(Math.ceil(MAX_DOCUMENT_BYTES * 1.45))
+	base64Data: uploadedFile(MAX_DOCUMENT_BYTES)
 		.optional(),
 	tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
 });

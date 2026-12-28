@@ -46,6 +46,8 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
+import { LoadError, LoadingCards } from "@/components/marketplace/ui";
+
 /** Mirrors RecommendationType in lib/financial/types/ai-coach.types.ts:15. */
 const TYPE_LABELS: Record<string, string> = {
   savings_strategy: "Savings",
@@ -114,12 +116,10 @@ interface Recommendation {
   rationale: string;
   aiInsight?: string;
   potentialSavings?: number;
-  potentialReturn?: number;
   riskLevel: string;
   timeframe: string;
   estimatedEffort: string;
   actionSteps?: Step[];
-  confidenceScore?: number;
   personalizedFactors?: string[];
 }
 
@@ -145,7 +145,7 @@ export default function RecommendationsPage() {
       if (!res.ok) {
         setRecommendations([]);
         setError(
-          "We could not work out your recommendations. Nothing is suggested in their place — try again in a moment.",
+          "We could not work out your recommendations. Nothing is suggested in their place.",
         );
       } else {
         setRecommendations(
@@ -185,15 +185,15 @@ export default function RecommendationsPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         {QUICK_LINKS.map((link) => (
           <Link
             key={link.href}
             href={link.href}
-            className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-gray-200 dark:border-slate-700 flex items-center gap-3 hover:border-blue-300"
+            className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-gray-200 dark:border-slate-700 flex items-center gap-3 hover:border-emerald-400"
           >
             <svg
-              className="w-5 h-5 text-blue-600 shrink-0"
+              className="w-5 h-5 text-emerald-600 shrink-0"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -214,21 +214,22 @@ export default function RecommendationsPage() {
       </div>
 
       {error && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-amber-200 dark:border-amber-900/50">
-          <p className="font-medium text-gray-900 dark:text-white mb-1">
-            Recommendations are unavailable
-          </p>
-          <p className="text-sm text-gray-600 dark:text-slate-300">{error}</p>
-        </div>
+        <LoadError
+          title="Recommendations are unavailable"
+          message={error}
+          onRetry={load}
+        />
       )}
 
       {availableTypes.length > 1 && (
-        <div className="flex gap-2 flex-wrap">
+        <div role="group" aria-label="Filter by type" className="flex gap-2 flex-wrap">
           <button
+            type="button"
+            aria-pressed={typeFilter === "all"}
             onClick={() => setTypeFilter("all")}
             className={`px-4 py-2 rounded-lg text-sm ${
               typeFilter === "all"
-                ? "bg-blue-600 text-white"
+                ? "bg-emerald-600 text-white"
                 : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-200"
             }`}
           >
@@ -237,10 +238,12 @@ export default function RecommendationsPage() {
           {availableTypes.map((type) => (
             <button
               key={type}
+              type="button"
+              aria-pressed={typeFilter === type}
               onClick={() => setTypeFilter(type)}
               className={`px-4 py-2 rounded-lg text-sm ${
                 typeFilter === type
-                  ? "bg-blue-600 text-white"
+                  ? "bg-emerald-600 text-white"
                   : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-200"
               }`}
             >
@@ -251,14 +254,7 @@ export default function RecommendationsPage() {
       )}
 
       {loading ? (
-        <div className="space-y-4 animate-pulse">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-36 bg-gray-200 dark:bg-slate-700 rounded-xl"
-            />
-          ))}
-        </div>
+        <LoadingCards label="Loading your recommendations" />
       ) : visible.length === 0 ? (
         !error && (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-8 border border-gray-200 dark:border-slate-700">
@@ -271,7 +267,7 @@ export default function RecommendationsPage() {
             </p>
             <Link
               href="/financial"
-              className="inline-block mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+              className="inline-block mt-4 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700"
             >
               Go to your finances
             </Link>
@@ -324,17 +320,6 @@ export default function RecommendationsPage() {
                       </dd>
                     </div>
                   )}
-                {typeof rec.potentialReturn === "number" &&
-                  rec.potentialReturn > 0 && (
-                    <div>
-                      <dt className="text-gray-500 dark:text-slate-400">
-                        Could return
-                      </dt>
-                      <dd className="font-medium text-gray-900 dark:text-white">
-                        {currency(rec.potentialReturn)}
-                      </dd>
-                    </div>
-                  )}
                 {rec.timeframe && (
                   <div>
                     <dt className="text-gray-500 dark:text-slate-400">
@@ -368,11 +353,11 @@ export default function RecommendationsPage() {
                         <span className="font-medium text-gray-900 dark:text-white">
                           {step.title}
                         </span>
-                        {step.description && ` — ${step.description}`}
+                        {step.description && `: ${step.description}`}
                         {step.actionUrl && (
                           <Link
                             href={step.actionUrl}
-                            className="ml-2 text-blue-600 hover:underline"
+                            className="ml-2 text-emerald-700 underline dark:text-emerald-300"
                           >
                             Open
                           </Link>

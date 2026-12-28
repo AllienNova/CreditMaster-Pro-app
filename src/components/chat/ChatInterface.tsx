@@ -13,6 +13,7 @@ import {
   ChatResponse,
   MessageRole,
 } from "@/lib/ai/types/financial-chat.types";
+import Link from "next/link";
 import DOMPurify from "isomorphic-dompurify";
 import { ChatMessageList } from "./ChatMessageList";
 import { ChatInput } from "./ChatInput";
@@ -35,6 +36,9 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionsFailed, setSessionsFailed] = useState(false);
+  const [messagesFailed, setMessagesFailed] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -106,8 +110,9 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
       if (!response.ok) throw new Error("Failed to load sessions");
       const data = await response.json();
       setSessions(data.sessions || []);
+      setSessionsFailed(false);
     } catch (err) {
-      setError("Failed to load chat sessions");
+      setSessionsFailed(true);
     }
   }, [verifyAuthentication]);
 
@@ -135,8 +140,9 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         if (!response.ok) throw new Error("Failed to load messages");
         const data = await response.json();
         setMessages(data.messages || []);
+        setMessagesFailed(false);
       } catch (err) {
-        setError("Failed to load messages");
+        setMessagesFailed(true);
       } finally {
         setIsLoading(false);
       }
@@ -233,6 +239,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         setSessions((prev) => [newSession, ...prev]);
         setCurrentSessionId(newSession.id);
         setMessages([]);
+        setMessagesFailed(false);
         onSessionChange?.(newSession.id);
       } catch (err) {
         setError("Failed to create new session");
@@ -251,6 +258,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
       }
       setCurrentSessionId(sessionId);
       setMessages([]);
+      setMessagesFailed(false);
       await loadMessages(sessionId);
       onSessionChange?.(sessionId);
     },
@@ -289,6 +297,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   // Initialize and periodic validation
   useEffect(() => {
     verifyAuthentication().then((isAuth) => {
+      setAuthChecked(true);
       if (isAuth) {
         loadSessions();
         if (initialSessionId) loadMessages(initialSessionId);
@@ -307,16 +316,30 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     };
   }, [verifyAuthentication, loadSessions, loadMessages, initialSessionId]);
 
+  if (!authChecked) {
+    return (
+      <div
+        className="flex items-center justify-center h-screen text-gray-600 dark:text-slate-300"
+        role="status"
+      >
+        Loading chat
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="flex items-center justify-center h-screen bg-gray-50 dark:bg-slate-900">
         <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-            Authentication Required
-          </h2>
-          <p className="text-gray-600 dark:text-slate-300">
-            Please log in to access the financial chat.
-          </p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
+            Sign in to use chat
+          </h1>
+          <Link
+            href="/auth/login"
+            className="inline-block px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+          >
+            Sign in
+          </Link>
         </div>
       </div>
     );
@@ -324,7 +347,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
   return (
     <div
-      className="flex h-screen bg-gray-50 dark:bg-slate-900"
+      className="flex flex-col md:flex-row h-screen bg-gray-50 dark:bg-slate-900"
       data-testid="chat-container"
     >
       <ChatSidebar
@@ -333,32 +356,69 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         onSessionSelect={switchSession}
         onNewSession={createNewSession}
         onDeleteSession={deleteSession}
+        loadFailed={sessionsFailed}
       />
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         <ChatHeader currentSessionId={currentSessionId} sessions={sessions} />
         {error && (
           <div
             className="bg-red-50 border-l-4 border-red-500 p-4 m-4"
+            role="alert"
             data-testid="error-message"
           >
             <p className="text-red-700">{error}</p>
           </div>
         )}
+        {sessionsFailed && (
+          <LoadFailure
+            message="We could not load your chats."
+            onRetry={() => void loadSessions()}
+          />
+        )}
+        {messagesFailed && currentSessionId && (
+          <LoadFailure
+            message="We could not load the messages in this chat."
+            onRetry={() => void loadMessages(currentSessionId)}
+          />
+        )}
         <ChatMessageList
           messages={messages}
           isLoading={isLoading}
           messagesEndRef={messagesEndRef}
+          loadFailed={messagesFailed}
+          hasSession={currentSessionId !== null}
+          onSuggestedAction={(label) => void sendMessage(label)}
         />
         <ChatInput
           onSendMessage={sendMessage}
           disabled={!currentSessionId || isLoading}
           placeholder={
             currentSessionId
-              ? "Ask about your finances..."
-              : "Select or create a session to start chatting"
+              ? "Ask about your finances"
+              : "Choose or create a chat first"
           }
         />
       </div>
     </div>
   );
 };
+
+function LoadFailure({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      className="bg-red-50 border-l-4 border-red-500 p-4 m-4 text-red-700"
+      role="alert"
+    >
+      <p>{message}</p>
+      <button type="button" onClick={onRetry} className="mt-2 underline">
+        Try again
+      </button>
+    </div>
+  );
+}

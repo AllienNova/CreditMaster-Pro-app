@@ -65,22 +65,13 @@ export const GET = withAuth(
       (b) => b.status === "over_budget",
     ).length;
     const budgetHealth =
-      overBudgetCount >= 3
+      context.budgets.length === 0
+        ? null
+        : overBudgetCount >= 3
         ? "critical"
         : overBudgetCount >= 1
           ? "warning"
           : "healthy";
-
-    // Calculate debt-free date
-    let debtFreeDate = undefined;
-    let monthsToDebtFree = undefined;
-    if (context.debts.totalDebt > 0 && context.debts.monthlyPayments > 0) {
-      monthsToDebtFree = Math.ceil(
-        context.debts.totalDebt / context.debts.monthlyPayments,
-      );
-      debtFreeDate = new Date();
-      debtFreeDate.setMonth(debtFreeDate.getMonth() + monthsToDebtFree);
-    }
 
     // Generate coach message
     const coachMessage = generateCoachMessage(
@@ -97,7 +88,6 @@ export const GET = withAuth(
       userId: user.id,
       generatedAt: new Date(),
       healthScore: context.healthScore.overallScore,
-      healthTrend: "stable", // Would need historical data to determine
       topRecommendations: recommendations.recommendations,
       pendingActionsCount: recommendations.recommendations.filter(
         (r) => r.status === "pending",
@@ -111,9 +101,6 @@ export const GET = withAuth(
         (sum, r) => sum + (r.potentialSavings || 0),
         0,
       ),
-      debtFreeDate,
-      monthsToDebtFree,
-      currentDebtProgress: context.debts.totalDebt > 0 ? 0 : 100, // Would need historical data
       coachMessage,
       focusArea,
       snapshot: {
@@ -152,8 +139,12 @@ function generateCoachMessage(
   recCount: number,
   goalCount: number,
 ): string {
-  if (context.healthScore.overallScore >= 80) {
-    return "Great job! Your finances are in excellent shape. Let's focus on optimizing your investments.";
+  const score = context.healthScore.overallScore;
+  if (score === null) {
+    return "There isn't enough data to review yet. Link an account to get started.";
+  }
+  if (score >= 80) {
+    return "The areas we can measure look strong.";
   }
   if (context.debts.debtToIncomeRatio > 40) {
     return "Let's work on reducing your debt. I have some strategies that could help you become debt-free faster.";
@@ -164,7 +155,7 @@ function generateCoachMessage(
   if (goalCount === 0) {
     return "Setting financial goals is the first step to success. Let's create your first goal today!";
   }
-  return "You're making progress! Keep up the good work and check out your personalized recommendations.";
+  return "Review your recommendations and goals below.";
 }
 
 function determineFocusArea(context: FinancialContext, recommendations: Recommendation[]): string {

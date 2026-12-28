@@ -15,6 +15,7 @@
 import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import { renderToString } from "react-dom/server";
 import { rest } from "msw";
 
 import { server } from "@/__tests__/mocks/server";
@@ -82,6 +83,41 @@ describe("AI chat page", () => {
     await ask("Hello?");
 
     await waitFor(() => expect(screen.getByText(APOLOGY)).toBeInTheDocument());
+  });
+
+  it("server-renders no clock time, so the browser's markup matches", () => {
+    // The greeting used to carry `new Date()`, formatted by the server's clock
+    // and locale and again by the browser's: React hydration error #418.
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date("2026-01-01T09:15:00Z"));
+      const server1 = renderToString(<AIChatPage />);
+      jest.setSystemTime(new Date("2026-01-01T17:42:00Z"));
+      const server2 = renderToString(<AIChatPage />);
+
+      expect(server2).toBe(server1);
+      expect(server1).not.toMatch(/\d{1,2}:\d{2}/);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("does not claim an online status it never checks", () => {
+    render(<AIChatPage />);
+
+    expect(screen.queryByText("Online")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByLabelText("Your message")).toBeInTheDocument();
+  });
+
+  it("stamps the messages the person sends", async () => {
+    respondWith({ success: true, data: { content: "Noted." } });
+
+    render(<AIChatPage />);
+    await ask("Hi");
+    await screen.findByText("Noted.");
+
+    expect(screen.getAllByText(/^\d{1,2}:\d{2}/)).toHaveLength(2);
   });
 
   it("does not read the envelope's own keys as the answer", async () => {

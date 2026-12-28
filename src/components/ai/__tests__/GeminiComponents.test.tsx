@@ -34,7 +34,7 @@ describe("Gemini 4 Web Components", () => {
 	it("renders GeminiLiveCoach with voice selector and educational disclaimer", () => {
 		render(<GeminiLiveCoach focusArea="credit" />);
 		expect(
-			screen.getByRole("heading", { name: /Gemini 4 Live Voice Coach/i }),
+			screen.getByRole("heading", { name: "Voice coach" }),
 		).toBeInTheDocument();
 		expect(screen.getByLabelText(/Coach voice/i)).toBeInTheDocument();
 		expect(
@@ -49,14 +49,14 @@ describe("Gemini 4 Web Components", () => {
 		render(<GeminiDocumentScanner />);
 		expect(
 			screen.getByRole("heading", {
-				name: /Multimodal Document Scanner/i,
+				name: /Document reader/,
 			}),
 		).toBeInTheDocument();
 		expect(
 			screen.getByLabelText(/What do you want checked/i),
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole("button", { name: /Analyze with Gemini 4/i }),
+			screen.getByRole("button", { name: /Read this document/ }),
 		).toBeDisabled();
 	});
 
@@ -79,7 +79,7 @@ describe("Gemini 4 Web Components", () => {
 		fireEvent.change(input, {
 			target: { value: "What are 2026 IRA contribution limits?" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: /Search & Ground/i }));
+		fireEvent.click(screen.getByRole("button", { name: /^Search$/ }));
 
 		await waitFor(() => {
 			expect(

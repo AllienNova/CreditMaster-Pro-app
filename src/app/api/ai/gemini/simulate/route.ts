@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/lib/auth/api-guard";
 import { geminiNotAvailable, withGemini } from "@/lib/ai/gemini-access";
+import { uploadedFile } from "@/lib/ai/upload-limit";
 import {
 	MAX_DOCUMENT_BYTES,
 	SUPPORTED_MULTIMODAL_DOCUMENT_MIME_TYPES,
@@ -31,13 +32,12 @@ const simulateSchema = z.object({
 	attachment: z
 		.object({
 			mimeType: z.enum(SUPPORTED_MULTIMODAL_DOCUMENT_MIME_TYPES),
-			base64Data: z
-				.string()
-				.min(1)
-				.max(Math.ceil(MAX_DOCUMENT_BYTES * 1.45)),
+			base64Data: uploadedFile(MAX_DOCUMENT_BYTES),
 			fileName: z.string().trim().max(180).optional(),
 		})
 		.optional(),
+}).refine((body) => !(body.attachment && body.previousInteractionId), {
+	message: "Attach a file only when starting a new simulation",
 });
 
 export const POST = withAuth(withGemini({ failureMessage: "The simulation could not be completed. Please try again." }, async (request: NextRequest, user, available) => {

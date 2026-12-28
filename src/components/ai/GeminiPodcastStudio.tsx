@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Headphones, Mic, Radio, Sparkles } from "lucide-react";
+import { Download, Headphones, Mic, Radio } from "lucide-react";
 import GeminiLiveCoach from "./GeminiLiveCoach";
-import { gated } from "@/components/ai/GeminiGate";
+import { readImageFile } from "@/components/ai/read-file";
+import { gated, IfAllowed } from "@/components/ai/GeminiGate";
+import { postGemini } from "@/components/ai/gemini-request";
 
 interface PodcastTurn {
 	speaker: "Maya" | "Devon";
@@ -23,18 +25,6 @@ interface PodcastResponseData {
 	scriptModel: string;
 	ttsModel: string;
 	disclaimer: string;
-}
-
-function fileToBase64(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const res = typeof reader.result === "string" ? reader.result : "";
-			resolve(res.replace(/^data:[^;]+;base64,/, ""));
-		};
-		reader.onerror = () => reject(new Error("Could not read chart image"));
-		reader.readAsDataURL(file);
-	});
 }
 
 function GeminiPodcastStudio({
@@ -65,50 +55,20 @@ function GeminiPodcastStudio({
 		setShowLiveBargeIn(false);
 
 		try {
-			let chartImage:
-				| {
-						mimeType: "image/png" | "image/jpeg" | "image/webp";
-						base64Data: string;
-				  }
-				| undefined;
+			const chartImage = chartFile ? await readImageFile(chartFile) : undefined;
 
-			if (chartFile) {
-				const mime = chartFile.type as
-					| "image/png"
-					| "image/jpeg"
-					| "image/webp";
-				if (
-					mime === "image/png" ||
-					mime === "image/jpeg" ||
-					mime === "image/webp"
-				) {
-					const base64Data = await fileToBase64(chartFile);
-					chartImage = { mimeType: mime, base64Data };
-				}
-			}
-
-			const res = await fetch("/api/ai/gemini/podcast", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const data = await postGemini<PodcastResponseData>(
+				"/api/ai/gemini/podcast",
+				{
 					topic: topic.trim(),
 					financialContext: financialContext.trim() || undefined,
 					tone,
 					chartImage,
-				}),
-			});
+				},
+				"Failed to generate podcast briefing",
+			);
 
-			const payload = (await res.json()) as {
-				success: boolean;
-				error?: string;
-				data?: PodcastResponseData;
-			};
-
-			if (!res.ok || !payload.success || !payload.data) {
-				throw new Error(payload.error || "Failed to generate podcast briefing");
-			}
-
-			setPodcast(payload.data);
+			setPodcast(data);
 		} catch (err) {
 			setErrorMsg(
 				err instanceof Error ? err.message : "Failed to generate podcast",
@@ -131,18 +91,14 @@ function GeminiPodcastStudio({
 					</div>
 					<div>
 						<h2 className="text-lg font-bold text-gray-900 dark:text-white">
-							AI Financial Podcast &amp; Live Co-Host
+							Money Briefing Podcast
 						</h2>
 						<p className="text-sm text-gray-600 dark:text-slate-300">
-							Two-host spoken WAV briefing (Gemini 3.8 Flash TTS) with optional
-							chart narration &amp; Live barge-in Q&amp;A.
+							Turn a topic or your own notes into a short audio conversation
+							between two computer-made voices.
 						</p>
 					</div>
 				</div>
-				<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-					<Sparkles className="w-3.5 h-3.5" />
-					gemini-3.8-flash-tts
-				</span>
 			</div>
 
 			{errorMsg && (
@@ -216,15 +172,17 @@ function GeminiPodcastStudio({
 			</div>
 
 			<div className="flex flex-wrap items-center justify-between gap-4">
-				<label className="text-sm text-gray-700 dark:text-slate-300 flex items-center gap-2">
-					<span>Attach chart PNG for visual narration (optional):</span>
-					<input
-						type="file"
-						accept="image/png,image/jpeg,image/webp"
-						onChange={(e) => setChartFile(e.target.files?.[0] ?? null)}
-						className="text-xs text-gray-600 dark:text-slate-300"
-					/>
-				</label>
+				<IfAllowed need="documents">
+					<label className="text-sm text-gray-700 dark:text-slate-300 flex items-center gap-2">
+						<span>Add a chart to talk about (optional):</span>
+						<input
+							type="file"
+							accept="image/png,image/jpeg,image/webp"
+							onChange={(e) => setChartFile(e.target.files?.[0] ?? null)}
+							className="text-xs text-gray-600 dark:text-slate-300"
+						/>
+					</label>
+				</IfAllowed>
 
 				<button
 					type="button"
@@ -233,7 +191,7 @@ function GeminiPodcastStudio({
 					className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
 				>
 					<Radio className="w-4 h-4" />
-					{loading ? "Synthesizing Podcast..." : "Generate 2-Host Audio"}
+					{loading ? "Creating the audio…" : "Create the audio"}
 				</button>
 			</div>
 
@@ -266,8 +224,8 @@ function GeminiPodcastStudio({
 							>
 								<Mic className="w-3.5 h-3.5" />
 								{showLiveBargeIn
-									? "Hide Live Co-Host"
-									: "Interrupt & Ask Live"}
+									? "Hide questions"
+									: "Ask a question out loud"}
 							</button>
 						</div>
 					</div>
@@ -290,7 +248,7 @@ function GeminiPodcastStudio({
 												: "text-blue-700 dark:text-blue-300"
 										}`}
 									>
-										{turn.speaker} ({turn.style})
+										{turn.speaker}
 									</span>
 									<span className="text-gray-500 dark:text-slate-400">
 										~{turn.estimatedSeconds}s
@@ -304,7 +262,7 @@ function GeminiPodcastStudio({
 					{showLiveBargeIn && (
 						<div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-800 overflow-hidden">
 							<GeminiLiveCoach
-								title="Live Episode Barge-In Co-Host"
+								title="Ask about this episode"
 								focusArea={podcast.title}
 								initialContext={podcast.bargeInContext}
 							/>
