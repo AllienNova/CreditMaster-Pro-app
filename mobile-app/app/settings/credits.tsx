@@ -1,299 +1,247 @@
 /**
- * Fynvita Credits Settings Screen
- * Manage credit balance, purchase packs, and view transaction history.
+ * Credits: the balance, packs to buy, and recent activity.
+ *
+ * GET /api/credits/balance and /history. Each can fail on its own, and a
+ * failure is said, never shown as 0 credits or "no activity".
+ * Buying opens a checkout in the browser. Nothing is bought until that is
+ * paid, so nothing here says it was.
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
   Alert,
-  FlatList,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { Button } from "../../src/components/Button";
 import { Card } from "../../src/components/Card";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { LoadProblem } from "../../src/components/settings/LoadProblem";
 import {
-  useCreditBalanceStore,
-  selectBalance,
-  selectTransactions,
-  selectCreditLoading,
   selectIsLow,
+  selectRemainingPercent,
+  useCreditBalanceStore,
+  type CreditTransaction,
 } from "../../src/store/creditBalanceStore";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
 
 type CreditPackType = "starter" | "value" | "power";
 
+/** The packs and prices the server charges (src/lib/credits). */
 const PACKS: {
   type: CreditPackType;
   credits: number;
   price: string;
   perThousand: string;
-  popular?: boolean;
 }[] = [
   { type: "starter", credits: 1000, price: "$4.99", perThousand: "$4.99" },
-  {
-    type: "value",
-    credits: 5000,
-    price: "$19.99",
-    perThousand: "$4.00",
-    popular: true,
-  },
+  { type: "value", credits: 5000, price: "$19.99", perThousand: "$4.00" },
   { type: "power", credits: 15000, price: "$49.99", perThousand: "$3.33" },
 ];
 
 const ACTION_LABELS: Record<string, string> = {
-  signal_analysis: "Signal Analysis",
-  trade_execution: "Trade Execution",
-  backtest_standard: "Standard Backtest",
-  backtest_ai: "AI Backtest",
-  chat_message: "AI Chat",
-  dispute_letter_single: "Dispute Letter",
-  dispute_letter_all: "Dispute (All Bureaus)",
-  credit_analysis: "Credit Analysis",
-  monthly_reset: "Monthly Reset",
-  credit_purchase: "Credit Purchase",
-  addon_credit: "Add-on Credit",
+  signal_analysis: "Signal analysis",
+  trade_execution: "Trade",
+  backtest_standard: "Backtest",
+  backtest_ai: "AI backtest",
+  chat_message: "AI chat",
+  dispute_letter_single: "Dispute letter",
+  dispute_letter_all: "Dispute letters, all bureaus",
+  credit_analysis: "Credit analysis",
+  monthly_reset: "Monthly plan credits",
+  credit_purchase: "Credits bought",
+  addon_credit: "Added credits",
 };
 
+function longDate(value: string | undefined): string | null {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
+}
+
+/** "-5", "+1,000", or "0" for an entry that moved nothing. */
+function changeText(tx: CreditTransaction): string {
+  const change = tx.creditsAdded - tx.creditsConsumed;
+  return `${change > 0 ? "+" : ""}${change.toLocaleString("en-US")}`;
+}
+
 export default function CreditsScreen() {
-  const balance = useCreditBalanceStore(selectBalance);
-  const transactions = useCreditBalanceStore(selectTransactions);
-  const loading = useCreditBalanceStore(selectCreditLoading);
+  const {
+    balance,
+    error,
+    transactions,
+    historyLoading,
+    historyError,
+    fetchBalance,
+    fetchHistory,
+    purchasePack,
+  } = useCreditBalanceStore();
+  const remaining = useCreditBalanceStore(selectRemainingPercent);
   const isLow = useCreditBalanceStore(selectIsLow);
-  const { fetchBalance, fetchHistory, purchasePack } =
-    useCreditBalanceStore();
   const [purchasing, setPurchasing] = useState<CreditPackType | null>(null);
+  const purchasingRef = useRef(false);
 
   useEffect(() => {
-    fetchBalance();
-    fetchHistory(20, 0);
+    void fetchBalance();
+    void fetchHistory(20, 0);
   }, [fetchBalance, fetchHistory]);
 
   const handlePurchase = async (packType: CreditPackType) => {
+    if (purchasingRef.current) return;
+    purchasingRef.current = true;
     setPurchasing(packType);
     const result = await purchasePack(packType);
+    const opened = result.checkoutUrl
+      ? await openExternalUrl(result.checkoutUrl).catch(() => false)
+      : false;
+    purchasingRef.current = false;
     setPurchasing(null);
 
-    if (result.success) {
+    if (opened) {
       Alert.alert(
-        "Purchase Successful",
-        "Your credits have been added. Redirecting to checkout...",
+        "Finish paying in your browser",
+        "Credits are added after the payment completes. Nothing has been charged yet.",
       );
-      fetchBalance();
     } else {
-      Alert.alert("Purchase Failed", result.error ?? "Something went wrong.");
+      Alert.alert(
+        "Purchase could not be started",
+        "Nothing was charged. Please try again.",
+      );
     }
   };
 
-  // Real backend shape: { balance, usage: { thisMonth, total } }
-  // usedThisPeriod = usage.thisMonth; total allowance = usage.total
-  const totalAllowance = balance?.usage?.total ?? 0;
-  const usedThisPeriod = balance?.usage?.thisMonth ?? 0;
-  const remainingPercent =
-    totalAllowance > 0
-      ? Math.round(((totalAllowance - usedThisPeriod) / totalAllowance) * 100)
-      : 100;
-
-  const barColor =
-    remainingPercent > 50
-      ? theme.colors.secondary
-      : remainingPercent > 20
-        ? theme.colors.warning
-        : theme.colors.error;
+  const account = balance?.balance;
+  const renews = longDate(account?.periodEnd);
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="chevron-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Credits</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+      <ScreenHeader title="Credits" />
+      <ScrollView contentContainerStyle={styles.content}>
+        {error ? (
+          <LoadProblem
+            message={
+              account
+                ? "We couldn't refresh your credits. The balance below may be out of date."
+                : "We couldn't load your credits."
+            }
+            onRetry={() => void fetchBalance()}
+          />
+        ) : null}
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
-        {/* Balance card */}
-        <Card style={styles.balanceCard}>
-          {loading && !balance ? (
-            <ActivityIndicator color={theme.colors.primary} />
-          ) : balance ? (
-            <>
-              <Text style={styles.balanceLabel}>Available Credits</Text>
-              <Text style={styles.balanceValue}>
-                {(balance.balance ?? 0).toLocaleString()}
+        {account ? (
+          <Card>
+            <View accessible>
+              <Text style={styles.muted}>Available credits</Text>
+              <Text style={styles.balance}>
+                {account.creditBalance.toLocaleString("en-US")}
               </Text>
-
-              <View style={styles.statsRow}>
-                <View style={styles.statItem}>
-                  <Text style={styles.statLabel}>Total</Text>
-                  <Text style={styles.statValue}>
-                    {(balance.usage?.total ?? 0).toLocaleString()}
-                  </Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={styles.statLabel}>Used (Month)</Text>
-                  <Text style={styles.statValue}>
-                    {(balance.usage?.thisMonth ?? 0).toLocaleString()}
-                  </Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={styles.statLabel}>Remaining</Text>
-                  <Text style={styles.statValue}>
-                    {(balance.balance ?? 0).toLocaleString()}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Progress bar */}
-              <View style={styles.progressContainer}>
-                <View style={styles.progressLabels}>
-                  <Text style={styles.progressText}>
-                    {usedThisPeriod.toLocaleString()} /{" "}
-                    {totalAllowance.toLocaleString()} used
-                  </Text>
-                  <Text style={styles.progressText}>
-                    {remainingPercent}% left
-                  </Text>
-                </View>
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[
-                      styles.progressBar,
-                      {
-                        width: `${Math.max(remainingPercent, 2)}%`,
-                        backgroundColor: barColor,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-
-              {isLow && (
-                <View style={styles.lowBanner}>
-                  <Ionicons
-                    name="warning-outline"
-                    size={16}
-                    color={theme.colors.warning}
-                  />
-                  <Text style={styles.lowBannerText}>
-                    Running low on credits
-                  </Text>
-                </View>
-              )}
-            </>
-          ) : null}
-        </Card>
-
-        {/* Purchase packs */}
-        <Text style={styles.sectionTitle}>Buy Credit Packs</Text>
-        {PACKS.map((pack) => (
-          <Card key={pack.type} style={styles.packCard}>
-            {pack.popular && (
-              <View style={styles.popularBadge}>
-                <Text style={styles.popularBadgeText}>Most Popular</Text>
-              </View>
-            )}
-            <View style={styles.packContent}>
-              <View>
-                <Text style={styles.packCredits}>
-                  {pack.credits.toLocaleString()} credits
-                </Text>
-                <Text style={styles.packPer}>
-                  {pack.perThousand} per 1,000
-                </Text>
-              </View>
-              <View style={styles.packRight}>
-                <Text style={styles.packPrice}>{pack.price}</Text>
-                <TouchableOpacity
-                  onPress={() => handlePurchase(pack.type)}
-                  disabled={purchasing !== null}
-                  style={[
-                    styles.buyButton,
-                    pack.popular && styles.buyButtonPopular,
-                  ]}
-                >
-                  {purchasing === pack.type ? (
-                    <ActivityIndicator color="#fff" size="small" />
-                  ) : (
-                    <Text style={styles.buyButtonText}>Buy</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
             </View>
+            {[
+              ["Plan allowance", account.subscriptionAllowance],
+              ["Used this period", account.usedThisPeriod],
+              ["Bought", account.purchasedCredits],
+            ].map(([label, value]) =>
+              typeof value === "number" ? (
+                <View key={label} style={styles.statRow} accessible>
+                  <Text style={styles.muted}>{label}</Text>
+                  <Text style={styles.statValue}>
+                    {value.toLocaleString("en-US")}
+                  </Text>
+                </View>
+              ) : null,
+            )}
+            <Text style={styles.muted}>
+              {remaining}% left this period
+              {renews ? `. Plan credits renew on ${renews}` : ""}
+            </Text>
+            {isLow ? (
+              <View style={styles.low}>
+                <Ionicons
+                  name="warning-outline"
+                  size={18}
+                  color={theme.colors.text}
+                />
+                <Text style={styles.lowText}>Running low on credits</Text>
+              </View>
+            ) : null}
+          </Card>
+        ) : !error ? (
+          <Card>
+            <ActivityIndicator
+              color={theme.colors.primary}
+              accessibilityLabel="Loading your credits"
+            />
+          </Card>
+        ) : null}
+
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Buy credits
+        </Text>
+        {PACKS.map((pack) => (
+          <Card key={pack.type} style={styles.pack}>
+            <View style={styles.packText} accessible>
+              <Text style={styles.packCredits}>
+                {pack.credits.toLocaleString("en-US")} credits
+              </Text>
+              <Text style={styles.muted}>
+                {pack.price} ({pack.perThousand} per 1,000)
+              </Text>
+            </View>
+            <Button
+              title="Buy"
+              accessibilityLabel={`Buy ${pack.credits.toLocaleString("en-US")} credits for ${pack.price}`}
+              accessibilityHint="Opens checkout in your browser"
+              loading={purchasing === pack.type}
+              disabled={purchasing !== null && purchasing !== pack.type}
+              onPress={() => void handlePurchase(pack.type)}
+            />
           </Card>
         ))}
+        <Text style={styles.muted}>You pay in your browser.</Text>
 
-        {/* Transaction history */}
-        <Text style={styles.sectionTitle}>Recent Transactions</Text>
-        {transactions.length === 0 ? (
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Recent activity
+        </Text>
+        {historyError ? (
+          <LoadProblem
+            message="We couldn't load your credit activity."
+            onRetry={() => void fetchHistory(20, 0)}
+          />
+        ) : transactions.length > 0 ? (
           <Card>
-            <View style={styles.emptyState}>
-              <Ionicons
-                name="receipt-outline"
-                size={32}
-                color={theme.colors.textSecondary}
-              />
-              <Text style={styles.emptyText}>No credit activity yet</Text>
-            </View>
-          </Card>
-        ) : (
-          <Card padding="none">
-            {transactions.map((tx, index) => {
-              const isDebit = tx.creditsConsumed > 0;
-              const amount = isDebit ? tx.creditsConsumed : tx.creditsAdded;
-
-              return (
-                <View
-                  key={tx.id}
-                  style={[
-                    styles.txRow,
-                    index < transactions.length - 1 && styles.txRowBorder,
-                  ]}
-                >
-                  <View style={styles.txLeft}>
-                    <Ionicons
-                      name={isDebit ? "remove-circle-outline" : "add-circle-outline"}
-                      size={20}
-                      color={isDebit ? theme.colors.error : theme.colors.secondary}
-                    />
-                    <View>
-                      <Text style={styles.txAction}>
-                        {ACTION_LABELS[tx.actionType] ?? tx.actionType}
-                      </Text>
-                      <Text style={styles.txDate}>
-                        {new Date(tx.createdAt).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text
-                    style={[
-                      styles.txAmount,
-                      { color: isDebit ? theme.colors.error : theme.colors.secondary },
-                    ]}
-                  >
-                    {isDebit ? "-" : "+"}
-                    {amount.toLocaleString()}
+            {transactions.map((tx) => (
+              <View key={tx.id} style={styles.txRow} accessible>
+                <View style={styles.packText}>
+                  <Text style={styles.txAction}>
+                    {ACTION_LABELS[tx.actionType] ??
+                      tx.actionType.replace(/_/g, " ")}
+                  </Text>
+                  <Text style={styles.muted}>
+                    {longDate(tx.createdAt) ?? "Date not available"}
                   </Text>
                 </View>
-              );
-            })}
+                <Text style={styles.statValue}>{changeText(tx)}</Text>
+              </View>
+            ))}
+          </Card>
+        ) : (
+          <Card>
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
+              {historyLoading
+                ? "Loading your credit activity…"
+                : "No credit activity yet."}
+            </Text>
           </Card>
         )}
       </ScrollView>
@@ -302,207 +250,47 @@ export default function CreditsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 18,
-    fontWeight: "600",
-    color: theme.colors.text,
-  },
-  headerSpacer: { width: 40 },
-  content: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  balanceCard: {
-    marginBottom: 24,
-  },
-  balanceLabel: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    marginBottom: 4,
-  },
-  balanceValue: {
+  container: { flex: 1, backgroundColor: theme.colors.background },
+  content: { padding: 16, paddingBottom: 40 },
+  muted: { fontSize: 13, lineHeight: 19, color: theme.colors.textSecondary },
+  balance: {
     fontSize: 32,
     fontWeight: "700",
     color: theme.colors.text,
-    marginBottom: 16,
+    marginBottom: 8,
   },
-  statsRow: {
+  statRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 16,
+    paddingVertical: 6,
   },
-  statItem: {
-    alignItems: "center",
-  },
-  statLabel: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-  },
-  statValue: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginTop: 2,
-  },
-  progressContainer: {
-    marginTop: 4,
-  },
-  progressLabels: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 6,
-  },
-  progressText: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-  },
-  progressTrack: {
-    height: 6,
-    backgroundColor: theme.colors.border,
-    borderRadius: 3,
-    overflow: "hidden",
-  },
-  progressBar: {
-    height: "100%",
-    borderRadius: 3,
-  },
-  lowBanner: {
+  statValue: { fontSize: 15, fontWeight: "600", color: theme.colors.text },
+  low: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     marginTop: 12,
-    backgroundColor: "rgba(245, 158, 11, 0.1)",
-    padding: 8,
+    padding: 10,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.warning,
   },
-  lowBannerText: {
-    fontSize: 13,
-    color: theme.colors.warning,
-    fontWeight: "500",
-  },
+  lowText: { fontSize: 14, fontWeight: "500", color: theme.colors.text },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "600",
     color: theme.colors.text,
+    marginTop: 24,
     marginBottom: 12,
   },
-  packCard: {
-    marginBottom: 12,
-    overflow: "visible",
-  },
-  popularBadge: {
-    position: "absolute",
-    top: -10,
-    left: 16,
-    backgroundColor: theme.colors.secondary,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 10,
-    zIndex: 1,
-  },
-  popularBadgeText: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  packContent: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  packCredits: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-  },
-  packPer: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  packRight: {
-    alignItems: "flex-end",
-    gap: 8,
-  },
-  packPrice: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: theme.colors.text,
-  },
-  buyButton: {
-    backgroundColor: theme.colors.text,
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 8,
-    minWidth: 70,
-    alignItems: "center",
-  },
-  buyButtonPopular: {
-    backgroundColor: theme.colors.secondary,
-  },
-  buyButtonText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  emptyState: {
-    alignItems: "center",
-    paddingVertical: 32,
-    gap: 8,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-  },
+  pack: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+  packText: { flex: 1, marginRight: 12 },
+  packCredits: { fontSize: 16, fontWeight: "600", color: theme.colors.text },
   txRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    minHeight: 52,
+    paddingVertical: 6,
   },
-  txRowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.border,
-  },
-  txLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1,
-  },
-  txAction: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: theme.colors.text,
-  },
-  txDate: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  txAmount: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
+  txAction: { fontSize: 15, color: theme.colors.text },
 });

@@ -36,8 +36,8 @@ beforeEach(() => {
     success: true,
     data: {
       budgets: [
-        { id: "b1", category: "Rent", limit: 1400, spent: 1400 },
-        { id: "b2", category: "Groceries", limit: 600, spent: 480 },
+        { id: "b1", category: "Rent", limit: 1400, spent: 1400, period: "monthly" },
+        { id: "b2", category: "Groceries", limit: 600, spent: 480, period: "monthly" },
       ],
     },
   });
@@ -126,6 +126,9 @@ describe("budgeting/zero-based", () => {
       await waitFor(() =>
         expect(screen.getAllByText("$4,200.00").length).toBeGreaterThan(0),
       );
+      // All of it would look unassigned, which is not known.
+      expect(screen.getByText(/what is left is unknown/)).toBeTruthy();
+      expect(screen.queryByText("Remaining to Assign")).toBeNull();
     });
   });
 });

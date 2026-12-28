@@ -1,15 +1,12 @@
 /**
- * Fynvita Stock Analysis Screen - Redirect
- *
- * This file redirects to the canonical stock analysis location at /investments/analyze/[symbol]
- * Kept for backwards compatibility with existing deep links.
+ * Old deep links land here. With no symbol there is nothing to analyze, so the
+ * person picks one on the research screen.
  */
 
-import { useLocalSearchParams, Redirect } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 
 export default function StockAnalysisRedirect() {
-  const { symbol } = useLocalSearchParams<{ symbol: string }>();
-
-  // Redirect to the canonical location
-  return <Redirect href={`/investments/analyze/${symbol || "AAPL"}`} />;
+  const { symbol } = useLocalSearchParams<{ symbol?: string }>();
+  if (!symbol) return <Redirect href="/investments/research" />;
+  return <Redirect href={`/investments/analyze/${encodeURIComponent(symbol)}`} />;
 }

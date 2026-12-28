@@ -32,10 +32,10 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import {
   billsApi,
   monthlyCost,
@@ -128,60 +128,48 @@ export default function SubscriptionsScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons
-              name="arrow-back"
-              size={24}
-              color={theme.colors.text}
-            />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Subscriptions</Text>
-          <TouchableOpacity style={styles.addButton}>
-            <Ionicons name="add" size={24} color={theme.colors.primary} />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Subscriptions" />
 
         {/* Summary Card */}
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Monthly Cost</Text>
-              <Text style={styles.summaryAmount}>
-                {formatCurrency(totalMonthly)}
-              </Text>
+        {subscriptions.length > 0 ? (
+          <Card style={styles.summaryCard}>
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Monthly Cost</Text>
+                <Text style={styles.summaryAmount}>
+                  {formatCurrency(totalMonthly)}
+                </Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Annual Cost</Text>
+                <Text style={styles.summaryAmount}>
+                  {formatCurrency(totalAnnual)}
+                </Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Found</Text>
+                <Text style={styles.summaryAmount}>{subscriptions.length}</Text>
+              </View>
             </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Annual Cost</Text>
-              <Text style={styles.summaryAmount}>
-                {formatCurrency(totalAnnual)}
-              </Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Active</Text>
-              <Text style={styles.summaryAmount}>
-                {subscriptions.length}
-              </Text>
-            </View>
-          </View>
-          {/* Said out loud rather than folded into the total. A bill whose
+            {/* Said out loud rather than folded into the total. A bill whose
               cadence we do not recognise cannot be converted to a monthly
               figure, and quietly counting it at face value is how a yearly
               charge ends up inflating a monthly total. */}
-          {uncostedCount > 0 && (
-            <Text style={styles.summaryNote}>
-              {uncostedCount}{" "}
-              {uncostedCount === 1 ? "subscription has" : "subscriptions have"}{" "}
-              an unknown billing cycle and {uncostedCount === 1 ? "is" : "are"}{" "}
-              not included in these totals.
-            </Text>
-          )}
-        </Card>
+            {uncostedCount > 0 && (
+              <Text style={styles.summaryNote}>
+                {uncostedCount}{" "}
+                {uncostedCount === 1
+                  ? "subscription has"
+                  : "subscriptions have"}{" "}
+                an unknown billing cycle and{" "}
+                {uncostedCount === 1 ? "is" : "are"} not included in these
+                totals.
+              </Text>
+            )}
+          </Card>
+        ) : null}
 
         {/* Category Filters */}
         <ScrollView
@@ -193,6 +181,9 @@ export default function SubscriptionsScreen() {
           {categories.map((category) => (
             <TouchableOpacity
               key={category}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedCategory === category }}
+              hitSlop={8}
               onPress={() => setSelectedCategory(category)}
               style={[
                 styles.categoryChip,
@@ -202,7 +193,8 @@ export default function SubscriptionsScreen() {
               <Text
                 style={[
                   styles.categoryChipText,
-                  selectedCategory === category && styles.categoryChipTextActive,
+                  selectedCategory === category &&
+                    styles.categoryChipTextActive,
                 ]}
               >
                 {category === "All" ? "All" : titleCase(category)}
@@ -214,20 +206,24 @@ export default function SubscriptionsScreen() {
         {/* Subscription List */}
         {isLoading ? (
           <Card>
-            <Text style={styles.emptyText}>Loading your subscriptions…</Text>
+            <Text style={styles.emptyText}>Loading your subscriptions...</Text>
           </Card>
         ) : error ? (
           <Card>
             <Text style={styles.emptyText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={load}
+            >
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           </Card>
         ) : subscriptions.length === 0 ? (
           <Card>
             <Text style={styles.emptyText}>
-              No subscriptions detected yet. Link a bank account and Fynvita
-              will find recurring charges in your transactions.
+              No subscriptions found yet. Recurring charges from your linked
+              accounts appear here.
             </Text>
           </Card>
         ) : filteredSubscriptions.length === 0 ? (
@@ -238,40 +234,36 @@ export default function SubscriptionsScreen() {
           </Card>
         ) : null}
         {filteredSubscriptions.map((sub) => (
-          <TouchableOpacity key={sub.id} activeOpacity={0.7}>
-            <Card style={styles.subCard}>
-              <View style={styles.subRow}>
-                <View style={styles.subIconContainer}>
-                  {/* One icon for every row. The fixture chose a per-brand
+          <Card key={sub.id} style={styles.subCard}>
+            <View style={styles.subRow}>
+              <View style={styles.subIconContainer}>
+                {/* One icon for every row. The fixture chose a per-brand
                       glyph; a detected merchant string has no icon, and
                       guessing one from the name would be decoration
                       masquerading as recognition. */}
-                  <Ionicons
-                    name="repeat"
-                    size={22}
-                    color={theme.colors.primary}
-                  />
-                </View>
-                <View style={styles.subContent}>
-                  <Text style={styles.subName}>{sub.merchant}</Text>
-                  <Text style={styles.subDetail}>
-                    {titleCase(sub.category)} &middot;{" "}
-                    {CYCLE_LABELS[sub.frequency]?.long ?? "Cadence unknown"}
-                  </Text>
-                </View>
-                <View style={styles.subRight}>
-                  <Text style={styles.subCost}>
-                    {formatCurrency(sub.amount)}
-                  </Text>
-                  <Text style={styles.subCycle}>
-                    {CYCLE_LABELS[sub.frequency]
-                      ? `/${CYCLE_LABELS[sub.frequency].short}`
-                      : ""}
-                  </Text>
-                </View>
+                <Ionicons
+                  name="repeat"
+                  size={22}
+                  color={theme.colors.primary}
+                />
               </View>
-            </Card>
-          </TouchableOpacity>
+              <View style={styles.subContent}>
+                <Text style={styles.subName}>{sub.merchant}</Text>
+                <Text style={styles.subDetail}>
+                  {titleCase(sub.category)} &middot;{" "}
+                  {CYCLE_LABELS[sub.frequency]?.long ?? "Cadence unknown"}
+                </Text>
+              </View>
+              <View style={styles.subRight}>
+                <Text style={styles.subCost}>{formatCurrency(sub.amount)}</Text>
+                <Text style={styles.subCycle}>
+                  {CYCLE_LABELS[sub.frequency]
+                    ? `/${CYCLE_LABELS[sub.frequency].short}`
+                    : ""}
+                </Text>
+              </View>
+            </View>
+          </Card>
         ))}
 
         <View style={styles.bottomSpacer} />
@@ -288,23 +280,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: theme.spacing.md,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: {
-    padding: theme.spacing.sm,
-  },
-  headerTitle: {
-    fontSize: theme.fontSize.xl,
-    fontWeight: theme.fontWeight.bold,
-    color: theme.colors.text,
-  },
-  addButton: {
-    padding: theme.spacing.sm,
   },
   summaryCard: {
     marginBottom: theme.spacing.md,
@@ -415,37 +390,6 @@ const styles = StyleSheet.create({
   subCycle: {
     fontSize: theme.fontSize.xs,
     color: theme.colors.textSecondary,
-  },
-  subActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderLight,
-  },
-  manageButton: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.backgroundSecondary,
-    marginRight: theme.spacing.sm,
-  },
-  manageButtonText: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: theme.fontWeight.medium,
-    color: theme.colors.primary,
-  },
-  cancelButton: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.borderRadius.md,
-    backgroundColor: "#FEE2E2",
-  },
-  cancelButtonText: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: theme.fontWeight.medium,
-    color: theme.colors.error,
   },
   bottomSpacer: {
     height: theme.spacing.xxl,

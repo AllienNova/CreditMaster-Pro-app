@@ -35,10 +35,10 @@ import {
   Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import {
   savingsRulesApi,
   type SavingsRule,
@@ -160,68 +160,68 @@ export default function AutoSaveScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons
-              name="arrow-back"
-              size={24}
-              color={theme.colors.text}
-            />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Auto-Save Rules</Text>
-          <TouchableOpacity style={styles.addButton}>
-            <Ionicons name="add" size={24} color={theme.colors.primary} />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Auto-Save Rules" />
 
         {/* Summary Card */}
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryItem}>
-              {/* savings_rules.total_saved — cumulative since each rule was
+        {rules.length > 0 ? (
+          <Card style={styles.summaryCard}>
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryItem}>
+                {/* savings_rules.total_saved — cumulative since each rule was
                   created, NOT a monthly figure. The old labels claimed a
                   monthly and an annual amount the data cannot produce. */}
-              <Text style={styles.summaryLabel}>Total Saved</Text>
-              <Text style={[styles.summaryAmount, { color: theme.colors.success }]}>
-                {formatCurrency(totalSaved)}
-              </Text>
+                <Text style={styles.summaryLabel}>Total Saved</Text>
+                <Text
+                  style={[
+                    styles.summaryAmount,
+                    { color: theme.colors.success },
+                  ]}
+                >
+                  {formatCurrency(totalSaved)}
+                </Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Transfers</Text>
+                <Text style={styles.summaryAmount}>{totalTransfers}</Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Active Rules</Text>
+                <Text style={styles.summaryAmount}>
+                  {activeRules.length}/{rules.length}
+                </Text>
+              </View>
             </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Transfers</Text>
-              <Text style={styles.summaryAmount}>{totalTransfers}</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Active Rules</Text>
-              <Text style={styles.summaryAmount}>
-                {activeRules.length}/{rules.length}
-              </Text>
-            </View>
-          </View>
-        </Card>
+          </Card>
+        ) : null}
 
         {/* Rules List */}
-        <Text style={styles.sectionTitle}>Your Rules</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Your Rules
+        </Text>
         {isLoading ? (
           <Card>
-            <Text style={styles.emptyText}>Loading your auto-save rules…</Text>
+            <Text style={styles.emptyText}>
+              Loading your auto-save rules...
+            </Text>
           </Card>
         ) : error ? (
           <Card>
             <Text style={styles.emptyText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={load}
+            >
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           </Card>
         ) : rules.length === 0 ? (
           <Card>
             <Text style={styles.emptyText}>
-              You have no auto-save rules yet. A rule moves money to savings
-              automatically — for example, rounding up each purchase.
+              You have no auto-save rules yet. A rule sets an amount aside, for
+              example by rounding up each purchase.
             </Text>
           </Card>
         ) : null}
@@ -235,92 +235,93 @@ export default function AutoSaveScreen() {
           };
           const amountLabel = formatAmount(rule);
           return (
-            <TouchableOpacity key={rule.id} activeOpacity={0.7}>
-              <Card style={styles.ruleCard}>
-                <View style={styles.ruleTopRow}>
-                  <View style={styles.ruleIconContainer}>
-                    {/* One icon for every rule. The fixture carried a
+            <Card key={rule.id} style={styles.ruleCard}>
+              <View style={styles.ruleTopRow}>
+                <View style={styles.ruleIconContainer}>
+                  {/* One icon for every rule. The fixture carried a
                         per-rule glyph; savings_rules has no icon column, and
                         picking one from the name would be decoration
                         pretending to be data. */}
-                    <Ionicons
-                      name="repeat"
-                      size={22}
-                      color={
-                        rule.status === "active"
-                          ? theme.colors.primary
-                          : theme.colors.textMuted
-                      }
-                    />
-                  </View>
-                  <View style={styles.ruleContent}>
-                    <Text
-                      style={[
-                        styles.ruleName,
-                        rule.status === "paused" && styles.ruleNamePaused,
-                      ]}
-                    >
-                      {rule.name}
-                    </Text>
-                    {/* savings_rules has no description column. The rule's
-                        own configuration is the honest subtitle. */}
-                    <Text style={styles.ruleDescription}>
-                      {[
-                        RULE_TYPE_LABELS[rule.type]?.label,
-                        FREQUENCY_LABELS[rule.frequency] ?? rule.frequency,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={rule.status === "active"}
-                    disabled={busyId === rule.id}
-                    onValueChange={() => toggleRule(rule.id)}
-                    trackColor={{
-                      false: theme.colors.borderLight,
-                      true: theme.colors.primary + "60",
-                    }}
-                    thumbColor={
+                  <Ionicons
+                    name="repeat"
+                    size={22}
+                    color={
                       rule.status === "active"
                         ? theme.colors.primary
                         : theme.colors.textMuted
                     }
                   />
                 </View>
-
-                <View style={styles.ruleDetails}>
-                  <View
+                <View style={styles.ruleContent}>
+                  <Text
                     style={[
-                      styles.typeBadge,
-                      { backgroundColor: typeConfig.bg },
+                      styles.ruleName,
+                      rule.status === "paused" && styles.ruleNamePaused,
                     ]}
                   >
-                    <Text
-                      style={[styles.typeBadgeText, { color: typeConfig.color }]}
-                    >
-                      {typeConfig.label}
-                    </Text>
-                  </View>
-                  {amountLabel ? (
-                    <Text style={styles.ruleDetailText}>{amountLabel}</Text>
-                  ) : null}
-                  {/* Total saved BY THIS RULE — cumulative, and labelled as
+                    {rule.name}
+                  </Text>
+                  {/* savings_rules has no description column. The rule's
+                        own configuration is the honest subtitle. */}
+                  <Text style={styles.ruleDescription}>
+                    {[
+                      RULE_TYPE_LABELS[rule.type]?.label,
+                      FREQUENCY_LABELS[rule.frequency] ?? rule.frequency,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel={rule.name}
+                  value={rule.status === "active"}
+                  disabled={busyId === rule.id}
+                  onValueChange={() => toggleRule(rule.id)}
+                  trackColor={{
+                    false: theme.colors.borderLight,
+                    true: theme.colors.primary + "60",
+                  }}
+                  thumbColor={
+                    rule.status === "active"
+                      ? theme.colors.primary
+                      : theme.colors.textMuted
+                  }
+                />
+              </View>
+
+              <View style={styles.ruleDetails}>
+                <View
+                  style={[styles.typeBadge, { backgroundColor: typeConfig.bg }]}
+                >
+                  <Text
+                    style={[styles.typeBadgeText, { color: typeConfig.color }]}
+                  >
+                    {typeConfig.label}
+                  </Text>
+                </View>
+                {amountLabel ? (
+                  <Text style={styles.ruleDetailText}>{amountLabel}</Text>
+                ) : null}
+                {/* Total saved BY THIS RULE — cumulative, and labelled as
                       such. The old line read "$45/mo" from a fixture field
                       that has no counterpart in the database. */}
-                  {rule.totalSaved > 0 ? (
-                    <>
-                      {amountLabel ? (
-                        <Text style={styles.ruleDetailDot}>&middot;</Text>
-                      ) : null}
-                      <Text style={[styles.ruleDetailText, { color: theme.colors.success }]}>
-                        {formatCurrency(rule.totalSaved)} saved
-                      </Text>
-                    </>
-                  ) : null}
-                </View>
-              </Card>
-            </TouchableOpacity>
+                {rule.totalSaved > 0 ? (
+                  <>
+                    {amountLabel ? (
+                      <Text style={styles.ruleDetailDot}>&middot;</Text>
+                    ) : null}
+                    <Text
+                      style={[
+                        styles.ruleDetailText,
+                        { color: theme.colors.success },
+                      ]}
+                    >
+                      {formatCurrency(rule.totalSaved)} saved
+                    </Text>
+                  </>
+                ) : null}
+              </View>
+            </Card>
           );
         })}
 
@@ -338,23 +339,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: theme.spacing.md,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: {
-    padding: theme.spacing.sm,
-  },
-  headerTitle: {
-    fontSize: theme.fontSize.xl,
-    fontWeight: theme.fontWeight.bold,
-    color: theme.colors.text,
-  },
-  addButton: {
-    padding: theme.spacing.sm,
   },
   summaryCard: {
     marginBottom: theme.spacing.lg,

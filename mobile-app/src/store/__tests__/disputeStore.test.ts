@@ -33,6 +33,7 @@ jest.mock("../../services/api", () => ({
 const {
   disputeApi,
   disputeLetterApi,
+  disputeResourcesApi,
 } = require("../../services/api");
 
 import type { Dispute } from "../../services/api/types";
@@ -564,5 +565,31 @@ describe("Dispute Store", () => {
       expect(stats.resolved).toBe(1);
       expect(stats.rejected).toBe(1);
     });
+  });
+});
+
+describe("dispute reasons", () => {
+  const load = async (response: unknown) => {
+    useDisputeStore.setState({ reasons: [], error: null });
+    disputeResourcesApi.getReasons.mockResolvedValue(response);
+    await act(async () => {
+      await useDisputeStore.getState().fetchReasons();
+    });
+    return useDisputeStore.getState();
+  };
+
+  it("keeps the reasons the server sent", async () => {
+    const reasons = [{ id: "r1" }];
+    const state = await load({ success: true, data: { reasons } });
+    expect(state.reasons).toEqual(reasons);
+    expect(state.error).toBeNull();
+  });
+
+  it("reports a failure, with or without a server message", async () => {
+    const explained = await load({ success: false, error: { message: "No" } });
+    expect(explained.error).toBe("No");
+    const silent = await load({ success: false });
+    expect(silent.error).toBeTruthy();
+    expect(silent.reasons).toEqual([]);
   });
 });

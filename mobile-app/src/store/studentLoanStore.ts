@@ -1,6 +1,6 @@
 /**
  * Fynvita Student Loan Store
- * Manages student loan portfolio and AI repayment strategies
+ * The loans tracked on the account. It decides no eligibility and compares no plans.
  */
 
 import { create } from "zustand";
@@ -9,6 +9,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   studentLoansApi,
+  summarizeLoans,
   StudentLoan,
   PortfolioStats,
   AIStrategyRecommendation,
@@ -36,19 +37,13 @@ interface StudentLoanState {
   loans: StudentLoan[];
   selectedLoan: StudentLoan | null;
   portfolioStats: PortfolioStats | null;
-  strategies: AIStrategyRecommendation[];
-  selectedStrategy: AIStrategyRecommendation | null;
-  financialSituation: FinancialSituation | null;
-  eligibilityResults: Record<string, unknown> | null;
 
   // Loading states
   isLoadingLoans: boolean;
   isLoadingStats: boolean;
-  isLoadingStrategies: boolean;
   isAddingLoan: boolean;
   isUpdatingLoan: boolean;
   isDeletingLoan: boolean;
-  isCheckingEligibility: boolean;
 
   // Error
   error: string | null;
@@ -66,16 +61,6 @@ interface StudentLoanState {
 
   // Actions - Analysis
   analyzePortfolio: () => Promise<PortfolioStats | null>;
-  generateStrategies: (
-    financialSituation: FinancialSituation,
-  ) => Promise<AIStrategyRecommendation[]>;
-  selectStrategy: (strategy: AIStrategyRecommendation | null) => void;
-  checkEligibility: (
-    financialSituation: FinancialSituation,
-  ) => Promise<Record<string, unknown> | null>;
-
-  // Actions - Financial Situation
-  setFinancialSituation: (situation: FinancialSituation) => void;
 
   // Utility
   clearError: () => void;
@@ -87,17 +72,11 @@ const initialState = {
   loans: [] as StudentLoan[],
   selectedLoan: null as StudentLoan | null,
   portfolioStats: null as PortfolioStats | null,
-  strategies: [] as AIStrategyRecommendation[],
-  selectedStrategy: null as AIStrategyRecommendation | null,
-  financialSituation: null as FinancialSituation | null,
-  eligibilityResults: null as Record<string, unknown> | null,
   isLoadingLoans: false,
   isLoadingStats: false,
-  isLoadingStrategies: false,
   isAddingLoan: false,
   isUpdatingLoan: false,
   isDeletingLoan: false,
-  isCheckingEligibility: false,
   error: null as string | null,
 };
 
@@ -252,107 +231,9 @@ export const useStudentLoanStore = create<StudentLoanState>()(
           return null;
         }
 
-        set({ isLoadingStats: true, error: null });
-        try {
-          const response = await studentLoansApi.analyzePortfolio(loans);
-          if (response.error || !response.data) {
-            set({
-              error: response.error || "Failed to analyze portfolio",
-              isLoadingStats: false,
-            });
-            return null;
-          }
-          set({ portfolioStats: response.data, isLoadingStats: false });
-          return response.data;
-        } catch (error) {
-          set({
-            error:
-              error instanceof Error
-                ? error.message
-                : "Failed to analyze portfolio",
-            isLoadingStats: false,
-          });
-          return null;
-        }
-      },
-
-      // Generate AI strategies
-      generateStrategies: async (financialSituation: FinancialSituation) => {
-        const { loans } = get();
-        if (loans.length === 0) {
-          set({ strategies: [] });
-          return [];
-        }
-
-        set({ isLoadingStrategies: true, error: null, financialSituation });
-        try {
-          const response = await studentLoansApi.generateStrategies(
-            loans,
-            financialSituation,
-          );
-          if (response.error) {
-            set({ error: response.error, isLoadingStrategies: false });
-            return [];
-          }
-          set({ strategies: toArray(response.data), isLoadingStrategies: false });
-          return response.data;
-        } catch (error) {
-          set({
-            error:
-              error instanceof Error
-                ? error.message
-                : "Failed to generate strategies",
-            isLoadingStrategies: false,
-          });
-          return [];
-        }
-      },
-
-      // Select strategy
-      selectStrategy: (strategy: AIStrategyRecommendation | null) => {
-        set({ selectedStrategy: strategy });
-      },
-
-      // Check eligibility for federal programs
-      checkEligibility: async (financialSituation: FinancialSituation) => {
-        const { loans } = get();
-        if (loans.length === 0) {
-          return null;
-        }
-
-        set({ isCheckingEligibility: true, error: null });
-        try {
-          const response = await studentLoansApi.checkEligibility(
-            loans,
-            financialSituation,
-          );
-          if (response.error || !response.data) {
-            set({
-              error: response.error || "Failed to check eligibility",
-              isCheckingEligibility: false,
-            });
-            return null;
-          }
-          set({
-            eligibilityResults: response.data,
-            isCheckingEligibility: false,
-          });
-          return response.data;
-        } catch (error) {
-          set({
-            error:
-              error instanceof Error
-                ? error.message
-                : "Failed to check eligibility",
-            isCheckingEligibility: false,
-          });
-          return null;
-        }
-      },
-
-      // Set financial situation
-      setFinancialSituation: (situation: FinancialSituation) => {
-        set({ financialSituation: situation });
+        const portfolioStats = summarizeLoans(loans);
+        set({ portfolioStats });
+        return portfolioStats;
       },
 
       // Clear error
@@ -363,27 +244,21 @@ export const useStudentLoanStore = create<StudentLoanState>()(
 
       // Refresh all data
       refreshAll: async () => {
-        const {
-          fetchLoans,
-          analyzePortfolio,
-          financialSituation,
-          generateStrategies,
-        } = get();
+        const { fetchLoans, analyzePortfolio } = get();
         await fetchLoans();
         await analyzePortfolio();
-        if (financialSituation) {
-          await generateStrategies(financialSituation);
-        }
       },
     }),
     {
       name: "cpfi-student-loan-store",
       storage: createJSONStorage(() => AsyncStorage),
+      version: 1,
+      // Version 0 kept an income form, generated strategies and loans in the
+      // wrong shape on the device. None of it is carried over; loans reload.
+      migrate: () => ({ loans: [], portfolioStats: null }),
       partialize: (state) => ({
         loans: state.loans,
         portfolioStats: state.portfolioStats,
-        financialSituation: state.financialSituation,
-        strategies: state.strategies,
       }),
     },
   ),
@@ -395,34 +270,16 @@ export const selectSelectedLoan = (state: StudentLoanState) =>
   state.selectedLoan;
 export const selectPortfolioStats = (state: StudentLoanState) =>
   state.portfolioStats;
-export const selectStrategies = (state: StudentLoanState) => state.strategies;
-export const selectSelectedStrategy = (state: StudentLoanState) =>
-  state.selectedStrategy;
-export const selectFinancialSituation = (state: StudentLoanState) =>
-  state.financialSituation;
-export const selectEligibilityResults = (state: StudentLoanState) =>
-  state.eligibilityResults;
-
 // Computed selectors
 export const selectTotalDebt = (state: StudentLoanState) =>
-  state.loans.reduce((sum, loan) => sum + loan.currentBalance, 0);
+  summarizeLoans(state.loans).totalDebt;
 
-export const selectTotalMonthlyPayment = (state: StudentLoanState) =>
-  state.loans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
+/** Null when no balance is known to weight the rates by. */
+export const selectAverageInterestRate = (state: StudentLoanState) =>
+  summarizeLoans(state.loans).weightedInterestRate;
 
-export const selectAverageInterestRate = (state: StudentLoanState) => {
-  if (state.loans.length === 0) return 0;
-  const totalBalance = state.loans.reduce(
-    (sum, loan) => sum + loan.currentBalance,
-    0,
-  );
-  if (totalBalance === 0) return 0;
-  return state.loans.reduce(
-    (sum, loan) =>
-      sum + (loan.interestRate * loan.currentBalance) / totalBalance,
-    0,
-  );
-};
+/** The server holds no monthly payment for a student loan. */
+export const selectTotalMonthlyPayment = (_state: StudentLoanState) => null;
 
 export const selectLoansByType =
   (type: LoanType) => (state: StudentLoanState) =>
@@ -441,36 +298,35 @@ export const selectPrivateLoans = (state: StudentLoanState) =>
 export const selectLoansInRepayment = (state: StudentLoanState) =>
   state.loans.filter((loan) => loan.status === "in_repayment");
 
-export const selectHighestInterestLoan = (state: StudentLoanState) => {
-  if (state.loans.length === 0) return null;
-  return state.loans.reduce((highest, loan) =>
-    loan.interestRate > highest.interestRate ? loan : highest,
-  );
-};
+export const selectHighestInterestLoan = (state: StudentLoanState) =>
+  state.loans
+    .filter((loan) => loan.interestRate !== null)
+    .sort((a, b) => (b.interestRate ?? 0) - (a.interestRate ?? 0))[0] ?? null;
 
-export const selectSmallestBalanceLoan = (state: StudentLoanState) => {
-  if (state.loans.length === 0) return null;
-  return state.loans.reduce((smallest, loan) =>
-    loan.currentBalance < smallest.currentBalance ? loan : smallest,
-  );
-};
+export const selectSmallestBalanceLoan = (state: StudentLoanState) =>
+  state.loans
+    .filter((loan) => loan.currentBalance !== null)
+    .sort((a, b) => (a.currentBalance ?? 0) - (b.currentBalance ?? 0))[0] ??
+  null;
 
-export const selectRecommendedStrategy = (state: StudentLoanState) =>
-  state.strategies.find((s) => s.recommended) || null;
+const NO_LOANS: StudentLoan[] = [];
+const NO_STRATEGIES: AIStrategyRecommendation[] = [];
 
-export const selectPSLFEligibleLoans = (state: StudentLoanState) =>
-  state.loans.filter((loan) => loan.pslf_eligible);
-
-export const selectIDREligibleLoans = (state: StudentLoanState) =>
-  state.loans.filter((loan) => loan.idr_eligible);
+// Fynvita decides no eligibility and compares no plans. store/index.ts still
+// exports these names; delete them here once it stops.
+export const selectPSLFEligibleLoans = (_state: StudentLoanState) => NO_LOANS;
+export const selectIDREligibleLoans = selectPSLFEligibleLoans;
+export const selectStrategies = (_state: StudentLoanState) => NO_STRATEGIES;
+export const selectSelectedStrategy = (_state: StudentLoanState) => null;
+export const selectRecommendedStrategy = selectSelectedStrategy;
+export const selectFinancialSituation = selectSelectedStrategy;
+export const selectEligibilityResults = selectSelectedStrategy;
 
 export const selectIsLoading = (state: StudentLoanState) =>
   state.isLoadingLoans ||
   state.isLoadingStats ||
-  state.isLoadingStrategies ||
   state.isAddingLoan ||
   state.isUpdatingLoan ||
-  state.isDeletingLoan ||
-  state.isCheckingEligibility;
+  state.isDeletingLoan;
 
 export const selectError = (state: StudentLoanState) => state.error;

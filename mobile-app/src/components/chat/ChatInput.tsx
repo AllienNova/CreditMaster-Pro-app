@@ -1,170 +1,93 @@
-/**
- * Phase 6.3.2: ChatInput Component
- * Multi-line text input with character counter and XSS protection
- */
+/** Message box and send button. The text stays put until it can be sent. */
 
-import React, { useState, useRef } from "react";
-import {
-  View,
-  TextInput,
-  TouchableOpacity,
-  Text,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
+import React, { useState } from "react";
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
-import DOMPurify from "isomorphic-dompurify";
 import { lightTheme as theme } from "../../constants/theme";
+import { kit } from "../ScreenKit";
 
 interface ChatInputProps {
   onSend: (message: string) => void;
-  loading?: boolean;
-  disabled?: boolean;
+  /** True while a reply is on its way. */
+  busy?: boolean;
   maxLength?: number;
 }
 
-export const ChatInput: React.FC<ChatInputProps> = ({
+export function ChatInput({
   onSend,
-  loading = false,
-  disabled = false,
+  busy = false,
   maxLength = 2000,
-}) => {
+}: ChatInputProps) {
   const [text, setText] = useState("");
-  const [inputHeight, setInputHeight] = useState(40);
-  const inputRef = useRef<TextInput>(null);
+  const message = text.trim();
+  const disabled = busy || !message;
 
-  const charCount = text.length;
-  const isNearLimit = charCount > maxLength * 0.8;
-  const isAtLimit = charCount >= maxLength;
-
-  const handleSend = () => {
-    if (!text.trim() || loading || disabled) return;
-
-    // ZERO TRUST: Sanitize input
-    const sanitized = DOMPurify.sanitize(text.trim(), {
-      ALLOWED_TAGS: [],
-      ALLOWED_ATTR: [],
-    });
-
-    if (!sanitized || sanitized.length === 0) {
-      return;
-    }
-
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onSend(sanitized);
+  const send = () => {
+    if (disabled) return;
+    onSend(message);
     setText("");
-    setInputHeight(40);
-  };
-
-  const handleContentSizeChange = (event: any) => {
-    const height = event.nativeEvent.contentSize.height;
-    // Max 4 lines (approximately 100px)
-    setInputHeight(Math.min(Math.max(40, height), 100));
   };
 
   return (
     <View style={styles.container}>
-      <View style={styles.inputWrapper}>
+      <View style={styles.row}>
         <TextInput
-          ref={inputRef}
-          style={[
-            styles.input,
-            { height: inputHeight },
-            isAtLimit && styles.inputError,
-          ]}
+          style={styles.input}
           value={text}
           onChangeText={setText}
-          placeholder="Ask about your finances..."
+          placeholder="Ask a money question"
           placeholderTextColor={theme.colors.textSecondary}
+          accessibilityLabel="Message"
           multiline
           maxLength={maxLength}
-          editable={!disabled && !loading}
-          onContentSizeChange={handleContentSizeChange}
-          returnKeyType="default"
-          blurOnSubmit={false}
         />
-
-        <Text
-          style={[
-            styles.charCounter,
-            isAtLimit
-              ? styles.charCounterError
-              : isNearLimit
-                ? styles.charCounterWarning
-                : {},
-          ]}
+        <TouchableOpacity
+          style={[styles.send, disabled && styles.sendDisabled]}
+          onPress={send}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+          accessibilityState={{ disabled, busy }}
         >
-          {charCount}/{maxLength}
-        </Text>
+          <Ionicons name="send" size={20} color={theme.colors.white} />
+        </TouchableOpacity>
       </View>
-
-      <TouchableOpacity
-        style={[
-          styles.sendButton,
-          (!text.trim() || loading || disabled) && styles.sendButtonDisabled,
-        ]}
-        onPress={handleSend}
-        disabled={!text.trim() || loading || disabled}
-      >
-        {loading ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
-        ) : (
-          <Ionicons name="send" size={22} color="#FFFFFF" />
-        )}
-      </TouchableOpacity>
+      {text.length >= maxLength * 0.8 ? (
+        <Text style={kit.muted} accessibilityLiveRegion="polite">
+          {`${text.length} of ${maxLength} characters`}
+        </Text>
+      ) : null}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: "row",
     padding: theme.spacing.md,
-    backgroundColor: "#FFFFFF",
+    gap: theme.spacing.xs,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    alignItems: "flex-end",
+    borderTopColor: theme.colors.border,
   },
-  inputWrapper: {
-    flex: 1,
-    marginRight: theme.spacing.sm,
-  },
+  row: { flexDirection: "row", alignItems: "flex-end", gap: theme.spacing.sm },
   input: {
-    backgroundColor: "#F3F4F6",
-    borderRadius: theme.borderRadius.md,
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 120,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
-    fontSize: 15,
+    borderWidth: 1,
+    borderColor: theme.colors.borderDark,
+    borderRadius: theme.borderRadius.lg,
+    fontSize: 16,
     color: theme.colors.text,
   },
-  inputError: {
-    borderWidth: 1,
-    borderColor: "#DC2626",
-  },
-  charCounter: {
-    fontSize: 10,
-    color: theme.colors.textSecondary,
-    textAlign: "right",
-    marginTop: 4,
-  },
-  charCounterWarning: {
-    color: "#F59E0B",
-    fontWeight: "600",
-  },
-  charCounterError: {
-    color: "#DC2626",
-    fontWeight: "600",
-  },
-  sendButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: theme.colors.primary,
-    justifyContent: "center",
+  send: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.colors.gray900,
   },
-  sendButtonDisabled: {
-    backgroundColor: "#9CA3AF",
-  },
+  sendDisabled: { backgroundColor: theme.colors.gray500 },
 });

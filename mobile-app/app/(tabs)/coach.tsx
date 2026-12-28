@@ -1,3 +1,1 @@
-import CoachDashboardScreen from "../coach/index";
-
-export default CoachDashboardScreen;
+export { default } from "../coach/index";

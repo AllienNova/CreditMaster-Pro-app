@@ -19,6 +19,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import {
   render,
   screen,
@@ -39,7 +40,9 @@ jest.mock("../../services/api/credit", () => ({
 
 const mockGetBudgetSummary = jest.fn();
 jest.mock("../../services/api/financial", () => ({
-  budgetApi: { getBudgetSummary: (...a: unknown[]) => mockGetBudgetSummary(...a) },
+  budgetApi: {
+    getBudgetSummary: (...a: unknown[]) => mockGetBudgetSummary(...a),
+  },
 }));
 
 // expo-router is mocked globally in jest.setup.js.
@@ -66,14 +69,24 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetAlerts.mockResolvedValue({
     success: true,
-    data: { items: [creditAlert()], total: 1, page: 1, pageSize: 20, hasMore: false },
+    data: {
+      items: [creditAlert()],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    },
   });
   mockGetBudgetSummary.mockResolvedValue({
     success: true,
     data: {
       totalBudgeted: 0,
       alerts: [
-        { category: "Groceries", severity: "high", message: "You are over budget." },
+        {
+          category: "Groceries",
+          severity: "high",
+          message: "You are over budget.",
+        },
       ],
     },
   });
@@ -187,7 +200,9 @@ describe("insights/alerts", () => {
         error: { message: "boom" },
       });
       render(<SmartAlertsScreen />);
-      expect(await screen.findByText(/could not load your alerts/i)).toBeTruthy();
+      expect(
+        await screen.findByText(/could not load your alerts/i),
+      ).toBeTruthy();
     });
 
     it("still shows budget alerts when the credit read fails", async () => {
@@ -199,5 +214,59 @@ describe("insights/alerts", () => {
       expect(await screen.findByText("Groceries")).toBeTruthy();
       expect(screen.queryByText(/could not load your alerts/i)).toBeNull();
     });
+  });
+});
+
+describe("partial and empty results", () => {
+  it.each([
+    [
+      "credit",
+      () => mockGetAlerts.mockRejectedValue(new Error("offline")),
+      "Groceries",
+    ],
+    [
+      "budget",
+      () => mockGetBudgetSummary.mockRejectedValue(new Error("offline")),
+      "Your Experian score changed",
+    ],
+  ])(
+    "a failed %s read is named, and the other still shows",
+    async (name, fail, shown) => {
+      fail();
+      render(<SmartAlertsScreen />);
+      expect(
+        await screen.findByText(
+          new RegExp(`could not load your ${name} alerts`),
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText(shown)).toBeTruthy();
+    },
+  );
+
+  it("tells no match from no alerts", async () => {
+    mockGetAlerts.mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          creditAlert({ severity: "critical" }),
+          creditAlert({ id: "a2", severity: "critical" }),
+        ],
+      },
+    });
+    render(<SmartAlertsScreen />);
+    expect(await screen.findByText("2 critical alerts")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Low priority"));
+    expect(screen.getByText("No alerts match these filters.")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Notification settings"));
+    expect(router.push).toHaveBeenCalledWith("/settings/notifications");
+  });
+
+  it("says when marking all as read was not saved", async () => {
+    mockAcknowledgeAll.mockResolvedValue({ success: false });
+    render(<SmartAlertsScreen />);
+    fireEvent.press(await screen.findByText("Mark credit alerts as read"));
+    await waitFor(() => expect(mockAcknowledgeAll).toHaveBeenCalled());
+    expect(await screen.findByText("Mark credit alerts as read")).toBeTruthy();
+    expect(screen.getAllByText("Mark as read").length).toBeGreaterThan(0);
   });
 });

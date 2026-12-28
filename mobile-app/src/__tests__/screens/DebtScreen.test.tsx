@@ -16,6 +16,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import {
   render,
@@ -141,7 +142,7 @@ describe("Financial DebtScreen", () => {
     mockGetDebtPlan.mockResolvedValue({ success: true, data: EMPTY_DEBT_PLAN });
     render(<DebtScreen />);
     await waitFor(() => expect(mockGetDebtPlan).toHaveBeenCalledTimes(1));
-    expect(mockGetDebtPlan).toHaveBeenCalledWith(200);
+    expect(mockGetDebtPlan).toHaveBeenCalledWith(0);
   });
 
   it("renders the summary, real avalanche/snowball comparison, and debt list from the payload — never the removed mocks or fabricated strategies", async () => {
@@ -150,8 +151,8 @@ describe("Financial DebtScreen", () => {
     render(<DebtScreen />);
 
     // Summary comes from the real overview.
-    expect(await screen.findByText("$48,000")).toBeTruthy(); // total debt
-    expect(screen.getByText("$900/mo")).toBeTruthy(); // total minimum payments
+    expect(await screen.findByText("$48,000.00")).toBeTruthy(); // total debt
+    expect(screen.getByText("$900.00/mo")).toBeTruthy(); // total minimum payments
     expect(screen.getByText("12.5%")).toBeTruthy(); // average APR
 
     // Strategy cards render the real comparison numbers.
@@ -162,23 +163,23 @@ describe("Financial DebtScreen", () => {
 
     // The interest-saved line uses the route's real interestSaved for the selected
     // strategy (avalanche), never the removed extraPayment*12*0.15 heuristic.
-    expect(screen.getByText("Save $612 in interest")).toBeTruthy();
+    expect(screen.getByText("Estimated interest saved: $612")).toBeTruthy();
 
     // Real debt rows.
     expect(screen.getByText("Visa Signature")).toBeTruthy();
     expect(screen.getByText("Auto Loan")).toBeTruthy();
     expect(screen.getByText("Grad PLUS")).toBeTruthy();
-    expect(screen.getByText("$5,000")).toBeTruthy();
-    expect(screen.getByText("$15,000")).toBeTruthy();
-    expect(screen.getByText("$28,000")).toBeTruthy();
+    expect(screen.getByText("$5,000.00")).toBeTruthy();
+    expect(screen.getByText("$15,000.00")).toBeTruthy();
+    expect(screen.getByText("$28,000.00")).toBeTruthy();
 
     // The removed MOCK_DEBTS must never render.
     expect(screen.queryByText("Chase Sapphire")).toBeNull();
     expect(screen.queryByText("Capital One")).toBeNull();
     expect(screen.queryByText("Discover")).toBeNull();
     expect(screen.queryByText("Car Loan")).toBeNull();
-    expect(screen.queryByText("$4,500")).toBeNull(); // mock Chase balance
-    expect(screen.queryByText("$12,500")).toBeNull(); // mock car-loan balance
+    expect(screen.queryByText(/\$4,500/)).toBeNull(); // mock Chase balance
+    expect(screen.queryByText(/\$12,500/)).toBeNull(); // mock car-loan balance
 
     // The fabricated STRATEGIES numbers must never render.
     expect(screen.queryByText("$4,250")).toBeNull(); // old avalanche interest
@@ -202,7 +203,7 @@ describe("Financial DebtScreen", () => {
     render(<DebtScreen />);
 
     expect(await screen.findByTestId("financial-debt-error")).toBeTruthy();
-    expect(screen.getByText("Network down")).toBeTruthy();
+    expect(screen.getByText("We could not load your debts.")).toBeTruthy();
 
     // The old silent fallback would have shown fabricated debts/strategies here — it must not.
     expect(screen.queryByText("Chase Sapphire")).toBeNull();
@@ -223,8 +224,8 @@ describe("Financial DebtScreen", () => {
     mockGetDebtPlan.mockResolvedValue({ success: true, data: debtPlan() });
 
     render(<DebtScreen />);
-    await screen.findByText("$48,000");
-    expect(mockGetDebtPlan).toHaveBeenCalledWith(200); // mount default
+    await screen.findByText("$48,000.00");
+    expect(mockGetDebtPlan).toHaveBeenCalledWith(0); // nothing extra until the user picks it
 
     fireEvent.press(screen.getByTestId("debt-extra-300"));
 
@@ -235,13 +236,13 @@ describe("Financial DebtScreen", () => {
     mockGetDebtPlan.mockResolvedValue({ success: true, data: debtPlan() });
 
     render(<DebtScreen />);
-    await screen.findByText("$48,000");
-    expect(screen.getByText(/Highest APR First/)).toBeTruthy();
+    await screen.findByText("$48,000.00");
+    expect(screen.getByText(/Highest APR first/)).toBeTruthy();
 
     fireEvent.press(screen.getByTestId("debt-strategy-snowball"));
 
     // The order header reflects the snowball strategy...
-    expect(screen.getByText(/Smallest Balance First/)).toBeTruthy();
+    expect(screen.getByText(/Smallest balance first/)).toBeTruthy();
     // ...and no extra fetch was triggered (the comparison already carries both strategies).
     expect(mockGetDebtPlan).toHaveBeenCalledTimes(1);
   });
@@ -250,7 +251,7 @@ describe("Financial DebtScreen", () => {
     mockGetDebtPlan.mockResolvedValue({ success: true, data: debtPlan() });
 
     const { UNSAFE_getAllByType } = render(<DebtScreen />);
-    await screen.findByText("$48,000");
+    await screen.findByText("$48,000.00");
 
     const scroll = UNSAFE_getAllByType(ScrollView)[0];
     await act(async () => {
@@ -260,4 +261,34 @@ describe("Financial DebtScreen", () => {
     // mount + refresh
     expect(mockGetDebtPlan).toHaveBeenCalledTimes(2);
   });
+});
+
+const refused = {
+  success: false,
+  error: { code: "HTTP_500", message: "boom" },
+};
+
+async function pullDown(tree: ReturnType<typeof render>) {
+  await act(async () => {
+    await tree
+      .UNSAFE_getAllByType(ScrollView)[0]
+      .props.refreshControl.props.onRefresh();
+  });
+}
+
+it("keeps the last figures and says so when a refresh fails", async () => {
+  mockGetDebtPlan.mockResolvedValue({ success: true, data: debtPlan() });
+  const tree = render(<DebtScreen />);
+  await screen.findAllByText("$48,000.00");
+  mockGetDebtPlan.mockResolvedValue(refused);
+  await pullDown(tree);
+  expect(screen.getByText(/last figures we loaded/)).toBeTruthy();
+  expect(screen.getAllByText("$48,000.00").length).toBeGreaterThan(0);
+});
+
+it("leads from nothing to link an account", async () => {
+  mockGetDebtPlan.mockResolvedValue({ success: true, data: EMPTY_DEBT_PLAN });
+  render(<DebtScreen />);
+  fireEvent.press(await screen.findByText("Link an account"));
+  expect(router.push).toHaveBeenCalledWith("/financial/accounts");
 });

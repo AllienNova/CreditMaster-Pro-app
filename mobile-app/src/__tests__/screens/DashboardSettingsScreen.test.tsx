@@ -7,8 +7,7 @@
  * user (authStore / Supabase), the billing summary from the real Stripe-backed
  * GET /api/payment/billing (subscriptionApi.getBillingOverview), saves the profile
  * through the real authStore.updateProfile mutation, and empty-states the
- * notification section (its only mobile-reachable endpoint is an unauthenticated
- * in-memory mock — no honest per-user source).
+ * notification section, which now links to the screen that saves preferences.
  *
  * These tests prove: fetch-on-mount, the real profile + real billing render while
  * the removed mocks ("John Doe", "$79/month", "Premium" badge, fake toggles) never
@@ -20,22 +19,29 @@
 import React from "react";
 import { Alert } from "react-native";
 import {
+  act,
   render,
   screen,
   fireEvent,
   waitFor,
 } from "@testing-library/react-native";
+import { router } from "expo-router";
 import type { User } from "../../types";
 import type { BillingOverview } from "../../services/api/user";
 
 const mockGetBillingOverview = jest.fn();
 const mockUpdateProfile = jest.fn();
+const mockResetPassword = jest.fn();
 let mockUser: User | null = null;
 
 jest.mock("../../services/api/user", () => ({
   subscriptionApi: {
     getBillingOverview: (...args: unknown[]) => mockGetBillingOverview(...args),
   },
+}));
+
+jest.mock("../../services/supabase", () => ({
+  resetPassword: (...args: unknown[]) => mockResetPassword(...args),
 }));
 
 jest.mock("../../store/authStore", () => ({
@@ -190,21 +196,65 @@ describe("Dashboard Settings screen", () => {
     expect(await screen.findByText("Pro")).toBeTruthy();
   });
 
-  it("empty-states the notifications tab (no honest per-user source, no fake toggles)", async () => {
+  it("links to the saved notification preferences (no fake toggles)", async () => {
     render(<SettingsScreen />);
     await waitFor(() => expect(mockGetBillingOverview).toHaveBeenCalled());
 
     fireEvent.press(screen.getByText("Alerts"));
 
-    expect(screen.getByTestId("dashboard-settings-empty")).toBeTruthy();
-    expect(
-      screen.getByText(/Notification preferences aren't available/),
-    ).toBeTruthy();
+    fireEvent.press(screen.getByText("Notification preferences"));
+    expect(router.push).toHaveBeenCalledWith(
+      "/settings/notification-preferences",
+    );
 
     // The removed fake toggles must not render.
     expect(screen.queryByText("Marketing Emails")).toBeNull();
     expect(screen.queryByText("SMS Notifications")).toBeNull();
     expect(screen.queryByText("Weekly Report")).toBeNull();
+  });
+
+  describe("password reset", () => {
+    async function pressSendLink() {
+      render(<SettingsScreen />);
+      await waitFor(() => expect(mockGetBillingOverview).toHaveBeenCalled());
+      fireEvent.press(screen.getByText("Security"));
+      fireEvent.press(screen.getByText("Change Password"));
+      const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as {
+        text: string;
+        onPress?: () => Promise<void>;
+      }[];
+      // Asking first: nothing is sent by opening the prompt.
+      expect(mockResetPassword).not.toHaveBeenCalled();
+      await act(async () => {
+        await buttons.find((b) => b.text === "Send link")?.onPress?.();
+      });
+    }
+
+    it("asks for a link and says it was asked for", async () => {
+      mockResetPassword.mockResolvedValue({ data: {}, error: null });
+      await pressSendLink();
+      expect(mockResetPassword).toHaveBeenCalledWith("marcus@example.com");
+      expect(Alert.alert).toHaveBeenLastCalledWith(
+        "Check your email",
+        expect.stringContaining("marcus@example.com"),
+      );
+    });
+
+    it.each([
+      [
+        "refused",
+        () => Promise.resolve({ error: { message: "Too many tries" } }),
+        "Too many tries",
+      ],
+      ["lost", () => Promise.reject(new Error("offline")), "Please try again."],
+    ])("never says a %s request was sent", async (_name, reply, message) => {
+      mockResetPassword.mockImplementation(reply);
+      await pressSendLink();
+      expect(Alert.alert).toHaveBeenLastCalledWith(
+        "The link was not sent",
+        message,
+      );
+    });
   });
 
   it("saves the profile through the real updateProfile mutation (not a fake setTimeout)", async () => {
@@ -256,4 +306,11 @@ describe("Dashboard Settings screen", () => {
     // Billing still fetches on mount regardless of auth state on this screen.
     await waitFor(() => expect(mockGetBillingOverview).toHaveBeenCalled());
   });
+});
+
+it("shows a billing error when the request is lost", async () => {
+  mockGetBillingOverview.mockRejectedValue(new Error("offline"));
+  render(<SettingsScreen />);
+  fireEvent.press(screen.getByText("Billing"));
+  expect(await screen.findByTestId("dashboard-settings-error")).toBeTruthy();
 });

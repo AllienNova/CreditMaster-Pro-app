@@ -20,8 +20,11 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { parseAmount } from "../../src/utils/money";
 import { Card } from "../../src/components/Card";
 import { useGoalStore } from "../../src/store/goalStore";
+import { NOT_IN_ACCOUNT } from "../../src/services/api/messages";
 import type { GoalType } from "../../src/services/api/types";
 
 const GOAL_CATEGORIES: {
@@ -62,8 +65,7 @@ export default function CreateGoalScreen() {
       newErrors.name = "Goal name is required";
     }
 
-    const amount = parseFloat(targetAmount);
-    if (!targetAmount.trim() || isNaN(amount) || amount <= 0) {
+    if (parseAmount(targetAmount) === null) {
       newErrors.targetAmount = "Enter a valid target amount greater than 0";
     }
 
@@ -85,11 +87,12 @@ export default function CreateGoalScreen() {
   }
 
   async function handleSubmit() {
-    if (!validate()) return;
+    const amount = parseAmount(targetAmount);
+    if (!validate() || amount === null) return;
 
     const success = await createGoal({
       name: name.trim(),
-      targetAmount: parseFloat(targetAmount),
+      targetAmount: amount,
       type: selectedType,
       deadline: deadline.trim(),
     });
@@ -98,8 +101,10 @@ export default function CreateGoalScreen() {
       router.back();
     } else {
       Alert.alert(
-        "Error",
-        useGoalStore.getState().error || "Failed to create goal",
+        "Goal not saved",
+        useGoalStore.getState().error === NOT_IN_ACCOUNT
+          ? "Your account does not include creating goals."
+          : "We could not save this goal. Try again.",
       );
     }
   }
@@ -116,16 +121,7 @@ export default function CreateGoalScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Header */}
-          <View style={styles.header}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backButton}
-            >
-              <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-            </TouchableOpacity>
-            <Text style={styles.title}>Create Goal</Text>
-            <View style={{ width: 32 }} />
-          </View>
+          <ScreenHeader title="Create Goal" />
 
           {/* Category Selector */}
           <Text style={styles.label}>Category</Text>
@@ -141,14 +137,15 @@ export default function CreateGoalScreen() {
                   styles.categoryChip,
                   selectedType === cat.type && styles.categoryChipActive,
                 ]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selectedType === cat.type }}
+                hitSlop={8}
                 onPress={() => setSelectedType(cat.type)}
               >
                 <Ionicons
                   name={cat.icon as keyof typeof Ionicons.glyphMap}
                   size={20}
-                  color={
-                    selectedType === cat.type ? "#fff" : theme.colors.text
-                  }
+                  color={selectedType === cat.type ? "#fff" : theme.colors.text}
                 />
                 <Text
                   style={[
@@ -167,7 +164,8 @@ export default function CreateGoalScreen() {
             <Text style={styles.label}>Goal Name</Text>
             <TextInput
               style={[styles.input, errors.name && styles.inputError]}
-              placeholder="e.g., Emergency Fund"
+              accessibilityLabel="Goal name"
+              placeholder="For example, emergency fund"
               placeholderTextColor={theme.colors.textSecondary}
               value={name}
               onChangeText={(text) => {
@@ -176,9 +174,7 @@ export default function CreateGoalScreen() {
               }}
               maxLength={100}
             />
-            {errors.name && (
-              <Text style={styles.errorText}>{errors.name}</Text>
-            )}
+            {errors.name && <Text style={styles.errorText}>{errors.name}</Text>}
 
             {/* Target Amount */}
             <Text style={[styles.label, { marginTop: 16 }]}>
@@ -186,7 +182,8 @@ export default function CreateGoalScreen() {
             </Text>
             <TextInput
               style={[styles.input, errors.targetAmount && styles.inputError]}
-              placeholder="10000"
+              accessibilityLabel="Target amount in dollars"
+              placeholder="Amount"
               placeholderTextColor={theme.colors.textSecondary}
               keyboardType="numeric"
               value={targetAmount}
@@ -206,7 +203,8 @@ export default function CreateGoalScreen() {
             </Text>
             <TextInput
               style={[styles.input, errors.deadline && styles.inputError]}
-              placeholder="2027-01-01"
+              accessibilityLabel="Deadline, year, month, day"
+              placeholder="YYYY-MM-DD"
               placeholderTextColor={theme.colors.textSecondary}
               value={deadline}
               onChangeText={(text) => {
@@ -224,6 +222,8 @@ export default function CreateGoalScreen() {
           {/* Submit */}
           <TouchableOpacity
             style={[styles.submitButton, isCreating && styles.submitDisabled]}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isCreating, busy: isCreating }}
             onPress={handleSubmit}
             disabled={isCreating}
           >
@@ -248,14 +248,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   flex: { flex: 1 },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   label: {
     fontSize: 13,
     fontWeight: "600",

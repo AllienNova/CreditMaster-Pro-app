@@ -27,12 +27,17 @@ import { ScoreGauge } from "../../src/components/ScoreGauge";
 import {
   LoadingSkeleton,
   SkeletonScoreGauge,
-  SkeletonCard,
 } from "../../src/components/LoadingSkeleton";
 import {
   SpendingOverview,
   PaydayCountdown,
 } from "../../src/components/financial";
+import { EmptyNotice } from "../../src/components/financial/EmptyNotice";
+import {
+  incomeApi,
+  type PaydayEstimate,
+} from "../../src/services/api/financial";
+import { formatLabel } from "../../src/utils/money";
 import { XpBar, StreakDisplay } from "../../src/components/gamification";
 
 // Stable colors for the spending donut/bar. Real category names (Plaid taxonomy)
@@ -49,15 +54,7 @@ const SPENDING_PALETTE = [
 ];
 
 export default function HomeScreen() {
-  const {
-    colors,
-    spacing,
-    borderRadius,
-    fontSize,
-    fontWeight,
-    iconSize,
-    withOpacity,
-  } = useTheme();
+  const { colors, spacing, borderRadius, iconSize, withOpacity } = useTheme();
   const { user } = useAuthStore();
   const {
     scores,
@@ -66,11 +63,14 @@ export default function HomeScreen() {
     fetchScores,
     fetchAlerts,
     isLoadingScores,
+    scoreError,
+    alertError,
   } = useCreditStore();
   const {
     disputes,
     fetchDisputes,
     isLoading: isLoadingDisputes,
+    error: disputeError,
   } = useDisputeStore();
   const { dashboard, isLoadingDashboard, fetchDashboard } = useDashboardStore();
   const {
@@ -93,13 +93,12 @@ export default function HomeScreen() {
       })),
     [dashboard],
   );
-  const spendingTotal = dashboard?.monthlyExpenses ?? 0;
   // monthlyTrend is chronological (oldest -> current month last); the entry before
-  // the last is last month's real expenses. Absent history -> neutral (equal).
+  // the last is last month's real expenses. Absent history -> null, not "same".
   const spendingLastMonth =
     dashboard?.monthlyTrend && dashboard.monthlyTrend.length >= 2
       ? dashboard.monthlyTrend[dashboard.monthlyTrend.length - 2].expenses
-      : spendingTotal;
+      : null;
   const isDashboardLoading = isLoadingDashboard && !dashboard;
 
   // Get greeting based on time of day
@@ -110,6 +109,19 @@ export default function HomeScreen() {
     return "Good evening";
   };
 
+  // undefined until the first answer, so nothing is claimed while it loads.
+  const [income, setIncome] = useState<{
+    payday: PaydayEstimate | null;
+    failed: boolean;
+  }>();
+  const loadIncome = useCallback(async () => {
+    const res = await incomeApi.get().catch(() => null);
+    setIncome({
+      payday: res?.data?.countdown ?? null,
+      failed: !res?.success || !res.data,
+    });
+  }, []);
+
   // Fetch all data on mount
   useEffect(() => {
     fetchScores();
@@ -117,6 +129,7 @@ export default function HomeScreen() {
     fetchDisputes();
     fetchDashboard();
     fetchProgress();
+    loadIncome();
   }, []);
 
   // Pull to refresh
@@ -128,6 +141,7 @@ export default function HomeScreen() {
       fetchDisputes(),
       fetchDashboard(),
       fetchProgress(),
+      loadIncome(),
     ]);
     setRefreshing(false);
   }, [
@@ -136,6 +150,7 @@ export default function HomeScreen() {
     fetchDisputes,
     fetchDashboard,
     fetchProgress,
+    loadIncome,
   ]);
 
   // Get primary score (average or first available)
@@ -143,12 +158,13 @@ export default function HomeScreen() {
     scores.length > 0
       ? Math.round(scores.reduce((sum, s) => sum + s.score, 0) / scores.length)
       : 0;
+  // Shown only when every bureau gave one, so a missing change is not "+0".
   const primaryChange =
-    scores.length > 0
+    scores.length > 0 && scores.every((s) => typeof s.change === "number")
       ? Math.round(
           scores.reduce((sum, s) => sum + (s.change ?? 0), 0) / scores.length,
         )
-      : 0;
+      : undefined;
 
   // Dispute stats
   const disputeStats = {
@@ -167,19 +183,19 @@ export default function HomeScreen() {
   const quickActions = [
     {
       icon: "add-circle",
-      label: "New Dispute",
+      label: "New dispute",
       route: "/dispute/wizard",
       color: colors.primary,
     },
     {
       icon: "speedometer",
-      label: "Score Details",
+      label: "Score details",
       route: "/(tabs)/credit",
       color: colors.success,
     },
     {
       icon: "build",
-      label: "Credit Builder",
+      label: "Credit builder",
       route: "/credit-builder",
       color: "#8B5CF6",
     },
@@ -197,7 +213,7 @@ export default function HomeScreen() {
     },
     {
       icon: "chatbox",
-      label: "AI Assistant",
+      label: "Money chat",
       route: "/financial-intelligence/chat",
       color: "#06B6D4",
     },
@@ -213,7 +229,7 @@ export default function HomeScreen() {
     })),
     ...disputes.slice(0, 3).map((d) => ({
       type: "dispute" as const,
-      title: `${d.creditorName} - ${d.status}`,
+      title: `${d.creditorName}: ${formatLabel(d.status)}`,
       date: new Date(d.createdAt).toLocaleDateString(),
       icon: "document-text" as const,
     })),
@@ -667,10 +683,21 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>{getGreeting()},</Text>
-            <Text style={styles.userName}>{user?.name || "User"}</Text>
+            <Text style={styles.greeting}>{getGreeting()}</Text>
+            {user?.name ? (
+              <Text style={styles.userName} accessibilityRole="header">
+                {user.name}
+              </Text>
+            ) : null}
           </View>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={
+              unreadAlertCount > 0
+                ? `Notifications, ${unreadAlertCount} new alerts`
+                : "Notifications"
+            }
+            hitSlop={6}
             style={styles.notificationButton}
             onPress={() => router.push("/notifications")}
           >
@@ -696,17 +723,32 @@ export default function HomeScreen() {
           </Card>
         ) : (
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityHint="Opens your credit scores"
             onPress={() => router.push("/(tabs)/credit")}
             activeOpacity={0.9}
           >
             <Card style={styles.scoreCard}>
               <View style={styles.scoreContainer}>
-                <ScoreGauge
-                  score={primaryScore}
-                  size={160}
-                  showLabel
-                  change={primaryChange}
-                />
+                {scores.length > 0 ? (
+                  <ScoreGauge
+                    score={primaryScore}
+                    size={160}
+                    showLabel
+                    change={primaryChange}
+                  />
+                ) : (
+                  <Text style={styles.monitoringDescription}>
+                    {scoreError
+                      ? "We could not load your credit score. Pull down to try again."
+                      : "No credit score yet."}
+                  </Text>
+                )}
+                {scores.length > 1 ? (
+                  <Text style={styles.monitoringDescription}>
+                    Average of your {scores.length} bureau scores
+                  </Text>
+                ) : null}
               </View>
 
               {/* Bureau Scores Row */}
@@ -744,6 +786,7 @@ export default function HomeScreen() {
                                 },
                               ]}
                             >
+                              {change > 0 ? "+" : "-"}
                               {Math.abs(change)}
                             </Text>
                           </View>
@@ -756,7 +799,7 @@ export default function HomeScreen() {
 
               <View style={styles.viewScoreDetails}>
                 <Text style={styles.viewScoreDetailsText}>
-                  View Score Details
+                  View score details
                 </Text>
                 <Ionicons
                   name="chevron-forward"
@@ -791,6 +834,8 @@ export default function HomeScreen() {
             same screen the same way — the original bug, one field over. */}
         {gamification?.level && gamification?.xp && gamification?.streak ? (
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityHint="Opens your rewards"
             onPress={() => router.push("/rewards" as never)}
             activeOpacity={0.9}
           >
@@ -828,7 +873,7 @@ export default function HomeScreen() {
                   {gamification.xp.toNextLevel.toLocaleString()} XP
                 </Text>
                 <View style={styles.viewRewardsLink}>
-                  <Text style={styles.viewRewardsText}>View Rewards</Text>
+                  <Text style={styles.viewRewardsText}>View rewards</Text>
                   <Ionicons
                     name="chevron-forward"
                     size={14}
@@ -861,7 +906,9 @@ export default function HomeScreen() {
         ) : null}
 
         {/* Quick Actions */}
-        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Quick actions
+        </Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -871,6 +918,7 @@ export default function HomeScreen() {
           {quickActions.map((action, i) => (
             <TouchableOpacity
               key={i}
+              accessibilityRole="button"
               style={styles.actionButton}
               onPress={() => router.push(action.route as never)}
             >
@@ -894,78 +942,118 @@ export default function HomeScreen() {
         {/* Disputes Overview */}
         <Card style={styles.overviewCard}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Disputes Overview</Text>
-            <TouchableOpacity onPress={() => router.push("/dispute/wizard")}>
+            <Text accessibilityRole="header" style={styles.cardTitle}>
+              Your disputes
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Start a dispute"
+              hitSlop={12}
+              onPress={() => router.push("/dispute/wizard")}
+            >
               <Ionicons name="add-circle" size={24} color={colors.primary} />
             </TouchableOpacity>
           </View>
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{disputeStats.total}</Text>
-              <Text style={styles.statLabel}>Total</Text>
+          {disputeError ? (
+            <Text
+              style={styles.monitoringDescription}
+              accessibilityRole="alert"
+            >
+              We could not load your disputes. Pull down to try again.
+            </Text>
+          ) : (
+            <View style={styles.statsRow}>
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>{disputeStats.total}</Text>
+                <Text style={styles.statLabel}>Total</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: colors.warning }]}>
+                  {disputeStats.pending}
+                </Text>
+                <Text style={styles.statLabel}>Pending</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: colors.success }]}>
+                  {disputeStats.resolved}
+                </Text>
+                <Text style={styles.statLabel}>Resolved</Text>
+              </View>
             </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.warning }]}>
-                {disputeStats.pending}
-              </Text>
-              <Text style={styles.statLabel}>Pending</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.success }]}>
-                {disputeStats.resolved}
-              </Text>
-              <Text style={styles.statLabel}>Resolved</Text>
-            </View>
-          </View>
+          )}
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.viewAllButton}
             onPress={() => router.push("/(tabs)/disputes")}
           >
-            <Text style={styles.viewAllText}>View All Disputes</Text>
+            <Text style={styles.viewAllText}>View all disputes</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.primary} />
           </TouchableOpacity>
         </Card>
 
-        {/* Payday Countdown — no honest pay-schedule source is wired: the
-            dashboard aggregate carries no next-pay date/amount/source and there is
-            no mobile income client. Render the widget's own "add income" empty
-            state (CTA -> real income screen) instead of fabricating a countdown. */}
-        <Text style={styles.sectionTitle}>Payday</Text>
-        <PaydayCountdown
-          hasIncomeSources={false}
-          onAddIncome={() => router.push("/financial/income")}
-        />
+        {/* Payday, from the caller's income sources. */}
+        {income ? (
+          <>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              Payday
+            </Text>
+            <PaydayCountdown
+              payday={income.payday}
+              failed={income.failed}
+              onRetry={loadIncome}
+            />
+          </>
+        ) : null}
 
         {/* Spending Overview — real month spend + category breakdown + last-month
             delta from the financial dashboard aggregate (dashboardStore). */}
-        <Text style={styles.sectionTitle}>Spending</Text>
-        <SpendingOverview
-          totalSpent={spendingTotal}
-          lastMonthSpent={spendingLastMonth}
-          categories={spendingCategories}
-          isLoading={isDashboardLoading}
-        />
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Spending
+        </Text>
+        {dashboard || isDashboardLoading ? (
+          <SpendingOverview
+            totalSpent={dashboard?.monthlyExpenses ?? 0}
+            lastMonthSpent={spendingLastMonth}
+            categories={spendingCategories}
+            isLoading={isDashboardLoading}
+          />
+        ) : (
+          <EmptyNotice
+            message="We could not load your spending."
+            actionLabel="Try again"
+            onAction={fetchDashboard}
+          />
+        )}
 
         {/* Credit Monitoring Status */}
         <Card style={styles.monitoringCard}>
           <View style={styles.cardHeader}>
             <View style={styles.monitoringHeader}>
-              <View
-                style={[styles.statusDot, { backgroundColor: colors.success }]}
-              />
-              <Text style={styles.cardTitle}>Credit Monitoring</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>
+                Credit alerts
+              </Text>
             </View>
-            <TouchableOpacity onPress={() => router.push("/monitoring")}>
-              <Text style={styles.manageText}>Manage</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Credit monitoring"
+              hitSlop={12}
+              onPress={() => router.push("/monitoring")}
+            >
+              <Text style={styles.manageText}>Open</Text>
             </TouchableOpacity>
           </View>
           <Text style={styles.monitoringDescription}>
-            Your credit is being monitored across all three bureaus.
+            {alertError
+              ? "We could not load your alerts."
+              : unreadAlertCount > 0
+                ? "Something changed on your credit file."
+                : "No new alerts."}
           </Text>
           {unreadAlertCount > 0 && (
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.alertBanner}
               onPress={() => router.push("/monitoring/alerts")}
             >
@@ -985,9 +1073,16 @@ export default function HomeScreen() {
         {/* Recent Activity */}
         <Card style={styles.activityCard}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Recent Activity</Text>
-            <TouchableOpacity onPress={() => router.push("/activity")}>
-              <Text style={styles.viewAllLink}>View All</Text>
+            <Text accessibilityRole="header" style={styles.cardTitle}>
+              Recent activity
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="View all activity"
+              hitSlop={12}
+              onPress={() => router.push("/activity")}
+            >
+              <Text style={styles.viewAllLink}>View all</Text>
             </TouchableOpacity>
           </View>
           {recentActivity.length > 0 ? (
@@ -1017,13 +1112,18 @@ export default function HomeScreen() {
                 size={iconSize.xl}
                 color={colors.textSecondary}
               />
-              <Text style={styles.emptyActivityText}>No recent activity</Text>
+              <Text style={styles.emptyActivityText}>
+                {alertError || disputeError
+                  ? "We could not load all of your activity."
+                  : "No recent activity"}
+              </Text>
             </View>
           )}
         </Card>
 
         {/* Credit Builder Promo */}
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.promoCard}
           onPress={() => router.push("/credit-builder")}
         >
@@ -1034,9 +1134,9 @@ export default function HomeScreen() {
               color={colors.white}
             />
             <View style={styles.promoText}>
-              <Text style={styles.promoTitle}>Boost Your Score</Text>
+              <Text style={styles.promoTitle}>Credit builder</Text>
               <Text style={styles.promoSubtitle}>
-                18 tools to improve your credit
+                Tools for working on your credit
               </Text>
             </View>
           </View>
@@ -1045,27 +1145,25 @@ export default function HomeScreen() {
 
         {/* Explore Features */}
         <View style={styles.exploreSection}>
-          <Text style={[styles.sectionTitle, { marginLeft: 0 }]}>Explore</Text>
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionTitle, { marginLeft: 0 }]}
+          >
+            Explore
+          </Text>
           <View style={styles.exploreGrid}>
             {[
               {
                 icon: "trending-up",
                 label: "Trading",
-                subtitle: "Stocks & crypto",
+                subtitle: "Practice and track trades",
                 route: "/trading",
                 color: "#10B981",
               },
               {
-                icon: "chatbox-ellipses",
-                label: "AI Assistant",
-                subtitle: "Financial chat",
-                route: "/financial-intelligence/chat",
-                color: "#06B6D4",
-              },
-              {
                 icon: "receipt",
                 label: "Tax Center",
-                subtitle: "Optimize & file",
+                subtitle: "Tax tools",
                 route: "/tax",
                 color: "#8B5CF6",
               },
@@ -1078,35 +1176,36 @@ export default function HomeScreen() {
               },
               {
                 icon: "school",
-                label: "AI Coach",
-                subtitle: "Personal coaching",
+                label: "Coach",
+                subtitle: "Ask a money question",
                 route: "/coach",
                 color: "#EC4899",
               },
               {
                 icon: "bar-chart",
-                label: "Analytics",
-                subtitle: "Spending insights",
+                label: "Insights",
+                subtitle: "What stands out",
                 route: "/insights",
                 color: "#3B82F6",
               },
               {
                 icon: "folder",
                 label: "Documents",
-                subtitle: "Upload & manage",
+                subtitle: "Your files",
                 route: "/documents",
                 color: "#6366F1",
               },
               {
                 icon: "construct",
                 label: "Credit Repair",
-                subtitle: "Dispute strategies",
+                subtitle: "Ways to dispute errors",
                 route: "/credit-repair",
                 color: "#EF4444",
               },
             ].map((item, i) => (
               <TouchableOpacity
                 key={i}
+                accessibilityRole="button"
                 style={styles.exploreCard}
                 onPress={() => router.push(item.route as never)}
               >

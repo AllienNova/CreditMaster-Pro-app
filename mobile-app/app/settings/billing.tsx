@@ -1,430 +1,243 @@
 /**
- * Fynvita Billing & Subscription Settings Screen
- * Manage subscription and payment methods
+ * Billing: the plan, the saved card and past payments, all from Stripe through
+ * GET /api/payment/billing.
+ *
+ * Loading, could not load, and nothing on file are three different sentences.
+ * Nothing here is filled in: a missing plan name, date or card detail says so
+ * or is left out (SF-12, FND-016/017).
+ *
+ * There is no add, remove or set-default control: no route does any of them.
+ * Changing or cancelling the plan lives on /billing/subscription.
  */
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { Button } from "../../src/components/Button";
 import { Card } from "../../src/components/Card";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { LoadProblem } from "../../src/components/settings/LoadProblem";
 import {
   subscriptionApi,
+  type BillingSettings,
   type InvoiceView,
-  type PaymentMethodListView,
 } from "../../src/services/api/user";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
 
-interface PaymentMethod {
-  id: string;
-  type: "card" | "bank";
-  last4: string;
-  brand?: string;
-  expiry?: string;
-  isDefault: boolean;
+const STATUS_LABELS: Record<InvoiceView["status"], string> = {
+  paid: "Paid",
+  pending: "Pending",
+  failed: "Not paid",
+};
+
+/** "2027-01-15" as "Jan 15, 2027". The dates arrive as UTC days. */
+function longDate(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
-
-interface Invoice {
-  id: string;
-  date: string;
-  amount: number;
-  status: "paid" | "pending" | "failed";
-}
-
-/*
- * PAYMENT_METHODS and INVOICES are gone.
- *
- * They hardcoded a Visa ending 4242 (Stripe's test card) as the default
- * method, a Mastercard 5555, and three $29.00 invoices marked paid — and this
- * screen made no network call at all, not even a useEffect. So every user was
- * shown a card on file they do not have and three payments they were never
- * charged. See docs/specs/security-findings.md SF-12; it is FND-016/017, which
- * was fixed on web, sitting untouched in mobile because audit:mocks scans web
- * src/ only.
- *
- * GET /api/payment/billing returns plans, subscription, paymentMethods and
- * invoices in one response, from Stripe. lib/payment/billing-data.ts opens with
- * "No fabricated card numbers. No fabricated invoices. No mock state." and
- * returns empty arrays for a user with no Stripe customer — so an empty list
- * here means no card on file, and the screen says that.
- */
 
 export default function BillingSettingsScreen() {
-  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodListView[]>([]);
-  const [invoices, setInvoices] = useState<InvoiceView[]>([]);
+  const [billing, setBilling] = useState<BillingSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const loadBilling = useCallback(async () => {
     setIsLoading(true);
-    setError(null);
-
     const res = await subscriptionApi.getBillingSettings();
-
-    if (!res.success || !res.data) {
-      // No fallback list. "We could not load your billing" and "you have no
-      // card on file" are different sentences and the user needs the right one.
-      setError("We could not load your billing details.");
-      setIsLoading(false);
-      return;
-    }
-
-    setPaymentMethods(res.data.paymentMethods);
-    setInvoices(res.data.invoices);
-    setCurrentPlan(res.data.planId);
+    setBilling(res.success && res.data ? res.data : null);
     setIsLoading(false);
   }, []);
 
   useEffect(() => {
-    loadBilling();
+    void loadBilling();
   }, [loadBilling]);
 
-  // Both controls below used to mutate local state and look successful. There
-  // is no route for either: stripeService.setDefaultPaymentMethod exists but
-  // nothing exposes it, and there is no detach capability at all. A card the
-  // user "removed" came back on the next load. Saying so beats faking it.
-  const handleSetDefault = (_methodId: string) => {
-    Alert.alert(
-      "Not available yet",
-      "Changing your default card isn't supported in the app yet. You can manage it from the web billing page.",
-    );
+  const openInvoice = async (url: string) => {
+    const opened = await openExternalUrl(url).catch(() => false);
+    if (!opened) {
+      Alert.alert(
+        "Could not open the invoice",
+        "Your browser did not open. Please try again.",
+      );
+    }
   };
-
-  const handleRemoveMethod = (methodId: string) => {
-    Alert.alert(
-      "Remove Payment Method",
-      "Are you sure you want to remove this payment method?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: () =>
-            Alert.alert(
-              "Not available yet",
-              "Removing a card isn't supported in the app yet. You can manage your cards from the web billing page.",
-            ),
-        },
-      ],
-    );
-  };
-
-
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Billing</Text>
-          <View style={{ width: 24 }} />
-        </View>
-
-        {/*
-          Plan. This section used to hardcode "Basic Plan · $29 · Renews on
-          January 1, 2025" for every user, list plans (Basic/Premium/
-          Enterprise) that do not exist, and wire "Upgrade" to a no-op. The
-          real plan, prices, checkout and cancellation live on one screen.
-        */}
-        <Text style={styles.sectionTitle}>Plan</Text>
-        <Card style={styles.planCard}>
-          <Text style={styles.planName}>
-            {currentPlan
-              ? `${currentPlan.charAt(0).toUpperCase()}${currentPlan.slice(1)} plan`
-              : "Plan & subscription"}
-          </Text>
-          <Text style={styles.renewalText}>
-            See your current plan, upgrade through secure checkout, or cancel.
-          </Text>
-          <TouchableOpacity
-            style={styles.upgradeButton}
-            onPress={() => router.push("/billing/subscription")}
-            accessibilityRole="button"
-            accessibilityLabel="Manage plan"
-          >
-            <Text style={styles.upgradeButtonText}>Manage plan</Text>
-          </TouchableOpacity>
-        </Card>
-
-        {/* Payment Methods */}
-        <Text style={styles.sectionTitle}>Payment Methods</Text>
-        {/*
-          Three distinct states, deliberately not collapsed: still loading,
-          could not load, and genuinely no card on file. The old screen had one
-          state — a Visa 4242 — which covered all three by being wrong in all
-          three.
-        */}
+      <ScreenHeader title="Billing" />
+      <ScrollView contentContainerStyle={styles.content}>
         {isLoading ? (
           <Card>
-            <Text style={styles.emptyText}>Loading your billing details…</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.emptyText}>
+              Loading your billing details…
+            </Text>
           </Card>
-        ) : error ? (
-          <Card>
-            <Text style={styles.emptyText}>{error}</Text>
-            <TouchableOpacity onPress={loadBilling}>
-              <Text style={styles.retryText}>Try again</Text>
-            </TouchableOpacity>
-          </Card>
-        ) : paymentMethods.length === 0 ? (
-          <Card>
-            <Text style={styles.emptyText}>No card on file.</Text>
-          </Card>
-        ) : null}
-        {paymentMethods.map((method) => (
-          <Card key={method.id} style={styles.methodCard}>
-            <View style={styles.methodRow}>
-              <View style={styles.methodIcon}>
-                <Ionicons name="card" size={20} color={theme.colors.primary} />
-              </View>
-              <View style={styles.methodInfo}>
-                <Text style={styles.methodName}>
-                  {method.brand} •••• {method.last4}
+        ) : !billing ? (
+          <LoadProblem
+            message="We could not load your billing details."
+            onRetry={() => void loadBilling()}
+          />
+        ) : (
+          <>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Plan
+            </Text>
+            <Card>
+              <Text style={styles.planName}>
+                {billing.planName
+                  ? `${billing.planName} plan`
+                  : "Plan name not available"}
+              </Text>
+              {billing.nextBilling ? (
+                <Text style={styles.detail}>
+                  {billing.cancelAtPeriodEnd
+                    ? `Cancelled. You keep access until ${longDate(billing.nextBilling)}.`
+                    : `Renews on ${longDate(billing.nextBilling)}`}
                 </Text>
-                <Text style={styles.methodExpiry}>Expires {method.expiry}</Text>
-              </View>
-              {method.isDefault && (
-                <View style={styles.defaultBadge}>
-                  <Text style={styles.defaultText}>Default</Text>
-                </View>
-              )}
-            </View>
-            <View style={styles.methodActions}>
-              {!method.isDefault && (
-                <TouchableOpacity onPress={() => handleSetDefault(method.id)}>
-                  <Text style={styles.actionText}>Set as Default</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity onPress={() => handleRemoveMethod(method.id)}>
-                <Text style={[styles.actionText, { color: "#EF4444" }]}>
-                  Remove
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </Card>
-        ))}
-        <TouchableOpacity style={styles.addButton}>
-          <Ionicons name="add" size={20} color={theme.colors.primary} />
-          <Text style={styles.addButtonText}>Add Payment Method</Text>
-        </TouchableOpacity>
+              ) : null}
+            </Card>
 
-        {/* Billing History */}
-        <Text style={styles.sectionTitle}>Billing History</Text>
-        {!isLoading && !error && invoices.length === 0 ? (
-          <Card>
-            <Text style={styles.emptyText}>No payments yet.</Text>
-          </Card>
-        ) : null}
-        <Card style={styles.historyCard}>
-          {invoices.map((invoice, index) => (
-            <View key={invoice.id}>
-              <View style={styles.invoiceRow}>
-                <Text style={styles.invoiceDate}>{invoice.date}</Text>
-                <Text style={styles.invoiceAmount}>
-                  ${invoice.amount.toFixed(2)}
-                </Text>
-                <View
-                  style={[
-                    styles.invoiceStatus,
-                    { backgroundColor: "#22C55E15" },
-                  ]}
-                >
-                  <Text
-                    style={[styles.invoiceStatusText, { color: "#22C55E" }]}
-                  >
-                    Paid
-                  </Text>
-                </View>
-              </View>
-              {index < invoices.length - 1 && <View style={styles.divider} />}
-            </View>
-          ))}
-        </Card>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Payment method
+            </Text>
+            <Card>
+              {billing.paymentMethods.length === 0 ? (
+                <Text style={styles.emptyText}>No card on file.</Text>
+              ) : (
+                billing.paymentMethods.map((method) => (
+                  <View key={method.id} style={styles.methodRow} accessible>
+                    <Ionicons
+                      name="card"
+                      size={22}
+                      color={theme.colors.textSecondary}
+                    />
+                    <View style={styles.methodInfo}>
+                      <Text
+                        style={styles.methodName}
+                        accessibilityLabel={`${method.brand} card ending in ${method.last4}`}
+                      >
+                        {method.brand} •••• {method.last4}
+                      </Text>
+                      {method.expiry ? (
+                        <Text style={styles.detail}>
+                          Expires {method.expiry}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ))
+              )}
+              <Text style={styles.detail}>
+                Cards can&apos;t be added or changed in the app. A card is saved
+                when you pay at checkout.
+              </Text>
+            </Card>
 
-        <View style={{ height: 40 }} />
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Billing history
+            </Text>
+            <Card>
+              {billing.invoices.length === 0 ? (
+                <Text style={styles.emptyText}>No payments yet.</Text>
+              ) : (
+                billing.invoices.map((invoice) => {
+                  const { pdfUrl } = invoice;
+                  const date = invoice.date
+                    ? longDate(invoice.date)
+                    : "Date not available";
+                  return (
+                    <View key={invoice.id} style={styles.invoiceRow}>
+                      <View style={styles.invoiceInfo} accessible>
+                        <Text style={styles.invoiceDate}>{date}</Text>
+                        <Text style={styles.detail}>
+                          ${invoice.amount.toFixed(2)} ·{" "}
+                          {STATUS_LABELS[invoice.status]}
+                        </Text>
+                      </View>
+                      {pdfUrl ? (
+                        <TouchableOpacity
+                          style={styles.invoiceLink}
+                          onPress={() => void openInvoice(pdfUrl)}
+                          accessibilityRole="link"
+                          accessibilityLabel={`Open invoice, ${date}`}
+                          accessibilityHint="Opens in your browser"
+                        >
+                          <Text style={styles.linkText}>Open</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  );
+                })
+              )}
+            </Card>
+          </>
+        )}
+
+        <Button
+          title="Manage plan"
+          accessibilityHint="See plans, change your plan or cancel"
+          onPress={() => router.push("/billing/subscription")}
+          style={{ marginTop: theme.spacing.lg }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.colors.background },
+  content: { padding: theme.spacing.lg, paddingBottom: 40 },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: theme.colors.text,
+    marginBottom: theme.spacing.sm,
+    marginTop: theme.spacing.md,
+  },
   emptyText: {
     fontSize: 14,
     color: theme.colors.textSecondary,
-    textAlign: "center",
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
-  retryText: {
-    fontSize: 14,
-    color: theme.colors.primary,
-    textAlign: "center",
-    paddingBottom: 12,
-  },
-  container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: theme.colors.textSecondary,
-    textTransform: "uppercase",
-    marginBottom: theme.spacing.sm,
-    marginTop: theme.spacing.md,
-  },
-  planCard: { marginBottom: theme.spacing.md },
-  planHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
+  detail: { fontSize: 13, color: theme.colors.textSecondary, marginTop: 4 },
   planName: { fontSize: 18, fontWeight: "600", color: theme.colors.text },
-  planPrice: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: theme.colors.primary,
-    marginTop: 4,
-  },
-  planPeriod: {
-    fontSize: 14,
-    fontWeight: "400",
-    color: theme.colors.textSecondary,
-  },
-  planBadge: {
-    backgroundColor: "#22C55E15",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  planBadgeText: { fontSize: 12, fontWeight: "600", color: "#22C55E" },
-  renewalText: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    marginTop: theme.spacing.md,
-  },
-  cancelButton: {
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  cancelButtonText: { fontSize: 14, color: "#EF4444", textAlign: "center" },
-  upgradeCard: { marginBottom: theme.spacing.sm },
-  upgradeHeader: {
+  methodRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: theme.spacing.sm,
+    paddingVertical: 8,
   },
-  upgradeName: { fontSize: 16, fontWeight: "600", color: theme.colors.text },
-  upgradePrice: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.primary,
-  },
-  featuresList: { marginBottom: theme.spacing.md },
-  featureRow: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
-  featureText: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    marginLeft: 8,
-  },
-  upgradeButton: {
-    backgroundColor: theme.colors.primary,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  upgradeButtonText: { fontSize: 14, fontWeight: "600", color: "#fff" },
-  methodCard: { marginBottom: theme.spacing.sm },
-  methodRow: { flexDirection: "row", alignItems: "center" },
-  methodIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: `${theme.colors.primary}15`,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 12,
-  },
-  methodInfo: { flex: 1 },
+  methodInfo: { flex: 1, marginLeft: 12 },
   methodName: { fontSize: 15, fontWeight: "500", color: theme.colors.text },
-  methodExpiry: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  defaultBadge: {
-    backgroundColor: theme.colors.primary,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  defaultText: { fontSize: 10, fontWeight: "600", color: "#fff" },
-  methodActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    marginTop: theme.spacing.sm,
-    paddingTop: theme.spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    gap: 16,
-  },
-  actionText: { fontSize: 13, fontWeight: "500", color: theme.colors.primary },
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderWidth: 2,
-    borderColor: theme.colors.primary,
-    borderStyle: "dashed",
-    borderRadius: 12,
-    marginTop: theme.spacing.sm,
-  },
-  addButtonText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: theme.colors.primary,
-    marginLeft: 8,
-  },
-  historyCard: {},
   invoiceRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    minHeight: 56,
+    paddingVertical: 6,
   },
-  invoiceDate: { flex: 1, fontSize: 14, color: theme.colors.text },
-  invoiceAmount: {
+  invoiceInfo: { flex: 1 },
+  invoiceDate: { fontSize: 15, color: theme.colors.text },
+  invoiceLink: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  linkText: {
     fontSize: 14,
     fontWeight: "600",
-    color: theme.colors.text,
-    marginRight: 12,
+    color: theme.colors.primaryDark,
   },
-  invoiceStatus: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
-  invoiceStatusText: { fontSize: 11, fontWeight: "600" },
-  divider: { height: 1, backgroundColor: theme.colors.border },
 });

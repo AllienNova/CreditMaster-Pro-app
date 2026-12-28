@@ -55,10 +55,22 @@ export default function UseStrategyScreen() {
     strategyId: string;
     strategyName: string;
   }>();
-  return <StrategyLetter key={strategyId} strategyId={strategyId} strategyName={strategyName} />;
+  return (
+    <StrategyLetter
+      key={strategyId}
+      strategyId={strategyId}
+      strategyName={strategyName}
+    />
+  );
 }
 
-function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; strategyName?: string }) {
+function StrategyLetter({
+  strategyId,
+  strategyName,
+}: {
+  strategyId?: string;
+  strategyName?: string;
+}) {
   const router = useRouter();
   const { generateStrategyLetter, isGeneratingLetter } = useDisputeStore();
   const [load, setLoad] = useState<Load>({ status: "loading" });
@@ -73,7 +85,11 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
     setLoad({ status: "loading" });
     try {
       const res = await disputeResourcesApi.getStrategy(strategyId || "");
-      setLoad(res.success && res.data?.strategy ? { status: "ready", strategy: res.data.strategy } : { status: "failed" });
+      setLoad(
+        res.success && res.data?.strategy
+          ? { status: "ready", strategy: res.data.strategy }
+          : { status: "failed" },
+      );
     } catch {
       setLoad({ status: "failed" });
     }
@@ -83,24 +99,38 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
     void fetchStrategy();
   }, [fetchStrategy]);
 
-  if (load.status === "loading") return <ScreenLoading title={title} message="Loading the strategy…" />;
+  if (load.status === "loading")
+    return <ScreenLoading title={title} message="Loading the strategy…" />;
   if (load.status === "failed") {
-    return <ScreenError title={title} message={COULD_NOT_LOAD} onRetry={() => void fetchStrategy()} />;
+    return (
+      <ScreenError
+        title={title}
+        message={COULD_NOT_LOAD}
+        onRetry={() => void fetchStrategy()}
+      />
+    );
   }
 
   const { strategy } = load;
   const { recipient, inputs, recipientAddress: addressField } = strategy.letter;
   // A letter to a company declares the address it is mailed to; one to a bureau does not.
   const toBureau = addressField === null;
-  const recipientGiven = toBureau ? bureau !== null : recipientAddress.trim() !== "";
+  const recipientGiven = toBureau
+    ? bureau !== null
+    : recipientAddress.trim() !== "";
   const canWrite =
-    requiredInputsGiven(inputs, values) && recipientGiven && isAccountLast4(accountLast4) && !isGeneratingLetter;
+    requiredInputsGiven(inputs, values) &&
+    recipientGiven &&
+    isAccountLast4(accountLast4) &&
+    !isGeneratingLetter;
 
   const writeLetter = async () => {
     const result = await generateStrategyLetter({
       strategyId: strategy.id,
       variables: givenValues(inputs, values),
-      ...(toBureau && bureau ? { bureau } : { recipientAddress: recipientAddress.trim() }),
+      ...(toBureau && bureau
+        ? { bureau }
+        : { recipientAddress: recipientAddress.trim() }),
       ...(accountLast4 ? { accountNumber: accountLast4 } : {}),
     });
     if (result.written) {
@@ -114,8 +144,16 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
     return (
       <View style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => setLetter(null)} accessibilityRole="button" accessibilityLabel="Back">
-            <Ionicons name="arrow-back" size={24} color={lightTheme.colors.text} />
+          <TouchableOpacity
+            onPress={() => setLetter(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons
+              name="arrow-back"
+              size={24}
+              color={lightTheme.colors.text}
+            />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Your Letter</Text>
           <View style={{ width: 24 }} />
@@ -132,7 +170,9 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
 
           {strategy.steps.length > 0 ? (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>What the strategy does next</Text>
+              <Text style={styles.sectionTitle}>
+                What the strategy does next
+              </Text>
               {strategy.steps.map((step) => (
                 <View key={step.step} style={styles.stepItem}>
                   <View style={styles.stepNumber}>
@@ -151,10 +191,15 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
 
         <View style={styles.footer}>
           <Text style={styles.footerNote}>
-            Fynvita has not sent this letter or filed a dispute. Share it to send or keep a copy.
+            Fynvita has not sent this letter or filed a dispute. Share it to
+            send or keep a copy.
           </Text>
           <LetterActions letter={letter} />
-          <TouchableOpacity style={styles.secondaryButton} onPress={() => router.back()} accessibilityRole="button">
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => router.back()}
+            accessibilityRole="button"
+          >
             <Text style={styles.secondaryButtonText}>Done</Text>
           </TouchableOpacity>
         </View>
@@ -166,8 +211,16 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
     <View style={styles.container}>
       <ConfirmLeaveWhileWriting writing={isGeneratingLetter} />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={24} color={lightTheme.colors.text} />
+        <TouchableOpacity
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Ionicons
+            name="arrow-back"
+            size={24}
+            color={lightTheme.colors.text}
+          />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {title}
@@ -179,12 +232,11 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
         <View style={styles.section}>
           <View style={styles.metaRow}>
             <View style={styles.badge}>
-              <Text style={[styles.badgeText, { color: lightTheme.colors.success }]}>
-                {strategy.successRate}% success
-              </Text>
-            </View>
-            <View style={styles.badge}>
-              <Ionicons name="time-outline" size={14} color={lightTheme.colors.textSecondary} />
+              <Ionicons
+                name="time-outline"
+                size={14}
+                color={lightTheme.colors.textSecondary}
+              />
               <Text style={styles.badgeText}>{strategy.timeline}</Text>
             </View>
           </View>
@@ -192,7 +244,9 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{toBureau ? BUREAU_QUESTION : `Who it goes to: the ${recipient}`}</Text>
+          <Text style={styles.sectionTitle}>
+            {toBureau ? BUREAU_QUESTION : `Who it goes to: the ${recipient}`}
+          </Text>
           {addressField === null ? (
             <BureauChoice
               value={bureau}
@@ -223,33 +277,52 @@ function StrategyLetter({ strategyId, strategyName }: { strategyId?: string; str
           <LetterInputFields
             inputs={inputs}
             values={values}
-            onChange={(key, value) => setValues((prev) => ({ ...prev, [key]: value }))}
+            onChange={(key, value) =>
+              setValues((prev) => ({ ...prev, [key]: value }))
+            }
             disabled={isGeneratingLetter}
           />
-          <AccountLast4Field value={accountLast4} onChange={setAccountLast4} disabled={isGeneratingLetter} />
+          <AccountLast4Field
+            value={accountLast4}
+            onChange={setAccountLast4}
+            disabled={isGeneratingLetter}
+          />
         </View>
 
         <Text style={styles.note}>
-          The letter is signed with the name in your profile, and the address there is its return address. Writing it
-          uses credits.
+          The letter is signed with the name in your profile, and the address
+          there is its return address. Writing it uses credits.
         </Text>
         <View style={{ height: 100 }} />
       </ScrollView>
 
       <View style={styles.footer}>
         <Pressable
-          style={({ pressed }) => [styles.actionButton, pressed && styles.pressed, !canWrite && styles.buttonDisabled]}
+          style={({ pressed }) => [
+            styles.actionButton,
+            pressed && styles.pressed,
+            !canWrite && styles.buttonDisabled,
+          ]}
           onPress={() => void writeLetter()}
           disabled={!canWrite}
           accessibilityRole="button"
           accessibilityState={{ disabled: !canWrite, busy: isGeneratingLetter }}
         >
           {isGeneratingLetter ? (
-            <ActivityIndicator size="small" color={lightTheme.colors.textInverse} />
+            <ActivityIndicator
+              size="small"
+              color={lightTheme.colors.textInverse}
+            />
           ) : (
-            <Ionicons name="create-outline" size={20} color={lightTheme.colors.textInverse} />
+            <Ionicons
+              name="create-outline"
+              size={20}
+              color={lightTheme.colors.textInverse}
+            />
           )}
-          <Text style={styles.actionButtonText}>{isGeneratingLetter ? "Writing…" : "Write Letter"}</Text>
+          <Text style={styles.actionButtonText}>
+            {isGeneratingLetter ? "Writing…" : "Write Letter"}
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -297,8 +370,17 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   badgeText: { fontSize: 12, color: lightTheme.colors.textSecondary },
-  strategyDesc: { fontSize: 14, color: lightTheme.colors.textSecondary, lineHeight: 20 },
-  inputLabel: { fontSize: 14, fontWeight: "500", color: lightTheme.colors.text, marginBottom: 6 },
+  strategyDesc: {
+    fontSize: 14,
+    color: lightTheme.colors.textSecondary,
+    lineHeight: 20,
+  },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: lightTheme.colors.text,
+    marginBottom: 6,
+  },
   input: {
     backgroundColor: lightTheme.colors.background,
     borderRadius: 10,
@@ -309,7 +391,12 @@ const styles = StyleSheet.create({
     borderColor: lightTheme.colors.border,
   },
   address: { height: 90, textAlignVertical: "top" },
-  note: { fontSize: 13, lineHeight: 18, color: lightTheme.colors.textSecondary, paddingHorizontal: 4 },
+  note: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: lightTheme.colors.textSecondary,
+    paddingHorizontal: 4,
+  },
   footer: {
     padding: 16,
     gap: 12,
@@ -317,7 +404,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: lightTheme.colors.border,
   },
-  footerNote: { fontSize: 13, lineHeight: 18, color: lightTheme.colors.textSecondary },
+  footerNote: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: lightTheme.colors.textSecondary,
+  },
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -327,7 +418,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 8,
   },
-  actionButtonText: { color: lightTheme.colors.textInverse, fontSize: 16, fontWeight: "600" },
+  actionButtonText: {
+    color: lightTheme.colors.textInverse,
+    fontSize: 16,
+    fontWeight: "600",
+  },
   buttonDisabled: { opacity: 0.6 },
   pressed: { opacity: 0.8 },
   secondaryButton: {
@@ -338,10 +433,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: lightTheme.colors.border,
   },
-  secondaryButtonText: { color: lightTheme.colors.text, fontSize: 16, fontWeight: "600" },
-  letterBox: { backgroundColor: lightTheme.colors.background, borderRadius: 8, padding: 12 },
-  letterText: { fontSize: 13, color: lightTheme.colors.text, lineHeight: 20, fontFamily: "monospace" },
-  stepItem: { flexDirection: "row", alignItems: "flex-start", marginBottom: 12 },
+  secondaryButtonText: {
+    color: lightTheme.colors.text,
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  letterBox: {
+    backgroundColor: lightTheme.colors.background,
+    borderRadius: 8,
+    padding: 12,
+  },
+  letterText: {
+    fontSize: 13,
+    color: lightTheme.colors.text,
+    lineHeight: 20,
+    fontFamily: "monospace",
+  },
+  stepItem: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: 12,
+  },
   stepNumber: {
     width: 24,
     height: 24,
@@ -351,8 +463,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 10,
   },
-  stepNumberText: { color: lightTheme.colors.primary, fontSize: 12, fontWeight: "600" },
+  stepNumberText: {
+    color: lightTheme.colors.primary,
+    fontSize: 12,
+    fontWeight: "600",
+  },
   stepInfo: { flex: 1 },
-  stepTitle: { fontSize: 14, fontWeight: "500", color: lightTheme.colors.text, marginBottom: 2 },
-  stepDesc: { fontSize: 13, color: lightTheme.colors.textSecondary, lineHeight: 18 },
+  stepTitle: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: lightTheme.colors.text,
+    marginBottom: 2,
+  },
+  stepDesc: {
+    fontSize: 13,
+    color: lightTheme.colors.textSecondary,
+    lineHeight: 18,
+  },
 });

@@ -1,346 +1,156 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-} from "react-native";
-import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import * as DocumentPicker from "expo-document-picker";
-import { lightTheme } from "../../src/constants/theme";
+/**
+ * Stores a credit report file in the user's documents
+ * (POST /documents/upload). Nothing reads or analyses the file, and the
+ * screen says so.
+ */
 
-const BUREAUS = [
-  {
-    id: "experian",
-    label: "Experian",
-    color: "#0066CC",
-    icon: "analytics-outline",
-  },
-  {
-    id: "equifax",
-    label: "Equifax",
-    color: "#CC0000",
-    icon: "bar-chart-outline",
-  },
-  {
-    id: "transunion",
-    label: "TransUnion",
-    color: "#00AA00",
-    icon: "stats-chart-outline",
-  },
-];
+import React, { useState } from "react";
+import { ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import * as DocumentPicker from "expo-document-picker";
+import { Button } from "../../src/components/Button";
+import {
+  Heading,
+  kit,
+  LinkRow,
+} from "../../src/components/ScreenKit";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { documentApi } from "../../src/services/api/user";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const FILE_TYPES = ["application/pdf", "image/png", "image/jpeg"];
+const FREE_REPORTS_URL = "https://www.annualcreditreport.com";
+
+function describeSize(bytes: number | undefined): string | null {
+  if (!bytes) return null;
+  const kilobytes = bytes / 1024;
+  return kilobytes < 1024
+    ? `${Math.max(1, Math.round(kilobytes))} KB`
+    : `${(kilobytes / 1024).toFixed(1)} MB`;
+}
 
 export default function UploadReportScreen() {
   const router = useRouter();
-  const [selectedBureau, setSelectedBureau] = useState("");
-  const [selectedFile, setSelectedFile] = useState<any>(null);
+  const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(
+    null,
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  const [storedName, setStoredName] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
 
-  const handlePickDocument = async () => {
+  const chooseFile = async () => {
+    setProblem(null);
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["application/pdf", "image/*"],
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: FILE_TYPES,
         copyToCacheDirectory: true,
       });
-      if (!result.canceled && result.assets?.[0]) {
-        setSelectedFile(result.assets[0]);
+      const asset = picked.assets?.[0];
+      if (picked.canceled || !asset) return;
+      if (asset.size && asset.size > MAX_FILE_BYTES) {
+        setProblem("Choose a file smaller than 10 MB.");
+        return;
       }
-    } catch (error) {
-      Alert.alert("Error", "Failed to pick document");
+      setStoredName(null);
+      setFile(asset);
+    } catch {
+      setProblem("The file could not be opened. Try another one.");
     }
   };
 
-  const handleUpload = async () => {
-    if (!selectedBureau) {
-      Alert.alert("Required", "Please select a credit bureau");
-      return;
-    }
-    if (!selectedFile) {
-      Alert.alert("Required", "Please select a file to upload");
-      return;
-    }
-
+  const upload = async () => {
+    if (!file) return;
+    setProblem(null);
     setIsUploading(true);
-    // Simulate upload progress
-    for (let i = 0; i <= 100; i += 10) {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      setUploadProgress(i);
-    }
-    setIsUploading(false);
-    Alert.alert(
-      "Success",
-      "Your credit report has been uploaded and is being analyzed!",
-      [{ text: "OK", onPress: () => router.back() }],
+    const res = await documentApi.upload(
+      {
+        uri: file.uri,
+        name: file.name,
+        type: file.mimeType ?? "application/pdf",
+      },
+      "credit_report",
     );
+    setIsUploading(false);
+    if (res.success) {
+      setStoredName(file.name);
+      setFile(null);
+    } else {
+      setProblem(res.error?.message ?? "The file was not uploaded. Try again.");
+    }
   };
 
+  const size = describeSize(file?.size);
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons
-            name="arrow-back"
-            size={28}
-            color={lightTheme.colors.text}
-          />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Upload Report</Text>
-        <View style={{ width: 28 }} />
-      </View>
-
-      <ScrollView style={styles.content}>
-        <Text style={styles.sectionTitle}>Select Bureau</Text>
-        <Text style={styles.sectionDescription}>
-          Which bureau is this report from?
+    <SafeAreaView style={kit.screen} edges={["top"]}>
+      <ScreenHeader title="Upload Report" />
+      <ScrollView contentContainerStyle={kit.content}>
+        <Text style={kit.body}>
+          Keep a copy of your credit report in your documents. Fynvita stores the
+          file. It does not read it, score it or look for errors.
         </Text>
 
-        <View style={styles.bureauGrid}>
-          {BUREAUS.map((bureau) => (
-            <TouchableOpacity
-              key={bureau.id}
-              style={[
-                styles.bureauCard,
-                selectedBureau === bureau.id && {
-                  borderColor: bureau.color,
-                  borderWidth: 2,
-                },
-              ]}
-              onPress={() => setSelectedBureau(bureau.id)}
+        <View style={kit.card}>
+          <Heading>Choose a file</Heading>
+          <Text style={kit.muted}>PDF, PNG or JPEG, up to 10 MB.</Text>
+          {file ? (
+            <Text style={kit.body} accessibilityLiveRegion="polite">
+              {size ? `${file.name}, ${size}` : file.name}
+            </Text>
+          ) : null}
+          <Button
+            title={file ? "Choose another file" : "Choose a file"}
+            variant="outline"
+            onPress={() => void chooseFile()}
+            disabled={isUploading}
+          />
+          {file ? (
+            <Button
+              title="Upload"
+              onPress={() => void upload()}
+              loading={isUploading}
+            />
+          ) : null}
+          {problem ? (
+            <Text
+              style={kit.body}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="assertive"
             >
-              <View
-                style={[
-                  styles.bureauIcon,
-                  { backgroundColor: bureau.color + "20" },
-                ]}
-              >
-                <Ionicons
-                  name={bureau.icon as any}
-                  size={32}
-                  color={bureau.color}
-                />
-              </View>
-              <Text style={styles.bureauLabel}>{bureau.label}</Text>
-              {selectedBureau === bureau.id && (
-                <View
-                  style={[styles.checkBadge, { backgroundColor: bureau.color }]}
-                >
-                  <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-                </View>
-              )}
-            </TouchableOpacity>
-          ))}
+              {problem}
+            </Text>
+          ) : null}
         </View>
 
-        <Text style={[styles.sectionTitle, { marginTop: 24 }]}>
-          Upload File
-        </Text>
-        <Text style={styles.sectionDescription}>
-          Upload your credit report PDF or image
-        </Text>
-
-        <TouchableOpacity
-          style={styles.uploadArea}
-          onPress={handlePickDocument}
-        >
-          {selectedFile ? (
-            <View style={styles.fileInfo}>
-              <Ionicons
-                name="document"
-                size={48}
-                color={lightTheme.colors.primary}
-              />
-              <Text style={styles.fileName} numberOfLines={1}>
-                {selectedFile.name}
-              </Text>
-              <Text style={styles.fileSize}>
-                {(selectedFile.size / 1024).toFixed(1)} KB
-              </Text>
-              <TouchableOpacity
-                style={styles.changeButton}
-                onPress={handlePickDocument}
-              >
-                <Text style={styles.changeButtonText}>Change File</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.uploadPlaceholder}>
-              <Ionicons
-                name="cloud-upload-outline"
-                size={64}
-                color={lightTheme.colors.textSecondary}
-              />
-              <Text style={styles.uploadText}>Tap to select file</Text>
-              <Text style={styles.uploadHint}>PDF or Image (max 10MB)</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        {isUploading && (
-          <View style={styles.progressContainer}>
-            <View style={styles.progressBar}>
-              <View
-                style={[styles.progressFill, { width: `${uploadProgress}%` }]}
-              />
-            </View>
-            <Text style={styles.progressText}>
-              Uploading... {uploadProgress}%
+        {storedName ? (
+          <View style={kit.card}>
+            <Text style={kit.body} accessibilityLiveRegion="polite">
+              {`${storedName} is stored in your documents.`}
             </Text>
+            <Button
+              title="See your documents"
+              onPress={() => router.push("/documents")}
+            />
           </View>
-        )}
-      </ScrollView>
+        ) : null}
 
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={[
-            styles.uploadButton,
-            (!selectedBureau || !selectedFile || isUploading) &&
-              styles.buttonDisabled,
-          ]}
-          onPress={handleUpload}
-          disabled={!selectedBureau || !selectedFile || isUploading}
-        >
-          {isUploading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.uploadButtonText}>Upload & Analyze</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-    </View>
+        <LinkRow
+          icon="open-outline"
+          title="Get your reports free"
+          subtitle="annualcreditreport.com, opens in your browser"
+          onPress={() => {
+            openExternalUrl(FREE_REPORTS_URL).catch(() =>
+              setProblem("Open annualcreditreport.com in your browser."),
+            );
+          }}
+        />
+        <LinkRow
+          icon="document-text-outline"
+          title="Found an error? Draft a dispute letter"
+          onPress={() => router.push("/dispute/create")}
+        />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: lightTheme.colors.background },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 16,
-    paddingTop: 48,
-    backgroundColor: lightTheme.colors.surface,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: lightTheme.colors.text,
-  },
-  content: { flex: 1, padding: 16 },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: lightTheme.colors.text,
-    marginBottom: 4,
-  },
-  sectionDescription: {
-    fontSize: 14,
-    color: lightTheme.colors.textSecondary,
-    marginBottom: 16,
-  },
-  bureauGrid: { flexDirection: "row", gap: 12 },
-  bureauCard: {
-    flex: 1,
-    backgroundColor: lightTheme.colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: lightTheme.colors.border,
-  },
-  bureauIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-  },
-  bureauLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: lightTheme.colors.text,
-  },
-  checkBadge: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  uploadArea: {
-    backgroundColor: lightTheme.colors.surface,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: lightTheme.colors.border,
-    borderStyle: "dashed",
-    padding: 32,
-    alignItems: "center",
-  },
-  uploadPlaceholder: { alignItems: "center" },
-  uploadText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: lightTheme.colors.text,
-    marginTop: 16,
-  },
-  uploadHint: {
-    fontSize: 14,
-    color: lightTheme.colors.textSecondary,
-    marginTop: 4,
-  },
-  fileInfo: { alignItems: "center" },
-  fileName: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: lightTheme.colors.text,
-    marginTop: 12,
-    maxWidth: 200,
-  },
-  fileSize: {
-    fontSize: 14,
-    color: lightTheme.colors.textSecondary,
-    marginTop: 4,
-  },
-  changeButton: { marginTop: 12, padding: 8 },
-  changeButtonText: {
-    fontSize: 14,
-    color: lightTheme.colors.primary,
-    fontWeight: "600",
-  },
-  progressContainer: { marginTop: 16 },
-  progressBar: {
-    height: 8,
-    backgroundColor: lightTheme.colors.border,
-    borderRadius: 4,
-    overflow: "hidden",
-  },
-  progressFill: { height: "100%", backgroundColor: lightTheme.colors.primary },
-  progressText: {
-    fontSize: 14,
-    color: lightTheme.colors.textSecondary,
-    textAlign: "center",
-    marginTop: 8,
-  },
-  footer: {
-    padding: 16,
-    backgroundColor: lightTheme.colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: lightTheme.colors.border,
-  },
-  uploadButton: {
-    backgroundColor: lightTheme.colors.primary,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: "center",
-  },
-  uploadButtonText: { fontSize: 16, fontWeight: "600", color: "#FFFFFF" },
-  buttonDisabled: { opacity: 0.6 },
-});

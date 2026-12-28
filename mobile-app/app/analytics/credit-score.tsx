@@ -31,10 +31,10 @@ import {
   ScrollView,
   TouchableOpacity,
 } from "react-native";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { lightTheme as theme } from "../../src/constants/theme";
+import { getScoreLabel, lightTheme as theme } from "../../src/constants/theme";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { useCreditStore } from "../../src/store/creditStore";
 import { creditScoreApi } from "../../src/services/api/credit";
@@ -64,8 +64,6 @@ const monthLabel = (iso: string): string => {
     : d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
 };
 
-
-
 /**
  * The route's impact vocabulary is five-valued (high_positive .. high_negative),
  * not the three the fixture used. Substring match rather than a lookup table,
@@ -82,8 +80,14 @@ export default function CreditScoreAnalyticsScreen() {
   const [selectedPeriod, setSelectedPeriod] = useState("6M");
   const periods = Object.keys(PERIOD_MONTHS);
 
-  const { scores, scoreHistory, fetchScores, fetchScoreHistory } =
-    useCreditStore();
+  const {
+    scores,
+    scoreHistory,
+    scoreError,
+    historyError,
+    fetchScores,
+    fetchScoreHistory,
+  } = useCreditStore();
 
   const [factors, setFactors] = useState<CreditFactor[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableCreditFactor[]>([]);
@@ -100,8 +104,8 @@ export default function CreditScoreAnalyticsScreen() {
       await fetchScores();
       await fetchScoreHistory(PERIOD_MONTHS[period] ?? 6);
 
-      const res = await creditScoreApi.getFactors();
-      if (!res.success || !res.data) {
+      const res = await creditScoreApi.getFactors().catch(() => null);
+      if (!res?.success || !res.data) {
         setError("We could not load your score factors.");
         setLoading(false);
         return;
@@ -148,69 +152,69 @@ export default function CreditScoreAnalyticsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Credit Score Analytics</Text>
-          <View style={{ width: 24 }} />
-        </View>
+        <ScreenHeader title="Credit Score Analytics" />
 
         {/* Current Score */}
         <Card style={styles.scoreCard}>
           <View style={styles.scoreHeader}>
             <View>
               <Text style={styles.scoreLabel}>Current Score</Text>
-              {/* Was a hardcoded 742. "—" when no bureau has reported a
-                  score: a placeholder number reads as the user's own. */}
               <Text testID="current-score" style={styles.scoreValue}>
-                {currentScore === null ? "—" : currentScore}
+                {currentScore === null ? "Not available" : currentScore}
               </Text>
             </View>
             {/* Only when at least two points exist. A single reading has no
                 change, and the fixture could never be short enough to
                 notice. */}
             {scoreChange !== null && (
-            <View
-              testID="score-change-badge"
-              style={[
-                styles.changeBadge,
-                {
-                  backgroundColor: scoreChange >= 0 ? "#22C55E15" : "#EF444415",
-                },
-              ]}
-            >
-              <Ionicons
-                name={scoreChange >= 0 ? "arrow-up" : "arrow-down"}
-                size={14}
-                color={scoreChange >= 0 ? "#22C55E" : "#EF4444"}
-              />
-              <Text
+              <View
+                testID="score-change-badge"
                 style={[
-                  styles.changeText,
-                  { color: scoreChange >= 0 ? "#22C55E" : "#EF4444" },
+                  styles.changeBadge,
+                  {
+                    backgroundColor:
+                      scoreChange >= 0 ? "#22C55E15" : "#EF444415",
+                  },
                 ]}
               >
-                {scoreChange >= 0 ? "+" : ""}
-                {scoreChange} pts
-              </Text>
-            </View>
+                <Ionicons
+                  name={scoreChange >= 0 ? "arrow-up" : "arrow-down"}
+                  size={14}
+                  color={scoreChange >= 0 ? "#22C55E" : "#EF4444"}
+                />
+                <Text
+                  style={[
+                    styles.changeText,
+                    { color: scoreChange >= 0 ? "#22C55E" : "#EF4444" },
+                  ]}
+                >
+                  {scoreChange >= 0 ? "+" : ""}
+                  {scoreChange} pts
+                </Text>
+              </View>
             )}
           </View>
-          <View style={styles.scoreRange}>
-            <Text style={styles.rangeLabel}>Excellent (740-850)</Text>
-            <View style={styles.rangeBar}>
-              <View
-                style={[
-                  styles.rangeFill,
-                  { width: `${((742 - 300) / 550) * 100}%` },
-                ]}
-              />
+          {currentScore === null ? (
+            <Text style={styles.emptyText}>
+              {scoreError
+                ? "We could not load your score."
+                : "No bureau has reported a score yet."}
+            </Text>
+          ) : (
+            <View style={styles.scoreRange}>
+              <Text style={styles.rangeLabel}>
+                {getScoreLabel(currentScore)}
+              </Text>
+              <View style={styles.rangeBar}>
+                <View
+                  style={[
+                    styles.rangeFill,
+                    { width: `${((currentScore - 300) / 550) * 100}%` },
+                  ]}
+                />
+              </View>
             </View>
-          </View>
+          )}
         </Card>
 
         {/* Period Selector */}
@@ -222,6 +226,9 @@ export default function CreditScoreAnalyticsScreen() {
                 styles.periodButton,
                 selectedPeriod === period && styles.periodButtonActive,
               ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedPeriod === period }}
+              hitSlop={8}
               onPress={() => setSelectedPeriod(period)}
             >
               <Text
@@ -238,12 +245,16 @@ export default function CreditScoreAnalyticsScreen() {
 
         {/* Score Chart */}
         <Card style={styles.chartCard}>
-          <Text style={styles.chartTitle}>Score History</Text>
+          <Text accessibilityRole="header" style={styles.chartTitle}>
+            Score History
+          </Text>
           {points.length === 0 ? (
             <Text style={styles.emptyText}>
               {loading
-                ? "Loading your score history…"
-                : "No score history yet. Connect a credit bureau to start tracking."}
+                ? "Loading your score history..."
+                : historyError
+                  ? "We could not load your score history."
+                  : "No score history yet for this period."}
             </Text>
           ) : (
             <View style={styles.chart}>
@@ -270,11 +281,17 @@ export default function CreditScoreAnalyticsScreen() {
         </Card>
 
         {/* Score Factors */}
-        <Text style={styles.sectionTitle}>Score Factors</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Score Factors
+        </Text>
         {error ? (
           <Card>
             <Text style={styles.emptyText}>{error}</Text>
-            <TouchableOpacity onPress={() => load(selectedPeriod)}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={() => load(selectedPeriod)}
+            >
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           </Card>
@@ -319,7 +336,9 @@ export default function CreditScoreAnalyticsScreen() {
                   factor without one rendered "undefined%" as the label AND
                   as the bar's width, an invalid style RN silently ignores. */}
               {typeof factor.percentImpact === "number" ? (
-                <Text style={styles.factorWeight}>{factor.percentImpact}%</Text>
+                <Text style={styles.factorWeight}>
+                  Weight {factor.percentImpact}%
+                </Text>
               ) : null}
             </View>
             {typeof factor.percentImpact === "number" ? (
@@ -346,7 +365,9 @@ export default function CreditScoreAnalyticsScreen() {
             reads as "we do not know". */}
         {unavailable.length > 0 && (
           <>
-            <Text style={styles.sectionTitle}>Not yet available</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Not yet available
+            </Text>
             {unavailable.map((factor) => (
               <Card key={factor.id} style={styles.factorCard}>
                 <View style={styles.factorHeader}>
@@ -369,7 +390,7 @@ export default function CreditScoreAnalyticsScreen() {
                     </Text>
                   </View>
                   <Text style={styles.factorWeight}>
-                    {factor.percentImpact}%
+                    Weight {factor.percentImpact}%
                   </Text>
                 </View>
               </Card>
@@ -399,12 +420,12 @@ export default function CreditScoreAnalyticsScreen() {
           its factors and history; that pass removed the module-level constants
           and left the JSX literals.
         */}
-        <Text style={styles.sectionTitle}>Score Predictions</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Score Predictions
+        </Text>
         <Card style={styles.predictionCard}>
           <Text style={styles.predictionNote}>
-            We do not forecast your score. Predicting a credit score over time
-            needs a model we have not built, and a number you might act on is
-            the last one to guess at. The trend above is what has actually been
+            We do not forecast your score. The history above is what has been
             recorded.
           </Text>
         </Card>
@@ -418,14 +439,6 @@ export default function CreditScoreAnalyticsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   scoreCard: { marginBottom: theme.spacing.md },
   scoreHeader: {
     flexDirection: "row",

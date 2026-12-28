@@ -59,6 +59,7 @@ export default function NotificationsScreen() {
     unreadCount,
     isLoading,
     error,
+    actionError,
     fetchNotifications,
     markAsRead,
     markAllAsRead,
@@ -91,17 +92,29 @@ export default function NotificationsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.iconButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
           <Ionicons
             name="arrow-back"
             size={28}
             color={lightTheme.colors.text}
           />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notifications</Text>
+        <Text accessibilityRole="header" style={styles.headerTitle}>
+          Notifications
+        </Text>
         <View style={styles.headerActions}>
           {unreadCount > 0 && (
-            <TouchableOpacity onPress={() => markAllAsRead()}>
+            <TouchableOpacity
+              onPress={() => markAllAsRead()}
+              style={styles.iconButton}
+              accessibilityRole="button"
+              accessibilityLabel="Mark all read"
+            >
               <Text style={styles.markAllText}>Mark all read</Text>
             </TouchableOpacity>
           )}
@@ -109,7 +122,9 @@ export default function NotificationsScreen() {
             onPress={() =>
               router.push("/settings/notification-preferences" as never)
             }
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.iconButton}
+            accessibilityRole="button"
+            accessibilityLabel="Notification settings"
           >
             <Ionicons
               name="settings-outline"
@@ -127,6 +142,9 @@ export default function NotificationsScreen() {
             filter === "all" && styles.filterButtonActive,
           ]}
           onPress={() => setFilter("all")}
+          accessibilityRole="button"
+          accessibilityLabel="All notifications"
+          accessibilityState={{ selected: filter === "all" }}
         >
           <Text
             style={[
@@ -143,6 +161,9 @@ export default function NotificationsScreen() {
             filter === "unread" && styles.filterButtonActive,
           ]}
           onPress={() => setFilter("unread")}
+          accessibilityRole="button"
+          accessibilityLabel="Unread notifications"
+          accessibilityState={{ selected: filter === "unread" }}
         >
           <Text
             style={[
@@ -161,9 +182,21 @@ export default function NotificationsScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
       >
+        {actionError || (error && notifications.length > 0) ? (
+          <View style={styles.problem}>
+            <Text accessibilityRole="alert" style={styles.problemText}>
+              {actionError ??
+                "We couldn't refresh your notifications. This list may be out of date."}
+            </Text>
+          </View>
+        ) : null}
         {isLoading && notifications.length === 0 ? (
           <View style={styles.centered} testID="notifications-loading">
-            <ActivityIndicator size="large" color={lightTheme.colors.primary} />
+            <ActivityIndicator
+              size="large"
+              color={lightTheme.colors.primary}
+              accessibilityLabel="Loading notifications"
+            />
           </View>
         ) : error && notifications.length === 0 ? (
           <View style={styles.centered} testID="notifications-error">
@@ -172,10 +205,13 @@ export default function NotificationsScreen() {
               size={48}
               color={lightTheme.colors.textSecondary}
             />
-            <Text style={styles.errorText}>{error}</Text>
+            <Text accessibilityRole="alert" style={styles.errorText}>
+              {error}
+            </Text>
             <TouchableOpacity
               style={styles.retryButton}
               onPress={() => fetchNotifications()}
+              accessibilityRole="button"
             >
               <Text style={styles.retryText}>Try Again</Text>
             </TouchableOpacity>
@@ -205,6 +241,15 @@ export default function NotificationsScreen() {
                   !notification.read && styles.notificationUnread,
                 ]}
                 onPress={() => handleNotificationPress(notification)}
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  notification.read ? null : "Unread",
+                  notification.title,
+                  notification.body,
+                  formatTimestamp(notification.createdAt),
+                ]
+                  .filter(Boolean)
+                  .join(". ")}
               >
                 <View
                   style={[
@@ -224,7 +269,9 @@ export default function NotificationsScreen() {
                     >
                       {notification.title}
                     </Text>
-                    {!notification.read && <View style={styles.unreadDot} />}
+                    {!notification.read && (
+                      <Text style={styles.unreadText}>Unread</Text>
+                    )}
                   </View>
                   <Text style={styles.notificationMessage} numberOfLines={2}>
                     {notification.body}
@@ -264,7 +311,7 @@ const styles = StyleSheet.create({
   },
   markAllText: {
     fontSize: 14,
-    color: lightTheme.colors.primary,
+    color: lightTheme.colors.primaryDark,
     fontWeight: "600",
   },
   filterBar: {
@@ -276,12 +323,14 @@ const styles = StyleSheet.create({
     borderBottomColor: lightTheme.colors.border,
   },
   filterButton: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: lightTheme.colors.background,
+    borderRadius: 22,
+    backgroundColor: lightTheme.colors.backgroundSecondary,
   },
-  filterButtonActive: { backgroundColor: lightTheme.colors.primary },
+  filterButtonActive: { backgroundColor: lightTheme.colors.primaryDark },
   filterText: {
     fontSize: 14,
     color: lightTheme.colors.textSecondary,
@@ -303,9 +352,11 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   retryButton: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 20,
+    borderRadius: 22,
     backgroundColor: lightTheme.colors.primary,
   },
   retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
@@ -342,13 +393,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  notificationTitle: { fontSize: 16, color: lightTheme.colors.text },
+  notificationTitle: { flex: 1, fontSize: 16, color: lightTheme.colors.text },
   notificationTitleUnread: { fontWeight: "600" },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: lightTheme.colors.primary,
+  unreadText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: lightTheme.colors.primaryDark,
+    marginLeft: 8,
+  },
+  problem: {
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: lightTheme.colors.border,
+  },
+  problemText: { fontSize: 14, color: lightTheme.colors.error },
+  iconButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   notificationMessage: {
     fontSize: 14,

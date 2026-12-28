@@ -4,7 +4,7 @@
  */
 
 import { api } from "./client";
-import type { InquiryBureau } from "./creditRepair";
+import { localCalendarDate, type InquiryBureau } from "./creditRepair";
 import type {
   Dispute,
   DisputeStatus,
@@ -241,13 +241,6 @@ export interface AiLetterRequest {
 
 // A letter can take the model well past the client's usual 30 seconds.
 const LETTER_TIMEOUT_MS = 120_000;
-
-/** The device's own day as YYYY-MM-DD, which the route accepts within UTC-12..+14. */
-function localCalendarDate(now: Date): string {
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
 
 // AI Letter Generation Endpoints
 export const disputeLetterApi = {

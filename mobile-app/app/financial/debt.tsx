@@ -25,13 +25,15 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
 } from "react-native";
-import { router, Href } from "expo-router";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenError } from "../../src/components/ScreenError";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { debtApi } from "../../src/services/api/financial";
 import type {
@@ -83,7 +85,7 @@ function getDebtIcon(type: DebtAccountType): keyof typeof Ionicons.glyphMap {
 export default function DebtScreen() {
   const [selectedStrategy, setSelectedStrategy] =
     useState<StrategyKey>("avalanche");
-  const [extraPayment, setExtraPayment] = useState(200);
+  const [extraPayment, setExtraPayment] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export default function DebtScreen() {
       setData(res.data);
       setError(null);
     } else {
-      setError(res.error?.message ?? "Unable to load your debt plan.");
+      setError("We could not load your debts.");
     }
   }, [extraPayment]);
 
@@ -104,9 +106,9 @@ export default function DebtScreen() {
   // data exists, the full-screen loader is suppressed so slider changes update in place.
   const loadPlan = useCallback(async () => {
     setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
+    // try/finally: a REJECTED request used to skip setLoading(false)
+    // entirely, leaving a permanent spinner the user cannot escape —
+    // indistinguishable from a slow network. See G-033.
     try {
       await fetchPlan();
     } finally {
@@ -142,12 +144,11 @@ export default function DebtScreen() {
 
   if (loading && !data) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centered} testID="financial-debt-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.stateText}>Loading debt overview...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Debt Payoff"
+        message="Loading your debts..."
+        testID="financial-debt-loading"
+      />
     );
   }
 
@@ -176,24 +177,13 @@ export default function DebtScreen() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Debt Payoff</Text>
-          <TouchableOpacity
-            onPress={() => router.push("/financial/debt" as Href)}
-          >
-            <Ionicons
-              name="add-circle-outline"
-              size={24}
-              color={theme.colors.primary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Debt Payoff" />
+
+        {error ? (
+          <Text style={styles.staleText} accessibilityRole="alert">
+            We could not update this. These are the last figures we loaded.
+          </Text>
+        ) : null}
 
         {debts.length === 0 ? (
           <View style={styles.emptyCard} testID="financial-debt-empty">
@@ -204,23 +194,28 @@ export default function DebtScreen() {
             />
             <Text style={styles.emptyTitle}>No debts tracked yet</Text>
             <Text style={styles.emptyText}>
-              Add a credit card, loan, or other debt to see your payoff plan and
-              compare avalanche vs snowball strategies.
+              Cards and loans from your linked accounts appear here, with two
+              ways to pay them off.
             </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={() => router.push("/financial/accounts")}
+            >
+              <Text style={styles.emptyAction}>Link an account</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <>
             {/* Summary Card */}
             <Card style={styles.summaryCard}>
               <Text style={styles.summaryLabel}>Total Debt</Text>
-              <Text style={styles.summaryValue}>
-                ${totalDebt.toLocaleString()}
-              </Text>
+              <Text style={styles.summaryValue}>{formatMoney(totalDebt)}</Text>
               <View style={styles.summaryStats}>
                 <View style={styles.summaryStat}>
                   <Text style={styles.statLabel}>Min Payment</Text>
                   <Text style={styles.statValue}>
-                    ${totalMinPayment.toLocaleString()}/mo
+                    {formatMoney(totalMinPayment)}/mo
                   </Text>
                 </View>
                 <View style={styles.summaryDivider} />
@@ -237,7 +232,9 @@ export default function DebtScreen() {
             </Card>
 
             {/* Strategy Selector */}
-            <Text style={styles.sectionTitle}>Payoff Strategy</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Payoff Strategy
+            </Text>
             {comparison ? (
               <View style={styles.strategyContainer}>
                 {(["avalanche", "snowball"] as StrategyKey[]).map((key) => {
@@ -252,6 +249,8 @@ export default function DebtScreen() {
                         styles.strategyCard,
                         isSelected && styles.strategyCardActive,
                       ]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: isSelected }}
                       onPress={() => setSelectedStrategy(key)}
                     >
                       <View
@@ -325,11 +324,15 @@ export default function DebtScreen() {
                   color={theme.colors.textSecondary}
                 />
                 <Text style={styles.strategyUnavailableText}>
-                  Strategy comparison isn&apos;t available right now. Pull to
-                  refresh to try again.
+                  We could not compare the two ways to pay. Pull down to try
+                  again.
                 </Text>
               </View>
             )}
+
+            <Text style={styles.debtMeta}>
+              Estimates from the balances, rates and minimum payments on file.
+            </Text>
 
             {/* Extra Payment Selector */}
             <Card style={styles.extraPaymentCard}>
@@ -348,6 +351,8 @@ export default function DebtScreen() {
                       styles.sliderOption,
                       extraPayment === amount && styles.sliderOptionActive,
                     ]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: extraPayment === amount }}
                     onPress={() => setExtraPayment(amount)}
                   >
                     <Text
@@ -366,20 +371,18 @@ export default function DebtScreen() {
                 <View style={styles.savingsRow}>
                   <Ionicons name="trending-down" size={16} color="#22C55E" />
                   <Text style={styles.savingsText}>
-                    {`Save $${Math.round(
-                      selectedMetrics.interestSaved,
-                    ).toLocaleString()} in interest`}
+                    {`Estimated interest saved: ${formatMoney(selectedMetrics.interestSaved, 0)}`}
                   </Text>
                 </View>
               )}
             </Card>
 
             {/* Payoff Order */}
-            <Text style={styles.sectionTitle}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
               Payoff Order (
               {selectedStrategy === "avalanche"
-                ? "Highest APR First"
-                : "Smallest Balance First"}
+                ? "Highest APR first"
+                : "Smallest balance first"}
               )
             </Text>
             {sortedDebts.map((debt, idx) => (
@@ -403,18 +406,18 @@ export default function DebtScreen() {
                   <View style={styles.debtInfo}>
                     <Text style={styles.debtName}>{debt.name}</Text>
                     <Text style={styles.debtMeta}>
-                      {debt.interestRate}% APR • $
-                      {debt.minimumPayment.toLocaleString()}/mo min
+                      {debt.interestRate}% APR,{" "}
+                      {formatMoney(debt.minimumPayment)} minimum a month
                     </Text>
                   </View>
                   <Text style={styles.debtBalance}>
-                    ${debt.balance.toLocaleString()}
+                    {formatMoney(debt.balance)}
                   </Text>
                 </View>
                 {idx === 0 && (
                   <View style={styles.focusBadge}>
                     <Ionicons name="star" size={12} color="#F59E0B" />
-                    <Text style={styles.focusText}>Focus Here</Text>
+                    <Text style={styles.focusText}>Pay extra here first</Text>
                   </View>
                 )}
               </Card>
@@ -431,25 +434,10 @@ export default function DebtScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: theme.spacing.xl,
-  },
-  stateText: {
-    marginTop: theme.spacing.md,
+  staleText: {
+    color: theme.colors.error,
     marginBottom: theme.spacing.md,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
   },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
   emptyCard: {
     alignItems: "center",
     padding: theme.spacing.xl,
@@ -461,20 +449,17 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     marginTop: theme.spacing.md,
   },
+  emptyAction: {
+    marginTop: theme.spacing.md,
+    fontWeight: "600",
+    color: theme.colors.primaryDark,
+  },
   emptyText: {
     fontSize: 14,
     color: theme.colors.textSecondary,
     marginTop: 4,
     textAlign: "center",
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   summaryCard: { marginBottom: theme.spacing.lg, backgroundColor: "#EF4444" },
   summaryLabel: { fontSize: 14, color: "rgba(255,255,255,0.8)" },
   summaryValue: {

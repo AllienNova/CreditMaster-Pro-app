@@ -655,19 +655,6 @@ export const tradingApi = {
       tradesNow(config),
     ),
 
-  /**
-   * Update position prices
-   */
-  updatePrices: (
-    prices: Record<string, number>,
-    config?: RequestConfig,
-  ): Promise<ApiResponse<{ summary: PositionSummary }>> =>
-    api.post<{ summary: PositionSummary }>(
-      "/trading/positions",
-      { action: "updatePrices", prices },
-      config,
-    ),
-
   // =========================================================================
   // SIGNALS
   // =========================================================================

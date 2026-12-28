@@ -1,5 +1,5 @@
 /**
- * dispute/strategies — no silent fallback, and an honest label on the number.
+ * dispute/strategies — no silent fallback, and no success rate.
  *
  * The screen seeded LOCAL_STRATEGIES: five tactics, each carrying a success
  * rate (72, 58, 62, 48, 55). It DID fetch, but the catch read
@@ -12,7 +12,7 @@
  * (successRate: 72, 58, 62, 52, 48). Pointing the screen at the server would
  * have relocated the fabrication, not removed it. `disputes.outcome` exists
  * and could measure this once there are resolved disputes to count; until
- * then the number is editorial guidance and is now labelled as such.
+ * then the screen shows no rate at all.
  */
 
 import React from "react";
@@ -111,11 +111,10 @@ describe("dispute/strategies", () => {
     });
   });
 
-  it("labels the rate rather than presenting a bare percentage", async () => {
-    // A colour-coded "72%" beside a strategy name reads as this user's
-    // measured outcome. Nothing measures it.
+  it("shows no success rate, because nothing measures one", async () => {
     render(<DisputeStrategiesScreen />);
-    expect(await screen.findByText("72%")).toBeTruthy();
-    expect(screen.getByText("typical")).toBeTruthy();
+    await screen.findByText("Multi-Level Escalation");
+    expect(screen.queryByText(/\d\s?%/)).toBeNull();
+    expect(screen.queryByText(/success rate|typical/i)).toBeNull();
   });
 });

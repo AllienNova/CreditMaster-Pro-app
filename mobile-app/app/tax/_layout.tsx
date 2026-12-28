@@ -1,72 +1,53 @@
 /**
  * Tax Module Layout
  *
- * Stack navigation for tax optimization screens
+ * Stack navigation for the tax screens
  */
 
 import React from "react";
 import { Stack } from "expo-router";
-import { Platform } from "react-native";
 
 export default function TaxLayout() {
   return (
     <Stack
-      screenOptions={{
-        headerShown: true,
-        headerTintColor: "#F59E0B",
-        headerStyle: {
-          backgroundColor: "#FFFFFF",
-        },
-        headerTitleStyle: {
-          fontWeight: "600",
-          color: "#1C1917",
-        },
-        headerShadowVisible: Platform.OS === "ios",
-        animation: "slide_from_right",
-      }}
+      // Every tax screen draws its own ScreenHeader: it has a way back even on
+      // the first screen of this stack, which the native header does not.
+      screenOptions={{ headerShown: false, animation: "slide_from_right" }}
     >
       <Stack.Screen
         name="index"
         options={{
-          title: "Tax Optimization",
-          headerShown: false,
+          title: "Tax estimate",
         }}
       />
       <Stack.Screen
         name="scenarios"
         options={{
-          headerShown: false,
-          title: "Tax Scenarios",
-          headerBackTitle: "Back",
+          title: "Tax what-ifs",
         }}
       />
       <Stack.Screen
         name="calendar"
         options={{
-          title: "Tax Calendar",
-          headerBackTitle: "Back",
+          title: "Tax payment dates",
         }}
       />
       <Stack.Screen
         name="optimizer"
         options={{
-          title: "Tax Optimizer",
-          headerBackTitle: "Back",
+          title: "Tax tips",
         }}
       />
       <Stack.Screen
         name="deductions"
         options={{
-          title: "Deduction Tracker",
-          headerBackTitle: "Back",
+          title: "Deductions",
         }}
       />
       <Stack.Screen
         name="documents"
         options={{
-          headerShown: false,
-          title: "Tax Documents",
-          headerBackTitle: "Back",
+          title: "Tax documents",
         }}
       />
     </Stack>

@@ -6,19 +6,21 @@
  * `collectionAgency` / `currentBalance` / `originalBalance` plus a six-value
  * pay-for-delete status lifecycle (pending | negotiating | agreed | paid |
  * completed | failed) and Date columns that serialize to ISO strings over HTTP.
- * The mobile screen speaks `creditor` / `balance` / `originalBalance` and a
- * narrower three-value enum (active | negotiating | settled). These tests pin the
- * field map and the status compression — in particular that a `failed`
- * negotiation maps to `active` (a failure is never a win) and an `agreed`
- * negotiation stays `negotiating` (a deal struck is not a debt settled) — and
- * prove getNegotiations never fabricates on failure.
+ * The mobile screen speaks `creditor` / `balance` / `originalBalance` and the same
+ * six statuses, plus "unknown". These tests pin the field map, that a failed or
+ * agreed negotiation says so, that a missing balance is null and never $0, and
+ * that getNegotiations never fabricates on failure.
  */
 
 // Stub the module's side-effecting client import so creditRepair.ts loads in
 // isolation, while still driving api.get for the getNegotiations wrapper tests.
 const mockApiGet = jest.fn();
+const mockApiPost = jest.fn();
 jest.mock("../client", () => ({
-  api: { get: (...args: unknown[]) => mockApiGet(...args) },
+  api: {
+    get: (...args: unknown[]) => mockApiGet(...args),
+    post: (...args: unknown[]) => mockApiPost(...args),
+  },
 }));
 
 import {
@@ -53,55 +55,40 @@ describe("mapWebNegotiation", () => {
     expect(m.status).toBe("negotiating");
   });
 
-  it("compresses the six-value web status onto the three mobile buckets", () => {
-    const s = (status?: string) =>
-      mapWebNegotiation({ ...base, status }).status;
-    expect(s("pending")).toBe("active");
-    expect(s("negotiating")).toBe("negotiating");
-    expect(s("agreed")).toBe("negotiating");
-    expect(s("paid")).toBe("settled");
-    expect(s("completed")).toBe("settled");
-  });
+  it.each(["pending", "negotiating", "agreed", "paid", "completed", "failed"])(
+    "keeps the server status %s",
+    (status) => {
+      expect(mapWebNegotiation({ ...base, status }).status).toBe(status);
+    },
+  );
 
-  it("maps failed -> active (a failed negotiation is unresolved, never a win)", () => {
-    expect(mapWebNegotiation({ ...base, status: "failed" }).status).toBe(
-      "active",
-    );
-  });
-
-  it("keeps agreed as negotiating (a settlement struck is not a debt settled)", () => {
-    expect(mapWebNegotiation({ ...base, status: "agreed" }).status).toBe(
-      "negotiating",
-    );
-  });
-
-  it("degrades unknown or missing status to active rather than inventing an outcome", () => {
+  it("reports an unrecognised or missing status as unknown", () => {
     expect(
       mapWebNegotiation({ ...base, status: "brand_new_status" }).status,
-    ).toBe("active");
+    ).toBe("unknown");
     expect(mapWebNegotiation({ ...base, status: undefined }).status).toBe(
-      "active",
+      "unknown",
     );
-    expect(mapWebNegotiation({ ...base }).status).toBe("active");
+    expect(mapWebNegotiation({ ...base }).status).toBe("unknown");
   });
 
-  it("degrades inherited object keys (__proto__, constructor) to active, not a truthy prototype value", () => {
+  it("degrades inherited object keys (__proto__, constructor) to unknown, not a truthy prototype value", () => {
     expect(mapWebNegotiation({ ...base, status: "__proto__" }).status).toBe(
-      "active",
+      "unknown",
     );
     expect(mapWebNegotiation({ ...base, status: "constructor" }).status).toBe(
-      "active",
+      "unknown",
     );
     expect(
       mapWebNegotiation({ ...base, status: "hasOwnProperty" }).status,
-    ).toBe("active");
+    ).toBe("unknown");
   });
 
-  it("defaults an absent creditor/balances to empty/0 rather than made-up values", () => {
+  it("defaults an absent creditor/balances to empty/null, never $0", () => {
     const m = mapWebNegotiation({ ...base });
     expect(m.creditor).toBe("");
-    expect(m.balance).toBe(0);
-    expect(m.originalBalance).toBe(0);
+    expect(m.balance).toBeNull();
+    expect(m.originalBalance).toBeNull();
     expect(m.updatedAt).toBe("2026-01-10T00:00:00.000Z");
   });
 
@@ -150,7 +137,7 @@ describe("creditRepairApi.getNegotiations", () => {
         creditor: "Midland Credit",
         balance: 2000,
         originalBalance: 3000,
-        status: "active",
+        status: "failed",
         updatedAt: "2026-01-10T00:00:00.000Z",
       },
       {
@@ -158,7 +145,7 @@ describe("creditRepairApi.getNegotiations", () => {
         creditor: "Portfolio Recovery",
         balance: 0,
         originalBalance: 4000,
-        status: "settled",
+        status: "completed",
         updatedAt: "2026-02-01T00:00:00.000Z",
       },
     ]);
@@ -182,5 +169,39 @@ describe("creditRepairApi.getNegotiations", () => {
     expect(res.success).toBe(false);
     expect(res.data).toBeUndefined();
     expect(res.error?.message).toBe("Unauthorized");
+  });
+});
+
+describe("creditRepairApi.createNegotiation", () => {
+  const request = {
+    collectionId: "c1",
+    collectionAgency: "Midland Credit",
+    currentBalance: 2000,
+    targetSettlement: 40,
+    financialHardship: false,
+  };
+  const scripts = { phoneScript: "p", emailScript: "e", letterScript: "l" };
+
+  it("returns the scripts the server wrote", async () => {
+    mockApiPost.mockResolvedValue({
+      success: true,
+      data: { negotiation: { scripts } },
+    });
+    expect(await creditRepairApi.createNegotiation(request)).toEqual({
+      success: true,
+      data: scripts,
+    });
+    expect(mockApiPost).toHaveBeenCalledWith(
+      "/credit-repair/negotiate",
+      expect.objectContaining(request),
+      { offlineSupport: false, retryCount: 0 },
+    );
+  });
+
+  it("is not a success when no scripts came back", async () => {
+    mockApiPost.mockResolvedValue({ success: true, data: { negotiation: {} } });
+    expect((await creditRepairApi.createNegotiation(request)).success).toBe(
+      false,
+    );
   });
 });

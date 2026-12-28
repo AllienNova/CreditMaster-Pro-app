@@ -6,8 +6,8 @@
  * `creditorName`, `inquiryType` (hard | soft), `inquiryDate` (ISO string), an
  * optional `bureau` embedded from the parent credit report, and `isDisputed`.
  * The mobile screen speaks `creditor`, `inquiryDate`, an optional `bureau`, and a
- * derived `removable` flag. These tests pin the field map, the FCRA 24-month
- * removability rule on both sides of the boundary, the hard-vs-soft gate, the
+ * derived `isOlderThanTwoYears` flag. These tests pin the field map, the 24-month
+ * age rule on both sides of the boundary, the hard-vs-soft gate, the
  * bureau/type normalization, and prove getInquiries never fabricates on failure
  * or on a non-array payload — and that the whole batch is measured against one
  * clock (the array index is never passed as `now`).
@@ -101,7 +101,7 @@ describe("mapWebInquiry — bureau normalization", () => {
 });
 
 describe("mapWebInquiry — inquiry-type normalization", () => {
-  it("keeps 'hard' and treats anything else (including unknown) as 'soft'", () => {
+  it("keeps 'hard' and 'soft' and reports anything else as unknown", () => {
     expect(mapWebInquiry({ ...base, inquiryType: "hard" }).inquiryType).toBe(
       "hard",
     );
@@ -110,84 +110,91 @@ describe("mapWebInquiry — inquiry-type normalization", () => {
     );
     expect(
       mapWebInquiry({ ...base, inquiryType: "weird" }).inquiryType,
-    ).toBe("soft");
+    ).toBe("unknown");
     expect(mapWebInquiry({ ...base, inquiryType: undefined }).inquiryType).toBe(
-      "soft",
+      "unknown",
     );
   });
 });
 
-describe("mapWebInquiry — removable derivation (FCRA 24-month rule)", () => {
+describe("mapWebInquiry — older than two years", () => {
   // Fixed clock: local 2026-01-15.
   const now = new Date(2026, 0, 15);
 
-  it("marks a hard inquiry removable at exactly 24 months (on the boundary)", () => {
+  it("marks a hard inquiry as older at exactly 24 months (on the boundary)", () => {
     const m = mapWebInquiry(
       { ...base, inquiryType: "hard", inquiryDate: isoLocal(2024, 0, 15) },
       now,
     );
-    expect(m.removable).toBe(true);
+    expect(m.isOlderThanTwoYears).toBe(true);
   });
 
-  it("does NOT mark a hard inquiry removable just under 24 months (below the boundary)", () => {
+  it("does NOT mark a hard inquiry as older just under 24 months (below the boundary)", () => {
     // One day younger than exactly 24 months -> 23 whole months elapsed.
     const m = mapWebInquiry(
       { ...base, inquiryType: "hard", inquiryDate: isoLocal(2024, 0, 16) },
       now,
     );
-    expect(m.removable).toBe(false);
+    expect(m.isOlderThanTwoYears).toBe(false);
   });
 
-  it("marks a clearly-old hard inquiry removable (well past the boundary)", () => {
+  it("marks a clearly-old hard inquiry (well past the boundary)", () => {
     const m = mapWebInquiry(
       { ...base, inquiryType: "hard", inquiryDate: isoLocal(2023, 11, 15) },
       now,
     );
-    expect(m.removable).toBe(true);
+    expect(m.isOlderThanTwoYears).toBe(true);
   });
 
-  it("never marks a soft inquiry removable, even when it is old (hard-vs-soft gate)", () => {
+  it("never marks a soft inquiry, even when it is old (hard-vs-soft gate)", () => {
     const m = mapWebInquiry(
       { ...base, inquiryType: "soft", inquiryDate: isoLocal(2010, 0, 1) },
       now,
     );
-    expect(m.removable).toBe(false);
+    expect(m.isOlderThanTwoYears).toBe(false);
   });
 
-  it("does not mark a recent hard inquiry removable", () => {
+  it("does not mark a recent hard inquiry", () => {
     const m = mapWebInquiry(
       { ...base, inquiryType: "hard", inquiryDate: isoLocal(2025, 11, 1) },
       now,
     );
-    expect(m.removable).toBe(false);
+    expect(m.isOlderThanTwoYears).toBe(false);
   });
 
-  it("treats an absent or unparseable date as not removable rather than guessing", () => {
+  it("treats an absent or unparseable date as not older rather than guessing", () => {
     expect(
-      mapWebInquiry({ id: "i1", inquiryType: "hard" }, now).removable,
+      mapWebInquiry({ id: "i1", inquiryType: "hard" }, now).isOlderThanTwoYears,
     ).toBe(false);
     expect(
       mapWebInquiry(
         { ...base, inquiryType: "hard", inquiryDate: "not-a-date" },
         now,
-      ).removable,
+      ).isOlderThanTwoYears,
     ).toBe(false);
   });
 
-  it("does not mark a future-dated hard inquiry removable", () => {
+  it("does not mark a future-dated hard inquiry", () => {
     const m = mapWebInquiry(
       { ...base, inquiryType: "hard", inquiryDate: isoLocal(2030, 0, 1) },
       now,
     );
-    expect(m.removable).toBe(false);
+    expect(m.isOlderThanTwoYears).toBe(false);
+  });
+});
+
+describe("mapWebInquiry — dispute flag", () => {
+  it("is true only when the server says so", () => {
+    expect(mapWebInquiry({ ...base, isDisputed: true }).isDisputed).toBe(true);
+    expect(mapWebInquiry({ ...base }).isDisputed).toBe(false);
   });
 });
 
 describe("creditRepairApi.getInquiries", () => {
-  it("adapts the web inquiries array onto the mobile CreditInquiry shape with derived removable", async () => {
+  it("adapts the web inquiries array onto the mobile CreditInquiry shape with its derived age", async () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
-    const oldHard = isoLocal(2023, 0, 15); // ~36 months -> removable
-    const oldSoft = isoLocal(2010, 0, 1); // old but soft -> not removable
+    const oldHard = isoLocal(2023, 0, 15); // ~36 months -> flagged
+    const oldSoft = isoLocal(2010, 0, 1); // old but soft -> not flagged
     mockApiGet.mockResolvedValue({
       success: true,
       data: {
@@ -224,7 +231,8 @@ describe("creditRepairApi.getInquiries", () => {
         inquiryDate: oldHard,
         inquiryType: "hard",
         bureau: "experian",
-        removable: true,
+        isDisputed: false,
+        isOlderThanTwoYears: true,
       },
       {
         id: "i2",
@@ -232,7 +240,8 @@ describe("creditRepairApi.getInquiries", () => {
         inquiryDate: oldSoft,
         inquiryType: "soft",
         bureau: "equifax",
-        removable: false,
+        isDisputed: false,
+        isOlderThanTwoYears: false,
       },
     ]);
   });
@@ -251,8 +260,8 @@ describe("creditRepairApi.getInquiries", () => {
           },
           // A recent hard inquiry at index 1: if the array index (1 -> Date(1),
           // i.e. 1970) were wrongly passed as `now`, its age would be enormous
-          // and it would be falsely removable. It must instead be measured
-          // against the real clock and stay NOT removable.
+          // and it would be falsely flagged. It must instead be measured
+          // against the real clock and stay NOT flagged.
           {
             id: "i2",
             creditorName: "Recent Hard",
@@ -267,8 +276,8 @@ describe("creditRepairApi.getInquiries", () => {
     const byId = Object.fromEntries(
       (res.data?.inquiries ?? []).map((i) => [i.id, i]),
     );
-    expect(byId.i1.removable).toBe(true);
-    expect(byId.i2.removable).toBe(false);
+    expect(byId.i1.isOlderThanTwoYears).toBe(true);
+    expect(byId.i2.isOlderThanTwoYears).toBe(false);
   });
 
   it("returns an empty list when the payload inquiries are not an array", async () => {

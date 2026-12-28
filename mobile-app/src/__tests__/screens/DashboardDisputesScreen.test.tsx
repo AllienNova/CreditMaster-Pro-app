@@ -10,13 +10,9 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import { ScrollView } from "react-native";
-import {
-  render,
-  screen,
-  fireEvent,
-  act,
-} from "@testing-library/react-native";
+import { render, screen, fireEvent, act } from "@testing-library/react-native";
 import type { Dispute } from "../../services/api/types";
 
 const mockFetchDisputes = jest.fn();
@@ -157,7 +153,7 @@ describe("Dashboard DisputesScreen", () => {
   it("shows the inline empty state when there are no disputes", () => {
     render(<DisputesScreen />);
     expect(screen.getByTestId("dashboard-disputes-empty")).toBeTruthy();
-    expect(screen.getByText("No disputes found")).toBeTruthy();
+    expect(screen.getByText("No disputes yet")).toBeTruthy();
   });
 
   it("filters the list by status when a filter pill is pressed", () => {
@@ -194,4 +190,24 @@ describe("Dashboard DisputesScreen", () => {
     // mount + refresh
     expect(mockFetchDisputes).toHaveBeenCalledTimes(2);
   });
+});
+
+it("opens a dispute, and starts a new one", () => {
+  mockDisputeState.disputes = [dispute()];
+  render(<DisputesScreen />);
+  fireEvent.press(screen.getByText("View Details"));
+  expect(router.push).toHaveBeenCalledWith("/dispute/d1");
+  fireEvent.press(screen.getByLabelText("Start a new dispute"));
+  expect(router.push).toHaveBeenLastCalledWith("/dispute/create");
+});
+
+it("tells an empty filter from having no disputes", () => {
+  render(<DisputesScreen />);
+  fireEvent.press(screen.getByText("Start a New Dispute"));
+  expect(router.push).toHaveBeenCalledWith("/dispute/create");
+  screen.unmount();
+  mockDisputeState.disputes = [dispute({ status: "sent" })];
+  render(<DisputesScreen />);
+  fireEvent.press(screen.getAllByText(/^resolved$/i)[0]);
+  expect(screen.getByText("No disputes with this status")).toBeTruthy();
 });

@@ -7,12 +7,15 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { incomeApi, budgetApi } from "../../src/services/api/financial";
+import type { Budget } from "../../src/services/api/types";
+import { formatLabel } from "../../src/utils/money";
 
 interface BudgetCategory {
   id: string;
@@ -45,8 +48,16 @@ const CATEGORY_COLORS = [
   "#14B8A6",
 ];
 
-const CATEGORY_ICON: keyof typeof Ionicons.glyphMap = "pricetag-outline";
+/** Income is monthly, so a limit for any other period is brought to a month. */
+const MONTHS_PER_PERIOD: Record<Budget["period"], number> = {
+  weekly: 52 / 12,
+  biweekly: 26 / 12,
+  monthly: 1,
+  quarterly: 1 / 3,
+  yearly: 1 / 12,
+};
 
+const CATEGORY_ICON: keyof typeof Ionicons.glyphMap = "pricetag-outline";
 
 const formatCurrency = (amount: number): string => {
   return new Intl.NumberFormat("en-US", {
@@ -58,6 +69,7 @@ const formatCurrency = (amount: number): string => {
 export default function ZeroBasedBudgetScreen() {
   const [categories, setCategories] = useState<BudgetCategory[]>([]);
   const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
+  const [budgetsFailed, setBudgetsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,17 +89,17 @@ export default function ZeroBasedBudgetScreen() {
     }
     setMonthlyIncome(income.data.stats?.totalMonthlyIncome ?? 0);
 
-    if (budgets.success && budgets.data) {
-      setCategories(
-        budgets.data.budgets.map((b, i) => ({
-          id: b.id,
-          name: b.category,
-          allocated: b.limit,
-          icon: CATEGORY_ICON,
-          color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
-        })),
-      );
-    }
+    // Without the budgets, all of the income would look unassigned.
+    setBudgetsFailed(!budgets.success || !budgets.data);
+    setCategories(
+      (budgets.data?.budgets ?? []).map((b, i) => ({
+        id: b.id,
+        name: formatLabel(b.category),
+        allocated: b.limit * MONTHS_PER_PERIOD[b.period],
+        icon: CATEGORY_ICON,
+        color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
+      })),
+    );
     setLoading(false);
   }, []);
 
@@ -95,9 +107,13 @@ export default function ZeroBasedBudgetScreen() {
     load();
   }, [load]);
 
-  const totalAllocated = categories.reduce((sum, cat) => sum + cat.allocated, 0);
+  const totalAllocated = categories.reduce(
+    (sum, cat) => sum + cat.allocated,
+    0,
+  );
   const income = monthlyIncome ?? 0;
-  const remaining = income - totalAllocated;
+  // Whole cents: 52/12 of a weekly limit never lands on zero exactly.
+  const remaining = Math.round((income - totalAllocated) * 100) / 100;
   // No zero-denominator guard here on purpose. The render gates on
   // `monthlyIncome === 0` before any of this is shown, so a divide-by-zero is
   // unreachable — and mutation testing proved it: removing an `income > 0`
@@ -109,26 +125,7 @@ export default function ZeroBasedBudgetScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons
-              name="arrow-back"
-              size={24}
-              color={theme.colors.text}
-            />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Zero-Based Budget</Text>
-          <TouchableOpacity style={styles.editButton}>
-            <Ionicons
-              name="create-outline"
-              size={24}
-              color={theme.colors.primary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Zero-Based Budget" />
 
         {/* Tagline */}
         <View style={styles.taglineContainer}>
@@ -137,9 +134,7 @@ export default function ZeroBasedBudgetScreen() {
             size={18}
             color={theme.colors.primary}
           />
-          <Text style={styles.taglineText}>
-            Every dollar has a job
-          </Text>
+          <Text style={styles.taglineText}>Every dollar has a job</Text>
         </View>
 
         {loading ? (
@@ -152,137 +147,162 @@ export default function ZeroBasedBudgetScreen() {
           // statement from "we could not read your income".
           <View style={styles.stateBlock}>
             <Text style={styles.stateText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={load}
+            >
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           </View>
         ) : monthlyIncome === 0 ? (
           <View style={styles.stateBlock}>
             <Text style={styles.stateText}>
-              No income recorded yet. Add an income source to build a
-              zero-based budget.
+              No income recorded yet. A zero-based budget starts from your
+              income, which we read from your linked accounts.
             </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={() => router.push("/financial/accounts")}
+            >
+              <Text style={styles.retryText}>Link an account</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <>
-        {/* Income Summary Card */}
-        <Card style={styles.incomeCard}>
-          <Text style={styles.incomeLabel}>Monthly Income</Text>
-          <Text style={styles.incomeAmount}>
-            {formatCurrency(income)}
-          </Text>
+            {/* Income Summary Card */}
+            <Card style={styles.incomeCard}>
+              <Text style={styles.incomeLabel}>Monthly Income</Text>
+              <Text style={styles.incomeAmount}>{formatCurrency(income)}</Text>
 
-          {/* Allocation Progress */}
-          <View style={styles.progressSection}>
-            <View style={styles.progressLabelRow}>
-              <Text style={styles.progressLabel}>Allocated</Text>
-              <Text style={styles.progressValue}>
-                {formatCurrency(totalAllocated)} of {formatCurrency(income)}
-              </Text>
-            </View>
-            <View style={styles.progressBarBackground}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  {
-                    width: `${allocationPercent}%`,
-                    backgroundColor:
-                      remaining === 0
-                        ? theme.colors.success
-                        : remaining < 0
-                          ? theme.colors.error
-                          : theme.colors.primary,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-
-          {/* Remaining */}
-          <View style={styles.remainingRow}>
-            <Text style={styles.remainingLabel}>
-              {remaining >= 0 ? "Remaining to Assign" : "Over Budget"}
-            </Text>
-            <Text
-              style={[
-                styles.remainingAmount,
-                {
-                  color:
-                    remaining === 0
-                      ? theme.colors.success
-                      : remaining < 0
-                        ? theme.colors.error
-                        : theme.colors.primary,
-                },
-              ]}
-            >
-              {formatCurrency(Math.abs(remaining))}
-            </Text>
-          </View>
-
-          {remaining === 0 && (
-            <View style={styles.successBanner}>
-              <Ionicons
-                name="checkmark-circle"
-                size={18}
-                color={theme.colors.success}
-              />
-              <Text style={styles.successText}>
-                Budget fully allocated!
-              </Text>
-            </View>
-          )}
-        </Card>
-
-        {/* Category Allocations */}
-        <Text style={styles.sectionTitle}>Category Allocations</Text>
-        {categories.map((cat) => {
-          // Reachable only when income > 0, per the render gate above.
-          const percentValue = (cat.allocated / income) * 100;
-          const percent = percentValue.toFixed(1);
-          return (
-            <TouchableOpacity key={cat.id} activeOpacity={0.7}>
-              <Card style={styles.categoryCard}>
-                <View style={styles.categoryRow}>
-                  <View
-                    style={[
-                      styles.categoryIconContainer,
-                      { backgroundColor: cat.color + "20" },
-                    ]}
+              {budgetsFailed ? (
+                <>
+                  <Text style={styles.stateText}>
+                    We could not load your budgets, so what is left is unknown.
+                  </Text>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    hitSlop={12}
+                    onPress={load}
                   >
-                    <Ionicons
-                      name={cat.icon}
-                      size={22}
-                      color={cat.color}
-                    />
-                  </View>
-                  <View style={styles.categoryContent}>
-                    <Text style={styles.categoryName}>{cat.name}</Text>
-                    <View style={styles.categoryBarBackground}>
+                    <Text style={styles.retryText}>Try again</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  {/* Allocation Progress */}
+                  <View style={styles.progressSection}>
+                    <View style={styles.progressLabelRow}>
+                      <Text style={styles.progressLabel}>Allocated</Text>
+                      <Text style={styles.progressValue}>
+                        {formatCurrency(totalAllocated)} of{" "}
+                        {formatCurrency(income)}
+                      </Text>
+                    </View>
+                    <View style={styles.progressBarBackground}>
                       <View
                         style={[
-                          styles.categoryBarFill,
+                          styles.progressBarFill,
                           {
-                            width: `${percentValue}%`,
-                            backgroundColor: cat.color,
+                            width: `${allocationPercent}%`,
+                            backgroundColor:
+                              remaining === 0
+                                ? theme.colors.success
+                                : remaining < 0
+                                  ? theme.colors.error
+                                  : theme.colors.primary,
                           },
                         ]}
                       />
                     </View>
                   </View>
-                  <View style={styles.categoryRight}>
-                    <Text style={styles.categoryAmount}>
-                      {formatCurrency(cat.allocated)}
-                    </Text>
-                    <Text style={styles.categoryPercent}>{percent}%</Text>
-                  </View>
-                </View>
-              </Card>
-            </TouchableOpacity>
-          );
-        })}
 
-        <View style={styles.bottomSpacer} />
+                  {/* Remaining */}
+                  <View style={styles.remainingRow}>
+                    <Text style={styles.remainingLabel}>
+                      {remaining >= 0 ? "Remaining to Assign" : "Over Budget"}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.remainingAmount,
+                        {
+                          color:
+                            remaining === 0
+                              ? theme.colors.success
+                              : remaining < 0
+                                ? theme.colors.error
+                                : theme.colors.primary,
+                        },
+                      ]}
+                    >
+                      {formatCurrency(Math.abs(remaining))}
+                    </Text>
+                  </View>
+
+                  {remaining === 0 && (
+                    <View style={styles.successBanner}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={18}
+                        color={theme.colors.success}
+                      />
+                      <Text style={styles.successText}>
+                        All of your income is assigned.
+                      </Text>
+                    </View>
+                  )}
+                </>
+              )}
+            </Card>
+
+            {/* Category Allocations */}
+            {categories.length > 0 ? (
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                Budgets, as monthly amounts
+              </Text>
+            ) : null}
+            {categories.map((cat) => {
+              // Reachable only when income > 0, per the render gate above.
+              const percentValue = (cat.allocated / income) * 100;
+              const percent = percentValue.toFixed(1);
+              return (
+                <Card key={cat.id} style={styles.categoryCard}>
+                  <View style={styles.categoryRow}>
+                    <View
+                      style={[
+                        styles.categoryIconContainer,
+                        { backgroundColor: cat.color + "20" },
+                      ]}
+                    >
+                      <Ionicons name={cat.icon} size={22} color={cat.color} />
+                    </View>
+                    <View style={styles.categoryContent}>
+                      <Text style={styles.categoryName}>{cat.name}</Text>
+                      <View style={styles.categoryBarBackground}>
+                        <View
+                          style={[
+                            styles.categoryBarFill,
+                            {
+                              width: `${Math.min(percentValue, 100)}%`,
+                              backgroundColor: cat.color,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                    <View style={styles.categoryRight}>
+                      <Text style={styles.categoryAmount}>
+                        {formatCurrency(cat.allocated)}
+                      </Text>
+                      <Text style={styles.categoryPercent}>{percent}%</Text>
+                    </View>
+                  </View>
+                </Card>
+              );
+            })}
+
+            <View style={styles.bottomSpacer} />
           </>
         )}
       </ScrollView>
@@ -314,23 +334,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: theme.spacing.md,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.sm,
-  },
-  backButton: {
-    padding: theme.spacing.sm,
-  },
-  headerTitle: {
-    fontSize: theme.fontSize.xl,
-    fontWeight: theme.fontWeight.bold,
-    color: theme.colors.text,
-  },
-  editButton: {
-    padding: theme.spacing.sm,
   },
   taglineContainer: {
     flexDirection: "row",

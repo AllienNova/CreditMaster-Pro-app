@@ -10,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { BudgetForm } from "../../src/components/financial/BudgetForm";
 import { Card } from "../../src/components/Card";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import {
@@ -28,14 +29,14 @@ interface FeatureItem {
 const FEATURES: FeatureItem[] = [
   {
     title: "Bill Tracker",
-    description: "Track and manage all your bills",
+    description: "Your recurring bills and due dates",
     route: "./bills" as Href,
     icon: "calendar-outline",
     color: "#22C55E",
   },
   {
     title: "Subscription Manager",
-    description: "Find and cancel unwanted subscriptions",
+    description: "Recurring charges found in your transactions",
     route: "./subscriptions" as Href,
     icon: "card-outline",
     color: "#3B82F6",
@@ -49,9 +50,9 @@ const FEATURES: FeatureItem[] = [
   },
   {
     title: "Auto-Save Rules",
-    description: "Automate your savings",
+    description: "Rules that set money aside",
     route: "./auto-save" as Href,
-    icon: "piggy-bank-outline" as keyof typeof Ionicons.glyphMap,
+    icon: "save-outline",
     color: "#10B981",
   },
 ];
@@ -102,17 +103,8 @@ export default function BudgetingIndexScreen() {
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header */}
         <ScreenHeader
-          title="Smart Budgeting"
-          subtitle="AI-powered tools to master your money"
-          right={
-            <TouchableOpacity style={styles.settingsButton}>
-              <Ionicons
-                name="settings-outline"
-                size={24}
-                color={theme.colors.text}
-              />
-            </TouchableOpacity>
-          }
+          title="Budgeting"
+          subtitle="Your budgets, bills and savings rules"
         />
 
         {/*
@@ -128,22 +120,27 @@ export default function BudgetingIndexScreen() {
           wearing the first one's clothes.
         */}
         <Card style={styles.overviewCard}>
-          <Text style={styles.overviewTitle}>Monthly Overview</Text>
+          <Text style={styles.overviewTitle} accessibilityRole="header">
+            Monthly Overview
+          </Text>
           {error ? (
             <>
               <Text style={styles.stateText}>
                 We could not load your budget summary.
               </Text>
-              <TouchableOpacity onPress={loadSummary}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                hitSlop={12}
+                onPress={loadSummary}
+              >
                 <Text style={styles.retryText}>Try again</Text>
               </TouchableOpacity>
             </>
           ) : loading ? (
-            <Text style={styles.stateText}>Loading…</Text>
+            <Text style={styles.stateText}>Loading...</Text>
           ) : !summary || summary.totalBudgeted === 0 ? (
             <Text style={styles.stateText}>
-              You have not set a budget yet. Set one in Smart Budget below and
-              this fills in.
+              You have not set a budget yet. Add one below to see your totals.
             </Text>
           ) : (
             <>
@@ -151,7 +148,10 @@ export default function BudgetingIndexScreen() {
                 <View style={styles.overviewItem}>
                   <Text style={styles.overviewLabel}>Budgeted</Text>
                   <Text
-                    style={[styles.overviewAmount, { color: theme.colors.success }]}
+                    style={[
+                      styles.overviewAmount,
+                      { color: theme.colors.success },
+                    ]}
                   >
                     {formatCurrency(summary.totalBudgeted)}
                   </Text>
@@ -160,7 +160,10 @@ export default function BudgetingIndexScreen() {
                 <View style={styles.overviewItem}>
                   <Text style={styles.overviewLabel}>Spent</Text>
                   <Text
-                    style={[styles.overviewAmount, { color: theme.colors.error }]}
+                    style={[
+                      styles.overviewAmount,
+                      { color: theme.colors.error },
+                    ]}
                   >
                     {formatCurrency(summary.totalSpent)}
                   </Text>
@@ -169,7 +172,10 @@ export default function BudgetingIndexScreen() {
                 <View style={styles.overviewItem}>
                   <Text style={styles.overviewLabel}>Remaining</Text>
                   <Text
-                    style={[styles.overviewAmount, { color: theme.colors.primary }]}
+                    style={[
+                      styles.overviewAmount,
+                      { color: theme.colors.primary },
+                    ]}
                   >
                     {formatCurrency(summary.totalRemaining)}
                   </Text>
@@ -182,7 +188,9 @@ export default function BudgetingIndexScreen() {
                   testID="budget-progress"
                   style={[
                     styles.progressBarFill,
-                    { width: `${Math.min(100, Math.max(0, summary.percentUsed))}%` },
+                    {
+                      width: `${Math.min(100, Math.max(0, summary.percentUsed))}%`,
+                    },
                   ]}
                 />
               </View>
@@ -193,11 +201,16 @@ export default function BudgetingIndexScreen() {
           )}
         </Card>
 
+        <BudgetForm onSaved={loadSummary} />
+
         {/* Feature Cards */}
-        <Text style={styles.sectionTitle}>Budgeting Tools</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Budgeting Tools
+        </Text>
         {FEATURES.map((feature) => (
           <TouchableOpacity
             key={feature.title}
+            accessibilityRole="button"
             onPress={() => router.push(feature.route)}
             activeOpacity={0.7}
           >
@@ -245,9 +258,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: theme.spacing.md,
-  },
-  settingsButton: {
-    padding: theme.spacing.sm,
   },
   stateText: {
     fontSize: 14,

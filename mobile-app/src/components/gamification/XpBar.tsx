@@ -1,19 +1,24 @@
 /**
- * XP Progress Bar Component for Mobile
- * Shows user's current XP and progress to next level
+ * Level and progress to the next one.
+ *
+ * The API sends the total XP earned (`currentXp`) and the XP still needed
+ * (`xpToNextLevel`), so the two are never "x out of y". Pass `levelProgress`
+ * (GET /gamification/progress, level.progress) for the position inside the
+ * current level.
  */
 
 import React from "react";
-import { View, Text, StyleSheet, Animated } from "react-native";
-import { lightTheme as theme } from "../../constants/theme";
+import { Text, View } from "react-native";
+import { kit, Meter } from "../ScreenKit";
 
 interface XpBarProps {
   currentXp: number;
   xpToNextLevel: number;
   currentLevel: number;
   levelTitle?: string;
+  /** 0 to 100. Without it the bar shows the share of the next level's total. */
+  levelProgress?: number;
   showDetails?: boolean;
-  animate?: boolean;
 }
 
 export function XpBar({
@@ -21,107 +26,31 @@ export function XpBar({
   xpToNextLevel,
   currentLevel,
   levelTitle,
+  levelProgress,
   showDetails = true,
-  animate = true,
 }: XpBarProps) {
-  const progress = Math.min((currentXp / xpToNextLevel) * 100, 100);
-  const animatedWidth = React.useRef(new Animated.Value(0)).current;
-
-  React.useEffect(() => {
-    if (animate) {
-      Animated.timing(animatedWidth, {
-        toValue: progress,
-        duration: 800,
-        useNativeDriver: false,
-      }).start();
-    } else {
-      animatedWidth.setValue(progress);
-    }
-  }, [progress, animate, animatedWidth]);
-
-  const widthInterpolated = animatedWidth.interpolate({
-    inputRange: [0, 100],
-    outputRange: ["0%", "100%"],
-  });
+  const nextLevelTotal = currentXp + xpToNextLevel;
+  const percent =
+    levelProgress ??
+    (nextLevelTotal > 0 ? (currentXp / nextLevelTotal) * 100 : 0);
+  const remaining = `${xpToNextLevel.toLocaleString()} XP to next level`;
 
   return (
-    <View style={styles.container}>
-      {showDetails && (
-        <View style={styles.header}>
-          <View style={styles.levelInfo}>
-            <Text style={styles.levelText}>Level {currentLevel}</Text>
-            {levelTitle && <Text style={styles.titleText}>{levelTitle}</Text>}
-          </View>
-          <Text style={styles.xpText}>
-            {currentXp.toLocaleString()} / {xpToNextLevel.toLocaleString()} XP
+    <View style={{ gap: 8 }}>
+      {showDetails ? (
+        <View style={kit.row}>
+          <Text style={kit.strong}>
+            {levelTitle
+              ? `Level ${currentLevel}, ${levelTitle}`
+              : `Level ${currentLevel}`}
           </Text>
+          <Text style={kit.muted}>{`${currentXp.toLocaleString()} XP`}</Text>
         </View>
-      )}
-      <View style={styles.barContainer}>
-        <View style={styles.barBackground}>
-          <Animated.View
-            style={[styles.barFill, { width: widthInterpolated }]}
-          />
-        </View>
-      </View>
-      {showDetails && (
-        <Text style={styles.remainingText}>
-          {(xpToNextLevel - currentXp).toLocaleString()} XP to next level
-        </Text>
-      )}
+      ) : null}
+      <Meter percent={percent} label={`Level ${currentLevel}. ${remaining}`} />
+      {showDetails ? <Text style={kit.muted}>{remaining}</Text> : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    width: "100%",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginBottom: 8,
-  },
-  levelInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  levelText: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: theme.colors.text,
-  },
-  titleText: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-  },
-  xpText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: theme.colors.primary,
-  },
-  barContainer: {
-    width: "100%",
-  },
-  barBackground: {
-    height: 10,
-    backgroundColor: `${theme.colors.primary}20`,
-    borderRadius: 5,
-    overflow: "hidden",
-  },
-  barFill: {
-    height: "100%",
-    backgroundColor: theme.colors.primary,
-    borderRadius: 5,
-  },
-  remainingText: {
-    fontSize: 11,
-    color: theme.colors.textSecondary,
-    marginTop: 4,
-    textAlign: "right",
-  },
-});
 
 export default XpBar;

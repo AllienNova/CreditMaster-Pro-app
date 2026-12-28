@@ -1,779 +1,602 @@
 /**
- * Tax Optimization Dashboard - Mobile App
+ * Tax estimate, from the figures typed on this screen.
  *
- * Main tax optimization screen providing:
- * - Tax savings overview
- * - Personalized recommendations
- * - Quick navigation to tax features
- * - Tax bracket visualization
+ * Nothing stores a tax profile yet, so the form starts empty. It used to run
+ * by itself for a single Californian earning $300,000 and show the answer as
+ * the reader's own.
+ *
+ * The form and the shared styles are named exports because the other tax
+ * screens use them, and every file in this folder becomes a route.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState } from "react";
 import {
-  View,
-  Text,
   ScrollView,
   StyleSheet,
+  Text,
+  TextInput,
   TouchableOpacity,
-  ActivityIndicator,
-  RefreshControl,
-  Alert,
-  Dimensions,
+  View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
-import { useTaxStore } from "../../src/store/taxStore";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { Button } from "../../src/components/Button";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
-import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { lightTheme as theme } from "../../src/constants/theme";
+import { api } from "../../src/services/api/client";
 
-const { width } = Dimensions.get("window");
+export const FILING_STATUSES = [
+  { value: "single", label: "Single" },
+  { value: "married_filing_jointly", label: "Married, filing together" },
+  { value: "married_filing_separately", label: "Married, filing separately" },
+  { value: "head_of_household", label: "Head of household" },
+  {
+    value: "qualifying_surviving_spouse",
+    label: "Qualifying surviving spouse",
+  },
+] as const;
 
-// Priority colors
-const priorityColors = {
-  critical: { bg: "#FEE2E2", text: "#991B1B", border: "#FECACA" },
-  high: { bg: "#FFEDD5", text: "#9A3412", border: "#FED7AA" },
-  medium: { bg: "#DBEAFE", text: "#1E40AF", border: "#BFDBFE" },
-  low: { bg: "#F3F4F6", text: "#374151", border: "#E5E7EB" },
-};
+/** What the server needs to work out a year's tax. */
+export interface TaxFigures {
+  grossIncome: number;
+  filingStatus: string;
+  stateOfResidence: string;
+  ytd401kContribution: number;
+  ytdIraContribution: number;
+  ytdHsaContribution: number;
+  hasHdhp: boolean;
+}
 
-export default function TaxOptimizationScreen() {
-  const router = useRouter();
-  const [isRefreshing, setIsRefreshing] = useState(false);
+export const LOAD_ERROR = "Something went wrong. Please try again.";
 
-  const {
-    analysis,
-    recommendations,
-    upcomingEvents,
-    isLoadingAnalysis,
-    error,
-    fetchAnalysis,
-    fetchRecommendations,
-    fetchEvents,
-    completeRecommendation,
-  } = useTaxStore();
+export const formatMoney = (amount: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(amount);
 
-  useEffect(() => {
-    loadData();
-  }, []);
+export const formatRate = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 
-  const loadData = async () => {
-    await Promise.all([
-      fetchAnalysis({
-        taxYear: new Date().getFullYear(),
-        grossIncome: 300000,
-        filingStatus: "single",
-        stateOfResidence: "CA",
-        ytd401kContribution: 10000,
-        ytdIraContribution: 0,
-        ytdHsaContribution: 1000,
-        hasHdhp: true,
-      }),
-      fetchRecommendations(),
-      fetchEvents(undefined, true),
-    ]);
-  };
+/** Deadlines are calendar days, so the phone's time zone must not move them. */
+export const formatDay = (isoDate: string) =>
+  new Date(isoDate).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
 
-  const handleRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    await loadData();
-    setIsRefreshing(false);
-  }, []);
+/** A typed amount as a number. Blank is 0, anything unreadable is NaN. */
+export const parseAmount = (text: string) =>
+  Number(text.replace(/[$,\s]/g, "") || 0);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
+const isAmount = (value: number) => Number.isFinite(value) && value >= 0;
 
-  const formatPercent = (rate: number) => {
-    return `${(rate * 100).toFixed(1)}%`;
-  };
+export function describeFigures(figures: TaxFigures): string {
+  const status = FILING_STATUSES.find(
+    ({ value }) => value === figures.filingStatus,
+  );
+  return `${formatMoney(figures.grossIncome)} income, ${status?.label.toLowerCase()}, ${figures.stateOfResidence}`;
+}
 
-  const handleRecommendationPress = (rec: (typeof recommendations)[0]) => {
-    Alert.alert(
-      rec.title,
-      `${rec.summary}\n\nEstimated Savings: ${formatCurrency(rec.estimatedTaxSavings)}${rec.deadline ? `\n\nDeadline: ${new Date(rec.deadline).toLocaleDateString()}` : ""}`,
-      [
-        { text: "Dismiss", style: "cancel" },
-        {
-          text: "Mark Complete",
-          onPress: () => completeRecommendation(rec.id),
-        },
-      ],
-    );
-  };
+interface AmountFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}
 
-  if (isLoadingAnalysis && !analysis) {
-    return <ScreenLoading title="Tax Optimization" message="Analyzing your tax situation..." />;
-  }
-
-  if (error && !analysis) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={loadData}>
-          <Text style={styles.retryButtonText}>Retry</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
+export function AmountField({ label, value, onChange }: AmountFieldProps) {
   return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={isRefreshing}
-          onRefresh={handleRefresh}
-          tintColor="#F59E0B"
-        />
-      }
-    >
-      {/* Header */}
-      <ScreenHeader title="Tax Optimization" />
-      <LinearGradient
-        colors={["#F59E0B", "#EA580C"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.header}
-      >
-        <Text style={styles.headerSubtitle}>AI-Powered Tax Savings</Text>
-
-        {/* Potential Savings Card */}
-        <View style={styles.savingsCard}>
-          <Text style={styles.savingsLabel}>Potential Tax Savings</Text>
-          <Text style={styles.savingsAmount}>
-            {formatCurrency(analysis?.totalPotentialSavings || 0)}
-          </Text>
-          <Text style={styles.savingsNote}>Available this year</Text>
-        </View>
-      </LinearGradient>
-
-      {/* Disclaimer */}
-      <View style={styles.disclaimer}>
-        <Text style={styles.disclaimerIcon}>⚠️</Text>
-        <Text style={styles.disclaimerText}>
-          Tax recommendations are for informational purposes only. Consult a tax
-          professional.
-        </Text>
-      </View>
-
-      {/* Stats Grid */}
-      <View style={styles.statsGrid}>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Effective Rate</Text>
-          <Text style={styles.statValue}>
-            {formatPercent(analysis?.currentProjection?.effectiveRate || 0)}
-          </Text>
-        </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Monthly Take-Home</Text>
-          <Text style={styles.statValue}>
-            {formatCurrency(analysis?.currentProjection?.monthlyTakeHome || 0)}
-          </Text>
-        </View>
-      </View>
-
-      {/* Tax Breakdown Mini */}
-      {analysis && (
-        <View style={styles.section}>
-          <View style={styles.breakdownCard}>
-            <Text style={styles.breakdownTitle}>Tax Summary</Text>
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Gross Income</Text>
-              <Text style={styles.breakdownValue}>
-                {formatCurrency(analysis.currentProjection.grossIncome)}
-              </Text>
-            </View>
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Taxable Income</Text>
-              <Text style={styles.breakdownValue}>
-                {formatCurrency(analysis.currentProjection.taxableIncome)}
-              </Text>
-            </View>
-            <View style={[styles.breakdownRow, styles.breakdownRowHighlight]}>
-              <Text style={styles.breakdownLabel}>Total Tax</Text>
-              <Text style={[styles.breakdownValue, styles.breakdownTax]}>
-                -{formatCurrency(analysis.currentProjection.totalTax)}
-              </Text>
-            </View>
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Annual Take-Home</Text>
-              <Text style={[styles.breakdownValue, styles.breakdownTakeHome]}>
-                {formatCurrency(analysis.currentProjection.takeHomePay)}
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* Recommendations */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Tax-Saving Opportunities</Text>
-          <Text style={styles.sectionCount}>
-            {recommendations.filter((r) => r.status !== "completed").length}
-          </Text>
-        </View>
-
-        {recommendations
-          .filter((r) => r.status !== "completed")
-          .slice(0, 3)
-          .map((rec) => (
-            <TouchableOpacity
-              key={rec.id}
-              style={styles.recommendationCard}
-              onPress={() => handleRecommendationPress(rec)}
-              activeOpacity={0.7}
-            >
-              <View style={styles.recommendationHeader}>
-                <View
-                  style={[
-                    styles.priorityBadge,
-                    { backgroundColor: priorityColors[rec.priority].bg },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.priorityText,
-                      { color: priorityColors[rec.priority].text },
-                    ]}
-                  >
-                    {rec.priority.toUpperCase()}
-                  </Text>
-                </View>
-                {rec.estimatedTaxSavings > 0 && (
-                  <Text style={styles.savingsBadge}>
-                    Save {formatCurrency(rec.estimatedTaxSavings)}
-                  </Text>
-                )}
-              </View>
-              <Text style={styles.recommendationTitle}>{rec.title}</Text>
-              <Text style={styles.recommendationSummary}>{rec.summary}</Text>
-              {rec.deadline && (
-                <Text style={styles.deadline}>
-                  Deadline: {new Date(rec.deadline).toLocaleDateString()}
-                </Text>
-              )}
-            </TouchableOpacity>
-          ))}
-      </View>
-
-      {/* Upcoming Events */}
-      {upcomingEvents.length > 0 && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Upcoming Deadlines</Text>
-            <TouchableOpacity onPress={() => router.push("/tax/calendar")}>
-              <Text style={styles.seeAllText}>See All</Text>
-            </TouchableOpacity>
-          </View>
-
-          {upcomingEvents.slice(0, 2).map((event) => (
-            <View key={event.id} style={styles.eventCard}>
-              <View
-                style={[
-                  styles.eventDot,
-                  {
-                    backgroundColor:
-                      event.priority === "critical"
-                        ? "#DC2626"
-                        : event.priority === "high"
-                          ? "#EA580C"
-                          : "#3B82F6",
-                  },
-                ]}
-              />
-              <View style={styles.eventContent}>
-                <Text style={styles.eventTitle}>{event.title}</Text>
-                <Text style={styles.eventDate}>
-                  {new Date(event.date).toLocaleDateString()}
-                </Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Quick Actions */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Tax Tools</Text>
-
-        <View style={styles.actionsGrid}>
-          <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => router.push("/tax/scenarios")}
-          >
-            <Text style={styles.actionIcon}>🔮</Text>
-            <Text style={styles.actionText}>Scenarios</Text>
-            <Text style={styles.actionSubtext}>What-If Analysis</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => router.push("/tax/calendar")}
-          >
-            <Text style={styles.actionIcon}>📅</Text>
-            <Text style={styles.actionText}>Calendar</Text>
-            <Text style={styles.actionSubtext}>Deadlines</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => router.push("/tax/optimizer")}
-          >
-            <Text style={styles.actionIcon}>💡</Text>
-            <Text style={styles.actionText}>Optimizer</Text>
-            <Text style={styles.actionSubtext}>Smart Tips</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => router.push("/tax/deductions")}
-          >
-            <Text style={styles.actionIcon}>📝</Text>
-            <Text style={styles.actionText}>Deductions</Text>
-            <Text style={styles.actionSubtext}>Track & Save</Text>
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity
-          style={styles.documentsButton}
-          onPress={() => router.push("/tax/documents")}
-        >
-          <Text style={styles.documentsIcon}>📄</Text>
-          <View style={styles.documentsContent}>
-            <Text style={styles.documentsTitle}>Tax Documents</Text>
-            <Text style={styles.documentsSubtitle}>
-              Upload W-2s, 1099s, and more
-            </Text>
-          </View>
-          <Text style={styles.documentsArrow}>→</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Asset Location Score */}
-      {analysis && (
-        <View style={styles.section}>
-          <View style={styles.scoreCard}>
-            <View style={styles.scoreHeader}>
-              <Text style={styles.scoreTitle}>Asset Location Score</Text>
-              <Text style={styles.scoreValue}>
-                {analysis.assetLocationScore}
-                <Text style={styles.scoreMax}>/100</Text>
-              </Text>
-            </View>
-            <View style={styles.scoreBar}>
-              <View
-                style={[
-                  styles.scoreProgress,
-                  { width: `${analysis.assetLocationScore}%` },
-                ]}
-              />
-            </View>
-            <Text style={styles.scoreStatus}>
-              {analysis.assetLocationScore >= 80
-                ? "Excellent - Your assets are well-positioned"
-                : analysis.assetLocationScore >= 60
-                  ? "Good - Some optimization possible"
-                  : "Needs Improvement - Significant savings available"}
-            </Text>
-          </View>
-        </View>
-      )}
-
-      {/* Footer Disclaimer */}
-      <Text style={styles.footerDisclaimer}>
-        Tax optimization powered by AI. All recommendations are based on current
-        tax law. Consult a qualified tax professional before making tax
-        decisions.
-      </Text>
-    </ScrollView>
+    <View style={taxStyles.field}>
+      <Text style={taxStyles.label}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        style={taxStyles.input}
+        value={value}
+        onChangeText={onChange}
+        keyboardType="decimal-pad"
+      />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#FFF7ED",
+const CHOICE_ICONS = {
+  radio: { on: "radio-button-on", off: "radio-button-off" },
+  checkbox: { on: "checkbox", off: "square-outline" },
+} as const;
+
+interface ChoiceProps {
+  label: string;
+  selected: boolean;
+  role: "radio" | "checkbox";
+  onPress: () => void;
+}
+
+export function Choice({ label, selected, role, onPress }: ChoiceProps) {
+  const icons = CHOICE_ICONS[role];
+  return (
+    <TouchableOpacity
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={taxStyles.choice}
+    >
+      <Ionicons
+        name={selected ? icons.on : icons.off}
+        size={22}
+        color={theme.colors.primaryDark}
+      />
+      <Text style={taxStyles.choiceText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+interface TaxFiguresFormProps {
+  submitLabel: string;
+  isLoading: boolean;
+  onSubmit: (figures: TaxFigures) => void;
+  /** Extra fields that belong to the same submit button. */
+  children?: React.ReactNode;
+}
+
+export function TaxFiguresForm({
+  submitLabel,
+  isLoading,
+  onSubmit,
+  children,
+}: TaxFiguresFormProps) {
+  const [income, setIncome] = useState("");
+  const [filingStatus, setFilingStatus] = useState("");
+  const [state, setState] = useState("");
+  const [paid401k, setPaid401k] = useState("");
+  const [paidIra, setPaidIra] = useState("");
+  const [paidHsa, setPaidHsa] = useState("");
+  const [hasHdhp, setHasHdhp] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = () => {
+    const figures: TaxFigures = {
+      grossIncome: parseAmount(income),
+      filingStatus,
+      stateOfResidence: state.trim().toUpperCase(),
+      ytd401kContribution: parseAmount(paid401k),
+      ytdIraContribution: parseAmount(paidIra),
+      ytdHsaContribution: parseAmount(paidHsa),
+      hasHdhp,
+    };
+    const problem = findProblem(figures, income.trim() === "");
+    setError(problem);
+    if (!problem) onSubmit(figures);
+  };
+
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="header" style={taxStyles.heading}>
+        Your figures
+      </Text>
+      <Text style={taxStyles.muted}>
+        We use these for this estimate only. They are not saved.
+      </Text>
+      <AmountField
+        label="Income before tax this year"
+        value={income}
+        onChange={setIncome}
+      />
+      <Text style={[taxStyles.label, taxStyles.field]}>Filing status</Text>
+      {FILING_STATUSES.map(({ value, label }) => (
+        <Choice
+          key={value}
+          role="radio"
+          label={label}
+          selected={filingStatus === value}
+          onPress={() => setFilingStatus(value)}
+        />
+      ))}
+      <View style={taxStyles.field}>
+        <Text style={taxStyles.label}>State, two letters (like CA)</Text>
+        <TextInput
+          accessibilityLabel="State, two letters"
+          style={taxStyles.input}
+          value={state}
+          onChangeText={setState}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={2}
+        />
+      </View>
+      <AmountField
+        label="Paid into a traditional 401(k) this year"
+        value={paid401k}
+        onChange={setPaid401k}
+      />
+      <AmountField
+        label="Paid into a traditional IRA this year"
+        value={paidIra}
+        onChange={setPaidIra}
+      />
+      <AmountField
+        label="Paid into an HSA this year"
+        value={paidHsa}
+        onChange={setPaidHsa}
+      />
+      <Choice
+        role="checkbox"
+        label="I have a high-deductible health plan"
+        selected={hasHdhp}
+        onPress={() => setHasHdhp((current) => !current)}
+      />
+      {children}
+      {error && (
+        <Text accessibilityRole="alert" style={taxStyles.error}>
+          {error}
+        </Text>
+      )}
+      <Button
+        title={submitLabel}
+        loading={isLoading}
+        disabled={isLoading}
+        onPress={handleSubmit}
+        style={taxStyles.button}
+      />
+    </View>
+  );
+}
+
+/** The first thing to fix, or null. The server checks everything again. */
+function findProblem(
+  figures: TaxFigures,
+  isIncomeBlank: boolean,
+): string | null {
+  if (isIncomeBlank || !isAmount(figures.grossIncome)) {
+    return "Enter your income as a number, 0 or more";
+  }
+  if (!figures.filingStatus) return "Choose your filing status";
+  if (figures.stateOfResidence.length !== 2) {
+    return "Enter your state as two letters";
+  }
+  const paidIn = [
+    figures.ytd401kContribution,
+    figures.ytdIraContribution,
+    figures.ytdHsaContribution,
+  ];
+  return paidIn.every(isAmount)
+    ? null
+    : "Enter contributions as numbers, 0 or more";
+}
+
+export function EstimateLimits({
+  taxYear,
+  stateTaxTableYear,
+}: {
+  taxYear: number;
+  stateTaxTableYear: number;
+}) {
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="header" style={taxStyles.heading}>
+        What this estimate leaves out
+      </Text>
+      <Text style={taxStyles.muted}>
+        Federal tax uses {taxYear} IRS figures. State tax uses{" "}
+        {stateTaxTableYear} rates, so it may differ from what you owe.
+      </Text>
+      <Text style={taxStyles.muted}>
+        All income is treated as wages. Tax credits, local tax, and the newer
+        deductions for tips, overtime and people 65 or older are not included.
+        If you enter a 401(k) contribution, we count you as having a plan at
+        work, which can reduce or end the deduction for a traditional IRA. If
+        you or your spouse has one and you entered nothing, your tax may be
+        higher than shown.
+      </Text>
+      <Text style={taxStyles.muted}>
+        This is not tax advice. Check with a tax professional.
+      </Text>
+    </View>
+  );
+}
+
+export function ErrorCard({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="alert" style={taxStyles.error}>
+        {message}
+      </Text>
+      {onRetry && (
+        <Button
+          title="Try again"
+          variant="outline"
+          onPress={onRetry}
+          style={taxStyles.button}
+        />
+      )}
+    </View>
+  );
+}
+
+export function FigureRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={taxStyles.row}>
+      <Text style={taxStyles.rowLabel}>{label}</Text>
+      <Text style={taxStyles.rowValue}>{value}</Text>
+    </View>
+  );
+}
+
+interface Analysis {
+  stateTaxTableYear: number;
+  currentProjection: {
+    federalIncomeTax: number;
+    stateIncomeTax: number;
+    socialSecurityTax: number;
+    medicareTax: number;
+    additionalMedicareTax: number;
+    totalTax: number;
+    effectiveRate: number;
+    federalMarginalRate: number;
+    takeHomePay: number;
+  };
+  opportunities: {
+    strategyCode: string;
+    recommendedAction: string;
+    potentialTaxSavings: number;
+    deadline?: string;
+  }[];
+  totalPotentialSavings: number;
+}
+
+const TOOLS = [
+  { href: "/tax/scenarios", label: "Compare what-ifs", icon: "git-compare" },
+  { href: "/tax/calendar", label: "Payment dates", icon: "calendar" },
+  { href: "/tax/deductions", label: "Deductions", icon: "receipt" },
+  { href: "/tax/documents", label: "Documents", icon: "document-text" },
+  { href: "/tax/optimizer", label: "Tax tips", icon: "bulb" },
+] as const;
+
+export default function TaxOverviewScreen() {
+  const router = useRouter();
+  const [taxYear] = useState(() => new Date().getFullYear());
+  const [figures, setFigures] = useState<TaxFigures | null>(null);
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const runEstimate = async (entered: TaxFigures) => {
+    setFigures(entered);
+    setAnalysis(null);
+    setError(null);
+    setIsLoading(true);
+    const response = await api.post<Analysis>("/tax/analyze", {
+      ...entered,
+      taxYear,
+    });
+    setIsLoading(false);
+    if (response.success && response.data) setAnalysis(response.data);
+    else setError(response.error?.message ?? LOAD_ERROR);
+  };
+
+  return (
+    <SafeAreaView style={taxStyles.screen} edges={["top"]}>
+      <ScreenHeader title="Tax estimate" />
+      <ScrollView
+        contentContainerStyle={taxStyles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <TaxFiguresForm
+          submitLabel="Estimate my tax"
+          isLoading={isLoading}
+          onSubmit={runEstimate}
+        />
+        {error && figures && (
+          <ErrorCard message={error} onRetry={() => runEstimate(figures)} />
+        )}
+        {analysis && figures && (
+          <>
+            <EstimateCard
+              analysis={analysis}
+              figures={figures}
+              taxYear={taxYear}
+            />
+            <OpportunitiesCard analysis={analysis} />
+            <EstimateLimits
+              taxYear={taxYear}
+              stateTaxTableYear={analysis.stateTaxTableYear}
+            />
+          </>
+        )}
+        <View style={taxStyles.card}>
+          <Text accessibilityRole="header" style={taxStyles.heading}>
+            More tax tools
+          </Text>
+          {TOOLS.map(({ href, label, icon }) => (
+            <TouchableOpacity
+              key={href}
+              accessibilityRole="link"
+              accessibilityLabel={label}
+              onPress={() => router.push(href as never)}
+              style={taxStyles.choice}
+            >
+              <Ionicons
+                name={icon}
+                size={22}
+                color={theme.colors.primaryDark}
+              />
+              <Text style={taxStyles.choiceText}>{label}</Text>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={theme.colors.textSecondary}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function EstimateCard({
+  analysis,
+  figures,
+  taxYear,
+}: {
+  analysis: Analysis;
+  figures: TaxFigures;
+  taxYear: number;
+}) {
+  const { currentProjection: tax, stateTaxTableYear } = analysis;
+  const payroll =
+    tax.socialSecurityTax + tax.medicareTax + tax.additionalMedicareTax;
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="header" style={taxStyles.heading}>
+        Your {taxYear} estimate
+      </Text>
+      <Text style={taxStyles.muted}>
+        Based on the figures you entered: {describeFigures(figures)}.
+      </Text>
+      <Text style={taxStyles.label}>Total tax</Text>
+      <Text style={taxStyles.total}>{formatMoney(tax.totalTax)}</Text>
+      <FigureRow
+        label="Federal income tax"
+        value={formatMoney(tax.federalIncomeTax)}
+      />
+      <FigureRow
+        label={`State income tax (${stateTaxTableYear} rates)`}
+        value={formatMoney(tax.stateIncomeTax)}
+      />
+      <FigureRow
+        label="Social Security and Medicare"
+        value={formatMoney(payroll)}
+      />
+      <FigureRow
+        label="Income after tax"
+        value={formatMoney(tax.takeHomePay)}
+      />
+      <FigureRow
+        label="Share of your income that goes to tax"
+        value={formatRate(tax.effectiveRate)}
+      />
+      <FigureRow
+        label="Federal rate on your next dollar"
+        value={formatRate(tax.federalMarginalRate)}
+      />
+      <Text style={taxStyles.muted}>
+        Income after tax still includes money you put into retirement and health
+        accounts.
+      </Text>
+    </View>
+  );
+}
+
+function OpportunitiesCard({ analysis }: { analysis: Analysis }) {
+  const { opportunities, totalPotentialSavings } = analysis;
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="header" style={taxStyles.heading}>
+        Room to lower your tax
+      </Text>
+      <Text style={taxStyles.muted}>
+        {opportunities.length === 0
+          ? "We found no unused contribution room from the figures you entered."
+          : `Using all of it would lower this year's tax by about ${formatMoney(totalPotentialSavings)}. You would have to put the money in, and may pay tax when you take it out.`}
+      </Text>
+      {opportunities.map((item) => (
+        <View key={item.strategyCode} style={taxStyles.item}>
+          <Text style={taxStyles.itemTitle}>{item.recommendedAction}</Text>
+          <Text style={taxStyles.muted}>
+            {item.potentialTaxSavings > 0 &&
+              `About ${formatMoney(item.potentialTaxSavings)} less tax on its own. `}
+            {item.deadline && `Deadline: ${formatDay(item.deadline)}.`}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const { colors, spacing, borderRadius, fontSize, fontWeight } = theme;
+
+export const taxStyles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.backgroundSecondary },
+  content: { padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md },
+  card: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#FFF7ED",
+  heading: {
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.semibold,
+    color: colors.text,
   },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: "#78716C",
+  muted: { fontSize: fontSize.sm, lineHeight: 20, color: colors.gray600 },
+  field: { marginTop: spacing.sm },
+  label: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.text,
+    marginBottom: spacing.xs,
   },
-  errorContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#FFF7ED",
-    padding: 24,
+  input: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: colors.gray400,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    fontSize: fontSize.md,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
-  errorText: {
-    fontSize: 16,
-    color: "#DC2626",
-    textAlign: "center",
-    marginBottom: 16,
-  },
-  retryButton: {
-    backgroundColor: "#F59E0B",
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  retryButtonText: {
-    color: "#FFFFFF",
-    fontWeight: "600",
-  },
-  header: {
-    paddingTop: 60,
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-  },
-  headerSubtitle: {
-    fontSize: 16,
-    color: "rgba(255, 255, 255, 0.8)",
-    marginTop: 4,
-  },
-  savingsCard: {
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
-    borderRadius: 16,
-    padding: 20,
-    marginTop: 20,
-  },
-  savingsLabel: {
-    fontSize: 14,
-    color: "rgba(255, 255, 255, 0.9)",
-    fontWeight: "500",
-  },
-  savingsAmount: {
-    fontSize: 36,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-    marginTop: 4,
-  },
-  savingsNote: {
-    fontSize: 14,
-    color: "rgba(255, 255, 255, 0.7)",
-    marginTop: 4,
-  },
-  disclaimer: {
+  choice: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FEF3C7",
-    padding: 12,
-    marginHorizontal: 16,
-    marginTop: -12,
-    borderRadius: 8,
+    gap: spacing.sm,
   },
-  disclaimerIcon: {
-    fontSize: 16,
-    marginRight: 8,
+  choiceText: { flex: 1, fontSize: fontSize.md, color: colors.text },
+  button: { marginTop: spacing.sm },
+  error: { fontSize: fontSize.sm, color: "#B91C1C" },
+  total: {
+    fontSize: fontSize.xxxl,
+    fontWeight: fontWeight.bold,
+    color: colors.text,
   },
-  disclaimerText: {
-    flex: 1,
-    fontSize: 12,
-    color: "#92400E",
-  },
-  statsGrid: {
-    flexDirection: "row",
-    padding: 16,
-    gap: 12,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: "#78716C",
-    fontWeight: "500",
-  },
-  statValue: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#1C1917",
-    marginTop: 4,
-  },
-  section: {
-    padding: 16,
-  },
-  sectionHeader: {
+  row: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#1C1917",
+  rowLabel: { flex: 1, fontSize: fontSize.sm, color: colors.gray600 },
+  rowValue: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text,
   },
-  sectionCount: {
-    fontSize: 14,
-    color: "#78716C",
-    backgroundColor: "#F3F4F6",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+  item: {
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: spacing.xs,
   },
-  seeAllText: {
-    fontSize: 14,
-    color: "#F59E0B",
-    fontWeight: "500",
+  itemTitle: {
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.medium,
+    color: colors.text,
   },
-  breakdownCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  breakdownTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#1C1917",
-    marginBottom: 12,
-  },
-  breakdownRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  breakdownRowHighlight: {
-    backgroundColor: "#FEF3C7",
-    marginHorizontal: -16,
-    paddingHorizontal: 16,
-    borderBottomWidth: 0,
-    marginTop: 8,
-  },
-  breakdownLabel: {
-    fontSize: 14,
-    color: "#78716C",
-  },
-  breakdownValue: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#1C1917",
-  },
-  breakdownTax: {
-    color: "#DC2626",
-  },
-  breakdownTakeHome: {
-    color: "#16A34A",
-  },
-  recommendationCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  recommendationHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  priorityBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  priorityText: {
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  savingsBadge: {
-    marginLeft: "auto",
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#16A34A",
-  },
-  recommendationTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#1C1917",
-    marginBottom: 4,
-  },
-  recommendationSummary: {
-    fontSize: 14,
-    color: "#78716C",
-  },
-  deadline: {
-    fontSize: 12,
-    color: "#9CA3AF",
-    marginTop: 8,
-  },
-  eventCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 8,
-  },
-  eventDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 12,
-  },
-  eventContent: {
-    flex: 1,
-  },
-  eventTitle: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#1C1917",
-  },
-  eventDate: {
-    fontSize: 12,
-    color: "#9CA3AF",
-    marginTop: 2,
-  },
-  actionsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 12,
-  },
-  actionCard: {
-    width: (width - 44) / 2,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  actionIcon: {
-    fontSize: 28,
-    marginBottom: 8,
-  },
-  actionText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#1C1917",
-  },
-  actionSubtext: {
-    fontSize: 12,
-    color: "#9CA3AF",
-    marginTop: 2,
-  },
-  documentsButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  documentsIcon: {
-    fontSize: 24,
-    marginRight: 12,
-  },
-  documentsContent: {
-    flex: 1,
-  },
-  documentsTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#1C1917",
-  },
-  documentsSubtitle: {
-    fontSize: 12,
-    color: "#9CA3AF",
-    marginTop: 2,
-  },
-  documentsArrow: {
-    fontSize: 18,
-    color: "#9CA3AF",
-  },
-  scoreCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  scoreHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  scoreTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#1C1917",
-  },
-  scoreValue: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#1C1917",
-  },
-  scoreMax: {
-    fontSize: 14,
-    color: "#9CA3AF",
-    fontWeight: "normal",
-  },
-  scoreBar: {
-    height: 8,
-    backgroundColor: "#E5E7EB",
-    borderRadius: 4,
-    overflow: "hidden",
-    marginBottom: 12,
-  },
-  scoreProgress: {
-    height: "100%",
-    backgroundColor: "#F59E0B",
-    borderRadius: 4,
-  },
-  scoreStatus: {
-    fontSize: 13,
-    color: "#78716C",
-  },
-  footerDisclaimer: {
-    padding: 16,
-    paddingBottom: 40,
-    fontSize: 12,
-    color: "#9CA3AF",
-    textAlign: "center",
-    lineHeight: 18,
-  },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
 });

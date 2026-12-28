@@ -1,450 +1,217 @@
 /**
- * Fynvita Credit Goals Screen
- * Set and track credit score goals
+ * Where the person's scores are and what to work on. A credit score goal
+ * cannot be saved: goals are stored as money amounts.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  TouchableOpacity,
-} from "react-native";
-import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  lightTheme as theme,
-  getScoreColor,
-  getScoreLabel,
-} from "../../src/constants/theme";
-import { Card } from "../../src/components/Card";
+import React, { useCallback, useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { router, type Href } from "expo-router";
+import { lightTheme as theme } from "../../src/constants/theme";
 import { LineChart } from "../../src/components/charts";
-import { ProgressRing } from "../../src/components/ProgressRing";
+import {
+  Body,
+  bureauName,
+  EmptyPanel,
+  ErrorPanel,
+  Fact,
+  LinkRow,
+  LoadingPanel,
+  Screen,
+  ScreenHeader,
+  Section,
+} from "../../src/components/credit/ScreenKit";
 import { useCreditStore } from "../../src/store/creditStore";
-import { creditBuilderRecommendationsApi } from "../../src/services/api/credit";
-import type { CreditBuilderAction } from "../../src/services/api/credit";
-
-/*
- * A `Goal` interface, SAMPLE_GOALS, SCORE_HISTORY and RECOMMENDED_ACTIONS
- * lived here, alongside `const currentScore = 678`.
- *
- * Two of the four now have real sources:
- *   SCORE_HISTORY        GET /credit-monitoring/history, via the credit store
- *   RECOMMENDED_ACTIONS  GET /api/credit-builder/recommendations, derived
- *                        from the caller's own credit-builder score
- *
- * SAMPLE_GOALS DOES NOT, and that is a finding rather than an oversight. A
- * credit-score goal ("reach 740 by June") has nowhere to live: `GoalType` in
- * src/lib/financial/types/ai-coach.types.ts:92-102 covers emergency_fund,
- * debt_payoff, savings, investment, major_purchase, retirement, education,
- * vacation, home_down_payment and custom — all of which track a target
- * AMOUNT, not a target SCORE. `financial_goals` stores targetAmount /
- * currentAmount accordingly.
- *
- * So the screen says goal-setting is not available yet instead of showing
- * goals nobody set, and the Add button is gone rather than opening a form
- * that saves nowhere.
- */
-
-
+import {
+  creditBuilderRecommendationsApi,
+  type CreditBuilderAction,
+} from "../../src/services/api/credit";
 
 const SCORE_HISTORY_MONTHS = 6;
+const SCORE_MIN = 300;
+const SCORE_MAX = 850;
+const CHART_PADDING = 20;
 
-/**
- * "2026-08-17T..." -> "Aug", in UTC.
- *
- * timeZone matters: without it a reading dated the 1st at 00:00 UTC labels as
- * the previous month for every user west of UTC.
- */
-const monthLabel = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+/** Where each kind of action can be worked on. */
+const ACTION_ROUTES: Record<CreditBuilderAction["category"], Href> = {
+  payment: "/credit-builder/payments",
+  utilization: "/credit-builder/utilization",
+  age: "/credit-builder/age",
+  mix: "/credit-builder/mix",
 };
 
-export default function CreditGoalsScreen() {
-  const [actions, setActions] = useState<CreditBuilderAction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+/** In UTC, so a reading dated the 1st is not labelled as the month before. */
+const monthLabel = (iso: string): string => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+};
 
-  const { scores, scoreHistory, fetchScores, fetchScoreHistory } =
+const signed = (value: number): string =>
+  `${value > 0 ? "+" : ""}${Math.round(value)}`;
+
+function ScoreTrend({
+  points,
+}: {
+  points: { value: number; label: string }[];
+}) {
+  if (points.length === 0) {
+    return <Body>No score history yet, so there is no trend to show.</Body>;
+  }
+  if (points.length === 1) {
+    return <Body>One reading so far. There is no change to measure yet.</Body>;
+  }
+  const values = points.map((point) => point.value);
+  const gain = values[values.length - 1] - values[0];
+  return (
+    <>
+      <LineChart
+        data={points}
+        height={160}
+        color={theme.colors.primary}
+        showDots
+        showLabels
+        minValue={Math.max(SCORE_MIN, Math.min(...values) - CHART_PADDING)}
+        maxValue={Math.min(SCORE_MAX, Math.max(...values) + CHART_PADDING)}
+      />
+      <View style={styles.stats}>
+        <View style={styles.stat}>
+          <Text testID="trend-gain" style={styles.statValue}>
+            {signed(gain)}
+          </Text>
+          <Text style={styles.statLabel}>
+            {`Change over ${points.length} readings`}
+          </Text>
+        </View>
+        <View style={styles.stat}>
+          <Text testID="trend-avg" style={styles.statValue}>
+            {signed(gain / (points.length - 1))}
+          </Text>
+          <Text style={styles.statLabel}>Average per reading</Text>
+        </View>
+      </View>
+    </>
+  );
+}
+
+function ScoresNow() {
+  const { scores, scoreError, isLoadingScores, fetchScores } = useCreditStore();
+  if (scores.length > 0) {
+    return (
+      <Section title="Your scores now">
+        {scores.map((score) => (
+          <Fact
+            key={score.bureau}
+            label={bureauName(score.bureau)}
+            value={String(score.score)}
+          />
+        ))}
+      </Section>
+    );
+  }
+  if (scoreError) {
+    return (
+      <ErrorPanel
+        message="We could not load your credit score."
+        onRetry={() => void fetchScores()}
+      />
+    );
+  }
+  if (isLoadingScores) return <LoadingPanel message="Loading your scores..." />;
+  return (
+    <EmptyPanel
+      title="We do not have a score for you yet"
+      message="Once a bureau score is on your account it will show here."
+      actionLabel="Open credit monitoring"
+      onAction={() => router.push("/monitoring")}
+    />
+  );
+}
+
+export default function CreditGoalsScreen() {
+  const [actions, setActions] = useState<CreditBuilderAction[] | null>(null);
+  const [hasActionError, setHasActionError] = useState(false);
+  const { scoreHistory, historyError, fetchScores, fetchScoreHistory } =
     useCreditStore();
 
-  const load = useCallback(async () => {
-    setError(null);
-    // Scores first: the history route needs a bureau, and the store takes it
-    // from the scores already in state.
-    await fetchScores();
-    await fetchScoreHistory(SCORE_HISTORY_MONTHS);
-
-    const res = await creditBuilderRecommendationsApi.getAll();
-    if (!res.success || !res.data) {
-      setError("We could not load your recommended actions.");
-      setLoading(false);
-      return;
+  const loadActions = useCallback(async () => {
+    setHasActionError(false);
+    const response = await creditBuilderRecommendationsApi.getAll();
+    if (response.success && response.data) {
+      setActions(response.data.recommendations ?? []);
+    } else {
+      setHasActionError(true);
     }
-    setActions(res.data.recommendations ?? []);
-    setLoading(false);
-  }, [fetchScores, fetchScoreHistory]);
+  }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void fetchScores();
+    void fetchScoreHistory(SCORE_HISTORY_MONTHS);
+    void loadActions();
+  }, [fetchScores, fetchScoreHistory, loadActions]);
 
-  // The caller's real current score, not a constant. Null when no bureau has
-  // reported one — which is different from a score of zero.
-  const currentScore = scores[0]?.score ?? null;
-
-  const historyPoints = (scoreHistory?.history ?? []).map((h) => ({
-    value: h.score,
-    label: monthLabel(h.date),
+  const points = (scoreHistory?.history ?? []).map((reading) => ({
+    value: reading.score,
+    label: monthLabel(reading.date),
   }));
 
-  /**
-   * The trend statistics, COMPUTED from the same series the chart draws.
-   *
-   * They were "+58 6 Month Gain" and "+10 Monthly Avg", hardcoded — the
-   * caller's score movement, invented, and they survived the earlier fix of
-   * this screen because that pass removed the module-level constants and left
-   * the JSX literals. Deriving them from `historyPoints` is what stops the
-   * chart and the numbers under it from telling different stories.
-   *
-   * Null when there is nothing to measure a change ACROSS: a single reading
-   * has no gain, and `(n - 1)` would divide by zero.
-   */
-  const trend =
-    historyPoints.length >= 2
-      ? (() => {
-          const first = historyPoints[0].value;
-          const last = historyPoints[historyPoints.length - 1].value;
-          const gain = last - first;
-          return {
-            gain,
-            perPeriod: gain / (historyPoints.length - 1),
-            periods: historyPoints.length,
-          };
-        })()
-      : null;
-
-  const signed = (n: number) => `${n > 0 ? "+" : ""}${Math.round(n)}`;
-
-  /**
-   * Chart bounds from the DATA, padded.
-   *
-   * They were minValue={580} maxValue={720}. A caller above 720 or below 580 —
-   * both entirely ordinary — had their own history drawn outside the chart.
-   */
-  const values = historyPoints.map((p) => p.value);
-  const bounds = values.length
-    ? { min: Math.max(300, Math.min(...values) - 20), max: Math.min(850, Math.max(...values) + 20) }
-    : { min: 300, max: 850 };
-
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Credit Goals</Text>
-          {/* The Add Goal button lived here. It opened a form that saved
-              nowhere — a credit-score goal has no storage (see the note at the
-              top). A control that cannot persist is worse than no control. */}
-          <View style={{ width: 28 }} />
-        </View>
-
-        {/* Current Score Card */}
-        <Card style={styles.scoreCard}>
-          <View style={styles.scoreRow}>
-            <View>
-              <Text style={styles.scoreLabel}>Current Score</Text>
-              <Text
-                style={[
-                  styles.scoreValue,
-                  { color: getScoreColor(currentScore) },
-                ]}
-              >
-                {currentScore}
-              </Text>
-              <Text style={styles.scoreCategory}>
-                {getScoreLabel(currentScore)}
-              </Text>
-            </View>
-            <ProgressRing
-              progress={(currentScore - 300) / 550}
-              size={80}
-              strokeWidth={8}
-              color={getScoreColor(currentScore)}
-            />
-          </View>
-        </Card>
-
-        {/* Score Trend */}
-        <Card style={styles.chartCard}>
-          <Text style={styles.sectionTitle}>Score Trend</Text>
-          <LineChart
-            data={historyPoints}
-            height={160}
-            color={theme.colors.primary}
-            showDots
-            showLabels
-            minValue={bounds.min}
-            maxValue={bounds.max}
-          />
-          {trend ? (
-            <View style={styles.trendStats}>
-              <View style={styles.trendStat}>
-                <Text testID="trend-gain" style={styles.trendValue}>
-                  {signed(trend.gain)}
-                </Text>
-                {/* The window is however many readings there are, not a fixed
-                    six months, because the history route returns what has
-                    actually been recorded. */}
-                <Text style={styles.trendLabel}>
-                  Change over {trend.periods} readings
-                </Text>
-              </View>
-              <View style={styles.trendStat}>
-                <Text testID="trend-avg" style={styles.trendValue}>
-                  {signed(trend.perPeriod)}
-                </Text>
-                <Text style={styles.trendLabel}>Average per reading</Text>
-              </View>
-            </View>
+    <Screen header={<ScreenHeader title="Credit goals" />}>
+      <ScoresNow />
+      {historyError ? (
+        <ErrorPanel
+          message="We could not load your score history."
+          onRetry={() => void fetchScoreHistory(SCORE_HISTORY_MONTHS)}
+        />
+      ) : (
+        <Section title="Score trend">
+          <ScoreTrend points={points} />
+        </Section>
+      )}
+      <Section title="Saving a goal is not available yet">
+        <Body>
+          We cannot store a credit goal or track your progress against one yet.
+        </Body>
+      </Section>
+      {hasActionError ? (
+        <ErrorPanel
+          message="We could not load what to work on."
+          onRetry={() => void loadActions()}
+        />
+      ) : null}
+      {!hasActionError && !actions ? (
+        <LoadingPanel message="Loading what to work on..." />
+      ) : null}
+      {!hasActionError && actions ? (
+        <Section title="What to work on">
+          {actions.length === 0 ? (
+            <Body>Nothing is suggested for you right now.</Body>
           ) : (
-            <Text style={styles.stateText}>
-              One reading so far — there is no change to measure yet.
-            </Text>
+            actions.map((action) => (
+              <LinkRow
+                key={action.id}
+                title={action.title}
+                onPress={() =>
+                  router.push(
+                    ACTION_ROUTES[action.category] ?? "/credit-builder",
+                  )
+                }
+              />
+            ))
           )}
-        </Card>
-
-        <Text style={styles.sectionTitle}>Your Goals</Text>
-        <Card style={styles.actionCard}>
-          <Text style={styles.stateText}>
-            Setting a target score is not available yet. Goals are stored as
-            target AMOUNTS, so a score target has nowhere to live — the two
-            sections below are your real score history and the actions derived
-            from it.
-          </Text>
-        </Card>
-
-        {/* Recommended Actions */}
-        <Text style={styles.sectionTitle}>Recommended Actions</Text>
-
-        {loading ? (
-          <View style={{ paddingVertical: 24, alignItems: "center" }}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
-          </View>
-        ) : null}
-
-        {error ? (
-          <Card style={styles.actionCard}>
-            <Text style={styles.stateText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
-              <Text style={styles.retryText}>Try again</Text>
-            </TouchableOpacity>
-          </Card>
-        ) : null}
-
-        {!loading && !error && actions.length === 0 ? (
-          <Card style={styles.actionCard}>
-            <Text style={styles.stateText}>
-              No actions yet. They are derived from your credit-builder score.
-            </Text>
-          </Card>
-        ) : null}
-        {actions.map((action, idx) => (
-          <TouchableOpacity key={idx} activeOpacity={0.7}>
-            <Card style={styles.actionCard}>
-              <View style={styles.actionRow}>
-                <View
-                  style={[
-                    styles.actionIcon,
-                    action.impact === "high"
-                      ? styles.highPriority
-                      : styles.mediumPriority,
-                  ]}
-                >
-                  {/* CreditBuilderAction carries no icon. One glyph for all
-                      of them beats inventing a per-item one. */}
-                  <Ionicons
-                    name="flash-outline"
-                    size={20}
-                    color={action.impact === "high" ? "#22C55E" : "#F59E0B"}
-                  />
-                </View>
-                <View style={styles.actionContent}>
-                  <Text style={styles.actionTitle}>{action.title}</Text>
-                  <Text style={styles.actionImpact}>{action.impact}</Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={theme.colors.textSecondary}
-                />
-              </View>
-            </Card>
-          </TouchableOpacity>
-        ))}
-
-        {/* An "Add New Goal" call-to-action lived here, opening the same form
-            that saved nowhere. Removed for the same reason as the header
-            button: a credit-score goal has no storage. */}
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
-    </SafeAreaView>
+        </Section>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  stateText: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    lineHeight: 20,
-  },
-  retryText: {
-    fontSize: 14,
-    color: theme.colors.primary,
-    fontWeight: "600",
-    marginTop: 8,
-  },
-  container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
-  scoreCard: { marginBottom: theme.spacing.lg },
-  scoreRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  scoreLabel: { fontSize: 14, color: theme.colors.textSecondary },
-  scoreValue: { fontSize: 48, fontWeight: "700" },
-  scoreCategory: { fontSize: 14, color: theme.colors.textSecondary },
-  chartCard: { marginBottom: theme.spacing.lg },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginBottom: theme.spacing.md,
-  },
-  trendStats: {
-    flexDirection: "row",
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  trendStat: { flex: 1, alignItems: "center" },
-  trendValue: { fontSize: 24, fontWeight: "700", color: theme.colors.success },
-  trendLabel: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4 },
-  goalCard: { marginBottom: theme.spacing.md },
-  goalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  goalInfo: { flex: 1 },
-  goalTitle: { fontSize: 16, fontWeight: "600", color: theme.colors.text },
-  goalTarget: { fontSize: 13, color: theme.colors.textSecondary, marginTop: 2 },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  onTrack: { backgroundColor: "#22C55E20" },
-  atRisk: { backgroundColor: "#F59E0B20" },
-  statusText: { fontSize: 12, fontWeight: "600" },
-  progressContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: theme.spacing.md,
-  },
-  progressBar: {
-    flex: 1,
-    height: 8,
-    backgroundColor: theme.colors.border,
-    borderRadius: 4,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: theme.colors.primary,
-    borderRadius: 4,
-  },
-  progressText: {
-    marginLeft: 12,
-    fontSize: 14,
-    fontWeight: "600",
-    color: theme.colors.text,
-  },
-  goalStats: { flexDirection: "row", marginTop: theme.spacing.md, gap: 16 },
-  goalStat: { flexDirection: "row", alignItems: "center" },
-  goalStatText: {
-    marginLeft: 6,
+  stats: { flexDirection: "row", marginTop: 12 },
+  stat: { flex: 1, alignItems: "center" },
+  statValue: { fontSize: 22, fontWeight: "700", color: theme.colors.text },
+  statLabel: {
     fontSize: 13,
     color: theme.colors.textSecondary,
-  },
-  milestones: {
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  milestone: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
-  milestoneText: {
-    marginLeft: 8,
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-  },
-  milestoneAchieved: {
-    color: theme.colors.success,
-    textDecorationLine: "line-through",
-  },
-  actionCard: { marginBottom: theme.spacing.sm },
-  actionRow: { flexDirection: "row", alignItems: "center" },
-  actionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  highPriority: { backgroundColor: "#22C55E20" },
-  mediumPriority: { backgroundColor: "#F59E0B20" },
-  actionContent: { flex: 1 },
-  actionTitle: { fontSize: 15, fontWeight: "500", color: theme.colors.text },
-  actionImpact: { fontSize: 13, color: theme.colors.success, marginTop: 2 },
-  addGoalButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 16,
-    borderWidth: 2,
-    borderColor: theme.colors.primary,
-    borderStyle: "dashed",
-    borderRadius: 12,
-    marginTop: theme.spacing.md,
-  },
-  addGoalText: {
-    marginLeft: 8,
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.primary,
+    textAlign: "center",
   },
 });

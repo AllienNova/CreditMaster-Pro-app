@@ -13,7 +13,9 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -123,10 +125,12 @@ describe("Credit Report Detail screen", () => {
     expect(screen.getByTestId("report-inquiries-empty")).toBeTruthy();
     expect(screen.getByTestId("report-public-records-empty")).toBeTruthy();
 
-    expect(screen.getByText("No accounts reported.")).toBeTruthy();
-    expect(screen.getByText("No negative items reported.")).toBeTruthy();
-    expect(screen.getByText("No inquiries reported.")).toBeTruthy();
-    expect(screen.getByText("No public records reported.")).toBeTruthy();
+    // Reports are not read into fields, so 0 must not say "none reported".
+    expect(
+      screen.getAllByText("Not available. Check your report."),
+    ).toHaveLength(4);
+    expect(screen.queryByText(/reported\./)).toBeNull();
+    expect(screen.queryByText("0")).toBeNull();
   });
 
   it("shows the loading state while the first fetch is in flight", () => {
@@ -162,5 +166,53 @@ describe("Credit Report Detail screen", () => {
     });
     fireEvent.press(screen.getByText("Try Again"));
     await waitFor(() => expect(mockGetReport).toHaveBeenCalledTimes(2));
+  });
+
+  it("offers a retry when the request is rejected", async () => {
+    mockGetReport.mockRejectedValueOnce(new Error("Network request failed"));
+    render(<ReportDetailScreen />);
+    expect(
+      await screen.findByText("Unable to load this credit report."),
+    ).toBeTruthy();
+    mockGetReport.mockResolvedValue({
+      success: true,
+      data: { report: reportDetail() },
+    });
+    fireEvent.press(screen.getByText("Try Again"));
+    expect(await screen.findByText("688")).toBeTruthy();
+  });
+
+  it("keeps the report and says so when a refresh fails", async () => {
+    mockGetReport.mockResolvedValue({
+      success: true,
+      data: { report: reportDetail() },
+    });
+    render(<ReportDetailScreen />);
+    await screen.findByText("688");
+    mockGetReport.mockResolvedValue({
+      success: false,
+      error: { message: "Server error" },
+    });
+    await act(async () =>
+      screen
+        .UNSAFE_getByType("RCTScrollView" as never)
+        .props.refreshControl.props.onRefresh(),
+    );
+    expect(screen.getByText("688")).toBeTruthy();
+    expect(screen.getByText(/Server error|last/i)).toBeTruthy();
+  });
+
+  it("opens the comparison and the letter draft", async () => {
+    mockGetReport.mockResolvedValue({
+      success: true,
+      data: { report: reportDetail() },
+    });
+    render(<ReportDetailScreen />);
+    fireEvent.press(await screen.findByText("Compare bureau scores"));
+    fireEvent.press(screen.getByText("Draft a dispute letter"));
+    expect((router.push as jest.Mock).mock.calls.flat()).toEqual([
+      "/reports/comparison",
+      "/dispute/create",
+    ]);
   });
 });

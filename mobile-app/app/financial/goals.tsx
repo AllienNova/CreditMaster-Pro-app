@@ -11,12 +11,15 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
 } from "react-native";
 import { router, Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { ScreenError } from "../../src/components/ScreenError";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { EmptyState } from "../../src/components/EmptyState";
 import { useGoalStore } from "../../src/store/goalStore";
@@ -62,8 +65,7 @@ export default function GoalsScreen() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [refreshing, setRefreshing] = useState(false);
 
-  const { goals, isLoadingGoals, error, fetchGoals, clearError } =
-    useGoalStore();
+  const { goals, isLoadingGoals, error, fetchGoals } = useGoalStore();
 
   useEffect(() => {
     fetchGoals();
@@ -78,46 +80,29 @@ export default function GoalsScreen() {
   const filteredGoals =
     selectedCategory === "all"
       ? goals
-      : goals.filter(
-          (g) => mapGoalTypeToCategory(g.type) === selectedCategory,
-        );
+      : goals.filter((g) => mapGoalTypeToCategory(g.type) === selectedCategory);
   const totalTarget = goals.reduce((sum, g) => sum + g.targetAmount, 0);
   const totalSaved = goals.reduce((sum, g) => sum + g.currentAmount, 0);
+  const monthlyTotal = goals.reduce(
+    (sum, g) => sum + (g.monthlyContribution ?? 0),
+    0,
+  );
   const overallProgress =
     totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 100) : 0;
 
   if (isLoadingGoals && goals.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading goals...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading title="Financial Goals" message="Loading your goals..." />
     );
   }
 
   if (error && goals.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={48}
-            color={theme.colors.error ?? "#EF4444"}
-          />
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity
-            style={styles.retryButton}
-            onPress={() => {
-              clearError();
-              fetchGoals();
-            }}
-          >
-            <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+      <ScreenError
+        title="Financial Goals"
+        message="We could not load your goals."
+        onRetry={fetchGoals}
+      />
     );
   }
 
@@ -135,31 +120,30 @@ export default function GoalsScreen() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Financial Goals</Text>
-          <TouchableOpacity
-            onPress={() => router.push("/financial/create-goal" as Href)}
-          >
-            <Ionicons
-              name="add-circle-outline"
-              size={24}
-              color={theme.colors.primary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader
+          title="Financial Goals"
+          right={
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Create a goal"
+              hitSlop={12}
+              onPress={() => router.push("/financial/create-goal")}
+            >
+              <Ionicons
+                name="add-circle-outline"
+                size={24}
+                color={theme.colors.primary}
+              />
+            </TouchableOpacity>
+          }
+        />
 
         {goals.length === 0 ? (
           <EmptyState
             type="no-goals"
             icon="flag-outline"
             title="No goals yet"
-            description="Set financial goals to track your progress and stay motivated"
+            description="Name what you are saving for and record what you put aside."
             actionLabel="Create Goal"
             onAction={() => router.push("/financial/create-goal" as Href)}
           />
@@ -178,16 +162,14 @@ export default function GoalsScreen() {
                   </Text>
                 </View>
                 <View style={styles.progressCircle}>
-                  <Text style={styles.progressPercent}>
-                    {overallProgress}%
-                  </Text>
+                  <Text style={styles.progressPercent}>{overallProgress}%</Text>
                 </View>
               </View>
               <View style={styles.progressContainer}>
                 <View
                   style={[
                     styles.progressBar,
-                    { width: `${overallProgress}%` },
+                    { width: `${Math.min(overallProgress, 100)}%` },
                   ]}
                 />
               </View>
@@ -202,11 +184,7 @@ export default function GoalsScreen() {
                   <Text style={styles.statLabel}>Goals</Text>
                 </View>
                 <View style={styles.overviewStat}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={16}
-                    color="#22C55E"
-                  />
+                  <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
                   <Text style={styles.statValue}>
                     {goals.filter((g) => g.status === "completed").length}
                   </Text>
@@ -215,11 +193,9 @@ export default function GoalsScreen() {
                 <View style={styles.overviewStat}>
                   <Ionicons name="trending-up" size={16} color="#3B82F6" />
                   <Text style={styles.statValue}>
-                    $
-                    {goals.reduce(
-                      (sum, g) => sum + (g.monthlyContribution || 0),
-                      0,
-                    )}
+                    {monthlyTotal > 0
+                      ? formatMoney(monthlyTotal, 0)
+                      : "Not set"}
                   </Text>
                   <Text style={styles.statLabel}>Monthly</Text>
                 </View>
@@ -239,6 +215,9 @@ export default function GoalsScreen() {
                     styles.filterChip,
                     selectedCategory === cat && styles.filterChipActive,
                   ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selectedCategory === cat }}
+                  hitSlop={8}
                   onPress={() => setSelectedCategory(cat)}
                 >
                   <Text
@@ -254,25 +233,24 @@ export default function GoalsScreen() {
             </ScrollView>
 
             {/* Goals List */}
-            <Text style={styles.sectionTitle}>
-              {filteredGoals.length} Goals
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              {filteredGoals.length}{" "}
+              {filteredGoals.length === 1 ? "goal" : "goals"}
             </Text>
             {filteredGoals.map((goal) => {
               const progress =
                 goal.targetAmount > 0
-                  ? Math.round(
-                      (goal.currentAmount / goal.targetAmount) * 100,
-                    )
+                  ? Math.round((goal.currentAmount / goal.targetAmount) * 100)
                   : 0;
               const goalType = goal.type || "other";
               const goalColor = GOAL_COLORS[goalType] || "#6B7280";
               const goalIcon = GOAL_ICONS[goalType] || "flag";
-              const targetDateStr =
-                goal.targetDate || goal.deadline || "";
+              const targetDateStr = goal.targetDate || goal.deadline || "";
               const formattedDate = targetDateStr
                 ? new Date(targetDateStr).toLocaleDateString("en-US", {
                     month: "short",
                     year: "numeric",
+                    timeZone: "UTC",
                   })
                 : "No deadline";
               const milestones = [
@@ -284,10 +262,10 @@ export default function GoalsScreen() {
               return (
                 <TouchableOpacity
                   key={goal.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${goal.name}, ${progress}% saved`}
                   onPress={() =>
-                    router.push(
-                      `/financial/goal-detail?id=${goal.id}` as Href,
-                    )
+                    router.push(`/financial/goal-detail?id=${goal.id}` as Href)
                   }
                 >
                   <Card style={styles.goalCard}>
@@ -299,9 +277,7 @@ export default function GoalsScreen() {
                         ]}
                       >
                         <Ionicons
-                          name={
-                            goalIcon as keyof typeof Ionicons.glyphMap
-                          }
+                          name={goalIcon as keyof typeof Ionicons.glyphMap}
                           size={24}
                           color={goalColor}
                         />
@@ -351,23 +327,16 @@ export default function GoalsScreen() {
                               />
                             )}
                           </View>
-                          <Text style={styles.milestoneText}>
-                            {m.percent}%
-                          </Text>
+                          <Text style={styles.milestoneText}>{m.percent}%</Text>
                         </View>
                       ))}
                     </View>
                     <View style={styles.goalFooter}>
-                      <View style={styles.contributionBadge}>
-                        <Ionicons
-                          name="repeat"
-                          size={12}
-                          color={theme.colors.primary}
-                        />
-                        <Text style={styles.contributionText}>
-                          ${goal.monthlyContribution || 0}/mo
-                        </Text>
-                      </View>
+                      <Text style={styles.contributionText}>
+                        {goal.monthlyContribution
+                          ? `${formatMoney(goal.monthlyContribution)} a month`
+                          : "No monthly amount set"}
+                      </Text>
                       <Text style={styles.progressText}>
                         {progress}% complete
                       </Text>
@@ -387,66 +356,7 @@ export default function GoalsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  errorText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-    fontSize: 16,
-    textAlign: "center",
-  },
-  retryButton: {
-    marginTop: theme.spacing.lg,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#fff", fontWeight: "600", fontSize: 16 },
-  emptyContainer: {
-    alignItems: "center",
-    marginTop: 60,
-    paddingHorizontal: 32,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginTop: 16,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-    marginTop: 8,
-  },
-  emptyButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 24,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: theme.colors.primary,
-  },
-  emptyButtonText: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: 16,
-    marginLeft: 8,
-  },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   overviewCard: { marginBottom: theme.spacing.lg },
   overviewHeader: {
     flexDirection: "row",
@@ -568,14 +478,6 @@ const styles = StyleSheet.create({
     paddingTop: theme.spacing.md,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
-  },
-  contributionBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: `${theme.colors.primary}10`,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
   },
   contributionText: {
     fontSize: 12,

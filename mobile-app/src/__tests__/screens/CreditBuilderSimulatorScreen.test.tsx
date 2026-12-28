@@ -30,7 +30,9 @@ describe("Credit Builder SimulatorScreen (honesty)", () => {
   it("renders the honest 'estimate unavailable' + disclaimer state", () => {
     render(<SimulatorScreen />);
     expect(screen.getByTestId("simulator-unavailable")).toBeTruthy();
-    expect(screen.getByText(/Score estimates are being updated/i)).toBeTruthy();
+    expect(
+      screen.getByText(/cannot estimate how a change would move your score/i),
+    ).toBeTruthy();
     expect(screen.getByTestId("simulator-disclaimer")).toBeTruthy();
     expect(
       screen.getByText(/not a prediction of your credit score/i),

@@ -48,7 +48,6 @@ export interface Recommendation {
   timeframe: "immediate" | "short_term" | "medium_term" | "long_term";
   estimatedEffort: "minimal" | "moderate" | "significant";
   actionSteps: RecommendationStep[];
-  confidenceScore: number;
   personalizedFactors: string[];
   createdAt: string;
   expiresAt?: string;
@@ -228,19 +227,17 @@ export interface DebtStrategyAnalysis {
 export interface CoachDashboard {
   userId: string;
   generatedAt: string;
-  healthScore: number;
-  healthTrend: "improving" | "stable" | "declining";
+  /** Null when there is not enough data to score. */
+  healthScore: number | null;
   topRecommendations: Recommendation[];
   pendingActionsCount: number;
   activeGoals: number;
   goalsOnTrack: number;
   nextMilestone?: GoalMilestone & { goalName: string };
-  budgetHealth: "healthy" | "warning" | "critical";
+  /** Null when the user has no budgets. */
+  budgetHealth: "healthy" | "warning" | "critical" | null;
   monthlyUnallocated: number;
   potentialSavings: number;
-  debtFreeDate?: string;
-  monthsToDebtFree?: number;
-  currentDebtProgress: number;
   coachMessage: string;
   focusArea: string;
 }

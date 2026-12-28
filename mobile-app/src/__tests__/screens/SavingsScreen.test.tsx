@@ -9,6 +9,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import { render, screen, fireEvent, act } from "@testing-library/react-native";
 import type { FinancialGoal } from "../../services/api/types";
@@ -22,7 +23,7 @@ interface Dashboard {
   totalLiabilities: number;
   monthlyIncome: number;
   monthlyExpenses: number;
-  savingsRate: number;
+  savingsRate: number | null;
   lastUpdated: string;
 }
 
@@ -112,8 +113,18 @@ describe("SavingsScreen", () => {
 
   it("renders real goals and real balances; never the removed mock values", () => {
     mockGoalState.goals = [
-      goal({ id: "g1", name: "Roth IRA Boost", currentAmount: 15000, targetAmount: 20000 }),
-      goal({ id: "g2", name: "Kyoto Trip", currentAmount: 2000, targetAmount: 4000 }),
+      goal({
+        id: "g1",
+        name: "Roth IRA Boost",
+        currentAmount: 15000,
+        targetAmount: 20000,
+      }),
+      goal({
+        id: "g2",
+        name: "Kyoto Trip",
+        currentAmount: 2000,
+        targetAmount: 4000,
+      }),
     ];
     mockDashboardState.dashboard = realDashboard;
 
@@ -150,7 +161,7 @@ describe("SavingsScreen", () => {
     render(<SavingsScreen />);
 
     expect(screen.getByTestId("savings-error")).toBeTruthy();
-    expect(screen.getByText("Network down")).toBeTruthy();
+    expect(screen.getByText("We could not load your savings.")).toBeTruthy();
 
     fireEvent.press(screen.getByText("Try Again"));
     // mount + retry
@@ -178,4 +189,34 @@ describe("SavingsScreen", () => {
     expect(mockFetchGoals).toHaveBeenCalledTimes(2);
     expect(mockFetchDashboard).toHaveBeenCalledTimes(2);
   });
+});
+
+it("says when part of it could not be updated", () => {
+  mockGoalState.goals = [goal()];
+  mockGoalState.error = "boom";
+  mockDashboardState.dashboard = realDashboard;
+  render(<SavingsScreen />);
+  expect(screen.getByText(/could not be updated/)).toBeTruthy();
+  expect(screen.getByText("36% savings rate")).toBeTruthy();
+});
+
+it("leads from no goals to making one", () => {
+  mockDashboardState.dashboard = realDashboard;
+  render(<SavingsScreen />);
+  fireEvent.press(screen.getByText("Create a goal"));
+  expect(router.push).toHaveBeenCalledWith("/financial/create-goal");
+});
+
+it("shows no savings rate when there is no income to compare with", () => {
+  mockDashboardState.dashboard = { ...realDashboard, savingsRate: null };
+  render(<SavingsScreen />);
+  expect(screen.getByText("$47,250")).toBeTruthy();
+  expect(screen.queryByText(/savings rate/)).toBeNull();
+});
+
+it("shows no savings rate when the totals did not load", () => {
+  mockGoalState.goals = [goal()];
+  render(<SavingsScreen />);
+  expect(screen.getByText("Roth IRA Boost")).toBeTruthy();
+  expect(screen.queryByText(/savings rate/)).toBeNull();
 });

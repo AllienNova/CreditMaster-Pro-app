@@ -71,7 +71,7 @@ function withHistory(scores: number[], current?: number) {
     // point in these fixtures: they come from two different reads, and
     // keeping them equal made every text assertion ambiguous.
     scores: [
-      { bureau: "experian", score: current ?? (scores[scores.length - 1] ?? 0) },
+      { bureau: "experian", score: current ?? scores[scores.length - 1] ?? 0 },
     ],
     scoreHistory: {
       history: scores.map((score, i) => ({
@@ -151,11 +151,11 @@ describe("analytics/credit-score", () => {
     expect(await screen.findByText("711")).toBeTruthy();
   });
 
-  it("shows a dash when no bureau has reported a score", async () => {
+  it("says the score is not available when no bureau has reported a score", async () => {
     // A placeholder number reads as the user's own.
     mockStoreState = { scores: [], scoreHistory: { history: [] } };
     render(<CreditScoreAnalyticsScreen />);
-    expect(await screen.findByText("—")).toBeTruthy();
+    expect(await screen.findByText("Not available")).toBeTruthy();
   });
 
   it("renders the measured finding for each factor", async () => {
@@ -174,7 +174,9 @@ describe("analytics/credit-score", () => {
   describe("the period selector, which used to change nothing", () => {
     it("refetches the history with the matching window", async () => {
       render(<CreditScoreAnalyticsScreen />);
-      await waitFor(() => expect(mockFetchScoreHistory).toHaveBeenCalledWith(6));
+      await waitFor(() =>
+        expect(mockFetchScoreHistory).toHaveBeenCalledWith(6),
+      );
 
       fireEvent.press(screen.getByText("1Y"));
       await waitFor(() =>
@@ -182,7 +184,9 @@ describe("analytics/credit-score", () => {
       );
 
       fireEvent.press(screen.getByText("1M"));
-      await waitFor(() => expect(mockFetchScoreHistory).toHaveBeenCalledWith(1));
+      await waitFor(() =>
+        expect(mockFetchScoreHistory).toHaveBeenCalledWith(1),
+      );
     });
   });
 
@@ -193,9 +197,7 @@ describe("analytics/credit-score", () => {
 
     it("says so instead of drawing an empty chart", async () => {
       render(<CreditScoreAnalyticsScreen />);
-      expect(
-        await screen.findByText(/No score history yet/i),
-      ).toBeTruthy();
+      expect(await screen.findByText(/No score history yet/i)).toBeTruthy();
     });
 
     it("renders no bars at all, so no NaN heights", async () => {
@@ -259,7 +261,14 @@ describe("score predictions", () => {
   it("no longer forecasts a score", async () => {
     render(<CreditScoreAnalyticsScreen />);
     await waitFor(() => expect(mockGetFactors).toHaveBeenCalled());
-    for (const invented of ["748", "762", "780", "+6 pts", "+20 pts", "+38 pts"]) {
+    for (const invented of [
+      "748",
+      "762",
+      "780",
+      "+6 pts",
+      "+20 pts",
+      "+38 pts",
+    ]) {
       expect(screen.queryByText(invented)).toBeNull();
     }
     expect(
@@ -273,5 +282,41 @@ describe("score predictions", () => {
     render(<CreditScoreAnalyticsScreen />);
     expect(await screen.findByText("Score Predictions")).toBeTruthy();
     expect(screen.getByText(/We do not forecast your score/i)).toBeTruthy();
+  });
+});
+
+describe("analytics/credit-score states", () => {
+  it("shows a fall as a fall", async () => {
+    mockStoreState = withHistory([742, 700]);
+    render(<CreditScoreAnalyticsScreen />);
+    expect(await screen.findByText(/^-42/)).toBeTruthy();
+    expect(screen.queryByText(/\+/)).toBeNull();
+  });
+
+  it("tells a failed read from having no score or history", async () => {
+    mockStoreState = {
+      scores: [],
+      scoreHistory: { history: [] },
+      scoreError: "boom",
+      historyError: "boom",
+    } as never;
+    render(<CreditScoreAnalyticsScreen />);
+    expect(
+      await screen.findByText("We could not load your score."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("We could not load your score history."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("No bureau has reported a score yet."),
+    ).toBeNull();
+  });
+
+  it("says when the factors request is lost", async () => {
+    mockGetFactors.mockRejectedValue(new Error("offline"));
+    render(<CreditScoreAnalyticsScreen />);
+    expect(
+      await screen.findByText("We could not load your score factors."),
+    ).toBeTruthy();
   });
 });

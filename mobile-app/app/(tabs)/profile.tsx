@@ -6,18 +6,61 @@ import {
   Image,
   Alert,
 } from "react-native";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { openExternalUrl } from "../../src/utils/openExternalUrl";
 import { WEB_LINKS } from "../../src/constants/web";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "../../src/store/authStore";
 import { useTheme } from "../../src/hooks/useTheme";
+import { subscriptionApi } from "../../src/services/api/user";
+
+/**
+ * The plan as billing knows it. The tier on the auth store falls back to
+ * "free" when it is missing, which told paying users they were on Free.
+ */
+type Plan =
+  | { state: "loading" }
+  | { state: "failed" }
+  | { state: "ready"; id: string | null; name: string | null };
 
 export default function ProfileScreen() {
   const { user, logout } = useAuthStore();
-  const { colors, spacing, borderRadius, fontSize, fontWeight, withOpacity } =
-    useTheme();
+  const { colors, spacing, borderRadius, fontSize, fontWeight } = useTheme();
+  const [plan, setPlan] = useState<Plan>({ state: "loading" });
+
+  const loadPlan = useCallback(async () => {
+    setPlan({ state: "loading" });
+    const res = await subscriptionApi.getBillingSettings();
+    setPlan(
+      res.success && res.data
+        ? { state: "ready", id: res.data.planId, name: res.data.planName }
+        : { state: "failed" },
+    );
+  }, []);
+
+  useEffect(() => {
+    void loadPlan();
+  }, [loadPlan]);
+
+  const signOut = async () => {
+    try {
+      await logout();
+    } catch {
+      Alert.alert(
+        "Could not sign you out",
+        "You are still signed in. Check your connection and try again.",
+      );
+      return;
+    }
+    router.replace("/(auth)/login");
+  };
+
+  const openPage = (url: string) => {
+    openExternalUrl(url).catch(() =>
+      Alert.alert("Could not open your browser", `You can read it at ${url}`),
+    );
+  };
 
   const handleLogout = () => {
     Alert.alert("Sign Out", "Are you sure you want to sign out?", [
@@ -25,10 +68,7 @@ export default function ProfileScreen() {
       {
         text: "Sign Out",
         style: "destructive",
-        onPress: () => {
-          logout();
-          router.replace("/(auth)/login");
-        },
+        onPress: () => void signOut(),
       },
     ]);
   };
@@ -46,7 +86,6 @@ export default function ProfileScreen() {
           icon: "card-outline",
           label: "Subscription",
           route: "/billing/subscription",
-          badge: user?.subscription_tier,
         },
         {
           icon: "notifications-outline",
@@ -127,16 +166,6 @@ export default function ProfileScreen() {
     },
   ];
 
-  const tierColors: Record<string, string> = useMemo(
-    () => ({
-      free: colors.gray500,
-      basic: colors.primary,
-      premium: colors.accent,
-      enterprise: colors.warning,
-    }),
-    [colors],
-  );
-
   const styles = useMemo(
     () => ({
       container: { flex: 1, backgroundColor: colors.background } as const,
@@ -172,19 +201,6 @@ export default function ProfileScreen() {
         fontWeight: fontWeight.bold,
         color: colors.white,
       },
-      editAvatarButton: {
-        position: "absolute" as const,
-        bottom: 0,
-        right: 0,
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: colors.primary,
-        alignItems: "center" as const,
-        justifyContent: "center" as const,
-        borderWidth: 2,
-        borderColor: colors.surface,
-      },
       userName: {
         fontSize: fontSize.xl,
         fontWeight: fontWeight.semibold,
@@ -195,37 +211,17 @@ export default function ProfileScreen() {
         color: colors.textSecondary,
         marginBottom: spacing.sm,
       },
-      tierBadge: {
-        paddingHorizontal: 12,
-        paddingVertical: 4,
-        borderRadius: 12,
-      },
-      tierText: { fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
-      upgradeBanner: {
-        flexDirection: "row" as const,
-        alignItems: "center" as const,
-        backgroundColor: withOpacity(colors.warning, 0.15),
-        marginHorizontal: spacing.md,
-        borderRadius: borderRadius.lg,
-        padding: spacing.md,
-        marginBottom: spacing.md,
-      },
-      upgradeIcon: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        backgroundColor: colors.white,
-        alignItems: "center" as const,
+      planText: { fontSize: fontSize.sm, color: colors.text },
+      planLink: {
+        minHeight: 44,
         justifyContent: "center" as const,
-        marginRight: spacing.md,
+        paddingHorizontal: spacing.md,
       },
-      upgradeContent: { flex: 1 },
-      upgradeTitle: {
+      planLinkText: {
         fontSize: fontSize.sm,
         fontWeight: fontWeight.semibold,
-        color: colors.text,
+        color: colors.primaryDark,
       },
-      upgradeDesc: { fontSize: fontSize.xs, color: colors.textSecondary },
       menuSection: { marginBottom: spacing.md },
       sectionTitle: {
         fontSize: 13,
@@ -244,6 +240,7 @@ export default function ProfileScreen() {
         flexDirection: "row" as const,
         alignItems: "center" as const,
         justifyContent: "space-between" as const,
+        minHeight: 48,
         padding: spacing.md,
       },
       menuItemBorder: {
@@ -258,22 +255,6 @@ export default function ProfileScreen() {
         fontSize: 15,
         color: colors.text,
         marginLeft: spacing.md,
-      },
-      menuItemRight: {
-        flexDirection: "row" as const,
-        alignItems: "center" as const,
-      },
-      menuBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: 8,
-        marginRight: 8,
-      },
-      menuBadgeText: { fontSize: 11, fontWeight: fontWeight.semibold },
-      menuValue: {
-        fontSize: fontSize.sm,
-        color: colors.textSecondary,
-        marginRight: 4,
       },
       signOutButton: {
         flexDirection: "row" as const,
@@ -298,86 +279,77 @@ export default function ProfileScreen() {
         marginTop: spacing.lg,
       },
     }),
-    [colors, spacing, borderRadius, fontSize, fontWeight, withOpacity],
+    [colors, spacing, borderRadius, fontSize, fontWeight],
   );
 
   return (
     <ScrollView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Profile</Text>
+        <Text accessibilityRole="header" style={styles.title}>Profile</Text>
       </View>
 
       {/* Profile Card */}
       <View style={styles.profileCard}>
         <View style={styles.avatarContainer}>
           {user?.avatar_url ? (
-            <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+            <Image
+              source={{ uri: user.avatar_url }}
+              style={styles.avatar}
+              accessibilityLabel="Your profile photo"
+            />
           ) : (
-            <View style={styles.avatarPlaceholder}>
-              <Text style={styles.avatarText}>
-                {user?.name?.charAt(0) || "U"}
-              </Text>
+            <View
+              style={styles.avatarPlaceholder}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {user?.name ? (
+                <Text style={styles.avatarText}>{user.name.charAt(0)}</Text>
+              ) : (
+                <Ionicons name="person" size={36} color={colors.white} />
+              )}
             </View>
           )}
-          <TouchableOpacity style={styles.editAvatarButton}>
-            <Ionicons name="camera" size={16} color={colors.white} />
-          </TouchableOpacity>
         </View>
-        <Text style={styles.userName}>{user?.name || "User"}</Text>
-        <Text style={styles.userEmail}>
-          {user?.email || "user@example.com"}
+        {user?.name ? <Text style={styles.userName}>{user.name}</Text> : null}
+        {user?.email ? (
+          <Text style={styles.userEmail}>{user.email}</Text>
+        ) : null}
+        <Text accessibilityLiveRegion="polite" style={styles.planText}>
+          {plan.state === "loading"
+            ? "Loading your plan…"
+            : plan.state === "ready" && plan.name
+              ? `${plan.name} plan`
+              : "Plan not available"}
         </Text>
-        <View
-          style={[
-            styles.tierBadge,
-            {
-              backgroundColor: withOpacity(
-                tierColors[user?.subscription_tier || "free"],
-                0.12,
-              ),
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.tierText,
-              { color: tierColors[user?.subscription_tier || "free"] },
-            ]}
+        {plan.state === "failed" ? (
+          <TouchableOpacity
+            style={styles.planLink}
+            onPress={() => void loadPlan()}
+            accessibilityRole="button"
+            accessibilityLabel="Try loading your plan again"
           >
-            {(user?.subscription_tier || "free").charAt(0).toUpperCase() +
-              (user?.subscription_tier || "free").slice(1)}{" "}
-            Plan
-          </Text>
-        </View>
+            <Text style={styles.planLinkText}>Try again</Text>
+          </TouchableOpacity>
+        ) : null}
+        {plan.state === "ready" && plan.id === "free" ? (
+          <TouchableOpacity
+            style={styles.planLink}
+            onPress={() => router.push("/billing/subscription")}
+            accessibilityRole="button"
+            accessibilityLabel="See plans"
+          >
+            <Text style={styles.planLinkText}>See plans</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
-
-      {/* Upgrade Banner */}
-      {user?.subscription_tier === "free" && (
-        <TouchableOpacity
-          style={styles.upgradeBanner}
-          onPress={() => router.push("/billing/subscription")}
-        >
-          <View style={styles.upgradeIcon}>
-            <Ionicons name="star" size={24} color={colors.warning} />
-          </View>
-          <View style={styles.upgradeContent}>
-            <Text style={styles.upgradeTitle}>Upgrade to Premium</Text>
-            <Text style={styles.upgradeDesc}>
-              Unlock AI-powered dispute letters & more
-            </Text>
-          </View>
-          <Ionicons
-            name="chevron-forward"
-            size={20}
-            color={colors.textSecondary}
-          />
-        </TouchableOpacity>
-      )}
 
       {/* Menu Sections */}
       {menuSections.map((section, sectionIndex) => (
         <View key={sectionIndex} style={styles.menuSection}>
-          <Text style={styles.sectionTitle}>{section.title}</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            {section.title}
+          </Text>
           <View style={styles.menuCard}>
             {section.items.map((item, itemIndex) => (
               <TouchableOpacity
@@ -388,7 +360,7 @@ export default function ProfileScreen() {
                 ]}
                 onPress={() => {
                   if ("url" in item && item.url) {
-                    void openExternalUrl(item.url);
+                    openPage(item.url);
                   } else if ("route" in item && item.route) {
                     router.push(item.route as never);
                   }
@@ -405,36 +377,11 @@ export default function ProfileScreen() {
                   />
                   <Text style={styles.menuItemLabel}>{item.label}</Text>
                 </View>
-                <View style={styles.menuItemRight}>
-                  {"badge" in item && item.badge && (
-                    <View
-                      style={[
-                        styles.menuBadge,
-                        {
-                          backgroundColor: withOpacity(
-                            tierColors[item.badge],
-                            0.12,
-                          ),
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.menuBadgeText,
-                          { color: tierColors[item.badge] },
-                        ]}
-                      >
-                        {item.badge.charAt(0).toUpperCase() +
-                          item.badge.slice(1)}
-                      </Text>
-                    </View>
-                  )}
-                  <Ionicons
-                    name="chevron-forward"
-                    size={18}
-                    color={colors.border}
-                  />
-                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={colors.textSecondary}
+                />
               </TouchableOpacity>
             ))}
           </View>
@@ -442,7 +389,12 @@ export default function ProfileScreen() {
       ))}
 
       {/* Sign Out Button */}
-      <TouchableOpacity style={styles.signOutButton} onPress={handleLogout}>
+      <TouchableOpacity
+        style={styles.signOutButton}
+        onPress={handleLogout}
+        accessibilityRole="button"
+        accessibilityLabel="Sign Out"
+      >
         <Ionicons name="log-out-outline" size={22} color={colors.error} />
         <Text style={styles.signOutText}>Sign Out</Text>
       </TouchableOpacity>

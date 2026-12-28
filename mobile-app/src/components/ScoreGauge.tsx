@@ -29,9 +29,21 @@ export function ScoreGauge({
   const progress = (normalizedScore - minScore) / (maxScore - minScore);
   const strokeDashoffset = circumference - progress * circumference;
   const scoreColor = getScoreColor(score);
+  const spokenScore = [
+    `Credit score ${score}`,
+    showLabel ? getScoreLabel(score) : null,
+    change === undefined ? null : `change ${change}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
-    <View style={[styles.container, { width: size, height: size }]}>
+    <View
+      style={[styles.container, { width: size, height: size }]}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={spokenScore}
+    >
       <Svg width={size} height={size}>
         <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
           {/* Background circle */}

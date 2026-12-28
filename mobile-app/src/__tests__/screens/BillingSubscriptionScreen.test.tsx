@@ -18,7 +18,7 @@
  */
 
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, ScrollView } from "react-native";
 import {
   render,
   screen,
@@ -322,9 +322,7 @@ describe("Subscription Management screen", () => {
     fireEvent.press(await screen.findByTestId("billing-subscription-cancel"));
     await pressAlertButton("Cancel Subscription");
 
-    await waitFor(() =>
-      expect(mockCancelPlan).toHaveBeenCalledTimes(1),
-    );
+    await waitFor(() => expect(mockCancelPlan).toHaveBeenCalledTimes(1));
     expect(Alert.alert).toHaveBeenLastCalledWith(
       "Unable to cancel",
       "Please try again.",
@@ -386,5 +384,70 @@ describe("Subscription Management screen", () => {
     });
 
     expect(mockGetSubscriptionDetail).toHaveBeenCalledTimes(2);
+  });
+});
+
+const refused = {
+  success: false,
+  error: { code: "HTTP_500", message: "boom" },
+};
+
+async function pullDown(tree: ReturnType<typeof render>) {
+  await act(async () => {
+    await tree
+      .UNSAFE_getAllByType(ScrollView)[0]
+      .props.refreshControl.props.onRefresh();
+  });
+}
+
+it("keeps the last details and says so when a refresh fails", async () => {
+  resolve();
+  const tree = render(<SubscriptionScreen />);
+  await screen.findByText("Unlimited AI-powered disputes");
+  mockGetSubscriptionDetail.mockResolvedValue(refused);
+  await pullDown(tree);
+  expect(screen.getByText(/last details we loaded/)).toBeTruthy();
+  expect(screen.getByText("Unlimited AI-powered disputes")).toBeTruthy();
+});
+
+describe("nothing is claimed when the change did not happen", () => {
+  it.each([
+    [
+      "the request is lost",
+      () => mockUpdatePlan.mockRejectedValue(new Error("offline")),
+      "Please try again.",
+    ],
+    [
+      "there is no checkout page",
+      () =>
+        mockUpdatePlan.mockResolvedValue({
+          success: true,
+          data: { status: "redirect" },
+        }),
+      "The checkout page did not open. Your plan has not changed.",
+    ],
+  ])("plan change, when %s", async (_name, fail, message) => {
+    resolve();
+    fail();
+    render(<SubscriptionScreen />);
+    fireEvent.press(await screen.findByText("Upgrade"));
+    await pressAlertButton("Confirm");
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      "Unable to change plan",
+      message,
+    );
+    expect(mockOpenExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it("cancelling, when the request is lost", async () => {
+    resolve();
+    mockCancelPlan.mockRejectedValue(new Error("offline"));
+    render(<SubscriptionScreen />);
+    fireEvent.press(await screen.findByTestId("billing-subscription-cancel"));
+    await pressAlertButton("Cancel Subscription");
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      "Unable to cancel",
+      expect.any(String),
+    );
   });
 });

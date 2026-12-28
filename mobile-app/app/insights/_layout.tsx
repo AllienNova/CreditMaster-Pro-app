@@ -27,13 +27,13 @@ export default function InsightsLayout() {
         name="index"
         options={{ title: "Financial Insights", headerShown: false }}
       />
-      <Stack.Screen name="alerts" options={{ title: "Smart Alerts" }} />
+      <Stack.Screen name="alerts" options={{ title: "Alerts" }} />
       <Stack.Screen
         name="weekly-summary"
         options={{ title: "Weekly Summary" }}
       />
       <Stack.Screen name="spending" options={{ title: "Spending Analysis" }} />
-      <Stack.Screen name="nudges" options={{ title: "AI Recommendations" }} />
+      <Stack.Screen name="nudges" options={{ title: "Suggestions" }} />
     </Stack>
   );
 }

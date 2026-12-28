@@ -20,6 +20,7 @@ import {
   waitFor,
   act,
 } from "@testing-library/react-native";
+import { router } from "expo-router";
 import type { CreditInquiry } from "../../services/api/creditRepair";
 
 const mockGetInquiries = jest.fn();
@@ -48,7 +49,8 @@ function inquiry(over: Partial<CreditInquiry> = {}): CreditInquiry {
     inquiryDate: "2024-11-15T00:00:00.000Z",
     inquiryType: "hard",
     bureau: "experian",
-    removable: true,
+    isDisputed: false,
+    isOlderThanTwoYears: true,
     ...over,
   };
 }
@@ -67,7 +69,7 @@ describe("Credit Repair InquiriesScreen", () => {
     await waitFor(() => expect(mockGetInquiries).toHaveBeenCalledTimes(1));
   });
 
-  it("renders real inquiries, computed stats, formatted bureau, and removable/valid badges; never the removed mock values", async () => {
+  it("renders real inquiries, computed stats, the bureau, and a note on each old one; never the removed mock values", async () => {
     mockGetInquiries.mockResolvedValue({
       success: true,
       data: {
@@ -77,21 +79,21 @@ describe("Credit Repair InquiriesScreen", () => {
             creditor: "Synchrony Bank",
             inquiryType: "hard",
             bureau: "experian",
-            removable: true,
+            isOlderThanTwoYears: true,
           }),
           inquiry({
             id: "i2",
             creditor: "Comenity Bank",
             inquiryType: "hard",
             bureau: "transunion",
-            removable: false,
+            isOlderThanTwoYears: false,
           }),
           inquiry({
             id: "i3",
             creditor: "SoftPull LLC",
             inquiryType: "soft",
             bureau: undefined,
-            removable: false,
+            isOlderThanTwoYears: false,
           }),
         ],
       },
@@ -104,21 +106,17 @@ describe("Credit Repair InquiriesScreen", () => {
     expect(screen.getByText("Comenity Bank")).toBeTruthy();
     expect(screen.getByText("SoftPull LLC")).toBeTruthy();
 
-    // Bureau formatted from the lowercase DB enum; the undefined bureau is omitted.
-    expect(screen.getByText("• Experian")).toBeTruthy();
-    expect(screen.getByText("• Transunion")).toBeTruthy();
-    expect(screen.queryByText("• Equifax")).toBeNull();
+    // The bureau's name; the inquiry with no bureau shows none.
+    expect(screen.getByText("Experian")).toBeTruthy();
+    expect(screen.getByText("TransUnion")).toBeTruthy();
+    expect(screen.queryByText("Equifax")).toBeNull();
 
-    // Computed stats: total 3, removable 1, hard 2.
-    expect(screen.getByText("Total Inquiries")).toBeTruthy();
-    expect(screen.getByText("Hard")).toBeTruthy();
-    expect(screen.getByText("3")).toBeTruthy(); // total
-    expect(screen.getByText("2")).toBeTruthy(); // hard count
+    expect(screen.getByLabelText("Total Inquiries: 3")).toBeTruthy();
+    expect(screen.getByLabelText("Hard inquiries: 2")).toBeTruthy();
 
-    // Badges follow the derived flag: 1 removable item -> 1 badge + the info
-    // label "Removable"; 2 non-removable items -> 2 "Valid" badges.
-    expect(screen.getAllByText("Removable")).toHaveLength(2);
-    expect(screen.getAllByText("Valid")).toHaveLength(2);
+    // Only the old one is called out, and nothing is promised to be removable.
+    expect(screen.getAllByText(/^More than two years old\./)).toHaveLength(1);
+    expect(screen.queryByText(/removable/i)).toBeNull();
 
     // Former hardcoded INQUIRIES creditors + dates must never appear.
     expect(screen.queryByText("Chase Bank")).toBeNull();
@@ -151,7 +149,7 @@ describe("Credit Repair InquiriesScreen", () => {
     ).toBeTruthy();
     expect(screen.getByText("Network down")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Try Again"));
+    fireEvent.press(screen.getByText("Try again"));
     await waitFor(() => expect(mockGetInquiries).toHaveBeenCalledTimes(2));
   });
 
@@ -183,5 +181,36 @@ describe("Credit Repair InquiriesScreen", () => {
 
     // mount + refresh
     expect(mockGetInquiries).toHaveBeenCalledTimes(2);
+  });
+
+  it("says when an inquiry is already disputed, or its details are missing", async () => {
+    mockGetInquiries.mockResolvedValue({
+      success: true,
+      data: {
+        inquiries: [
+          inquiry({
+            creditor: "",
+            inquiryType: "unknown",
+            inquiryDate: "",
+            isDisputed: true,
+          }),
+        ],
+      },
+    });
+    render(<InquiriesScreen />);
+    expect(await screen.findByText("Company not named")).toBeTruthy();
+    expect(screen.getByLabelText("Type: Not stated")).toBeTruthy();
+    expect(screen.getByLabelText("Date: Not recorded")).toBeTruthy();
+    expect(screen.getByText("You have disputed this one.")).toBeTruthy();
+  });
+
+  it("starts a dispute", async () => {
+    mockGetInquiries.mockResolvedValue({ success: true, data: { inquiries: [] } });
+    render(<InquiriesScreen />);
+    await screen.findByText("No inquiries found");
+    fireEvent.press(screen.getByText("Start a dispute"));
+    expect(router.push).toHaveBeenCalledWith("/dispute/create");
+    fireEvent.press(screen.getByText("See your credit reports"));
+    expect(router.push).toHaveBeenCalledWith("/reports");
   });
 });

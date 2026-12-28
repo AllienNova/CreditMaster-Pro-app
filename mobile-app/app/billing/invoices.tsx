@@ -20,13 +20,14 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
 import { Card } from "../../src/components/Card";
 import { subscriptionApi } from "../../src/services/api/user";
 import type { InvoiceStatus, InvoiceView } from "../../src/services/api/user";
@@ -61,17 +62,21 @@ export default function InvoicesScreen() {
 
   const loadInvoices = useCallback(async () => {
     setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
+    // try/finally: a REJECTED request used to skip setLoading(false)
+    // entirely, leaving a permanent spinner the user cannot escape —
+    // indistinguishable from a slow network. See G-033.
     try {
       setError(null);
       const res = await subscriptionApi.getInvoices();
       if (res.success && res.data) {
         setInvoices(res.data);
       } else {
-        setError(res.error?.message ?? "Unable to load your invoices right now.");
+        setError(
+          res.error?.message ?? "Unable to load your invoices right now.",
+        );
       }
+    } catch {
+      setError("Unable to load your invoices right now.");
     } finally {
       setLoading(false);
     }
@@ -87,26 +92,15 @@ export default function InvoicesScreen() {
     setRefreshing(false);
   };
 
-  const header = (
-    <View style={styles.header}>
-      <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-      </TouchableOpacity>
-      <View style={styles.headerContent}>
-        <Text style={styles.title}>Invoices</Text>
-        <Text style={styles.subtitle}>Billing history</Text>
-      </View>
-    </View>
-  );
+  const header = <ScreenHeader title="Invoices" subtitle="Billing history" />;
 
   if (loading && !invoices) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer} testID="billing-invoices-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading invoices...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Invoices"
+        message="Loading invoices..."
+        testID="billing-invoices-loading"
+      />
     );
   }
 
@@ -121,7 +115,11 @@ export default function InvoicesScreen() {
             color={theme.colors.textSecondary}
           />
           <Text style={styles.stateText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={loadInvoices}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.retryButton}
+            onPress={loadInvoices}
+          >
             <Text style={styles.retryText}>Try Again</Text>
           </TouchableOpacity>
         </View>
@@ -153,6 +151,12 @@ export default function InvoicesScreen() {
       >
         {header}
 
+        {error ? (
+          <Text style={styles.stateText} accessibilityRole="alert">
+            We could not update this. These are the last invoices we loaded.
+          </Text>
+        ) : null}
+
         {!hasInvoices && (
           <View style={styles.stateBlock} testID="billing-invoices-empty">
             <Ionicons
@@ -171,7 +175,7 @@ export default function InvoicesScreen() {
               <View style={styles.summaryRow}>
                 <View style={styles.summaryItem}>
                   <Text style={styles.summaryValue}>{list.length}</Text>
-                  <Text style={styles.summaryLabel}>Total Invoices</Text>
+                  <Text style={styles.summaryLabel}>Total invoices</Text>
                 </View>
                 <View style={styles.summaryDivider} />
                 <View style={styles.summaryItem}>
@@ -181,9 +185,9 @@ export default function InvoicesScreen() {
                       { color: theme.colors.success },
                     ]}
                   >
-                    ${totalPaid.toFixed(2)}
+                    {formatMoney(totalPaid)}
                   </Text>
-                  <Text style={styles.summaryLabel}>Total Paid</Text>
+                  <Text style={styles.summaryLabel}>Total paid</Text>
                 </View>
               </View>
             </Card>
@@ -199,6 +203,9 @@ export default function InvoicesScreen() {
                 return (
                   <TouchableOpacity
                     key={label}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                    hitSlop={8}
                     style={[
                       styles.filterChip,
                       active && styles.filterChipActive,
@@ -217,6 +224,12 @@ export default function InvoicesScreen() {
                 );
               })}
             </ScrollView>
+
+            {filteredInvoices.length === 0 ? (
+              <Text style={styles.stateText}>
+                No invoices with this status.
+              </Text>
+            ) : null}
 
             {/* Invoices List */}
             <View style={styles.invoicesList}>
@@ -237,22 +250,27 @@ export default function InvoicesScreen() {
                           { backgroundColor: `${statusColor}15` },
                         ]}
                       >
-                        <Text style={[styles.statusText, { color: statusColor }]}>
+                        <Text
+                          style={[styles.statusText, { color: statusColor }]}
+                        >
                           {invoice.status}
                         </Text>
                       </View>
                     </View>
                     <View style={styles.invoiceFooter}>
                       <Text style={styles.invoiceDate}>
-                        {invoice.date || "—"}
+                        {invoice.date || "No date"}
                       </Text>
                       <Text style={styles.invoiceAmount}>
-                        ${invoice.amount.toFixed(2)}
+                        {formatMoney(invoice.amount)}
                       </Text>
                     </View>
                     {pdfUrl ? (
                       <View style={styles.invoiceActions}>
                         <TouchableOpacity
+                          accessibilityRole="link"
+                          accessibilityLabel={`View PDF for invoice ${invoice.id}`}
+                          hitSlop={12}
                           style={styles.invoiceAction}
                           onPress={() => openExternalUrl(pdfUrl)}
                           testID={`billing-invoice-pdf-${invoice.id}`}
@@ -280,20 +298,6 @@ export default function InvoicesScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
-  subtitle: { fontSize: 14, color: theme.colors.textSecondary },
   stateBlock: { alignItems: "center", paddingVertical: 40 },
   stateText: {
     fontSize: 14,

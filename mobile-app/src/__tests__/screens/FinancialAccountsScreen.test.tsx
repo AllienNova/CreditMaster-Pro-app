@@ -15,6 +15,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import {
   render,
   screen,
@@ -97,7 +98,7 @@ describe("financial/accounts", () => {
 
   it("renders a liability as negative even though its value is positive", async () => {
     render(<AccountsScreen />);
-    expect(await screen.findByText("-$2,300")).toBeTruthy();
+    expect(await screen.findByText("-$2,300.00")).toBeTruthy();
   });
 
   it("agrees with the overview, because both read the same adapter", async () => {
@@ -114,10 +115,10 @@ describe("financial/accounts", () => {
       // Plaid's type is `depository` and the subtype tells them apart.
       render(<AccountsScreen />);
       await waitFor(() => expect(mockGetNetWorth).toHaveBeenCalled());
-      // Chips are title-cased by the screen.
+      // The depository type is shown as a plain word.
       expect(screen.queryByText("Checking")).toBeNull();
       expect(screen.queryByText("Savings")).toBeNull();
-      expect(screen.getByText("Depository")).toBeTruthy();
+      expect(screen.getByText("Bank")).toBeTruthy();
     });
 
     it("filters by the real accountType", async () => {
@@ -136,9 +137,7 @@ describe("financial/accounts", () => {
       await waitFor(() => expect(mockGetNetWorth).toHaveBeenCalled());
 
       fireEvent.press(screen.getByText("Loan"));
-      expect(
-        await screen.findByText("No accounts of this type."),
-      ).toBeTruthy();
+      expect(await screen.findByText("No accounts of this type.")).toBeTruthy();
     });
   });
 
@@ -184,4 +183,12 @@ describe("financial/accounts", () => {
       expect(await screen.findByText(/No accounts linked yet/i)).toBeTruthy();
     });
   });
+});
+
+it("leads to the screen that manages connections", async () => {
+  render(<AccountsScreen />);
+  await screen.findByText("Plaid Checking");
+  const buttons = screen.getAllByRole("button");
+  buttons.forEach((b) => fireEvent.press(b));
+  expect(router.push).toHaveBeenCalledWith("/settings/connected-accounts");
 });

@@ -68,14 +68,16 @@ const mockPreferences = {
   pushEnabled: true,
   emailEnabled: true,
   smsEnabled: false,
-  categories: {
-    disputes: true,
-    scoreChanges: true,
-    alerts: true,
-    recommendations: false,
-    payments: true,
-    marketing: false,
+  channels: {
+    dispute_update: true,
+    score_change: true,
+    payment_reminder: true,
+    document_processed: true,
+    recommendation: false,
+    system: true,
+    promotion: false,
   },
+  quietHours: { enabled: false, start: "22:00", end: "08:00" },
 };
 
 describe("Notification Store", () => {
@@ -464,6 +466,57 @@ describe("Notification Store", () => {
       });
 
       expect(result).toBe(false);
+    });
+  });
+
+  describe("failed and repeated actions", () => {
+    beforeEach(() => {
+      useNotificationStore.setState({
+        notifications: mockNotifications,
+        unreadCount: 2,
+        actionError: null,
+      });
+    });
+
+    it.each([
+      ["markAsRead", mockMarkAsRead, /mark that as read/],
+      ["markAllAsRead", mockMarkAllAsRead, /mark your notifications as read/],
+      ["deleteNotification", mockDeleteNotification, /delete that notification/],
+    ] as const)("%s says so, for a refusal and for an exception", async (action, mock, message) => {
+      mock.mockResolvedValueOnce({ success: false });
+      const run = () =>
+        act(async () => {
+          await useNotificationStore.getState()[action](mockNotifications[0].id);
+        });
+      await run();
+      expect(useNotificationStore.getState().actionError).toMatch(message);
+
+      act(() => useNotificationStore.getState().clearError());
+      expect(useNotificationStore.getState().actionError).toBeNull();
+
+      mock.mockRejectedValueOnce(new Error("offline"));
+      await run();
+      expect(useNotificationStore.getState().actionError).toMatch(message);
+      expect(useNotificationStore.getState().unreadCount).toBe(2);
+    });
+
+    it("counts a notification pressed twice off once", async () => {
+      const unread = mockNotifications.find((n) => !n.read)!;
+      mockMarkAsRead.mockResolvedValue({ success: true });
+      await act(async () => {
+        await useNotificationStore.getState().markAsRead(unread.id);
+        await useNotificationStore.getState().markAsRead(unread.id);
+      });
+      expect(useNotificationStore.getState().unreadCount).toBe(1);
+    });
+
+    it("drops preferences an older version saved on the device", async () => {
+      const migrate = useNotificationStore.persist.getOptions().migrate!;
+      expect(migrate({ preferences: { categories: {} }, pushToken: "t" }, 0)).toEqual({
+        pushToken: "t",
+        pushPermissionGranted: false,
+      });
+      expect(migrate(null, 0)).toEqual({ pushToken: null, pushPermissionGranted: false });
     });
   });
 

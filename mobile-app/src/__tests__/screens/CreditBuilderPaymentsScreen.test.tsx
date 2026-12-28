@@ -112,10 +112,11 @@ describe("credit-builder/payments", () => {
     it("shows no rate at all when nothing has settled", async () => {
       // The old code's `|| 100` congratulated a user who had never had a
       // payment reported.
-      mockGetPayments.mockResolvedValue(ok([]));
+      mockGetPayments.mockResolvedValue(
+        ok([payment({ status: "pending", paidDate: undefined })]),
+      );
       render(<PaymentsScreen />);
-      await waitFor(() => expect(mockGetPayments).toHaveBeenCalled());
-      expect(screen.getByText("—")).toBeTruthy();
+      expect(await screen.findByText("Nothing due yet")).toBeTruthy();
       expect(screen.queryByText("100%")).toBeNull();
     });
 

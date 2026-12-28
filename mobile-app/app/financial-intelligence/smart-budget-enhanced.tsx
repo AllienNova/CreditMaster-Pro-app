@@ -14,18 +14,16 @@
  */
 
 import React, { useState, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  TouchableOpacity,
-} from "react-native";
+import { View, Text, StyleSheet, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { ScreenError } from "../../src/components/ScreenError";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { EmptyNotice } from "../../src/components/financial/EmptyNotice";
 import { budgetApi } from "../../src/services/api/financial";
 import type { BudgetOverviewData } from "../../src/services/api/financial";
 
@@ -57,7 +55,9 @@ const BudgetOverview: React.FC<BudgetOverviewProps> = ({ analysis }) => {
 
   return (
     <Card style={styles.overviewCard}>
-      <Text style={styles.cardTitle}>Monthly Budget Overview</Text>
+      <Text accessibilityRole="header" style={styles.cardTitle}>
+        This month
+      </Text>
 
       <View style={styles.metricsGrid}>
         <View style={styles.metricBox}>
@@ -123,7 +123,7 @@ const BudgetOverview: React.FC<BudgetOverviewProps> = ({ analysis }) => {
 
       {analysis.alerts && analysis.alerts.length > 0 && (
         <View style={styles.alertsSection}>
-          <Text style={styles.alertsTitle}>⚠️ Alerts</Text>
+          <Text style={styles.alertsTitle}>Over budget</Text>
           {analysis.alerts.slice(0, 3).map((alert, idx) => (
             <View key={idx} style={styles.alertItem}>
               <Text style={styles.alertText}>{alert.message}</Text>
@@ -137,36 +137,61 @@ const BudgetOverview: React.FC<BudgetOverviewProps> = ({ analysis }) => {
 
 const styles = StyleSheet.create({
   overviewCard: { padding: 16, marginBottom: 16 },
-  cardTitle: { fontSize: 18, fontWeight: "600", marginBottom: 12, color: theme.colors.text },
-  metricsGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginBottom: 16 },
-  metricBox: { width: "48%", alignItems: "center", paddingVertical: 12, marginBottom: 8, backgroundColor: theme.colors.background, borderRadius: 8 },
-  metricLabel: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4 },
-  metricValue: { fontSize: 18, fontWeight: "700", color: theme.colors.text, marginTop: 2 },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    marginBottom: 12,
+    color: theme.colors.text,
+  },
+  metricsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  metricBox: {
+    width: "48%",
+    alignItems: "center",
+    paddingVertical: 12,
+    marginBottom: 8,
+    backgroundColor: theme.colors.background,
+    borderRadius: 8,
+  },
+  metricLabel: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginTop: 4,
+  },
+  metricValue: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: theme.colors.text,
+    marginTop: 2,
+  },
   progressSection: { marginTop: 8 },
-  progressBar: { height: 8, backgroundColor: theme.colors.border, borderRadius: 4, overflow: "hidden" },
+  progressBar: {
+    height: 8,
+    backgroundColor: theme.colors.border,
+    borderRadius: 4,
+    overflow: "hidden",
+  },
   progressFill: { height: "100%", borderRadius: 4 },
-  progressText: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4, textAlign: "center" },
-  alertsSection: { marginTop: 12, padding: 12, backgroundColor: "#FFF3CD", borderRadius: 8 },
+  progressText: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginTop: 4,
+    textAlign: "center",
+  },
+  alertsSection: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: "#FFF3CD",
+    borderRadius: 8,
+  },
   alertsTitle: { fontSize: 14, fontWeight: "600", marginBottom: 4 },
   alertItem: { paddingVertical: 2 },
   alertText: { fontSize: 13, color: theme.colors.text },
   container: { flex: 1, backgroundColor: theme.colors.background },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  stateBlock: { alignItems: "center", paddingVertical: 48, paddingHorizontal: 24 },
-  stateText: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    marginTop: 12,
-    marginBottom: 12,
-    textAlign: "center",
-  },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
 });
 
 export default function SmartBudgetEnhancedScreen() {
@@ -176,16 +201,16 @@ export default function SmartBudgetEnhancedScreen() {
 
   const loadBudget = useCallback(async () => {
     setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
+    // try/finally: a REJECTED request used to skip setLoading(false)
+    // entirely, leaving a permanent spinner the user cannot escape —
+    // indistinguishable from a slow network. See G-033.
     try {
       setError(null);
       const res = await budgetApi.getBudgetSummary();
       if (res.success && res.data) {
         setAnalysis(res.data);
       } else {
-        setError(res.error?.message ?? "Unable to load budget data right now.");
+        setError(res.error?.message ?? "We could not load your budgets.");
       }
     } finally {
       setLoading(false);
@@ -198,35 +223,22 @@ export default function SmartBudgetEnhancedScreen() {
 
   if (loading && !analysis) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View
-          style={styles.loadingContainer}
-          testID="smart-budget-enhanced-loading"
-        >
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={{ marginTop: 12, color: theme.colors.textSecondary }}>
-            Loading budget data...
-          </Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Budget overview"
+        message="Loading your budgets..."
+        testID="smart-budget-enhanced-loading"
+      />
     );
   }
 
   if (error && !analysis) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.stateBlock} testID="smart-budget-enhanced-error">
-          <Ionicons
-            name="cloud-offline-outline"
-            size={48}
-            color={theme.colors.textSecondary}
-          />
-          <Text style={styles.stateText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={loadBudget}>
-            <Text style={styles.retryText}>Try Again</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+      <ScreenError
+        title="Budget overview"
+        message={error}
+        onRetry={loadBudget}
+        testID="smart-budget-enhanced-error"
+      />
     );
   }
 
@@ -237,21 +249,20 @@ export default function SmartBudgetEnhancedScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <ScreenHeader
+        title="Budget overview"
+        subtitle="Your spending against each budget"
+      />
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         {hasBudget && analysis ? (
           <BudgetOverview analysis={analysis} />
         ) : (
-          <View style={styles.stateBlock} testID="smart-budget-enhanced-empty">
-            <Ionicons
-              name="wallet-outline"
-              size={48}
-              color={theme.colors.textSecondary}
-            />
-            <Text style={styles.stateText}>
-              No budget set up yet. Create a budget to see your monthly overview
-              here.
-            </Text>
-          </View>
+          <EmptyNotice
+            testID="smart-budget-enhanced-empty"
+            message="No budget set up yet. Create a budget to see your monthly overview here."
+            actionLabel="Go to budgets"
+            onAction={() => router.push("/budgeting")}
+          />
         )}
       </ScrollView>
     </SafeAreaView>

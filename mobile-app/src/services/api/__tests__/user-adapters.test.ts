@@ -9,11 +9,11 @@
  * here rather than trusted.
  */
 
-import { userProfileApi, settingsApi } from "../user";
+import { notificationApi, userProfileApi, settingsApi } from "../user";
 import { api } from "../client";
 
 jest.mock("../client", () => ({
-  api: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() },
+  api: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() },
 }));
 
 const mockGet = api.get as jest.Mock;
@@ -82,6 +82,17 @@ describe("profile adapter", () => {
     const res = await userProfileApi.getProfile();
 
     expect(res.data?.subscriptionTier).toBe("free");
+  });
+
+  // GET /api/profile sends the subscription row, which has no `tier`.
+  it("does not call a subscription without a tier free", async () => {
+    mockGet.mockResolvedValueOnce({
+      success: true,
+      data: { profile: { full_name: "Ada", subscription: { status: "active" } } },
+    });
+    const res = await userProfileApi.getProfile();
+
+    expect(res.data?.subscriptionTier).toBeUndefined();
   });
 
   it("returns undefined when the server sends no profile at all", async () => {
@@ -219,5 +230,52 @@ describe("settings adapter", () => {
     expect(mockPatch).toHaveBeenCalledWith("/settings", {
       privacy: { two_factor: false },
     });
+  });
+});
+
+describe("notification preferences", () => {
+  const mockPut = api.put as jest.Mock;
+  const preferences = {
+    pushEnabled: true,
+    emailEnabled: true,
+    smsEnabled: false,
+    channels: {
+      dispute_update: true,
+      score_change: true,
+      payment_reminder: true,
+      document_processed: true,
+      recommendation: true,
+      system: true,
+      promotion: false,
+    },
+    quietHours: { enabled: false, start: "22:00", end: "08:00" },
+  };
+
+  it("reads what the route wraps in { preferences }", async () => {
+    mockGet.mockResolvedValueOnce({ success: true, data: { preferences } });
+    const res = await notificationApi.getPreferences();
+    expect(mockGet).toHaveBeenCalledWith("/notifications/preferences");
+    expect(res).toEqual({ success: true, data: preferences });
+  });
+
+  it("saves with PUT, never queued, and returns what the server kept", async () => {
+    mockPut.mockResolvedValueOnce({ success: true, data: { preferences } });
+    const res = await notificationApi.updatePreferences({ smsEnabled: false });
+    expect(mockPut).toHaveBeenCalledWith(
+      "/notifications/preferences",
+      { smsEnabled: false },
+      NOT_QUEUED,
+    );
+    expect(res.data).toEqual(preferences);
+  });
+
+  it.each([
+    ["a refusal", { success: false, error: { code: "HTTP_500", message: "x" } }],
+    ["an answer without preferences", { success: true, data: {} }],
+  ])("reports %s as a failure", async (_name, answer) => {
+    mockGet.mockResolvedValueOnce(answer);
+    const res = await notificationApi.getPreferences();
+    expect(res.success).toBe(false);
+    expect(res.data).toBeUndefined();
   });
 });

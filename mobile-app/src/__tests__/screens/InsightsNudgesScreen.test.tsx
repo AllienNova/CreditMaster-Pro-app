@@ -13,6 +13,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import {
   render,
   screen,
@@ -138,21 +139,47 @@ describe("InsightsNudgesScreen", () => {
     mockUseNudges.mockReturnValue(hookState({ nudges: [], error: null }));
     render(<NudgesScreen />);
     expect(screen.getByTestId("insights-nudges-empty")).toBeTruthy();
-    expect(screen.getByText("All Caught Up!")).toBeTruthy();
+    expect(screen.getByText("No suggestions right now")).toBeTruthy();
   });
 
-  it("empty-states the History tab (no fabricated MOCK_HISTORY)", () => {
+  it("offers no History tab and shows no fabricated MOCK_HISTORY", () => {
     mockUseNudges.mockReturnValue(hookState({ nudges: [nudge()] }));
     render(<NudgesScreen />);
 
-    fireEvent.press(screen.getByText("History"));
-
-    expect(screen.getByTestId("insights-nudges-history-empty")).toBeTruthy();
-    expect(screen.getByText("No nudge history yet")).toBeTruthy();
+    // The server keeps no history, so there is nothing to open.
+    expect(screen.queryByText("History")).toBeNull();
 
     // Former fabricated MOCK_HISTORY entries must never appear.
     expect(screen.queryByText("Subscription review completed")).toBeNull();
     expect(screen.queryByText("Savings goal reached!")).toBeNull();
     expect(screen.queryByText("Budget alert acknowledged")).toBeNull();
   });
+});
+
+it("sends each answer, and opens the suggested screen", () => {
+  const state = hookState({
+    nudges: [
+      nudge({ actionLabel: "See spending", actionRoute: "/insights/spending" }),
+    ],
+    error: "Your answer was not saved.",
+  });
+  mockUseNudges.mockReturnValue(state);
+  render(<NudgesScreen />);
+  expect(screen.getByText("Your answer was not saved.")).toBeTruthy();
+  fireEvent.press(screen.getByText("See spending"));
+  expect(router.push).toHaveBeenCalledWith("/insights/spending");
+  fireEvent.press(screen.getByText("Later"));
+  expect(state.respondToNudge.mock.calls).toEqual([
+    ["n-0", "accepted"],
+    ["n-0", "snoozed"],
+  ]);
+  fireEvent.press(screen.getByLabelText("Notification settings"));
+  expect(router.push).toHaveBeenLastCalledWith("/settings/notifications");
+});
+
+it("leads from no suggestions to the insights screen", () => {
+  mockUseNudges.mockReturnValue(hookState());
+  render(<NudgesScreen />);
+  fireEvent.press(screen.getByText("See insights"));
+  expect(router.push).toHaveBeenCalledWith("/insights");
 });

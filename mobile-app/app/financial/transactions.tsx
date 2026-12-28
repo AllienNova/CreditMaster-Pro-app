@@ -17,6 +17,8 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { transactionApi } from "../../src/services/api/financial";
 
@@ -116,8 +118,6 @@ function spendByCategory(rows: TransactionRow[]): CategorySpend[] {
     }));
 }
 
-
-
 export default function TransactionsScreen() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -200,18 +200,7 @@ export default function TransactionsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Transactions</Text>
-          <TouchableOpacity>
-            <Ionicons name="filter" size={24} color={theme.colors.primary} />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Transactions" />
 
         {/* Search */}
         <View style={styles.searchContainer}>
@@ -222,43 +211,53 @@ export default function TransactionsScreen() {
           />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search transactions..."
+            accessibilityLabel="Search transactions"
+            placeholder="Search transactions"
             placeholderTextColor={theme.colors.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
         </View>
 
-        {/* Spending Chart */}
-        <Card style={styles.chartCard}>
-          <Text style={styles.chartTitle}>Spending This Month</Text>
-          <View style={styles.chartContainer}>
-            {spending.map((item) => (
-              <View key={item.category} style={styles.chartItem}>
-                <View
-                  testID={`spend-bar-${item.category}`}
-                  style={[
-                    styles.chartBar,
-                    { height: item.percent * 2, backgroundColor: item.color },
-                  ]}
-                />
-                <Text style={styles.chartLabel}>
-                  {item.category.split(" ")[0]}
-                </Text>
-              </View>
-            ))}
-          </View>
-          <View style={styles.chartLegend}>
-            {spending.slice(0, 3).map((item) => (
-              <View key={item.category} style={styles.legendItem}>
-                <View
-                  style={[styles.legendDot, { backgroundColor: item.color }]}
-                />
-                <Text style={styles.legendText}>${item.amount}</Text>
-              </View>
-            ))}
-          </View>
-        </Card>
+        {/* Spending Chart: these rows only, so it is not called a month. */}
+        {spending.length > 0 ? (
+          <Card style={styles.chartCard}>
+            <Text accessibilityRole="header" style={styles.chartTitle}>
+              Spending by category
+            </Text>
+            <Text style={styles.transactionMeta}>
+              From your latest {rows.length} transactions
+            </Text>
+            <View style={styles.chartContainer}>
+              {spending.map((item) => (
+                <View key={item.category} style={styles.chartItem}>
+                  <View
+                    testID={`spend-bar-${item.category}`}
+                    style={[
+                      styles.chartBar,
+                      { height: item.percent * 2, backgroundColor: item.color },
+                    ]}
+                  />
+                  <Text style={styles.chartLabel}>
+                    {item.category.split(" ")[0]}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            <View style={styles.chartLegend}>
+              {spending.slice(0, 3).map((item) => (
+                <View key={item.category} style={styles.legendItem}>
+                  <View
+                    style={[styles.legendDot, { backgroundColor: item.color }]}
+                  />
+                  <Text style={styles.legendText}>
+                    {item.category} {formatMoney(item.amount, 0)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </Card>
+        ) : null}
 
         {/* Category Filter */}
         <ScrollView
@@ -274,6 +273,9 @@ export default function TransactionsScreen() {
                 styles.filterChip,
                 selectedCategory === category && styles.filterChipActive,
               ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedCategory === category }}
+              hitSlop={8}
               onPress={() => setSelectedCategory(category)}
             >
               <Text
@@ -289,8 +291,10 @@ export default function TransactionsScreen() {
         </ScrollView>
 
         {/* Transactions List */}
-        <Text style={styles.sectionTitle}>
-          {filteredTransactions.length} Transactions
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {loading || error
+            ? "Transactions"
+            : `${filteredTransactions.length} transactions`}
         </Text>
         {loading ? (
           <View style={styles.stateBlock} testID="transactions-loading">
@@ -303,7 +307,11 @@ export default function TransactionsScreen() {
           // someone's money.
           <View style={styles.stateBlock}>
             <Text style={styles.stateText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={load}
+            >
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           </View>
@@ -316,6 +324,15 @@ export default function TransactionsScreen() {
                 ? "No transactions yet. Link an account to see your spending."
                 : "No transactions match this filter."}
             </Text>
+            {rows.length === 0 ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                hitSlop={12}
+                onPress={() => router.push("/financial/accounts")}
+              >
+                <Text style={styles.retryText}>Link an account</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : null}
 
@@ -350,7 +367,7 @@ export default function TransactionsScreen() {
                   <Text style={styles.transactionName}>{transaction.name}</Text>
                   {transaction.pending && (
                     <View style={styles.pendingBadge}>
-                      <Text style={styles.pendingText}>PENDING</Text>
+                      <Text style={styles.pendingText}>Pending</Text>
                     </View>
                   )}
                 </View>
@@ -402,14 +419,6 @@ const styles = StyleSheet.create({
   },
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",

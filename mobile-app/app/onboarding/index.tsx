@@ -11,6 +11,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../src/hooks/useTheme";
 import { withOpacity } from "../../src/constants/theme";
+import { Button } from "../../src/components/Button";
 import { useAuthStore } from "../../src/store/authStore";
 
 const { width } = Dimensions.get("window");
@@ -18,50 +19,38 @@ const { width } = Dimensions.get("window");
 const ONBOARDING_SLIDES = [
   {
     id: "1",
-    icon: "sparkles-outline",
-    title: "Welcome to Fynvita",
+    icon: "document-text-outline",
+    title: "Understand your credit report",
     description:
-      "Your complete financial vitality platform. Credit repair, smart budgeting, and investment intelligence in one app.",
-    benefit: "\u2713 5-minute setup  \u2713 256-bit encryption",
+      "Learn what each part of a report means and what affects a score. You bring your own copy: Fynvita can't get reports yet.",
     color: "#10B981", // emerald-500
   },
   {
     id: "2",
-    icon: "pulse-outline",
-    title: "Your Financial Vitality Score",
+    icon: "create-outline",
+    title: "Draft dispute letters",
     description:
-      "Get a unified view of your financial health. Track credit, spending, savings, debt, and investments all in one score.",
-    benefit: "Comprehensive 0-100 health score",
-    color: "#3B82F6", // blue-500
-  },
-  {
-    id: "3",
-    icon: "search-outline",
-    title: "Find & Fix Credit Errors",
-    description:
-      "Our AI scans your credit reports from all 3 bureaus to find errors that could be lowering your score.",
-    benefit: "Find errors that may be lowering your score",
+      "Describe something that is wrong on your report and get a draft letter. You review it and send it yourself.",
     color: "#8B5CF6", // violet-500
   },
   {
-    id: "4",
+    id: "3",
     icon: "wallet-outline",
-    title: "Smart Money Management",
-    description:
-      "Track spending, manage subscriptions, and see your payday countdown. Take control of your cash flow.",
-    benefit: "Average $200/mo saved on subscriptions",
-    color: "#F59E0B", // amber-500
+    title: "See your money in one place",
+    description: "Link a bank account to track spending, bills and savings.",
+    color: "#3B82F6", // blue-500
   },
   {
-    id: "5",
-    icon: "trending-up-outline",
-    title: "Reach Your Goals Faster",
+    id: "4",
+    icon: "list-outline",
+    title: "Work from a plan",
     description:
-      "Whether it's buying a home, paying off debt, or building savings - we'll create a personalized plan for you.",
-    benefit: "A plan built around your goals",
+      "Pick your goals, such as paying down debt or saving for a home, and work on them step by step.",
     color: "#EC4899", // pink-500
   },
 ];
+
+const LAST = ONBOARDING_SLIDES.length - 1;
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -72,16 +61,12 @@ export default function OnboardingScreen() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   const handleNext = () => {
-    if (currentIndex < ONBOARDING_SLIDES.length - 1) {
+    if (currentIndex < LAST) {
       flatListRef.current?.scrollToIndex({ index: currentIndex + 1 });
       setCurrentIndex(currentIndex + 1);
     } else {
       handleGetStarted();
     }
-  };
-
-  const handleSkip = () => {
-    handleGetStarted();
   };
 
   const handleGetStarted = () => {
@@ -116,9 +101,10 @@ export default function OnboardingScreen() {
           backgroundColor: withOpacity(item.color, 0.12),
         }}
       >
-        <Ionicons name={item.icon as any} size={80} color={item.color} />
+        <Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={80} color={item.color} />
       </View>
       <Text
+        accessibilityRole="header"
         style={{
           fontSize: 28,
           fontWeight: fontWeight.bold,
@@ -140,31 +126,14 @@ export default function OnboardingScreen() {
       >
         {item.description}
       </Text>
-      <View
-        style={{
-          paddingHorizontal: 20,
-          paddingVertical: spacing.lg / 2,
-          borderRadius: 20,
-          marginTop: spacing.sm,
-          backgroundColor: withOpacity(item.color, 0.08),
-        }}
-      >
-        <Text
-          style={{
-            fontSize: fontSize.sm,
-            fontWeight: fontWeight.semibold,
-            textAlign: "center",
-            color: item.color,
-          }}
-        >
-          {item.benefit}
-        </Text>
-      </View>
     </View>
   );
 
   const renderDots = () => (
     <View
+      accessible
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`Page ${currentIndex + 1} of ${ONBOARDING_SLIDES.length}: ${ONBOARDING_SLIDES[currentIndex].title}`}
       style={{
         flexDirection: "row",
         justifyContent: "center",
@@ -215,7 +184,17 @@ export default function OnboardingScreen() {
           paddingTop: spacing.xxl,
         }}
       >
-        <TouchableOpacity onPress={handleSkip}>
+        <TouchableOpacity
+          onPress={handleGetStarted}
+          accessibilityRole="button"
+          accessibilityLabel="Skip introduction"
+          style={{
+            minWidth: 44,
+            minHeight: 44,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
           <Text
             style={{
               fontSize: fontSize.md,
@@ -254,35 +233,22 @@ export default function OnboardingScreen() {
       {renderDots()}
 
       <View style={{ padding: spacing.lg, paddingBottom: 40 }}>
-        <TouchableOpacity
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: spacing.md,
-            borderRadius: borderRadius.lg,
-            gap: spacing.sm,
-            backgroundColor: ONBOARDING_SLIDES[currentIndex].color,
-          }}
+        <Button
+          title={currentIndex === LAST ? "Get Started" : "Next"}
           onPress={handleNext}
-        >
-          <Text
-            style={{
-              fontSize: fontSize.lg,
-              fontWeight: fontWeight.semibold,
-              color: colors.white,
-            }}
-          >
-            {currentIndex === ONBOARDING_SLIDES.length - 1
-              ? "Get Started"
-              : "Next"}
-          </Text>
-          <Ionicons name="arrow-forward" size={20} color={colors.white} />
-        </TouchableOpacity>
+        />
 
-        {currentIndex === ONBOARDING_SLIDES.length - 1 && (
+        {/* "Get Started" goes to sign-in too, but only here is it said. */}
+        {currentIndex === LAST && !isAuthenticated && (
           <TouchableOpacity
-            style={{ alignItems: "center", marginTop: spacing.md }}
+            accessibilityRole="button"
+            accessibilityLabel="Already have an account? Sign in"
+            style={{
+              alignItems: "center",
+              justifyContent: "center",
+              marginTop: spacing.sm,
+              minHeight: 44,
+            }}
             onPress={() => router.push("/(auth)/login")}
           >
             <Text

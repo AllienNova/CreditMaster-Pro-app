@@ -10,6 +10,8 @@ export interface ApiResponse<T> {
   error?: ApiError;
   message?: string;
   timestamp?: string;
+  /** The server answered, but with placeholder figures because a read failed. */
+  degraded?: boolean;
 }
 
 export interface ApiError {
@@ -273,7 +275,7 @@ export interface Budget {
   limit: number;
   spent: number;
   remaining: number;
-  period: "weekly" | "monthly" | "yearly";
+  period: "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
 }
 
 export type GoalType =

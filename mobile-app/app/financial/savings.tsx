@@ -16,7 +16,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
 import { router } from "expo-router";
@@ -24,6 +23,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenError } from "../../src/components/ScreenError";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { useGoalStore } from "../../src/store/goalStore";
 import { useDashboardStore } from "../../src/store/dashboardStore";
@@ -78,20 +79,19 @@ export default function SavingsScreen() {
 
   if (loading && !hasData) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centered} testID="savings-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading savings...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Savings"
+        message="Loading your savings..."
+        testID="savings-loading"
+      />
     );
   }
 
   if (error && !hasData) {
     return (
       <ScreenError
-        title="Savings Tracker"
-        message={error}
+        title="Savings"
+        message="We could not load your savings."
         onRetry={load}
         testID="savings-error"
       />
@@ -108,18 +108,16 @@ export default function SavingsScreen() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.title}>Savings Tracker</Text>
-            <Text style={styles.subtitle}>Watch your money grow</Text>
-          </View>
-        </View>
+        <ScreenHeader
+          title="Savings"
+          subtitle="Your goals and what is left each month"
+        />
+
+        {error ? (
+          <Text style={styles.interestText} accessibilityRole="alert">
+            Some of this could not be updated. Pull down to try again.
+          </Text>
+        ) : null}
 
         {/* Summary — real aggregates from the financial dashboard */}
         {dashboard && (
@@ -128,29 +126,17 @@ export default function SavingsScreen() {
             <Text style={styles.summaryValue}>
               ${Math.round(dashboard.netWorth).toLocaleString()}
             </Text>
-            <View style={styles.interestRow}>
-              <Ionicons
-                name="trending-up"
-                size={16}
-                color={theme.colors.success}
-              />
+            {typeof dashboard.savingsRate === "number" ? (
               <Text style={styles.interestText}>
-                {/* `dashboard &&` above only proves the object exists, not that
-                    this field does — the same truthiness-guard gap that crashed
-                    the Home tab on `gamification.level.current`. A payload
-                    without `savingsRate` makes `.toFixed` throw and the
-                    ErrorBoundary replaces the screen. dashboardStore already
-                    treats the field as optional (`?.savingsRate || 0`, :121),
-                    so the type's `savingsRate: number` is not a guarantee. */}
-                {(dashboard.savingsRate ?? 0).toFixed(0)}% savings rate
+                {dashboard.savingsRate.toFixed(0)}% savings rate
               </Text>
-            </View>
+            ) : null}
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
                 <Text style={styles.statValue}>
                   ${Math.round(monthlyCashFlow).toLocaleString()}
                 </Text>
-                <Text style={styles.statLabel}>Monthly Savings</Text>
+                <Text style={styles.statLabel}>Income minus spending</Text>
               </View>
               <View style={styles.statItem}>
                 <Text style={styles.statValue}>
@@ -164,7 +150,9 @@ export default function SavingsScreen() {
 
         {/* Goals — real goals from goalStore */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Savings Goals</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Savings Goals
+          </Text>
           {goals.length === 0 ? (
             <View style={styles.emptyCard} testID="savings-empty">
               <Ionicons
@@ -176,6 +164,13 @@ export default function SavingsScreen() {
               <Text style={styles.emptyText}>
                 Create a goal to start tracking your progress.
               </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                hitSlop={12}
+                onPress={() => router.push("/financial/create-goal")}
+              >
+                <Text style={styles.emptyAction}>Create a goal</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             goals.map((goal: FinancialGoal) => {
@@ -222,17 +217,18 @@ export default function SavingsScreen() {
         {/* Tips (static guidance, not user data) */}
         <Card style={styles.tipsCard}>
           <View style={styles.tipsHeader}>
-            <Ionicons name="bulb" size={20} color={theme.colors.warning} />
-            <Text style={styles.sectionTitle}> Savings Tips</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Savings tips
+            </Text>
           </View>
           <Text style={styles.tipText}>
-            • Automate your savings with recurring transfers
+            Set up a recurring transfer with your bank.
           </Text>
           <Text style={styles.tipText}>
-            • Keep 3-6 months expenses in emergency fund
+            Build an emergency fund before other goals.
           </Text>
           <Text style={styles.tipText}>
-            • Take advantage of high-yield savings accounts
+            Compare the interest rates savings accounts pay.
           </Text>
         </Card>
       </ScrollView>
@@ -243,38 +239,6 @@ export default function SavingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1 },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: theme.spacing.xl,
-  },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  errorText: {
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-  },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
-  subtitle: { fontSize: 14, color: theme.colors.textSecondary },
   summaryCard: {
     marginHorizontal: theme.spacing.lg,
     padding: theme.spacing.xl,
@@ -287,7 +251,6 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     marginTop: 8,
   },
-  interestRow: { flexDirection: "row", alignItems: "center", marginTop: 12 },
   interestText: { fontSize: 14, color: theme.colors.success, marginLeft: 4 },
   statsRow: {
     flexDirection: "row",
@@ -315,6 +278,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: theme.colors.text,
     marginTop: theme.spacing.md,
+  },
+  emptyAction: {
+    marginTop: theme.spacing.md,
+    fontWeight: "600",
+    color: theme.colors.primaryDark,
   },
   emptyText: {
     fontSize: 14,

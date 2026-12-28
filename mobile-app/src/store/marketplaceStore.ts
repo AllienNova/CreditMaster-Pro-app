@@ -1,184 +1,121 @@
 /**
- * Marketplace Store
+ * Marketplace store.
  *
- * Zustand store for marketplace state management
+ * Every list is kept under its own category. The marketplace screens sit on one
+ * stack, and with a single shared `products` array the screen underneath showed
+ * the rows, or the error, of the screen on top.
  */
 
 import { create } from "zustand";
-import { toArray } from "./toArray";
 import marketplaceApi, {
-  MarketplaceProduct,
-  MarketplaceProvider,
-  MarketplaceTradeline,
+  type MarketplaceProduct,
+  type MarketplaceProvider,
+  type MarketplaceTradeline,
+  type WithSeller,
 } from "../services/api/marketplace";
+import type { ApiResponse } from "../services/api/types";
 
 // ============================================================================
 // TYPES
 // ============================================================================
 
-interface MarketplaceState {
-  products: MarketplaceProduct[];
-  providers: MarketplaceProvider[];
-  tradelines: MarketplaceTradeline[];
-  categories: Array<{ category: string; count: number }>;
-
+export interface Section<T> {
+  items: T[];
+  /** True until the first answer, so "not asked yet" never reads as "none". */
   isLoading: boolean;
-  isLoadingProducts: boolean;
-  isLoadingProviders: boolean;
-  isLoadingTradelines: boolean;
-
+  /** Set when the read failed. `items` is then empty and means nothing. */
   error: string | null;
-  lastUpdated: string | null;
+}
+
+interface MarketplaceState {
+  providers: Record<string, Section<MarketplaceProvider>>;
+  products: Record<string, Section<WithSeller<MarketplaceProduct>>>;
+  tradelines: Section<WithSeller<MarketplaceTradeline>>;
 }
 
 interface MarketplaceActions {
-  fetchProducts: (category?: string, search?: string) => Promise<void>;
-  fetchProviders: (category?: string, verified?: boolean) => Promise<void>;
+  fetchProviders: (category: string) => Promise<void>;
+  fetchProducts: (category: string) => Promise<void>;
   fetchTradelines: () => Promise<void>;
-  fetchCategories: () => Promise<void>;
-  clearError: () => void;
   reset: () => void;
 }
 
 // ============================================================================
-// INITIAL STATE
+// HELPERS
 // ============================================================================
 
+const PENDING: Section<never> = { items: [], isLoading: true, error: null };
+
 const initialState: MarketplaceState = {
-  products: [],
-  providers: [],
-  tradelines: [],
-  categories: [],
-  isLoading: false,
-  isLoadingProducts: false,
-  isLoadingProviders: false,
-  isLoadingTradelines: false,
-  error: null,
-  lastUpdated: null,
+  providers: {},
+  products: {},
+  tradelines: PENDING,
 };
+
+async function read<T>(
+  request: () => Promise<ApiResponse<T[]>>,
+): Promise<Section<T>> {
+  try {
+    const res = await request();
+    if (res.success && res.data) {
+      return { items: res.data, isLoading: false, error: null };
+    }
+    return {
+      items: [],
+      isLoading: false,
+      error: res.error?.message || "The list could not be read",
+    };
+  } catch (error) {
+    return {
+      items: [],
+      isLoading: false,
+      error:
+        error instanceof Error ? error.message : "The list could not be read",
+    };
+  }
+}
 
 // ============================================================================
 // STORE
 // ============================================================================
 
-export const useMarketplaceStore = create<MarketplaceState & MarketplaceActions>(
-  (set) => ({
-    ...initialState,
+export const useMarketplaceStore = create<
+  MarketplaceState & MarketplaceActions
+>((set) => ({
+  ...initialState,
 
-    fetchProducts: async (category?: string, search?: string) => {
-      set({ isLoadingProducts: true, error: null });
-      try {
-        const response = await marketplaceApi.getProducts(category, search);
-        if (response.success && response.data) {
-          set({
-            products: toArray(response.data),
-            lastUpdated: new Date().toISOString(),
-          });
-        } else {
-          set({
-            products: [],
-            error: response.error?.message || "Failed to fetch products",
-          });
-        }
-      } catch (error) {
-        set({
-          products: [],
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch products",
-        });
-      } finally {
-        set({ isLoadingProducts: false });
-      }
-    },
+  fetchProviders: async (category) => {
+    const put = (section: Section<MarketplaceProvider>) =>
+      set((state) => ({
+        providers: { ...state.providers, [category]: section },
+      }));
+    put(PENDING);
+    put(await read(() => marketplaceApi.getProviders(category)));
+  },
 
-    fetchProviders: async (category?: string, verified?: boolean) => {
-      set({ isLoadingProviders: true, error: null });
-      try {
-        const response = await marketplaceApi.getProviders(category, verified);
-        if (response.success && response.data) {
-          set({
-            providers: toArray(response.data),
-            lastUpdated: new Date().toISOString(),
-          });
-        } else {
-          set({
-            providers: [],
-            error: response.error?.message || "Failed to fetch providers",
-          });
-        }
-      } catch (error) {
-        set({
-          providers: [],
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch providers",
-        });
-      } finally {
-        set({ isLoadingProviders: false });
-      }
-    },
+  fetchProducts: async (category) => {
+    const put = (section: Section<WithSeller<MarketplaceProduct>>) =>
+      set((state) => ({
+        products: { ...state.products, [category]: section },
+      }));
+    put(PENDING);
+    put(await read(() => marketplaceApi.getProducts(category)));
+  },
 
-    fetchTradelines: async () => {
-      set({ isLoadingTradelines: true, error: null });
-      try {
-        const response = await marketplaceApi.getTradelines();
-        if (response.success && response.data) {
-          set({
-            tradelines: toArray(response.data),
-            lastUpdated: new Date().toISOString(),
-          });
-        } else {
-          set({
-            tradelines: [],
-            error: response.error?.message || "Failed to fetch tradelines",
-          });
-        }
-      } catch (error) {
-        set({
-          tradelines: [],
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch tradelines",
-        });
-      } finally {
-        set({ isLoadingTradelines: false });
-      }
-    },
+  fetchTradelines: async () => {
+    set({ tradelines: PENDING });
+    set({ tradelines: await read(() => marketplaceApi.getTradelines()) });
+  },
 
-    fetchCategories: async () => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await marketplaceApi.getCategories();
-        if (response.success && response.data) {
-          set({
-            categories: toArray(response.data),
-            lastUpdated: new Date().toISOString(),
-          });
-        }
-      } catch (error) {
-        set({
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch categories",
-        });
-      } finally {
-        set({ isLoading: false });
-      }
-    },
+  reset: () => set(initialState),
+}));
 
-    clearError: () => {
-      set({ error: null });
-    },
-
-    reset: () => {
-      set(initialState);
-    },
-  }),
-);
+/** The section for a category, or a pending one before the first request. */
+export function sectionFor<T>(
+  sections: Record<string, Section<T>>,
+  category: string,
+): Section<T> {
+  return sections[category] ?? PENDING;
+}
 
 export default useMarketplaceStore;

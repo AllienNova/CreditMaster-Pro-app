@@ -17,7 +17,13 @@
  */
 
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react-native";
 
 const mockGetIncome = jest.fn();
 jest.mock("../../services/api/financial", () => ({
@@ -74,7 +80,7 @@ describe("financial/income", () => {
     // normalises them, so re-adding `amount` here would be a second, wronger
     // calculation.
     render(<IncomeScreen />);
-    expect(await screen.findByText("$4,000")).toBeTruthy();
+    expect(await screen.findByText("$4,000.00")).toBeTruthy();
   });
 
   it("renders a source with no category without inventing one", async () => {
@@ -100,14 +106,16 @@ describe("financial/income", () => {
       // Absent reads as "not applicable"; stated reads as "we do not know".
       render(<IncomeScreen />);
       expect(
-        await screen.findByText(/Take-home pay and withholding are not tracked/i),
+        await screen.findByText(/may not match your pay before tax/i),
       ).toBeTruthy();
     });
 
     it("says there is no income history, rather than charting one", async () => {
       render(<IncomeScreen />);
       expect(await screen.findByText(/Income over time/i)).toBeTruthy();
-      expect(screen.getByText(/no history of what you actually received/i)).toBeTruthy();
+      expect(
+        screen.getByText(/keep your current sources, not a history/i),
+      ).toBeTruthy();
       expect(screen.queryByText("6-Month Trend")).toBeNull();
     });
   });
@@ -119,7 +127,9 @@ describe("financial/income", () => {
         error: { message: "boom" },
       });
       render(<IncomeScreen />);
-      expect(await screen.findByText(/could not load your income/i)).toBeTruthy();
+      expect(
+        await screen.findByText(/could not load your income/i),
+      ).toBeTruthy();
       expect(screen.queryByText(/No income sources recorded/i)).toBeNull();
     });
 
@@ -152,7 +162,9 @@ describe("financial/income", () => {
       mockGetIncome.mockResolvedValue({
         success: true,
         data: {
-          sources: [{ id: "s1", name: "Odd job", amount: 50, frequency: "monthly" }],
+          sources: [
+            { id: "s1", name: "Odd job", amount: 50, frequency: "monthly" },
+          ],
           stats: { totalMonthlyIncome: 0 },
         },
       });
@@ -162,4 +174,35 @@ describe("financial/income", () => {
       expect(screen.queryByText(/% of income/)).toBeNull();
     });
   });
+});
+
+it("leads from nothing to link an account", async () => {
+  mockGetIncome.mockResolvedValue({
+    success: true,
+    data: { sources: [], stats: { totalMonthlyIncome: 0 } },
+  });
+  render(<IncomeScreen />);
+  fireEvent.press(await screen.findByText("Link an account"));
+  expect(router.push).toHaveBeenCalledWith("/financial/accounts");
+});
+
+it("shows a source of a kind and schedule it does not know", async () => {
+  mockGetIncome.mockResolvedValue({
+    success: true,
+    data: {
+      sources: [
+        {
+          id: "s",
+          name: "Odd job",
+          amount: 10,
+          frequency: "sometimes",
+          category: "barter",
+        },
+      ],
+      stats: { totalMonthlyIncome: 10 },
+    },
+  });
+  render(<IncomeScreen />);
+  expect(await screen.findByText("Odd job")).toBeTruthy();
+  expect(screen.queryByText(/undefined/)).toBeNull();
 });

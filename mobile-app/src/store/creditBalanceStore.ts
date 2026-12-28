@@ -13,19 +13,36 @@ import { api } from "../services/api/client";
 // ============================================================================
 
 /**
- * Shape returned by GET /api/credits/balance.
- * Backend source: src/app/api/credits/balance/route.ts
- * Returns: { balance: number, usage: { thisMonth: number, total: number } }
+ * What GET /api/credits/balance returns: `balance` is the whole account row
+ * (src/lib/credits/types.ts CreditBalance), not a number.
  */
-interface CreditBalanceData {
-  balance: number;
+export interface CreditBalanceData {
+  balance: {
+    creditBalance: number;
+    subscriptionAllowance: number;
+    purchasedCredits: number;
+    usedThisPeriod: number;
+    /** When the plan's credits renew. */
+    periodEnd?: string;
+  };
   usage: {
     thisMonth: number;
+    /** Every credit ever used. Not an allowance. */
     total: number;
   };
 }
 
-interface CreditTransaction {
+/** An answer whose credits are not a number is not a balance of 0. */
+function isBalance(
+  data: CreditBalanceData | undefined,
+): data is CreditBalanceData {
+  return (
+    Number.isFinite(data?.balance?.creditBalance) &&
+    Number.isFinite(data?.balance?.usedThisPeriod)
+  );
+}
+
+export interface CreditTransaction {
   id: string;
   actionType: string;
   creditsConsumed: number;
@@ -41,7 +58,11 @@ interface CreditBalanceState {
   balance: CreditBalanceData | null;
   transactions: CreditTransaction[];
   loading: boolean;
+  /** The balance read that failed. */
   error: string | null;
+  historyLoading: boolean;
+  /** The history read that failed; the balance may still be good. */
+  historyError: string | null;
 }
 
 interface CreditBalanceActions {
@@ -63,6 +84,8 @@ const initialState: CreditBalanceState = {
   transactions: [],
   loading: false,
   error: null,
+  historyLoading: false,
+  historyError: null,
 };
 
 // ============================================================================
@@ -79,7 +102,12 @@ export const useCreditBalanceStore = create<
     try {
       const res = await api.get<CreditBalanceData>("/credits/balance");
       if (!res.success) {
-        throw new Error(res.message ?? "Failed to fetch credit balance");
+        throw new Error(
+          res.error?.message ?? res.message ?? "Failed to fetch credit balance",
+        );
+      }
+      if (!isBalance(res.data)) {
+        throw new Error("Failed to fetch credit balance");
       }
       set({ balance: res.data });
     } catch (error) {
@@ -95,13 +123,15 @@ export const useCreditBalanceStore = create<
   },
 
   fetchHistory: async (limit = 50, offset = 0) => {
-    set({ loading: true, error: null });
+    set({ historyLoading: true, historyError: null });
     try {
       const res = await api.get<{ transactions: CreditTransaction[] }>(
         `/credits/history?limit=${limit}&offset=${offset}`,
       );
       if (!res.success) {
-        throw new Error(res.message ?? "Failed to fetch credit history");
+        throw new Error(
+          res.error?.message ?? res.message ?? "Failed to fetch credit history",
+        );
       }
       const items: CreditTransaction[] = res.data?.transactions ?? [];
 
@@ -114,34 +144,39 @@ export const useCreditBalanceStore = create<
       }
     } catch (error) {
       set({
-        error:
+        historyError:
           error instanceof Error
             ? error.message
             : "Failed to fetch credit history",
       });
     } finally {
-      set({ loading: false });
+      set({ historyLoading: false });
     }
   },
 
   purchasePack: async (packType) => {
-    set({ loading: true, error: null });
+    set({ loading: true });
     try {
-      // POST /api/credits/purchase returns { checkoutUrl, sessionId }
+      // POST /api/credits/purchase opens a checkout and returns its address,
+      // { checkoutUrl, sessionId }. Nothing is bought yet. One request, now or
+      // not at all: a queued or repeated one opens a checkout nobody asked for.
       const res = await api.post<{ checkoutUrl: string; sessionId: string }>(
         "/credits/purchase",
         { packType },
+        { offlineSupport: false, retryCount: 0 },
       );
 
       if (!res.success) {
-        throw new Error(res.message ?? "Purchase failed");
+        throw new Error(res.error?.message ?? res.message ?? "Purchase failed");
+      }
+      if (!res.data?.checkoutUrl) {
+        throw new Error("Checkout could not be opened");
       }
 
-      return { success: true, checkoutUrl: res.data?.checkoutUrl };
+      return { success: true, checkoutUrl: res.data.checkoutUrl };
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Purchase failed";
-      set({ error: message });
       return { success: false, error: message };
     } finally {
       set({ loading: false });
@@ -163,23 +198,20 @@ export const selectTransactions = (state: CreditBalanceState) =>
 export const selectCreditLoading = (state: CreditBalanceState) => state.loading;
 export const selectCreditError = (state: CreditBalanceState) => state.error;
 
-/**
- * Returns true when remaining balance is below 20% of total usage this period.
- * Uses usage.total as denominator (all-time consumed credits as a proxy for allowance).
- */
+/** The share of this period's credits still left, 0 to 100, as on the web. */
+export const selectRemainingPercent = (
+  state: CreditBalanceState,
+): number | null => {
+  if (!state.balance) return null;
+  const { creditBalance, usedThisPeriod } = state.balance.balance;
+  const total = creditBalance + usedThisPeriod;
+  return total > 0 ? Math.round((creditBalance / total) * 100) : 0;
+};
+
+/** Under a fifth of this period's credits left, the web's threshold. */
 export const selectIsLow = (state: CreditBalanceState): boolean => {
-  if (!state.balance) return false;
-  // `usage` is typed as required but the API may omit it, and the guard above
-  // only proves `balance` exists. Reading `.usage.total` then threw "Cannot
-  // read property 'total' of undefined" — inside a SELECTOR, so the whole
-  // /settings/credits screen went to the ErrorBoundary rather than the one
-  // widget that wanted the flag.
-  //
-  // Absent usage means there is nothing to be low against, so the honest
-  // answer is false, matching the `total === 0` case immediately below.
-  const total = state.balance.usage?.total;
-  if (!total) return false;
-  return state.balance.balance / total < 0.2;
+  const remaining = selectRemainingPercent(state);
+  return remaining !== null && remaining < 20;
 };
 
 export default useCreditBalanceStore;

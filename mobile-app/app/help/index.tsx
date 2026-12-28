@@ -1,172 +1,57 @@
-/**
- * Fynvita Help & Support Dashboard
- */
+/** Help home. Support is by email only: there is no phone line or live chat. */
 
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-} from "react-native";
-import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { ScrollView, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { lightTheme as theme } from "../../src/constants/theme";
-import { Card } from "../../src/components/Card";
-import { openExternalUrl } from "../../src/utils/openExternalUrl";
+import { useRouter, type Href } from "expo-router";
+import {
+  kit,
+  LinkRow,
+  type IconName,
+} from "../../src/components/ScreenKit";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { SUPPORT_EMAIL } from "../../src/data/help";
+
+const LINKS: { icon: IconName; title: string; subtitle: string; to: Href }[] = [
+  {
+    icon: "help-circle-outline",
+    title: "FAQ",
+    subtitle: "Answers to common questions",
+    to: "/help/faq",
+  },
+  {
+    icon: "book-outline",
+    title: "Guides",
+    subtitle: "Credit scores and disputes, explained",
+    to: "/help/guides",
+  },
+  {
+    icon: "mail-outline",
+    title: "Contact support",
+    subtitle: `Email ${SUPPORT_EMAIL}`,
+    to: "/help/contact",
+  },
+  {
+    icon: "chatbox-outline",
+    title: "AI assistant",
+    subtitle: "General money questions, answered by AI and not by our team",
+    to: "/financial-intelligence/chat",
+  },
+];
 
 export default function HelpScreen() {
-  const helpItems = [
-    {
-      icon: "help-circle",
-      title: "FAQ",
-      subtitle: "Frequently asked questions",
-      route: "/help/faq",
-    },
-    {
-      icon: "chatbubbles",
-      title: "Contact Support",
-      subtitle: "Get help from our team",
-      route: "/help/contact",
-    },
-    {
-      icon: "book",
-      title: "Guides",
-      subtitle: "How-to guides and tutorials",
-      route: "/help/guides",
-    },
-    {
-      icon: "chatbox",
-      title: "AI Assistant",
-      subtitle: "Chat with our AI",
-      route: "/financial-intelligence/chat",
-    },
-  ];
-
-  const handleEmail = () => {
-    openExternalUrl("mailto:support@creditpro.com");
-  };
-
-  const handlePhone = () => {
-    openExternalUrl("tel:+18001234567");
-  };
-
+  const router = useRouter();
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView style={styles.scrollView}>
-        {/* Header */}
-        <ScreenHeader
-          title="Help & Support"
-          subtitle="We're here to help you"
-        />
-
-        {/* Quick Contact */}
-        <Card style={styles.contactCard}>
-          <Text style={styles.contactTitle}>Need immediate help?</Text>
-          <View style={styles.contactButtons}>
-            <TouchableOpacity
-              style={styles.contactButton}
-              onPress={handleEmail}
-            >
-              <Ionicons name="mail" size={24} color={theme.colors.primary} />
-              <Text style={styles.contactButtonText}>Email</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.contactButton}
-              onPress={handlePhone}
-            >
-              <Ionicons name="call" size={24} color={theme.colors.primary} />
-              <Text style={styles.contactButtonText}>Call</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.contactButton}
-              onPress={() => router.push("/financial-intelligence/chat")}
-            >
-              <Ionicons name="chatbox" size={24} color={theme.colors.primary} />
-              <Text style={styles.contactButtonText}>Chat</Text>
-            </TouchableOpacity>
-          </View>
-        </Card>
-
-        {/* Help Items */}
-        <View style={styles.helpSection}>
-          {helpItems.map((item, index) => (
-            <TouchableOpacity
-              key={index}
-              style={styles.helpItem}
-              onPress={() => router.push(item.route as never)}
-            >
-              <View style={styles.helpIcon}>
-                <Ionicons
-                  name={item.icon as keyof typeof Ionicons.glyphMap}
-                  size={24}
-                  color={theme.colors.primary}
-                />
-              </View>
-              <View style={styles.helpContent}>
-                <Text style={styles.helpTitle}>{item.title}</Text>
-                <Text style={styles.helpSubtitle}>{item.subtitle}</Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={20}
-                color={theme.colors.textSecondary}
-              />
-            </TouchableOpacity>
-          ))}
-        </View>
+    <SafeAreaView style={kit.screen} edges={["top"]}>
+      <ScreenHeader title="Help" />
+      <ScrollView contentContainerStyle={kit.content}>
+        <Text style={kit.body}>
+          Find an answer here, or email us if you cannot.
+        </Text>
+        {LINKS.map(({ to, ...link }) => (
+          <LinkRow key={link.title} {...link} onPress={() => router.push(to)} />
+        ))}
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1, padding: theme.spacing.lg },
-  contactCard: {
-    marginBottom: theme.spacing.lg,
-    paddingVertical: theme.spacing.lg,
-  },
-  contactTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    textAlign: "center",
-    marginBottom: theme.spacing.md,
-  },
-  contactButtons: { flexDirection: "row", justifyContent: "space-around" },
-  contactButton: { alignItems: "center" },
-  contactButtonText: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginTop: 4,
-  },
-  helpSection: { marginTop: theme.spacing.md },
-  helpItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.borderRadius.lg,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.sm,
-  },
-  helpIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: `${theme.colors.primary}15`,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: theme.spacing.md,
-  },
-  helpContent: { flex: 1 },
-  helpTitle: { fontSize: 16, fontWeight: "600", color: theme.colors.text },
-  helpSubtitle: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-});

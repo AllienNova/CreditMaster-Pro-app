@@ -15,6 +15,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import {
   render,
@@ -116,30 +117,30 @@ describe("Financial NetWorthScreen", () => {
     render(<NetWorthScreen />);
 
     // Net worth summary and the compare row are computed from the real payload.
-    // Total assets ($50K) also appears as the active pie's center value, so match all
-    // occurrences; total liabilities ($20K) is unique to the compare row.
-    expect(await screen.findByText("$30,000")).toBeTruthy();
-    expect(screen.getAllByText("$50K").length).toBeGreaterThan(0); // total assets
-    expect(screen.getByText("$20K")).toBeTruthy(); // total liabilities
+    // Total assets ($50,000) also appears as the active pie's center value, so match all
+    // occurrences; total liabilities ($20,000) is unique to the compare row.
+    expect(await screen.findByText("$30,000.00")).toBeTruthy();
+    expect(screen.getAllByText("$50,000").length).toBeGreaterThan(0); // total assets
+    expect(screen.getByText("$20,000")).toBeTruthy(); // total liabilities
 
     // Real account rows render with their real balances. Asset names also appear in
     // the active pie's legend, so assert their presence via getAllByText; the dollar
     // amounts are unique to the list rows.
     expect(screen.getAllByText("Checking").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Brokerage").length).toBeGreaterThan(0);
-    expect(screen.getByText("$10,000")).toBeTruthy();
-    expect(screen.getByText("$40,000")).toBeTruthy();
+    expect(screen.getByText("$10,000.00")).toBeTruthy();
+    expect(screen.getByText("$40,000.00")).toBeTruthy();
     expect(screen.getByText("Credit Card")).toBeTruthy();
     expect(screen.getByText("Auto Loan")).toBeTruthy();
-    expect(screen.getByText("-$5,000")).toBeTruthy();
-    expect(screen.getByText("-$15,000")).toBeTruthy();
+    expect(screen.getByText("-$5,000.00")).toBeTruthy();
+    expect(screen.getByText("-$15,000.00")).toBeTruthy();
 
     // The removed mock artifacts must never render.
     expect(screen.queryByText("Home Value")).toBeNull();
     expect(screen.queryByText("Retirement (401k)")).toBeNull();
     expect(screen.queryByText("Mortgage")).toBeNull();
     expect(screen.queryByText("Student Loans")).toBeNull();
-    expect(screen.queryByText("$350,000")).toBeNull(); // mock home value
+    expect(screen.queryByText(/350,000/)).toBeNull(); // mock home value
   });
 
   it("empty-states the net-worth history chart rather than fabricating a series", async () => {
@@ -151,7 +152,7 @@ describe("Financial NetWorthScreen", () => {
     expect(
       await screen.findByTestId("net-worth-history-unavailable"),
     ).toBeTruthy();
-    expect(screen.getByText(/history isn.t available yet/)).toBeTruthy();
+    expect(screen.getByText(/History isn.t available yet/)).toBeTruthy();
 
     // None of the removed MOCK_HISTORY month labels should render.
     expect(screen.queryByText("Jul")).toBeNull();
@@ -172,15 +173,13 @@ describe("Financial NetWorthScreen", () => {
 
     render(<NetWorthScreen />);
 
-    expect(
-      await screen.findByTestId("financial-net-worth-error"),
-    ).toBeTruthy();
-    expect(screen.getByText("Network down")).toBeTruthy();
+    expect(await screen.findByTestId("financial-net-worth-error")).toBeTruthy();
+    expect(screen.getByText("We could not load your accounts.")).toBeTruthy();
 
     // The old silent fallback would have shown fabricated balances here — it must not.
     expect(screen.queryByText("Total Assets")).toBeNull();
     expect(screen.queryByText("Home Value")).toBeNull();
-    expect(screen.queryByText("$350,000")).toBeNull();
+    expect(screen.queryByText(/350,000/)).toBeNull();
 
     fireEvent.press(screen.getByText("Try Again"));
     await waitFor(() => expect(mockGetNetWorth).toHaveBeenCalledTimes(2));
@@ -192,9 +191,7 @@ describe("Financial NetWorthScreen", () => {
       data: EMPTY_NET_WORTH,
     });
     render(<NetWorthScreen />);
-    expect(
-      await screen.findByTestId("financial-net-worth-empty"),
-    ).toBeTruthy();
+    expect(await screen.findByTestId("financial-net-worth-empty")).toBeTruthy();
     expect(screen.getByText("No accounts yet")).toBeTruthy();
   });
 
@@ -202,7 +199,7 @@ describe("Financial NetWorthScreen", () => {
     mockGetNetWorth.mockResolvedValue({ success: true, data: netWorth() });
 
     const { UNSAFE_getAllByType } = render(<NetWorthScreen />);
-    await screen.findByText("$30,000");
+    await screen.findByText("$30,000.00");
 
     // The outer ScrollView (first in tree) carries the refreshControl.
     const scroll = UNSAFE_getAllByType(ScrollView)[0];
@@ -213,4 +210,26 @@ describe("Financial NetWorthScreen", () => {
     // mount + refresh
     expect(mockGetNetWorth).toHaveBeenCalledTimes(2);
   });
+});
+
+it("leads from nothing to link an account", async () => {
+  mockGetNetWorth.mockResolvedValue({ success: true, data: EMPTY_NET_WORTH });
+  render(<NetWorthScreen />);
+  fireEvent.press(await screen.findByText("Link an account"));
+  expect(router.push).toHaveBeenCalledWith("/financial/accounts");
+});
+
+it("switches the chart to what is owed", async () => {
+  mockGetNetWorth.mockResolvedValue({ success: true, data: netWorth() });
+  render(<NetWorthScreen />);
+  await screen.findByText("$30,000.00");
+  // The list names each debt once; the chart key adds a second when it is showing.
+  const debts = () => screen.getAllByText("Credit Card").length;
+  const assets = () => screen.getAllByText("Checking").length;
+  expect([assets(), debts()]).toEqual([2, 1]);
+  fireEvent.press(screen.getByRole("tab", { name: "Liabilities" }));
+  expect([assets(), debts()]).toEqual([1, 2]);
+  expect(
+    screen.getByRole("tab", { name: "Liabilities", selected: true }),
+  ).toBeTruthy();
 });

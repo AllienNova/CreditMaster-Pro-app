@@ -15,7 +15,13 @@
  */
 
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react-native";
 
 const mockGetAll = jest.fn();
 jest.mock("../../services/api/financial", () => ({
@@ -45,7 +51,13 @@ function tx(over: Record<string, unknown> = {}) {
 function page(items: ReturnType<typeof tx>[]) {
   return {
     success: true,
-    data: { items, total: items.length, page: 1, pageSize: 100, hasMore: false },
+    data: {
+      items,
+      total: items.length,
+      page: 1,
+      pageSize: 100,
+      hasMore: false,
+    },
   };
 }
 
@@ -53,9 +65,25 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetAll.mockResolvedValue(
     page([
-      tx({ id: "t1", merchantName: "Corner Shop", amount: -75, category: "Groceries" }),
-      tx({ id: "t2", merchantName: "Bus Pass", amount: -25, category: "Transport" }),
-      tx({ id: "t3", merchantName: "Payroll", amount: 2000, category: "Income", type: "income" }),
+      tx({
+        id: "t1",
+        merchantName: "Corner Shop",
+        amount: -75,
+        category: "Groceries",
+      }),
+      tx({
+        id: "t2",
+        merchantName: "Bus Pass",
+        amount: -25,
+        category: "Transport",
+      }),
+      tx({
+        id: "t3",
+        merchantName: "Payroll",
+        amount: 2000,
+        category: "Income",
+        type: "income",
+      }),
     ]),
   );
 });
@@ -115,7 +143,14 @@ describe("financial/transactions", () => {
     it("agrees with the list, because it is computed from the same rows", async () => {
       // The two used to be independent constants.
       mockGetAll.mockResolvedValue(
-        page([tx({ id: "t1", merchantName: "Only One", amount: -40, category: "Books" })]),
+        page([
+          tx({
+            id: "t1",
+            merchantName: "Only One",
+            amount: -40,
+            category: "Books",
+          }),
+        ]),
       );
       render(<TransactionsScreen />);
       expect(await screen.findByText("Only One")).toBeTruthy();
@@ -130,7 +165,15 @@ describe("financial/transactions", () => {
     it("shows nothing when there is no spending to divide by", async () => {
       // total === 0 would make every percentage 0/0 -> NaN.
       mockGetAll.mockResolvedValue(
-        page([tx({ id: "t1", merchantName: "Payroll", amount: 500, category: "Income", type: "income" })]),
+        page([
+          tx({
+            id: "t1",
+            merchantName: "Payroll",
+            amount: 500,
+            category: "Income",
+            type: "income",
+          }),
+        ]),
       );
       render(<TransactionsScreen />);
       await waitFor(() => expect(mockGetAll).toHaveBeenCalled());
@@ -165,7 +208,10 @@ describe("financial/transactions", () => {
 
   describe("honest states", () => {
     it("distinguishes a failed read from an empty ledger", async () => {
-      mockGetAll.mockResolvedValue({ success: false, error: { message: "boom" } });
+      mockGetAll.mockResolvedValue({
+        success: false,
+        error: { message: "boom" },
+      });
       render(<TransactionsScreen />);
       expect(
         await screen.findByText(/could not load your transactions/i),
@@ -174,7 +220,10 @@ describe("financial/transactions", () => {
     });
 
     it("retries on demand", async () => {
-      mockGetAll.mockResolvedValueOnce({ success: false, error: { message: "boom" } });
+      mockGetAll.mockResolvedValueOnce({
+        success: false,
+        error: { message: "boom" },
+      });
       render(<TransactionsScreen />);
       await screen.findByText(/could not load your transactions/i);
 
@@ -189,4 +238,11 @@ describe("financial/transactions", () => {
       expect(await screen.findByText(/No transactions yet/i)).toBeTruthy();
     });
   });
+});
+
+it("leads from nothing to link an account", async () => {
+  mockGetAll.mockResolvedValue(page([]));
+  render(<TransactionsScreen />);
+  fireEvent.press(await screen.findByText("Link an account"));
+  expect(router.push).toHaveBeenCalledWith("/financial/accounts");
 });

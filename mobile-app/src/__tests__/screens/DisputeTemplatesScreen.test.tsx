@@ -68,10 +68,14 @@ it("renders each template as the server sends it", async () => {
   render(<TemplatesScreen />);
 
   expect(await screen.findByText("Unauthorized Hard Inquiry")).toBeTruthy();
-  expect(screen.getByText("Unauthorized Hard Inquiry: what it is for")).toBeTruthy();
-  expect(screen.getAllByText("assertive")).toHaveLength(2);
-  expect(screen.getAllByText(/2 docs required/)).toHaveLength(2);
-  expect(screen.getByText("When unauthorized hard inquiry applies")).toBeTruthy();
+  expect(
+    screen.getByText(/Unauthorized Hard Inquiry: what it is for/),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/When unauthorized hard inquiry applies/),
+  ).toBeTruthy();
+  // The server sends a constant rate with each one. Nothing measured it.
+  expect(screen.queryByText(/70|% success/)).toBeNull();
   expect(screen.getByText("2 templates found")).toBeTruthy();
 });
 
@@ -79,12 +83,12 @@ it("offers the server's categories, and filters by the one chosen", async () => 
   render(<TemplatesScreen />);
   await screen.findByText("Unauthorized Hard Inquiry");
 
-  expect(screen.getByText("All Templates")).toBeTruthy();
+  expect(screen.getByText("All templates")).toBeTruthy();
   fireEvent.press(screen.getByText("Account Status Errors"));
 
   expect(screen.queryByText("Unauthorized Hard Inquiry")).toBeNull();
   expect(screen.getByText("Incorrect Account Status")).toBeTruthy();
-  expect(screen.getByText("1 templates found")).toBeTruthy();
+  expect(screen.getByText("1 template found")).toBeTruthy();
 });
 
 it("opens a template by its id", async () => {
@@ -103,8 +107,7 @@ it("shows no letters of its own when the server lists none", async () => {
   render(<TemplatesScreen />);
 
   expect(await screen.findByText("0 templates found")).toBeTruthy();
-  // No template card of any kind: each says its success rate.
-  expect(screen.queryAllByText(/% success$/)).toHaveLength(0);
+  expect(screen.queryByText(/what it is for/)).toBeNull();
 });
 
 describe("a list that does not load", () => {

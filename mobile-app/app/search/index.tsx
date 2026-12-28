@@ -292,7 +292,7 @@ export default function SearchScreen() {
           id: `txn-${t.id}`,
           category: "transactions" as SearchCategory,
           title: t.merchantName,
-          subtitle: `${t.type === "expense" ? "-" : "+"}$${Math.abs(t.amount).toFixed(2)} · ${t.category} · ${new Date(t.date).toLocaleDateString()}`,
+          subtitle: `${t.type === "expense" ? "-" : "+"}$${Math.abs(t.amount).toFixed(2)} · ${t.category} · ${new Date(t.date).toLocaleDateString("en-US", { timeZone: "UTC" })}`,
           icon: "card-outline" as keyof typeof Ionicons.glyphMap,
           iconColor: t.type === "expense" ? theme.colors.error : theme.colors.success,
           route: "/financial/transactions",

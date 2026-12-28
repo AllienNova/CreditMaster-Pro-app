@@ -31,11 +31,9 @@ export default function RecommendationsLayout() {
       />
       <Stack.Screen
         name="credit-cards"
-        options={{ title: "Credit Card Offers" }}
+        options={{ title: "Credit Cards" }}
       />
-      <Stack.Screen name="card-detail" options={{ title: "Card Details" }} />
-      <Stack.Screen name="loans" options={{ title: "Loan Offers" }} />
-      <Stack.Screen name="loan-detail" options={{ title: "Loan Details" }} />
+      <Stack.Screen name="loans" options={{ title: "Loans" }} />
       <Stack.Screen name="insights" options={{ title: "Financial Insights" }} />
     </Stack>
   );

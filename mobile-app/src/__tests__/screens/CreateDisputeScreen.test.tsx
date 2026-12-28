@@ -356,8 +356,8 @@ describe("New Dispute Screen — saving", () => {
       status: "draft",
       itemType: "late_payment",
       creditorName: "Chase Sapphire",
-      disputeReason: expect.stringContaining("dispute a late payment"),
-      letterContent: expect.stringContaining("dispute a late payment"),
+      disputeReason: expect.stringContaining("disputing a late payment"),
+      letterContent: expect.stringContaining("disputing a late payment"),
     });
     expect(screen.getByText(/Fynvita has not sent it to Experian\./)).toBeTruthy();
     expect(screen.queryByText(/submitted/i)).toBeNull();
@@ -441,7 +441,7 @@ describe("New Dispute Screen — writing the letter with AI", () => {
       itemDescription: "Chase Sapphire",
       reason: given,
     });
-    expect(given).toContain("dispute a late payment");
+    expect(given).toContain("disputing a late payment");
     expect(reason()).toBe(given);
     expect(screen.getByText(/signed with the name in your profile, and the address there is its return address/)).toBeTruthy();
 
@@ -646,5 +646,26 @@ describe("New Dispute Screen — writing the letter with AI", () => {
       { title: "Required", message: "Write why you are disputing this, then try again.", buttons: undefined },
     ]);
     expect(mockGenerateAILetter).not.toHaveBeenCalled();
+  });
+});
+
+it("reopens the matching step from each Edit on the review", async () => {
+  mockGetDisputableItems.mockResolvedValue({
+    success: true,
+    data: { items: [item()] },
+  });
+  render(<CreateDisputeScreen />);
+  goToItemsStep();
+  fireEvent.press(await screen.findByText("Chase Sapphire"));
+  fireEvent.press(screen.getByText("Next"));
+  fireEvent.press(screen.getByText("Next"));
+  const edits = ["Edit bureau", "Edit dispute type", "Edit items", "Edit message"];
+  edits.forEach((label, index) => {
+    fireEvent.press(screen.getByLabelText(label));
+    expect(screen.queryByLabelText(label)).toBeNull();
+    for (let step = index + 1; step < 5; step += 1) {
+      fireEvent.press(screen.getByText("Next"));
+    }
+    expect(screen.getByLabelText(label)).toBeTruthy();
   });
 });

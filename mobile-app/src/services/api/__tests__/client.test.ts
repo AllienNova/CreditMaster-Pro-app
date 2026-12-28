@@ -63,6 +63,20 @@ describe("API Client", () => {
       );
     });
 
+    it("keeps the server's degraded flag when it unwraps the data", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({ success: true, data: { healthScore: 0 }, degraded: true }),
+      });
+
+      expect(await apiRequest("/test")).toMatchObject({
+        success: true,
+        data: { healthScore: 0 },
+        degraded: true,
+      });
+    });
+
     it("should handle API errors", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: false,
@@ -104,6 +118,22 @@ describe("API Client", () => {
 
       expect(result.success).toBe(true);
       expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("explains a bare Forbidden and keeps a specific reason", async () => {
+      const refusal = (error: string) => ({
+        ok: false,
+        status: 403,
+        json: () => Promise.resolve({ success: false, error }),
+      });
+      mockFetch.mockResolvedValueOnce(refusal("Forbidden"));
+      expect((await apiRequest("/test")).error?.message).toBe(
+        "Your account does not include this.",
+      );
+      mockFetch.mockResolvedValueOnce(refusal("Two-step sign-in needed"));
+      expect((await apiRequest("/test")).error?.message).toBe(
+        "Two-step sign-in needed",
+      );
     });
 
     it("should not retry on 400 errors", async () => {

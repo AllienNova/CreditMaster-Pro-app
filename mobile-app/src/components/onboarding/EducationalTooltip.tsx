@@ -6,6 +6,7 @@
 
 import React, { useState } from "react";
 import {
+  Alert,
   View,
   Text,
   TouchableOpacity,
@@ -35,7 +36,10 @@ export function EducationalTooltip({
 
   const handleLearnMore = () => {
     if (learnMoreUrl) {
-      openExternalUrl(learnMoreUrl);
+      // The device refused to open it: say where it was going.
+      openExternalUrl(learnMoreUrl).catch(() =>
+        Alert.alert("Could not open the page", learnMoreUrl),
+      );
     }
   };
 
@@ -60,9 +64,17 @@ export function EducationalTooltip({
         animationType="fade"
         onRequestClose={() => setIsOpen(false)}
       >
-        <Pressable style={styles.backdrop} onPress={() => setIsOpen(false)}>
+        <Pressable
+          style={styles.backdrop}
+          onPress={() => setIsOpen(false)}
+          accessible={false}
+        >
           <Pressable
             style={styles.modalContent}
+            // A pressable groups its children into one element, which hid the
+            // buttons inside from screen readers.
+            accessible={false}
+            accessibilityViewIsModal
             onPress={(e) => e.stopPropagation()}
           >
             <View style={styles.header}>
@@ -79,7 +91,7 @@ export function EducationalTooltip({
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.title}>{title}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <Text style={styles.content}>{content}</Text>
 
             {learnMoreUrl && (
@@ -87,7 +99,8 @@ export function EducationalTooltip({
                 onPress={handleLearnMore}
                 style={styles.learnMoreButton}
                 accessibilityLabel="Learn more"
-                accessibilityRole="button"
+                accessibilityHint="Opens in your browser"
+                accessibilityRole="link"
               >
                 <Text style={styles.learnMoreText}>Learn more</Text>
                 <Ionicons name="chevron-forward" size={16} color="#3B82F6" />
@@ -111,7 +124,10 @@ export function EducationalTooltip({
 
 const styles = StyleSheet.create({
   trigger: {
-    padding: 4,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   backdrop: {
     flex: 1,
@@ -147,7 +163,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   closeButton: {
-    padding: 4,
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: {
     fontSize: 18,
@@ -164,6 +183,7 @@ const styles = StyleSheet.create({
   learnMoreButton: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     marginBottom: 16,
   },
   learnMoreText: {
@@ -175,7 +195,8 @@ const styles = StyleSheet.create({
   gotItButton: {
     backgroundColor: "#3B82F6",
     borderRadius: 8,
-    paddingVertical: 12,
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 24,
     alignItems: "center",
   },

@@ -15,6 +15,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import {
   render,
   screen,
@@ -59,9 +60,7 @@ describe("Smart Budget (enhanced) screen", () => {
   it("fetches the budget summary from the API on mount", async () => {
     resolve();
     render(<SmartBudgetEnhancedScreen />);
-    await waitFor(() =>
-      expect(mockGetBudgetSummary).toHaveBeenCalledTimes(1),
-    );
+    await waitFor(() => expect(mockGetBudgetSummary).toHaveBeenCalledTimes(1));
   });
 
   it("renders the real totals, percent used, and days remaining — never the removed $5,000 mock", async () => {
@@ -121,9 +120,7 @@ describe("Smart Budget (enhanced) screen", () => {
     expect(screen.queryByText("Monthly Budget Overview")).toBeNull();
 
     fireEvent.press(screen.getByText("Try Again"));
-    await waitFor(() =>
-      expect(mockGetBudgetSummary).toHaveBeenCalledTimes(2),
-    );
+    await waitFor(() => expect(mockGetBudgetSummary).toHaveBeenCalledTimes(2));
   });
 
   it("empty-states a user with no budget — never the removed $5,000 mock overview", async () => {
@@ -153,8 +150,21 @@ describe("Smart Budget (enhanced) screen", () => {
     expect(
       await screen.findByTestId("smart-budget-enhanced-error"),
     ).toBeTruthy();
-    expect(
-      screen.getByText("Unable to load budget data right now."),
-    ).toBeTruthy();
+    expect(screen.getByText("We could not load your budgets.")).toBeTruthy();
   });
+});
+
+it("leads from no budget to the budgets screen", async () => {
+  resolve(
+    overview({
+      totalBudgeted: 0,
+      totalSpent: 0,
+      totalRemaining: 0,
+      percentUsed: 0,
+      alerts: [],
+    }),
+  );
+  render(<SmartBudgetEnhancedScreen />);
+  fireEvent.press(await screen.findByText("Go to budgets"));
+  expect(router.push).toHaveBeenCalledWith("/budgeting");
 });

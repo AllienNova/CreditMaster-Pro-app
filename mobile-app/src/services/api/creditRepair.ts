@@ -11,21 +11,50 @@
 import { api } from "./client";
 import type { ApiResponse } from "./types";
 
-// --- Mobile-facing goodwill letter shape -------------------------------------
-// The mobile Goodwill screen renders a creditor, a status badge, and a date. Its
-// status vocabulary is narrower than the web's: the web route tracks a five-value
-// lifecycle (draft | sent | response_received | approved | denied) while the
-// mobile screen speaks draft | sent | responded | success. The adapter below
-// compresses the web enum onto the mobile one without ever inventing a positive
-// outcome.
+/** The device's own day as YYYY-MM-DD: letters are dated where the person is. */
+export function localCalendarDate(now: Date): string {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
 
-export type GoodwillLetterStatus = "draft" | "sent" | "responded" | "success";
+// --- Mobile-facing goodwill letter shape -------------------------------------
+// The server's own lifecycle, plus "unknown" for a status this build does not
+// recognise. A refusal stays a refusal: folding it into "answered" would hide
+// the one thing the person needs to know.
+
+const GOODWILL_STATUSES = [
+  "draft",
+  "sent",
+  "response_received",
+  "approved",
+  "denied",
+] as const;
+
+export type GoodwillLetterStatus =
+  | (typeof GOODWILL_STATUSES)[number]
+  | "unknown";
 
 export interface GoodwillLetter {
   id: string;
   creditor: string;
   status: GoodwillLetterStatus;
   createdAt: string; // ISO 8601 string over HTTP
+  /** The letter itself, when the server holds one. */
+  letterContent?: string;
+}
+
+/** What a goodwill letter is written from. */
+export interface GoodwillLetterRequest {
+  creditorName: string;
+  /** The last four digits only. */
+  accountNumber: string;
+  /** YYYY-MM-DD */
+  latePaymentDate: string;
+  reason: string;
+  customerFor?: "<1" | "1-2" | "3-5" | "5+";
+  otherLatePayments?: "none" | "1-2" | "3-5" | "6+";
+  circumstances?: string;
 }
 
 /**
@@ -52,30 +81,10 @@ export interface WebGoodwillLetter {
   updatedAt?: string;
 }
 
-// Web -> mobile status compression. `response_received` and `denied` both mean
-// "the creditor replied" — neither is a success, so both map to `responded`.
-// Mapping `denied` to `success` would fabricate a positive outcome; mapping it to
-// `sent`/`draft` would falsely erase the reply. `approved` is the only true
-// success. Unknown or missing statuses fall back to `draft`, the floor that
-// claims the least: not sent, not answered, not won.
-const WEB_TO_MOBILE_STATUS: Record<string, GoodwillLetterStatus> = {
-  draft: "draft",
-  sent: "sent",
-  response_received: "responded",
-  denied: "responded",
-  approved: "success",
-};
-
 function normalizeGoodwillStatus(
   status: string | undefined,
 ): GoodwillLetterStatus {
-  // Guard with hasOwnProperty so inherited object keys (`__proto__`,
-  // `constructor`, ...) can never resolve to a truthy non-status value; an
-  // unrecognized status degrades to `draft`.
-  return status &&
-    Object.prototype.hasOwnProperty.call(WEB_TO_MOBILE_STATUS, status)
-    ? WEB_TO_MOBILE_STATUS[status]
-    : "draft";
+  return GOODWILL_STATUSES.find((known) => known === status) ?? "unknown";
 }
 
 /**
@@ -83,7 +92,7 @@ function normalizeGoodwillStatus(
  * `creditorName`; mobile uses `creditor`. `createdAt` is preserved as-is (already
  * an ISO string over HTTP). No values are fabricated — an absent creditorName
  * becomes an empty string rather than a made-up name, and an unrecognized status
- * degrades to `draft` rather than an invented outcome.
+ * is "unknown": calling it a draft would say it was never sent.
  */
 export function mapWebGoodwillLetter(raw: WebGoodwillLetter): GoodwillLetter {
   return {
@@ -91,25 +100,50 @@ export function mapWebGoodwillLetter(raw: WebGoodwillLetter): GoodwillLetter {
     creditor: raw.creditorName ?? "",
     status: normalizeGoodwillStatus(raw.status),
     createdAt: raw.createdAt,
+    ...(raw.letterContent ? { letterContent: raw.letterContent } : {}),
   };
 }
 
 // --- Mobile-facing debt-negotiation shape -----------------------------------
-// The mobile Negotiate screen renders a creditor, a current balance vs. its
-// original balance, a status badge, and a last-activity date. Its status
-// vocabulary is narrower than the web's: the web route tracks a six-value
-// pay-for-delete lifecycle (pending | negotiating | agreed | paid | completed |
-// failed) while the mobile screen speaks only active | negotiating | settled.
-// The adapter below compresses the web enum onto the mobile one without ever
-// inventing a positive outcome.
+// The server's own lifecycle, plus "unknown". Neither a failed negotiation nor
+// an agreement still to be paid is folded into something that reads better.
 
-export type NegotiationStatus = "active" | "negotiating" | "settled";
+const NEGOTIATION_STATUSES = [
+  "pending",
+  "negotiating",
+  "agreed",
+  "paid",
+  "completed",
+  "failed",
+] as const;
+
+export type NegotiationStatus =
+  | (typeof NEGOTIATION_STATUSES)[number]
+  | "unknown";
+
+/** What a request to a collector is written from. */
+export interface NegotiationRequest {
+  /** The account or reference number on the collector's letter. */
+  collectionId: string;
+  collectionAgency: string;
+  originalCreditor?: string;
+  currentBalance: number;
+  /** Whole percentage of the balance offered. */
+  targetSettlement: number;
+  financialHardship: boolean;
+}
+
+export interface NegotiationScripts {
+  phoneScript: string;
+  emailScript: string;
+  letterScript: string;
+}
 
 export interface NegotiationDebt {
   id: string;
   creditor: string;
-  balance: number;
-  originalBalance: number;
+  balance: number | null; // null when not recorded, never a made-up $0
+  originalBalance: number | null;
   status: NegotiationStatus;
   updatedAt: string; // ISO 8601 over HTTP; last activity on the negotiation
 }
@@ -142,34 +176,10 @@ export interface WebNegotiation {
   updatedAt?: string;
 }
 
-// Web -> mobile status compression. The mobile screen has exactly three buckets.
-// `pending` (created, not yet worked) and `failed` (negotiation did not succeed —
-// the debt is still owed) are both unresolved, so both map to `active`, the red
-// "needs attention" floor. `negotiating` and `agreed` are in flight — `agreed`
-// means a settlement was struck but the debt is not yet paid, so it stays
-// `negotiating` rather than claiming a win. Only `paid` and `completed` are truly
-// resolved -> `settled`. Mapping `failed` or `agreed` to `settled` would fabricate
-// a positive outcome; an unknown or missing status degrades to `active`, the
-// bucket that claims the least: not in progress, not resolved.
-const WEB_TO_MOBILE_NEGOTIATION_STATUS: Record<string, NegotiationStatus> = {
-  pending: "active",
-  failed: "active",
-  negotiating: "negotiating",
-  agreed: "negotiating",
-  paid: "settled",
-  completed: "settled",
-};
-
 function normalizeNegotiationStatus(
   status: string | undefined,
 ): NegotiationStatus {
-  // Guard with hasOwnProperty so inherited object keys (`__proto__`,
-  // `constructor`, ...) can never resolve to a truthy non-status value; an
-  // unrecognized status degrades to `active`.
-  return status &&
-    Object.prototype.hasOwnProperty.call(WEB_TO_MOBILE_NEGOTIATION_STATUS, status)
-    ? WEB_TO_MOBILE_NEGOTIATION_STATUS[status]
-    : "active";
+  return NEGOTIATION_STATUSES.find((known) => known === status) ?? "unknown";
 }
 
 /**
@@ -179,30 +189,26 @@ function normalizeNegotiationStatus(
  * `currentBalance` becomes the displayed `balance`; `originalBalance` is
  * preserved. `updatedAt` — the last time the negotiation record changed — is the
  * honest source for the screen's last-activity date. No values are fabricated: an
- * absent creditor becomes an empty string rather than a made-up name, absent
- * balances become 0 rather than an invented amount, and an unrecognized status
- * degrades to `active` rather than an invented outcome.
+ * absent creditor becomes an empty string rather than a made-up name, an absent
+ * balance is null (0 would read as "paid off"), and an unrecognized status is
+ * "unknown".
  */
 export function mapWebNegotiation(raw: WebNegotiation): NegotiationDebt {
   return {
     id: raw.id,
     creditor: raw.collectionAgency ?? "",
-    balance: raw.currentBalance ?? 0,
-    originalBalance: raw.originalBalance ?? 0,
+    balance: normalizeNullableAmount(raw.currentBalance),
+    originalBalance: normalizeNullableAmount(raw.originalBalance),
     status: normalizeNegotiationStatus(raw.status),
     updatedAt: raw.updatedAt ?? "",
   };
 }
 
 // --- Mobile-facing credit-inquiry shape --------------------------------------
-// The mobile Inquiries screen renders a creditor, the inquiry date, an optional
-// bureau, and whether the inquiry is removable. The web route
-// (GET /api/credit-repair/inquiries) exposes the raw facts — inquiry type, date,
-// and an optional bureau embedded from the parent credit report — but NOT a
-// "removable" flag; that is derived here from the FCRA reporting window so the
-// mobile screen never fabricates eligibility.
+// `isOlderThanTwoYears` is worked out here from the inquiry date. It is a fact
+// about age only: the server does not say whether a bureau would remove one.
 
-export type InquiryType = "hard" | "soft";
+export type InquiryType = "hard" | "soft" | "unknown";
 export type InquiryBureau = "experian" | "equifax" | "transunion";
 
 export interface CreditInquiry {
@@ -211,7 +217,8 @@ export interface CreditInquiry {
   inquiryDate: string; // ISO 8601 string over HTTP
   inquiryType: InquiryType;
   bureau?: InquiryBureau; // omitted when the route omits it (report unreadable)
-  removable: boolean; // derived — see mapWebInquiry
+  isDisputed: boolean;
+  isOlderThanTwoYears: boolean; // derived, see mapWebInquiry
 }
 
 /**
@@ -222,8 +229,7 @@ export interface CreditInquiry {
  * because it is embedded from the parent credit report (undefined when that row
  * is unreadable). Fields the mobile screen does not render are declared for
  * documentation but left optional and tolerant, so a partial payload never
- * throws. `isDisputed` is a real fact ("a dispute has already been filed") that
- * is intentionally NOT used to derive `removable` — see mapWebInquiry.
+ * throws. `isDisputed` means a dispute has already been filed.
  */
 export interface WebCreditInquiry {
   id: string;
@@ -253,21 +259,19 @@ function normalizeBureau(bureau: string | undefined): InquiryBureau | undefined 
     : undefined;
 }
 
-// Only "hard" inquiries affect the score and are disputable as obsolete; any
-// other value (including "soft" and unknown/missing) is treated as "soft", the
-// floor that never claims removability.
+// A type the server did not give stays unknown. Calling it "soft" told people
+// a hard check they did not recognise was harmless.
 function normalizeInquiryType(type: string | undefined): InquiryType {
-  return type === "hard" ? "hard" : "soft";
+  return type === "hard" || type === "soft" ? type : "unknown";
 }
 
-// FCRA reporting window (15 U.S.C. §1681c(a)(3)): a hard inquiry may be reported
-// for up to 24 months, after which it is obsolete and should fall off — the
-// point at which the mobile screen surfaces it as removable.
-const HARD_INQUIRY_REMOVABLE_MONTHS = 24;
+// The bureaus usually keep a hard inquiry for two years (CFPB credit reporting
+// white paper, December 2012).
+const INQUIRY_KEPT_MONTHS = 24;
 
 /**
  * Whole calendar months elapsed from an ISO inquiry date to `now`. An absent,
- * unparseable, or future date yields <= 0 months (never removable). A not-yet-
+ * unparseable, or future date yields <= 0 months (never old). A not-yet-
  * complete final month is corrected down by the day-of-month so the count never
  * rounds up.
  */
@@ -288,13 +292,8 @@ function inquiryAgeMonths(inquiryDateIso: string, now: Date): number {
  * (already an ISO string over HTTP). `bureau` passes through only when it is a
  * recognized bureau, and is omitted otherwise rather than fabricated.
  *
- * `removable` is DERIVED, not read from the payload: the route exposes
- * `isDisputed` ("a dispute has already been filed"), which is a distinct fact
- * from removability ("eligible to dispute/remove as obsolete") — mapping
- * `isDisputed` onto `removable` would misrepresent the data. Instead removability
- * follows the FCRA rule: a hard inquiry that is at least 24 months old. Soft
- * inquiries, recent hard inquiries, and inquiries with an unusable date are never
- * marked removable. `now` is injectable for deterministic testing.
+ * `isOlderThanTwoYears` is derived from the date, and only for a hard inquiry.
+ * `now` is injectable for deterministic testing.
  */
 export function mapWebInquiry(
   raw: WebCreditInquiry,
@@ -302,16 +301,17 @@ export function mapWebInquiry(
 ): CreditInquiry {
   const inquiryType = normalizeInquiryType(raw.inquiryType);
   const inquiryDate = raw.inquiryDate ?? "";
-  const removable =
+  const isOlderThanTwoYears =
     inquiryType === "hard" &&
-    inquiryAgeMonths(inquiryDate, now) >= HARD_INQUIRY_REMOVABLE_MONTHS;
+    inquiryAgeMonths(inquiryDate, now) >= INQUIRY_KEPT_MONTHS;
   return {
     id: raw.id,
     creditor: raw.creditorName ?? "",
     inquiryDate,
     inquiryType,
     bureau: normalizeBureau(raw.bureau),
-    removable,
+    isDisputed: raw.isDisputed === true,
+    isOlderThanTwoYears,
   };
 }
 
@@ -670,6 +670,41 @@ export const creditRepairApi = {
    * negotiations are adapted onto the mobile NegotiationDebt shape; a failed
    * request passes straight through without fabricating data.
    */
+  /**
+   * Writes a goodwill letter and saves it as a draft. It is not sent to the
+   * creditor. Never queued offline: the letter would arrive with no screen to
+   * show it.
+   */
+  createGoodwillLetter: async (
+    request: GoodwillLetterRequest,
+  ): Promise<ApiResponse<GoodwillLetter>> => {
+    const res = await api.post<WebGoodwillLetter>(
+      "/credit-repair/goodwill",
+      { ...request, letterDate: localCalendarDate(new Date()) },
+      { offlineSupport: false, retryCount: 0 },
+    );
+    return res.success && res.data
+      ? { success: true, data: mapWebGoodwillLetter(res.data) }
+      : { success: false, error: res.error };
+  },
+
+  /** Writes what to say to a collector. Nothing is sent to them. */
+  createNegotiation: async (
+    request: NegotiationRequest,
+  ): Promise<ApiResponse<NegotiationScripts>> => {
+    const res = await api.post<{
+      negotiation?: { scripts?: NegotiationScripts };
+    }>(
+      "/credit-repair/negotiate",
+      { ...request, letterDate: localCalendarDate(new Date()) },
+      { offlineSupport: false, retryCount: 0 },
+    );
+    const scripts = res.data?.negotiation?.scripts;
+    return res.success && scripts
+      ? { success: true, data: scripts }
+      : { success: false, error: res.error };
+  },
+
   getNegotiations: async (): Promise<
     ApiResponse<{ debts: NegotiationDebt[] }>
   > => {
@@ -689,7 +724,7 @@ export const creditRepairApi = {
    * Get all credit inquiries for the current user. The web route returns
    * `{ inquiries, stats, pagination }`; the shared client unwraps the
    * `{ success, data }` envelope, so `res.data` is that inner object. The
-   * inquiries are adapted onto the mobile CreditInquiry shape, with `removable`
+   * inquiries are adapted onto the mobile CreditInquiry shape, with `isOlderThanTwoYears`
    * derived from the FCRA 24-month rule. A single `now` is captured for the whole
    * batch so every inquiry's removability is measured against one clock; the
    * arrow wrapper keeps the array index from being passed as `now`. A failed
@@ -722,17 +757,22 @@ export const creditRepairApi = {
    * would contradict it. A failed request passes straight through without
    * fabricating data.
    */
-  getCards: async (): Promise<ApiResponse<{ cards: CreditCard[] }>> => {
+  /** `incompleteCount` is how many cards had no balance or limit to show. */
+  getCards: async (): Promise<
+    ApiResponse<{ cards: CreditCard[]; incompleteCount: number }>
+  > => {
     const res = await api.get<{ cards?: WebCreditCard[] }>(
       "/credit-repair/cards",
     );
     if (res.success && res.data) {
-      const cards = Array.isArray(res.data.cards)
-        ? res.data.cards
-            .map(mapWebCard)
-            .filter((c): c is CreditCard => c !== null)
-        : [];
-      return { success: true, data: { cards } };
+      const rows = Array.isArray(res.data.cards) ? res.data.cards : [];
+      const cards = rows
+        .map(mapWebCard)
+        .filter((c): c is CreditCard => c !== null);
+      return {
+        success: true,
+        data: { cards, incompleteCount: rows.length - cards.length },
+      };
     }
     return { success: false, error: res.error };
   },

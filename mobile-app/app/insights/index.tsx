@@ -10,7 +10,7 @@
  * financial-health score (score + grade + change + breakdown) or those aggregate
  * stats, and /api/ai/insights carries neither. The Explore grid stays — it is pure
  * navigation (its former unread-count badges, which had no real source, were
- * removed). Nudges and coaching keep their existing hooks.
+ * removed). Nudges keep their existing hook; coaching has its own screen.
  */
 
 import React, { useCallback, useEffect, useState } from "react";
@@ -21,22 +21,21 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { NudgeToast } from "../../src/components/ai/NudgeToast";
-import { CoachingCard } from "../../src/components/ai/CoachingCard";
 import { useNudges } from "../../src/hooks/useNudges";
-import { useCoaching } from "../../src/hooks/useCoaching";
 import { financialOverviewApi } from "../../src/services/api/financial";
 import type { Insight, InsightType } from "../../src/services/api/financial";
 import { toArray } from "../../src/store/toArray";
 
-// Explore grid — pure navigation to insight sub-screens (all four routes exist).
+// Explore grid — pure navigation to insight sub-screens (every route exists).
 const QUICK_ACTIONS: {
   id: string;
   label: string;
@@ -46,31 +45,31 @@ const QUICK_ACTIONS: {
 }[] = [
   {
     id: "alerts",
-    label: "Smart Alerts",
+    label: "Alerts",
     icon: "notifications",
     color: "#EF4444",
     route: "/insights/alerts",
   },
   {
-    id: "weekly",
-    label: "Weekly Summary",
-    icon: "bar-chart",
-    color: "#3B82F6",
-    route: "/insights/weekly-summary",
-  },
-  {
     id: "spending",
-    label: "Spending Analysis",
+    label: "Spending",
     icon: "pie-chart",
     color: "#22C55E",
     route: "/insights/spending",
   },
   {
     id: "nudges",
-    label: "AI Tips",
+    label: "Suggestions",
     icon: "bulb",
     color: "#F59E0B",
     route: "/insights/nudges",
+  },
+  {
+    id: "coach",
+    label: "Coach",
+    icon: "school",
+    color: "#6366F1",
+    route: "/coach",
   },
 ];
 
@@ -94,15 +93,13 @@ export default function FinancialInsightsScreen() {
   const [insights, setInsights] = useState<Insight[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  // AI Nudges and Coaching hooks
   const { activeNudge, respondToNudge } = useNudges();
-  const { activeSessions, startSession } = useCoaching();
 
   const loadInsights = useCallback(async () => {
     setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
+    // try/finally: a REJECTED request used to skip setLoading(false)
+    // entirely, leaving a permanent spinner the user cannot escape —
+    // indistinguishable from a slow network. See G-033.
     try {
       setError(null);
       const res = await financialOverviewApi.getInsights();
@@ -111,6 +108,8 @@ export default function FinancialInsightsScreen() {
       } else {
         setError(res.error?.message ?? "Unable to load insights right now.");
       }
+    } catch {
+      setError("Unable to load insights right now.");
     } finally {
       setLoading(false);
     }
@@ -126,18 +125,13 @@ export default function FinancialInsightsScreen() {
     setRefreshing(false);
   };
 
-  const dismissInsight = (id: string) => {
-    setInsights((prev) => prev.filter((i) => i.id !== id));
-  };
-
   if (loading && insights.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer} testID="insights-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Analyzing your finances...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Financial Insights"
+        message="Loading your insights..."
+        testID="insights-loading"
+      />
     );
   }
 
@@ -155,31 +149,33 @@ export default function FinancialInsightsScreen() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Financial Insights</Text>
-          <TouchableOpacity
-            onPress={() => router.push("/settings/notifications" as never)}
-          >
-            <Ionicons
-              name="settings-outline"
-              size={24}
-              color={theme.colors.textSecondary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader
+          title="Financial Insights"
+          right={
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Notification settings"
+              hitSlop={12}
+              onPress={() => router.push("/settings/notifications")}
+            >
+              <Ionicons
+                name="settings-outline"
+                size={24}
+                color={theme.colors.textSecondary}
+              />
+            </TouchableOpacity>
+          }
+        />
 
         {/* Explore (navigation) */}
-        <Text style={styles.sectionTitle}>Explore</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Explore
+        </Text>
         <View style={styles.quickActionsGrid}>
           {QUICK_ACTIONS.map((action) => (
             <TouchableOpacity
               key={action.id}
+              accessibilityRole="button"
               style={[
                 styles.quickActionCard,
                 { backgroundColor: `${action.color}10` },
@@ -187,7 +183,10 @@ export default function FinancialInsightsScreen() {
               onPress={() => router.push(action.route as never)}
             >
               <View
-                style={[styles.quickActionIcon, { backgroundColor: action.color }]}
+                style={[
+                  styles.quickActionIcon,
+                  { backgroundColor: action.color },
+                ]}
               >
                 <Ionicons name={action.icon} size={22} color="#fff" />
               </View>
@@ -206,35 +205,10 @@ export default function FinancialInsightsScreen() {
           />
         )}
 
-        {/* Coaching Sessions */}
-        {activeSessions.length > 0 && (
-          <View style={styles.coachingSection}>
-            <View style={styles.coachingSectionHeader}>
-              <Text style={styles.coachingSectionTitle}>Coaching for You</Text>
-              <TouchableOpacity
-                onPress={() =>
-                  router.push("/financial-intelligence/chat" as never)
-                }
-              >
-                <Text style={styles.viewAllLink}>View All</Text>
-              </TouchableOpacity>
-            </View>
-            {activeSessions.slice(0, 2).map((session) => (
-              <CoachingCard
-                key={session.id}
-                session={session}
-                compact
-                onStart={() => {
-                  startSession(session.id);
-                  router.push("/financial-intelligence/chat" as never);
-                }}
-              />
-            ))}
-          </View>
-        )}
-
         {/* Insights Feed */}
-        <Text style={styles.sectionTitle}>Latest Insights</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Latest insights
+        </Text>
 
         {error && insights.length === 0 ? (
           <View style={styles.stateBlock} testID="insights-error">
@@ -244,15 +218,20 @@ export default function FinancialInsightsScreen() {
               color={theme.colors.textSecondary}
             />
             <Text style={styles.errorText}>{error}</Text>
-            <TouchableOpacity style={styles.retryButton} onPress={loadInsights}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={styles.retryButton}
+              onPress={loadInsights}
+            >
               <Text style={styles.retryText}>Try Again</Text>
             </TouchableOpacity>
           </View>
         ) : insights.length === 0 ? (
           <View style={styles.stateBlock} testID="insights-empty">
-            <Ionicons name="checkmark-circle" size={48} color="#22C55E" />
-            <Text style={styles.emptyTitle}>All Clear!</Text>
-            <Text style={styles.emptySubtitle}>No new insights right now.</Text>
+            <Text style={styles.emptyTitle}>No insights yet</Text>
+            <Text style={styles.emptySubtitle}>
+              Insights come from spending in your linked accounts.
+            </Text>
           </View>
         ) : (
           insights.map((insight) => (
@@ -273,13 +252,6 @@ export default function FinancialInsightsScreen() {
                 <View style={styles.insightContent}>
                   <View style={styles.insightTitleRow}>
                     <Text style={styles.insightTitle}>{insight.title}</Text>
-                    <TouchableOpacity onPress={() => dismissInsight(insight.id)}>
-                      <Ionicons
-                        name="close"
-                        size={18}
-                        color={theme.colors.textSecondary}
-                      />
-                    </TouchableOpacity>
                   </View>
                   <Text style={styles.insightDescription}>
                     {insight.description}
@@ -299,19 +271,6 @@ export default function FinancialInsightsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "600",
@@ -345,25 +304,6 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     marginTop: 8,
     textAlign: "center",
-  },
-  coachingSection: {
-    marginBottom: theme.spacing.lg,
-  },
-  coachingSectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: theme.spacing.md,
-  },
-  coachingSectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-  },
-  viewAllLink: {
-    fontSize: 13,
-    color: theme.colors.primary,
-    fontWeight: "500",
   },
   insightCard: { marginBottom: theme.spacing.sm },
   insightHeader: { flexDirection: "row" },

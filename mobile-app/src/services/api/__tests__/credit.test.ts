@@ -6,6 +6,7 @@ import {
   creditScoreApi,
   creditMonitoringApi,
   creditReportApi,
+  type MonitoringAlertSource,
 } from "../credit";
 import { api } from "../client";
 
@@ -15,9 +16,31 @@ jest.mock("../client", () => ({
     get: jest.fn(),
     post: jest.fn(),
     patch: jest.fn(),
+    put: jest.fn(),
     delete: jest.fn(),
   },
 }));
+
+const WIRE_SCORES = {
+  equifax: {
+    id: "b",
+    userId: "u1",
+    bureau: "equifax",
+    score: 705,
+    scoreDate: "2026-01-10T00:00:00.000Z",
+    factors: [],
+    createdAt: "2026-01-10T00:00:00.000Z",
+  },
+  experian: {
+    id: "a",
+    userId: "u1",
+    bureau: "experian",
+    score: 720,
+    scoreDate: "2026-01-15T00:00:00.000Z",
+    factors: [],
+    createdAt: "2026-01-15T00:00:00.000Z",
+  },
+};
 
 describe("Credit Score API", () => {
   beforeEach(() => {
@@ -25,17 +48,12 @@ describe("Credit Score API", () => {
   });
 
   describe("getScores", () => {
-    it("should fetch all credit scores", async () => {
-      const mockScores = {
-        scores: [
-          { bureau: "experian", score: 720 },
-          { bureau: "equifax", score: 715 },
-        ],
-      };
-
+    // The route answers an object keyed by bureau. The client used to declare
+    // an array, so the store called .reduce on an object and threw.
+    it("turns the bureau-keyed object into a list, without inventing a change", async () => {
       (api.get as jest.Mock).mockResolvedValueOnce({
         success: true,
-        data: mockScores,
+        data: WIRE_SCORES,
       });
 
       const result = await creditScoreApi.getScores();
@@ -44,37 +62,62 @@ describe("Credit Score API", () => {
         enableCache: true,
         cacheTime: 300000,
       });
-      expect(result.data).toEqual(mockScores);
+      expect(result).toEqual({
+        success: true,
+        data: [
+          {
+            id: "a",
+            userId: "u1",
+            bureau: "experian",
+            score: 720,
+            date: "2026-01-15T00:00:00.000Z",
+            lastUpdated: "2026-01-15T00:00:00.000Z",
+          },
+          {
+            id: "b",
+            userId: "u1",
+            bureau: "equifax",
+            score: 705,
+            date: "2026-01-10T00:00:00.000Z",
+            lastUpdated: "2026-01-10T00:00:00.000Z",
+          },
+        ],
+      });
+    });
+
+    it("keeps a failure as a failure, never an empty list", async () => {
+      const failure = {
+        success: false,
+        error: { code: "HTTP_500", message: "down" },
+      };
+      (api.get as jest.Mock).mockResolvedValueOnce(failure);
+
+      expect(await creditScoreApi.getScores()).toEqual(failure);
     });
   });
 
   describe("getScoreByBureau", () => {
-    // There is no per-bureau route. The collection endpoint returns every
-    // bureau ("Get current credit scores for all bureaus", scores/route.ts:8)
-    // and the selection happens client-side. The old assertion pinned
-    // /credit/scores/experian, which 404'd for all three bureaus.
+    // There is no per-bureau route: the collection carries every bureau and the
+    // selection happens here.
     it("reads the collection and selects the requested bureau", async () => {
-      const experian = { bureau: "experian", score: 720 };
-      const equifax = { bureau: "equifax", score: 705 };
-
       (api.get as jest.Mock).mockResolvedValueOnce({
         success: true,
-        data: [equifax, experian],
+        data: WIRE_SCORES,
       });
 
-      const result = await creditScoreApi.getScoreByBureau("experian");
+      const result = await creditScoreApi.getScoreByBureau("equifax");
 
       expect(api.get).toHaveBeenCalledWith("/credit-monitoring/scores");
-      expect(result.data).toEqual(experian);
+      expect(result.data?.score).toBe(705);
     });
 
     it("returns undefined rather than the wrong bureau when absent", async () => {
       (api.get as jest.Mock).mockResolvedValueOnce({
         success: true,
-        data: [{ bureau: "equifax", score: 705 }],
+        data: WIRE_SCORES,
       });
 
-      const result = await creditScoreApi.getScoreByBureau("experian");
+      const result = await creditScoreApi.getScoreByBureau("transunion");
 
       expect(result.data).toBeUndefined();
     });
@@ -113,9 +156,18 @@ describe("Credit Score API", () => {
 
   describe("getFactors", () => {
     it("should fetch credit factors", async () => {
-      const mockFactors = [
-        { factor: "Payment History", impact: 35, status: "good" },
-      ];
+      // The route's own envelope: what it measured, and what it could not.
+      const mockFactors = {
+        factors: [],
+        unavailable: [
+          {
+            id: "new_credit",
+            name: "New Credit",
+            percentImpact: 10,
+            blockedBy: "Needs a linked credit report.",
+          },
+        ],
+      };
 
       (api.get as jest.Mock).mockResolvedValueOnce({
         success: true,
@@ -128,37 +180,6 @@ describe("Credit Score API", () => {
       expect(result.data).toEqual(mockFactors);
     });
   });
-
-  describe("simulateImpact", () => {
-    it("should simulate score impact", async () => {
-      const mockResult = { currentScore: 720, projectedScore: 750, impact: 30 };
-
-      (api.post as jest.Mock).mockResolvedValueOnce({
-        success: true,
-        data: mockResult,
-      });
-
-      const result = await creditScoreApi.simulateImpact({ payOffDebt: 5000 });
-
-      expect(api.post).toHaveBeenCalledWith("/credit/simulate", {
-        payOffDebt: 5000,
-      });
-      expect(result.data).toEqual(mockResult);
-    });
-  });
-
-  describe("refreshScores", () => {
-    it("should request score refresh", async () => {
-      (api.post as jest.Mock).mockResolvedValueOnce({
-        success: true,
-        data: { message: "Refresh initiated" },
-      });
-
-      await creditScoreApi.refreshScores();
-
-      expect(api.post).toHaveBeenCalledWith("/credit/scores/refresh");
-    });
-  });
 });
 
 describe("Credit Monitoring API", () => {
@@ -166,42 +187,88 @@ describe("Credit Monitoring API", () => {
     jest.clearAllMocks();
   });
 
-  describe("getStatus", () => {
-    it("should fetch monitoring status", async () => {
-      const mockStatus = { isActive: true, bureaus: ["experian", "equifax"] };
-
-      (api.get as jest.Mock).mockResolvedValueOnce({
-        success: true,
-        data: mockStatus,
-      });
-
-      const result = await creditMonitoringApi.getStatus();
-
-      expect(api.get).toHaveBeenCalledWith("/credit-monitoring");
-      expect(result.data).toEqual(mockStatus);
+  describe("settings", () => {
+    it("reads and writes the same whole object", async () => {
+      const settings = {
+        experianEnabled: true,
+        equifaxEnabled: false,
+        transunionEnabled: true,
+        alertPreferences: {
+          scoreChanges: true,
+          newAccounts: true,
+          inquiries: true,
+          addressChanges: true,
+          fraudAlerts: true,
+          emailNotifications: true,
+          smsNotifications: false,
+        },
+        scoreChangeThreshold: 10,
+      };
+      await creditMonitoringApi.getSettings();
+      expect(api.get).toHaveBeenCalledWith("/credit-monitoring/settings");
+      await creditMonitoringApi.saveSettings(settings);
+      expect(api.put).toHaveBeenCalledWith(
+        "/credit-monitoring/settings",
+        settings,
+      );
     });
   });
 
   describe("getAlerts", () => {
-    it("should fetch alerts with filters", async () => {
-      (api.get as jest.Mock).mockResolvedValueOnce({
-        success: true,
-        data: { items: [] },
-      });
+    const wire = (type: MonitoringAlertSource, extra = {}) => ({
+      id: type,
+      userId: "u1",
+      type,
+      title: "A title",
+      message: "What happened",
+      severity: "high",
+      read: false,
+      createdAt: "2026-01-15T00:00:00.000Z",
+      ...extra,
+    });
 
-      await creditMonitoringApi.getAlerts({
-        page: 1,
+    it("sends the filters the route reads", async () => {
+      (api.get as jest.Mock).mockResolvedValueOnce({ success: true, data: [] });
+
+      const result = await creditMonitoringApi.getAlerts({
         limit: 10,
         unreadOnly: true,
+        severity: "high",
       });
 
-      // These three assertions previously pinned the paths the client USED
-      // rather than the ones the server SERVES, so they passed while every one
-      // of these calls 404'd. They now encode the real contract in
-      // src/app/api/credit-monitoring/alerts/route.ts.
       expect(api.get).toHaveBeenCalledWith(
-        "/credit-monitoring/alerts?page=1&limit=10&unreadOnly=true",
+        "/credit-monitoring/alerts?limit=10&unreadOnly=true&severity=high",
       );
+      expect(result.data).toEqual({ items: [] });
+    });
+
+    it("maps the plain array the route sends: message and read included", async () => {
+      (api.get as jest.Mock).mockResolvedValueOnce({
+        success: true,
+        data: [
+          wire("score_decrease", { bureau: "experian" }),
+          wire("identity_theft", { read: true }),
+        ],
+      });
+
+      const result = await creditMonitoringApi.getAlerts();
+
+      expect(api.get).toHaveBeenCalledWith("/credit-monitoring/alerts");
+      expect(result.data?.items).toEqual([
+        expect.objectContaining({
+          type: "score_change",
+          sourceType: "score_decrease",
+          description: "What happened",
+          acknowledged: false,
+          bureau: "experian",
+        }),
+        expect.objectContaining({
+          type: "fraud_alert",
+          sourceType: "identity_theft",
+          acknowledged: true,
+          bureau: "",
+        }),
+      ]);
     });
   });
 
@@ -233,19 +300,6 @@ describe("Credit Monitoring API", () => {
 });
 
 describe("Credit Report API", () => {
-  describe("getReports", () => {
-    it("should fetch all reports", async () => {
-      (api.get as jest.Mock).mockResolvedValueOnce({
-        success: true,
-        data: { reports: [] },
-      });
-
-      await creditReportApi.getReports();
-
-      expect(api.get).toHaveBeenCalledWith("/credit-bureau/report");
-    });
-  });
-
   /*
    * The getReport suite is gone with the method.
    *

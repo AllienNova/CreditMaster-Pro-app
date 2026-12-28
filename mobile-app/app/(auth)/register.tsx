@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Alert,
   View,
   Text,
   TextInput,
@@ -13,11 +14,8 @@ import { Link, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "../../src/store/authStore";
 import { useTheme } from "../../src/hooks/useTheme";
+import { WEB_LINKS } from "../../src/constants/web";
 import { openExternalUrl } from "../../src/utils/openExternalUrl";
-
-const WEB_BASE = process.env.EXPO_PUBLIC_WEB_URL || "https://fynvita.com";
-const TERMS_URL = `${WEB_BASE}/terms`;
-const PRIVACY_URL = `${WEB_BASE}/privacy-policy`;
 
 export default function RegisterScreen() {
   const { colors, spacing, borderRadius, fontSize, fontWeight, withOpacity } =
@@ -55,6 +53,12 @@ export default function RegisterScreen() {
       // old `/(tabs)` jump came to skip the wizard entirely.
       router.replace("/");
     }
+  };
+
+  const openLegal = (url: string) => {
+    openExternalUrl(url).catch(() =>
+      Alert.alert("Could not open your browser", `You can read it at ${url}`),
+    );
   };
 
   const displayError = localError || error;
@@ -97,6 +101,7 @@ export default function RegisterScreen() {
             />
           </View>
           <Text
+            accessibilityRole="header"
             style={{
               fontSize: fontSize.xxl,
               fontWeight: fontWeight.bold,
@@ -107,7 +112,7 @@ export default function RegisterScreen() {
             Create Account
           </Text>
           <Text style={{ fontSize: fontSize.sm, color: colors.textSecondary }}>
-            Start your financial wellness journey
+            Free to start. No card needed.
           </Text>
         </View>
 
@@ -121,7 +126,11 @@ export default function RegisterScreen() {
                 marginBottom: spacing.md,
               }}
             >
-              <Text style={{ color: colors.error, textAlign: "center" }}>
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={{ color: colors.error, textAlign: "center" }}
+              >
                 {displayError}
               </Text>
             </View>
@@ -140,6 +149,7 @@ export default function RegisterScreen() {
             </Text>
             <TextInput
               style={inputStyle}
+              accessibilityLabel="Full name"
               placeholder="John Doe"
               placeholderTextColor={colors.textSecondary}
               value={name}
@@ -161,6 +171,7 @@ export default function RegisterScreen() {
             </Text>
             <TextInput
               style={inputStyle}
+              accessibilityLabel="Email"
               placeholder="you@example.com"
               placeholderTextColor={colors.textSecondary}
               value={email}
@@ -184,6 +195,8 @@ export default function RegisterScreen() {
             </Text>
             <TextInput
               style={inputStyle}
+              accessibilityLabel="Password"
+              accessibilityHint="At least 8 characters"
               placeholder="At least 8 characters"
               placeholderTextColor={colors.textSecondary}
               value={password}
@@ -206,6 +219,7 @@ export default function RegisterScreen() {
             </Text>
             <TextInput
               style={inputStyle}
+              accessibilityLabel="Confirm password"
               placeholder="Confirm your password"
               placeholderTextColor={colors.textSecondary}
               value={confirmPassword}
@@ -221,10 +235,15 @@ export default function RegisterScreen() {
               padding: spacing.md,
               borderRadius: borderRadius.md,
               alignItems: "center",
+              justifyContent: "center",
+              minHeight: 48,
               marginTop: spacing.md,
             }}
             onPress={handleRegister}
             disabled={isLoading}
+            accessibilityRole="button"
+            accessibilityLabel="Create Account"
+            accessibilityState={{ disabled: isLoading, busy: isLoading }}
           >
             {isLoading ? (
               <ActivityIndicator color={colors.white} />
@@ -243,42 +262,62 @@ export default function RegisterScreen() {
 
           <Text
             style={{
-              fontSize: fontSize.xs,
+              fontSize: fontSize.sm,
               color: colors.textSecondary,
               textAlign: "center",
               marginTop: spacing.md,
             }}
           >
-            By creating an account, you agree to our{" "}
-            <Text
-              style={{ color: colors.primary, fontWeight: fontWeight.semibold }}
-              accessibilityRole="link"
-              onPress={() => openExternalUrl(TERMS_URL)}
-            >
-              Terms of Service
-            </Text>{" "}
-            and{" "}
-            <Text
-              style={{ color: colors.primary, fontWeight: fontWeight.semibold }}
-              accessibilityRole="link"
-              onPress={() => openExternalUrl(PRIVACY_URL)}
-            >
-              Privacy Policy
-            </Text>
+            By creating an account, you agree to our Terms of Service and
+            Privacy Policy.
           </Text>
+          {/* Separate targets: links nested in a sentence are one element to
+              VoiceOver and too small to tap. */}
+          <View style={{ flexDirection: "row", justifyContent: "center" }}>
+            {[
+              { label: "Read the Terms", url: WEB_LINKS.terms },
+              { label: "Read the Privacy Policy", url: WEB_LINKS.privacyPolicy },
+            ].map(({ label, url }) => (
+              <TouchableOpacity
+                key={url}
+                onPress={() => openLegal(url)}
+                accessibilityRole="link"
+                accessibilityHint="Opens in your browser"
+                style={{
+                  minHeight: 44,
+                  justifyContent: "center",
+                  paddingHorizontal: spacing.sm,
+                }}
+              >
+                <Text
+                  style={{
+                    color: colors.primary,
+                    fontWeight: fontWeight.semibold,
+                  }}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
 
         <View
           style={{
             flexDirection: "row",
             justifyContent: "center",
-            paddingVertical: 20,
+            alignItems: "center",
+            paddingVertical: 8,
           }}
         >
           <Text style={{ color: colors.textSecondary }}>
             Already have an account?{" "}
           </Text>
-          <Link href="/(auth)/login">
+          <Link
+            href="/(auth)/login"
+            accessibilityRole="link"
+            style={{ paddingVertical: 12, paddingHorizontal: 4 }}
+          >
             <Text
               style={{ color: colors.primary, fontWeight: fontWeight.semibold }}
             >

@@ -185,7 +185,7 @@ describe("budgeting/subscriptions", () => {
       expect(
         await screen.findByText(/could not load your subscriptions/i),
       ).toBeTruthy();
-      expect(screen.queryByText(/No subscriptions detected yet/i)).toBeNull();
+      expect(screen.queryByText(/No subscriptions found yet/i)).toBeNull();
 
       mockGetBills.mockResolvedValue(ok([bill()]));
       fireEvent.press(screen.getByText("Try again"));
@@ -196,7 +196,7 @@ describe("budgeting/subscriptions", () => {
       mockGetBills.mockResolvedValue(ok([]));
       render(<SubscriptionsScreen />);
       expect(
-        await screen.findByText(/No subscriptions detected yet/i),
+        await screen.findByText(/No subscriptions found yet/i),
       ).toBeTruthy();
     });
   });

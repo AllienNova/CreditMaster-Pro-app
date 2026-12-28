@@ -22,20 +22,36 @@ interface CreditFactorCardProps {
 }
 
 const impactConfig: Record<ImpactLevel, { label: string; color: string }> = {
-  high: { label: "High Impact", color: "#DC2626" },
-  medium: { label: "Medium Impact", color: "#F59E0B" },
-  low: { label: "Low Impact", color: "#10B981" },
+  high: { label: "High Impact", color: theme.colors.error },
+  medium: { label: "Medium Impact", color: theme.colors.warning },
+  low: { label: "Low Impact", color: theme.colors.primary },
 };
 
 const statusConfig: Record<
   FactorStatus,
   { label: string; color: string; icon: string }
 > = {
-  excellent: { label: "Excellent", color: "#10B981", icon: "checkmark-circle" },
-  good: { label: "Good", color: "#22C55E", icon: "checkmark-circle-outline" },
-  fair: { label: "Fair", color: "#F59E0B", icon: "alert-circle-outline" },
-  poor: { label: "Poor", color: "#EF4444", icon: "alert-circle" },
-  very_poor: { label: "Very Poor", color: "#DC2626", icon: "close-circle" },
+  excellent: {
+    label: "Excellent",
+    color: theme.colors.primary,
+    icon: "checkmark-circle",
+  },
+  good: {
+    label: "Good",
+    color: theme.colors.success,
+    icon: "checkmark-circle-outline",
+  },
+  fair: {
+    label: "Fair",
+    color: theme.colors.warning,
+    icon: "alert-circle-outline",
+  },
+  poor: { label: "Poor", color: theme.colors.error, icon: "alert-circle" },
+  very_poor: {
+    label: "Very Poor",
+    color: theme.colors.error,
+    icon: "close-circle",
+  },
 };
 
 export function CreditFactorCard({
@@ -67,9 +83,7 @@ export function CreditFactorCard({
             { backgroundColor: `${impactInfo.color}15` },
           ]}
         >
-          <Text style={[styles.impactText, { color: impactInfo.color }]}>
-            {impactInfo.label}
-          </Text>
+          <Text style={styles.impactText}>{impactInfo.label}</Text>
         </View>
       </View>
 
@@ -82,9 +96,7 @@ export function CreditFactorCard({
             { backgroundColor: `${statusInfo.color}15` },
           ]}
         >
-          <Text style={[styles.statusText, { color: statusInfo.color }]}>
-            {statusInfo.label}
-          </Text>
+          <Text style={styles.statusText}>{statusInfo.label}</Text>
         </View>
         {value && <Text style={styles.value}>{value}</Text>}
       </View>
@@ -114,7 +126,12 @@ export function CreditFactorCard({
 
   if (onPress) {
     return (
-      <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
+      <TouchableOpacity
+        onPress={onPress}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}. ${statusInfo.label}. ${impactInfo.label}. ${description}`}
+      >
         {content}
       </TouchableOpacity>
     );
@@ -155,6 +172,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.sm,
   },
   impactText: {
+    color: theme.colors.text,
     fontSize: 11,
     fontWeight: "600",
   },
@@ -175,6 +193,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.sm,
   },
   statusText: {
+    color: theme.colors.text,
     fontSize: 12,
     fontWeight: "600",
   },

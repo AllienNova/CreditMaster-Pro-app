@@ -152,16 +152,18 @@ describe("Credit Builder DebtStrategyScreen", () => {
 
     // Summary comes from the real overview.
     expect(await screen.findByText("$41,350")).toBeTruthy(); // total debt
-    expect(screen.getByText("Avg APR: 13.3%")).toBeTruthy();
+    expect(screen.getByText("13.3%")).toBeTruthy();
 
     // Explanation card shows the selected strategy's (avalanche) real comparison numbers.
     expect(screen.getByText("39 months")).toBeTruthy(); // avalanche payoff time
-    expect(screen.getByText("$740")).toBeTruthy(); // avalanche interest saved
+    expect(screen.getByText("$3,980")).toBeTruthy(); // avalanche interest paid
+    // "Saved" compared with paying only the minimums, which is this same plan.
+    expect(screen.queryByText("$740")).toBeNull();
 
     // Real debt rows (names + balances from the payload, APR from interestRate).
-    expect(screen.getByText("Visa Signature")).toBeTruthy();
-    expect(screen.getByText("RAV4 Auto")).toBeTruthy();
-    expect(screen.getByText("Grad PLUS")).toBeTruthy();
+    expect(screen.getByText("1. Visa Signature")).toBeTruthy();
+    expect(screen.getByText("3. RAV4 Auto")).toBeTruthy();
+    expect(screen.getByText("2. Grad PLUS")).toBeTruthy();
     expect(screen.getByText("$6,200")).toBeTruthy();
     expect(screen.getByText("$11,750")).toBeTruthy();
     expect(screen.getByText("$23,400")).toBeTruthy();
@@ -192,18 +194,19 @@ describe("Credit Builder DebtStrategyScreen", () => {
     expect(screen.getByText("Debt Avalanche")).toBeTruthy();
     expect(screen.getByText("39 months")).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId("credit-builder-strategy-snowball"));
+    fireEvent.press(screen.getByLabelText("Smallest balance first"));
 
     // The explanation now reflects the snowball strategy's real comparison numbers...
     expect(screen.getByText("Debt Snowball")).toBeTruthy();
     expect(screen.getByText("44 months")).toBeTruthy(); // snowball payoff time
-    expect(screen.getByText("$410")).toBeTruthy(); // snowball interest saved
+    expect(screen.getByText("$4,520")).toBeTruthy(); // snowball interest paid
+    expect(screen.getByText("2. RAV4 Auto")).toBeTruthy(); // reordered by balance
 
     // Toggling back to avalanche restores its real numbers (bidirectional, still local).
-    fireEvent.press(screen.getByTestId("credit-builder-strategy-avalanche"));
+    fireEvent.press(screen.getByLabelText("Highest rate first"));
     expect(screen.getByText("Debt Avalanche")).toBeTruthy();
     expect(screen.getByText("39 months")).toBeTruthy();
-    expect(screen.getByText("$740")).toBeTruthy();
+    expect(screen.getByText("$3,980")).toBeTruthy();
 
     // No extra fetch was triggered (the comparison already carries both strategies).
     expect(mockGetDebtPlan).toHaveBeenCalledTimes(1);
@@ -234,7 +237,7 @@ describe("Credit Builder DebtStrategyScreen", () => {
     expect(screen.queryByText("Credit Card 1")).toBeNull();
     expect(screen.queryByText("$1,250")).toBeNull();
 
-    fireEvent.press(screen.getByText("Try Again"));
+    fireEvent.press(screen.getByText("Try again"));
     await waitFor(() => expect(mockGetDebtPlan).toHaveBeenCalledTimes(2));
   });
 

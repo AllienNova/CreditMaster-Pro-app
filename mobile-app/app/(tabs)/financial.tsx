@@ -21,12 +21,16 @@ import { useDashboardStore } from "../../src/store/dashboardStore";
 import { useAccountStore } from "../../src/store/accountStore";
 
 export default function FinancialScreen() {
-  const { colors, spacing, borderRadius, fontSize, fontWeight, withOpacity } =
-    useTheme();
+  const { colors, spacing, borderRadius, withOpacity } = useTheme();
   const [refreshing, setRefreshing] = useState(false);
-  const { dashboard, fetchDashboard, isLoadingDashboard } = useDashboardStore();
-  const { accounts, fetchAccounts, isLoadingAccounts } = useAccountStore();
-  const isLoading = isLoadingDashboard || isLoadingAccounts;
+  const { dashboard, fetchDashboard, isLoadingDashboard, error } =
+    useDashboardStore();
+  const {
+    accounts,
+    fetchAccounts,
+    isLoadingAccounts,
+    error: accountsError,
+  } = useAccountStore();
 
   useEffect(() => {
     fetchDashboard();
@@ -52,7 +56,10 @@ export default function FinancialScreen() {
     {
       icon: "wallet",
       title: "Accounts",
-      subtitle: `${accounts.length} connected`,
+      subtitle:
+        isLoadingAccounts || accountsError
+          ? "Your linked accounts"
+          : `${accounts.length} connected`,
       route: "/financial/accounts",
     },
     {
@@ -76,7 +83,7 @@ export default function FinancialScreen() {
     {
       icon: "trending-down",
       title: "Debt Payoff",
-      subtitle: "Payoff calculator",
+      subtitle: "Two ways to pay it off",
       route: "/financial/debt",
     },
     {
@@ -88,7 +95,7 @@ export default function FinancialScreen() {
     {
       icon: "bar-chart",
       title: "Insights",
-      subtitle: "Spending analysis",
+      subtitle: "What stands out in your spending",
       route: "/insights",
     },
     {
@@ -100,19 +107,19 @@ export default function FinancialScreen() {
     {
       icon: "receipt",
       title: "Tax Center",
-      subtitle: "Tax optimization & filing",
+      subtitle: "Tax tools and documents",
       route: "/tax",
     },
     {
       icon: "school",
-      title: "AI Coach",
-      subtitle: "Personalized financial coaching",
+      title: "Coach",
+      subtitle: "Ask a money question",
       route: "/coach",
     },
     {
       icon: "school-outline",
       title: "Student Loans",
-      subtitle: "Loan management & repayment",
+      subtitle: "Your loans and repayment options",
       route: "/student-loans",
     },
   ];
@@ -220,8 +227,15 @@ export default function FinancialScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Finances</Text>
-          <TouchableOpacity onPress={() => router.push("/financial/accounts")}>
+          <Text style={styles.title} accessibilityRole="header">
+            Finances
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Link an account"
+            hitSlop={12}
+            onPress={() => router.push("/financial/accounts")}
+          >
             <Ionicons
               name="add-circle-outline"
               size={24}
@@ -230,52 +244,91 @@ export default function FinancialScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Net Worth Card */}
-        <Card style={styles.netWorthCard}>
-          <Text style={styles.netWorthLabel}>Net Worth</Text>
-          <Text style={styles.netWorthValue}>
-            {formatCurrency(dashboard?.netWorth || 0)}
-          </Text>
-          <View style={styles.netWorthBreakdown}>
-            <View style={styles.breakdownItem}>
-              <Text style={styles.breakdownLabel}>Assets</Text>
-              <Text style={[styles.breakdownValue, { color: colors.success }]}>
-                {formatCurrency(dashboard?.totalAssets || 0)}
-              </Text>
-            </View>
-            <View style={styles.breakdownDivider} />
-            <View style={styles.breakdownItem}>
-              <Text style={styles.breakdownLabel}>Liabilities</Text>
-              <Text style={[styles.breakdownValue, { color: colors.error }]}>
-                {formatCurrency(dashboard?.totalLiabilities || 0)}
-              </Text>
-            </View>
+        {error ? (
+          <View style={styles.menuSection}>
+            <Text style={styles.menuSubtitle} accessibilityRole="alert">
+              {dashboard
+                ? "We could not update your totals. These are the last ones we loaded."
+                : "We could not load your totals."}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={fetchDashboard}
+            >
+              <Text style={{ color: colors.primaryDark }}>Try again</Text>
+            </TouchableOpacity>
           </View>
-        </Card>
+        ) : null}
+        {!dashboard && isLoadingDashboard ? (
+          <Text style={[styles.menuSection, { color: colors.textSecondary }]}>
+            Loading your totals...
+          </Text>
+        ) : null}
 
-        {/* Quick Stats */}
-        <View style={styles.statsRow}>
-          <Card style={styles.statCard}>
-            <Ionicons name="arrow-up-circle" size={24} color={colors.success} />
-            <Text style={styles.statLabel}>Income</Text>
-            <Text style={styles.statValue}>
-              {formatCurrency(dashboard?.monthlyIncome || 0)}
-            </Text>
-          </Card>
-          <Card style={styles.statCard}>
-            <Ionicons name="arrow-down-circle" size={24} color={colors.error} />
-            <Text style={styles.statLabel}>Expenses</Text>
-            <Text style={styles.statValue}>
-              {formatCurrency(dashboard?.monthlyExpenses || 0)}
-            </Text>
-          </Card>
-        </View>
+        {dashboard ? (
+          <>
+            {/* Net Worth Card */}
+            <Card style={styles.netWorthCard}>
+              <Text style={styles.netWorthLabel}>Net Worth</Text>
+              <Text style={styles.netWorthValue}>
+                {formatCurrency(dashboard.netWorth)}
+              </Text>
+              <View style={styles.netWorthBreakdown}>
+                <View style={styles.breakdownItem}>
+                  <Text style={styles.breakdownLabel}>Assets</Text>
+                  <Text
+                    style={[styles.breakdownValue, { color: colors.success }]}
+                  >
+                    {formatCurrency(dashboard.totalAssets)}
+                  </Text>
+                </View>
+                <View style={styles.breakdownDivider} />
+                <View style={styles.breakdownItem}>
+                  <Text style={styles.breakdownLabel}>Liabilities</Text>
+                  <Text
+                    style={[styles.breakdownValue, { color: colors.error }]}
+                  >
+                    {formatCurrency(dashboard.totalLiabilities)}
+                  </Text>
+                </View>
+              </View>
+            </Card>
+
+            {/* Quick Stats */}
+            <View style={styles.statsRow}>
+              <Card style={styles.statCard}>
+                <Ionicons
+                  name="arrow-up-circle"
+                  size={24}
+                  color={colors.success}
+                />
+                <Text style={styles.statLabel}>Income this month</Text>
+                <Text style={styles.statValue}>
+                  {formatCurrency(dashboard.monthlyIncome)}
+                </Text>
+              </Card>
+              <Card style={styles.statCard}>
+                <Ionicons
+                  name="arrow-down-circle"
+                  size={24}
+                  color={colors.error}
+                />
+                <Text style={styles.statLabel}>Spending this month</Text>
+                <Text style={styles.statValue}>
+                  {formatCurrency(dashboard.monthlyExpenses)}
+                </Text>
+              </Card>
+            </View>
+          </>
+        ) : null}
 
         {/* Menu Items */}
         <View style={styles.menuSection}>
           {menuItems.map((item, index) => (
             <TouchableOpacity
               key={index}
+              accessibilityRole="button"
               style={styles.menuItem}
               onPress={() => router.push(item.route as never)}
             >

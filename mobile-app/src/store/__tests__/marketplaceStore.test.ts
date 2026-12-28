@@ -1,9 +1,5 @@
-/**
- * Fynvita Marketplace Store Unit Tests
- */
-
-import { act } from "@testing-library/react-native";
-import { useMarketplaceStore } from "../marketplaceStore";
+/** Marketplace store. Lists are kept apart by category. */
+import { sectionFor, useMarketplaceStore } from "../marketplaceStore";
 
 jest.mock("../../services/api/marketplace", () => ({
   __esModule: true,
@@ -11,156 +7,92 @@ jest.mock("../../services/api/marketplace", () => ({
     getProducts: jest.fn(),
     getProviders: jest.fn(),
     getTradelines: jest.fn(),
-    getCategories: jest.fn(),
   },
 }));
 
-const marketplaceApi = require("../../services/api/marketplace").default;
+const api = jest.requireMock("../../services/api/marketplace").default as Record<
+  "getProducts" | "getProviders" | "getTradelines",
+  jest.Mock
+>;
 
-const mockProducts = [
-  { id: "p-1", name: "Credit Repair Kit", price: 49.99, category: "tools" },
-  { id: "p-2", name: "Budget Planner", price: 19.99, category: "tools" },
-];
+const store = () => useMarketplaceStore.getState();
+const rows = [{ id: "1", name: "One" }];
 
-const mockProviders = [
-  { id: "pv-1", name: "CreditFix Inc", verified: true, category: "repair" },
-];
+beforeEach(() => store().reset());
 
-describe("Marketplace Store", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    useMarketplaceStore.getState().reset();
+it("starts as pending, so nothing reads as an empty list before it is asked", () => {
+  expect(sectionFor(store().products, "education")).toEqual({
+    items: [],
+    isLoading: true,
+    error: null,
+  });
+  expect(store().tradelines.isLoading).toBe(true);
+});
+
+describe.each([
+  ["getProviders", () => store().fetchProviders("a"), () => store().providers.a],
+  ["getProducts", () => store().fetchProducts("a"), () => store().products.a],
+  ["getTradelines", () => store().fetchTradelines(), () => store().tradelines],
+] as const)("%s", (method, fetch, section) => {
+  it("keeps the rows", async () => {
+    api[method].mockResolvedValue({ success: true, data: rows });
+    await fetch();
+    expect(section()).toEqual({ items: rows, isLoading: false, error: null });
   });
 
-  describe("Initial State", () => {
-    it("should have correct initial state", () => {
-      const state = useMarketplaceStore.getState();
-      expect(state.products).toEqual([]);
-      expect(state.providers).toEqual([]);
-      expect(state.tradelines).toEqual([]);
-      expect(state.isLoading).toBe(false);
-      expect(state.error).toBeNull();
-    });
+  it("is loading while it waits", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    api[method].mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const waiting = fetch();
+    expect(section().isLoading).toBe(true);
+    answer({ success: true, data: [] });
+    await waiting;
+    expect(section().isLoading).toBe(false);
   });
 
-  describe("fetchProducts", () => {
-    it("should fetch products successfully", async () => {
-      marketplaceApi.getProducts.mockResolvedValue({
-        success: true,
-        data: mockProducts,
-      });
-
-      await act(async () => {
-        await useMarketplaceStore.getState().fetchProducts();
-      });
-
-      expect(useMarketplaceStore.getState().products).toEqual(mockProducts);
-      expect(useMarketplaceStore.getState().isLoadingProducts).toBe(false);
+  it("keeps the server's reason for a failure", async () => {
+    api[method].mockResolvedValue({
+      success: false,
+      error: { message: "Service unavailable" },
     });
-
-    it("should handle API error", async () => {
-      marketplaceApi.getProducts.mockResolvedValue({
-        success: false,
-        error: { message: "Service unavailable" },
-      });
-
-      await act(async () => {
-        await useMarketplaceStore.getState().fetchProducts();
-      });
-
-      expect(useMarketplaceStore.getState().error).toBe("Service unavailable");
-      expect(useMarketplaceStore.getState().products).toEqual([]);
-    });
-
-    it("should handle thrown exception", async () => {
-      marketplaceApi.getProducts.mockRejectedValue(new Error("Network error"));
-
-      await act(async () => {
-        await useMarketplaceStore.getState().fetchProducts();
-      });
-
-      expect(useMarketplaceStore.getState().error).toBe("Network error");
-    });
+    await fetch();
+    expect(section().error).toBe("Service unavailable");
+    expect(section().items).toEqual([]);
   });
 
-  describe("fetchProviders", () => {
-    it("should fetch providers successfully", async () => {
-      marketplaceApi.getProviders.mockResolvedValue({
-        success: true,
-        data: mockProviders,
-      });
-
-      await act(async () => {
-        await useMarketplaceStore.getState().fetchProviders();
-      });
-
-      expect(useMarketplaceStore.getState().providers).toEqual(mockProviders);
-    });
-
-    it("should handle error", async () => {
-      marketplaceApi.getProviders.mockRejectedValue(new Error("Failed"));
-
-      await act(async () => {
-        await useMarketplaceStore.getState().fetchProviders();
-      });
-
-      expect(useMarketplaceStore.getState().error).toBe("Failed");
-    });
+  it("still reports a failure that came with no reason", async () => {
+    api[method].mockResolvedValue({ success: false });
+    await fetch();
+    expect(section().error).toBeTruthy();
+    api[method].mockRejectedValue("odd");
+    await fetch();
+    expect(section().error).toBeTruthy();
   });
 
-  describe("fetchTradelines", () => {
-    it("should fetch tradelines successfully", async () => {
-      const mockTradelines = [{ id: "t-1", name: "AU Tradeline", price: 299 }];
-      marketplaceApi.getTradelines.mockResolvedValue({
-        success: true,
-        data: mockTradelines,
-      });
-
-      await act(async () => {
-        await useMarketplaceStore.getState().fetchTradelines();
-      });
-
-      expect(useMarketplaceStore.getState().tradelines).toEqual(mockTradelines);
+  it("catches a thrown error", async () => {
+    api[method].mockRejectedValue(new Error("Network error"));
+    await fetch();
+    expect(section()).toEqual({
+      items: [],
+      isLoading: false,
+      error: "Network error",
     });
   });
+});
 
-  describe("fetchCategories", () => {
-    it("should fetch categories successfully", async () => {
-      const mockCategories = [
-        { category: "tools", count: 5 },
-        { category: "repair", count: 3 },
-      ];
-      marketplaceApi.getCategories.mockResolvedValue({
-        success: true,
-        data: mockCategories,
-      });
+it("does not let one category change another", async () => {
+  api.getProviders.mockResolvedValueOnce({ success: true, data: rows });
+  await store().fetchProviders("legal");
+  api.getProviders.mockRejectedValueOnce(new Error("down"));
+  await store().fetchProviders("coaching");
+  expect(store().providers.legal.items).toEqual(rows);
+  expect(store().providers.legal.error).toBeNull();
+  expect(store().providers.coaching.error).toBe("down");
+});
 
-      await act(async () => {
-        await useMarketplaceStore.getState().fetchCategories();
-      });
-
-      expect(useMarketplaceStore.getState().categories).toEqual(mockCategories);
-    });
-  });
-
-  describe("clearError", () => {
-    it("should clear error", () => {
-      useMarketplaceStore.setState({ error: "some error" });
-      useMarketplaceStore.getState().clearError();
-      expect(useMarketplaceStore.getState().error).toBeNull();
-    });
-  });
-
-  describe("reset", () => {
-    it("should reset to initial state", () => {
-      useMarketplaceStore.setState({
-        products: mockProducts as never[],
-        providers: mockProviders as never[],
-        error: "err",
-      });
-      useMarketplaceStore.getState().reset();
-      expect(useMarketplaceStore.getState().products).toEqual([]);
-      expect(useMarketplaceStore.getState().error).toBeNull();
-    });
-  });
+it("reset clears everything", async () => {
+  api.getProviders.mockResolvedValue({ success: true, data: rows });
+  await store().fetchProviders("legal");
+  store().reset();
+  expect(store().providers).toEqual({});
 });

@@ -12,15 +12,11 @@ jest.mock("../../services/api", () => ({
     getScores: jest.fn(),
     getHistory: jest.fn(),
     getFactors: jest.fn(),
-    refreshScores: jest.fn(),
-    simulateImpact: jest.fn(),
   },
   creditMonitoringApi: {
-    getStatus: jest.fn(),
     getAlerts: jest.fn(),
     acknowledgeAlert: jest.fn(),
     acknowledgeAllAlerts: jest.fn(),
-    updateSettings: jest.fn(),
   },
 }));
 
@@ -172,7 +168,7 @@ describe("Credit Store - Real-Time Updates", () => {
       expect(
         pushNotificationService.scheduleLocalNotification,
       ).toHaveBeenCalledWith(
-        expect.stringContaining("📈"),
+        "Credit score increased",
         expect.stringContaining("increased by 20 points to 720"),
         expect.objectContaining({
           screen: "/credit/score-detail",
@@ -213,7 +209,7 @@ describe("Credit Store - Real-Time Updates", () => {
       expect(
         pushNotificationService.scheduleLocalNotification,
       ).toHaveBeenCalledWith(
-        expect.stringContaining("📉"),
+        "Credit score decreased",
         expect.stringContaining("decreased by 20 points to 700"),
         expect.any(Object),
       );
@@ -328,7 +324,7 @@ describe("Credit Store - Real-Time Updates", () => {
       expect(
         pushNotificationService.scheduleLocalNotification,
       ).toHaveBeenCalledWith(
-        expect.stringContaining("🚨"),
+        "Fraud Alert",
         expect.stringContaining("Suspicious activity detected"),
         expect.objectContaining({
           screen: "/monitoring/alerts",
@@ -362,7 +358,7 @@ describe("Credit Store - Real-Time Updates", () => {
       expect(
         pushNotificationService.scheduleLocalNotification,
       ).toHaveBeenCalledWith(
-        expect.stringContaining("⚠️"),
+        "New Inquiry",
         expect.any(String),
         expect.any(Object),
       );

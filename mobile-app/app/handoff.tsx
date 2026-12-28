@@ -1,167 +1,72 @@
 /**
- * Fynvita Handoff Screen
- * Handles fynvita://continue?route=... deep links from QR codes.
- * Parses the route param and navigates to the destination.
+ * Opens fynvita://continue?route=... links from the web QR code.
+ *
+ * Only routes on the allowlist open. Anything else goes to the dashboard, and
+ * the screen says that is what happened.
  */
 
-import React, { useEffect, useRef } from "react";
-import { View, Text, StyleSheet } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withRepeat,
-  withTiming,
-  withSequence,
-  Easing,
-} from "react-native-reanimated";
+import React, { useEffect } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { kit } from "../src/components/ScreenKit";
 import { lightTheme as theme } from "../src/constants/theme";
-
 import { isAllowedHandoffRoute } from "../src/navigation/handoff-routes";
 
+const DASHBOARD = "/(tabs)";
+/** Long enough to read the message before the screen changes. */
+const PAUSE_MS = 900;
+
+/** The decoded route when it may be opened, or null. */
+function allowedRoute(raw: string | string[] | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const decoded = decodeURIComponent(raw);
+    return isAllowedHandoffRoute(decoded) ? decoded : null;
+  } catch {
+    return null; // a malformed %-sequence
+  }
+}
+
 export default function HandoffScreen() {
-  const params = useLocalSearchParams<{ route?: string }>();
-  const navigated = useRef(false);
-
-  // Pulsing dots animation
-  const dot1 = useSharedValue(0.3);
-  const dot2 = useSharedValue(0.3);
-  const dot3 = useSharedValue(0.3);
+  const router = useRouter();
+  const { route: raw } = useLocalSearchParams<{ route?: string }>();
+  const route = allowedRoute(raw);
 
   useEffect(() => {
-    const delay = 150;
-    dot1.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 400, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.3, { duration: 400 }),
-      ),
-      -1,
+    const timer = setTimeout(
+      () => router.replace((route ?? DASHBOARD) as Href),
+      PAUSE_MS,
     );
-    setTimeout(() => {
-      dot2.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 400, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0.3, { duration: 400 }),
-        ),
-        -1,
-      );
-    }, delay);
-    setTimeout(() => {
-      dot3.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 400, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0.3, { duration: 400 }),
-        ),
-        -1,
-      );
-    }, delay * 2);
-  }, [dot1, dot2, dot3]);
-
-  const dot1Style = useAnimatedStyle(() => ({ opacity: dot1.value }));
-  const dot2Style = useAnimatedStyle(() => ({ opacity: dot2.value }));
-  const dot3Style = useAnimatedStyle(() => ({ opacity: dot3.value }));
-
-  useEffect(() => {
-    if (navigated.current) return;
-
-    const raw = params.route;
-    let destination = "/(tabs)";
-
-    if (raw) {
-      let decoded = raw;
-      try {
-        decoded = decodeURIComponent(raw);
-      } catch {
-        // A malformed %-sequence throws. Keep the safe default rather than
-        // navigating on a half-decoded string.
-        decoded = "";
-      }
-      if (isAllowedHandoffRoute(decoded)) {
-        destination = decoded;
-      } else {
-        console.warn(
-          "[handoff] Rejected deep-link route, falling back to the dashboard:",
-          decoded,
-        );
-      }
-    }
-
-    // Brief pause to show the handoff animation, then navigate
-    const timer = setTimeout(() => {
-      navigated.current = true;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      router.replace(destination as any);
-    }, 900);
-
     return () => clearTimeout(timer);
-  }, [params.route]);
+  }, [route, router]);
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
-      <View style={styles.content}>
-        {/* Logo mark */}
-        <View style={styles.logoMark}>
-          <Text style={styles.logoText}>F</Text>
-        </View>
-
-        <Text style={styles.heading}>Continuing from web</Text>
-        <Text style={styles.subheading}>Taking you to the right place</Text>
-
-        <View style={styles.dotsRow}>
-          <Animated.View style={[styles.dot, dot1Style]} />
-          <Animated.View style={[styles.dot, dot2Style]} />
-          <Animated.View style={[styles.dot, dot3Style]} />
-        </View>
+    <SafeAreaView style={kit.screen} edges={["top", "bottom"]}>
+      <View style={styles.content} accessibilityLiveRegion="polite">
+        <Text style={kit.figure} accessibilityRole="header">
+          {route ? "Continuing from web" : "That link did not work"}
+        </Text>
+        <Text style={kit.body}>
+          {route
+            ? "Opening the page you had on the web."
+            : "Opening your dashboard instead."}
+        </Text>
+        <ActivityIndicator
+          color={theme.colors.primaryDark}
+          accessibilityLabel="Opening"
+        />
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-  },
   content: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    gap: theme.spacing.md,
     padding: theme.spacing.xl,
-  },
-  logoMark: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
-    backgroundColor: theme.colors.secondary,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: theme.spacing.xl,
-  },
-  logoText: {
-    fontSize: 36,
-    fontWeight: "700",
-    color: theme.colors.white,
-  },
-  heading: {
-    fontSize: theme.fontSize.xxl,
-    fontWeight: "700",
-    color: theme.colors.text,
-    marginBottom: theme.spacing.sm,
-  },
-  subheading: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.textSecondary,
-    marginBottom: theme.spacing.xl,
-  },
-  dotsRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: theme.colors.secondary,
   },
 });

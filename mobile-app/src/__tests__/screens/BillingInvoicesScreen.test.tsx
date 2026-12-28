@@ -18,6 +18,7 @@
  */
 
 import React from "react";
+import { ScrollView } from "react-native";
 import {
   render,
   screen,
@@ -61,7 +62,12 @@ function makeInvoices(): InvoiceView[] {
       pdfUrl: "https://files.stripe.com/in_paid_1.pdf",
     },
     { id: "in_paid_2", date: "2027-02-15", amount: 10.0, status: "paid" },
-    { id: "in_pending_1", date: "2027-01-15", amount: 99.99, status: "pending" },
+    {
+      id: "in_pending_1",
+      date: "2027-01-15",
+      amount: 99.99,
+      status: "pending",
+    },
     { id: "in_failed_1", date: "2026-12-15", amount: 9.99, status: "failed" },
   ];
 }
@@ -163,7 +169,9 @@ describe("Invoices screen", () => {
     render(<InvoicesScreen />);
 
     // The paid invoice carries a real PDF link -> a "View PDF" action opens it.
-    const pdfAction = await screen.findByTestId("billing-invoice-pdf-in_paid_1");
+    const pdfAction = await screen.findByTestId(
+      "billing-invoice-pdf-in_paid_1",
+    );
     fireEvent.press(pdfAction);
     expect(mockOpenExternalUrl).toHaveBeenCalledWith(
       "https://files.stripe.com/in_paid_1.pdf",
@@ -200,4 +208,43 @@ describe("Invoices screen", () => {
 
     expect(mockGetInvoices).toHaveBeenCalledTimes(2);
   });
+});
+
+const refused = {
+  success: false,
+  error: { code: "HTTP_500", message: "boom" },
+};
+
+async function pullDown(tree: ReturnType<typeof render>) {
+  await act(async () => {
+    await tree
+      .UNSAFE_getAllByType(ScrollView)[0]
+      .props.refreshControl.props.onRefresh();
+  });
+}
+
+it("keeps the last details and says so when a refresh fails", async () => {
+  resolve();
+  const tree = render(<InvoicesScreen />);
+  await screen.findByText("in_paid_1");
+  mockGetInvoices.mockResolvedValue(refused);
+  await pullDown(tree);
+  expect(screen.getByText(/last invoices we loaded/)).toBeTruthy();
+  expect(screen.getByText("in_paid_1")).toBeTruthy();
+});
+
+it("shows an error when the request is lost", async () => {
+  mockGetInvoices.mockRejectedValue(new Error("offline"));
+  render(<InvoicesScreen />);
+  expect(
+    await screen.findByText("Unable to load your invoices right now."),
+  ).toBeTruthy();
+});
+
+it("says when no invoice has the chosen status, and when a date is missing", async () => {
+  resolve([{ id: "in_1", date: "", amount: 5, status: "paid" }]);
+  render(<InvoicesScreen />);
+  expect(await screen.findByText("No date")).toBeTruthy();
+  fireEvent.press(screen.getByText("Failed"));
+  expect(screen.getByText("No invoices with this status.")).toBeTruthy();
 });

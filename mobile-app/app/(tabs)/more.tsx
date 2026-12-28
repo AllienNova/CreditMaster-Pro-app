@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { lightTheme as theme } from "@/constants/theme";
 import { PRIMARY_NAV } from "@/navigation/primary-nav";
 import { userProfileApi } from "@/services/api/user";
 import { useAuthStore } from "@/store/authStore";
@@ -79,7 +80,9 @@ export default function MoreScreen() {
       contentContainerStyle={styles.content}
       testID="more-screen"
     >
-      <Text style={styles.title}>All features</Text>
+      <Text accessibilityRole="header" style={styles.title}>
+        All features
+      </Text>
 
       {groups.map((group) => {
         const isOpen = open === group.label;
@@ -88,21 +91,21 @@ export default function MoreScreen() {
             <Pressable
               onPress={() => setOpen(isOpen ? null : group.label)}
               accessibilityRole="button"
-              accessibilityLabel={group.label}
+              accessibilityLabel={`${group.label}, ${group.items.length} ${group.items.length === 1 ? "item" : "items"}`}
               accessibilityState={{ expanded: isOpen }}
               style={styles.groupHeader}
             >
               <Ionicons
                 name={group.icon as keyof typeof Ionicons.glyphMap}
                 size={20}
-                color="#059669"
+                color={theme.colors.primaryDark}
               />
               <Text style={styles.groupLabel}>{group.label}</Text>
               <Text style={styles.count}>{group.items.length}</Text>
               <Ionicons
                 name={isOpen ? "chevron-up" : "chevron-down"}
                 size={18}
-                color="#94a3b8"
+                color={theme.colors.textSecondary}
               />
             </Pressable>
 
@@ -116,7 +119,7 @@ export default function MoreScreen() {
                   style={styles.item}
                 >
                   <Text style={styles.itemLabel}>{item.label}</Text>
-                  <Ionicons name="chevron-forward" size={16} color="#cbd5e1" />
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.textSecondary} />
                 </Pressable>
               ))}
           </View>
@@ -127,11 +130,11 @@ export default function MoreScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f8fafc" },
+  screen: { flex: 1, backgroundColor: theme.colors.backgroundSecondary },
   content: { padding: 16, paddingBottom: 48 },
-  title: { fontSize: 24, fontWeight: "700", marginBottom: 16, color: "#0f172a" },
+  title: { fontSize: 24, fontWeight: "700", marginBottom: 16, color: theme.colors.text },
   group: {
-    backgroundColor: "#fff",
+    backgroundColor: theme.colors.surface,
     borderRadius: 12,
     marginBottom: 10,
     overflow: "hidden",
@@ -140,19 +143,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+    minHeight: 48,
     paddingHorizontal: 14,
     paddingVertical: 14,
   },
-  groupLabel: { flex: 1, fontSize: 16, fontWeight: "600", color: "#0f172a" },
-  count: { fontSize: 12, color: "#94a3b8" },
+  groupLabel: { flex: 1, fontSize: 16, fontWeight: "600", color: theme.colors.text },
+  count: { fontSize: 13, color: theme.colors.textSecondary },
   item: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#e2e8f0",
+    borderTopColor: theme.colors.border,
   },
-  itemLabel: { fontSize: 15, color: "#334155" },
+  itemLabel: { fontSize: 15, color: theme.colors.text },
 });

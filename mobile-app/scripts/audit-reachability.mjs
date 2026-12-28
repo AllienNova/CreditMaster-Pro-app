@@ -113,7 +113,7 @@ for (const f of walk(APP)) {
 
 const WILDCARD = " ";
 const LINK =
-  /(?:href\s*[=:]\s*\{?\s*|router\.(?:push|replace|navigate)\s*\(\s*|route:\s*)["'`](\/[^"'`\s]*)/g;
+  /(?:href\s*[=:]\s*\{?\s*|router\.(?:push|replace|navigate)\s*\(\s*|route:\s*|pathname:\s*)["'`](\/[^"'`\s]*)/g;
 
 function linksIn(text) {
   const out = new Set();
@@ -230,7 +230,36 @@ if (collisions.size > 0) {
   process.exitCode = 1;
 }
 
-const unreachable = [...screens.keys()].filter((r) => !seen.has(r)).sort();
+/**
+ * The path a forwarding screen sends people to, or null for a real screen.
+ * Every return in the file must be a <Redirect>; one that renders anything
+ * else is a screen.
+ */
+function forwardTarget(file) {
+  const body = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const returns = [...body.matchAll(/\breturn\b\s*\(?\s*(<Redirect\b)?/g)];
+  if (returns.length === 0 || returns.some((m) => !m[1])) return null;
+  const [target] = linksIn(body);
+  return target ?? null;
+}
+
+/**
+ * A forwarder has nothing on it to tap to, so it needs no link of its own; it
+ * exists for old deep links. It passes only when following it ends on a screen
+ * that is reachable, so a redirect cannot hide a feature that went dark.
+ */
+function forwardsSomewhereReachable(route, visited = new Set()) {
+  if (visited.has(route)) return false;
+  visited.add(route);
+  const link = forwardTarget(screens.get(route));
+  const target = link && resolve(link);
+  if (!target) return false;
+  return seen.has(target) || forwardsSomewhereReachable(target, visited);
+}
+
+const unlinked = [...screens.keys()].filter((r) => !seen.has(r));
+const forwarders = unlinked.filter((r) => forwardsSomewhereReachable(r));
+const unreachable = unlinked.filter((r) => !forwarders.includes(r)).sort();
 
 let baseline = [];
 try {
@@ -240,7 +269,8 @@ try {
 }
 
 console.log(
-  `audit:reachability — ${screens.size} screen(s), ${seen.size} reachable by tapping, ${unreachable.length} not`,
+  `audit:reachability — ${screens.size} screen(s), ${seen.size} reachable by tapping, ` +
+    `${forwarders.length} forwarding to one that is, ${unreachable.length} not`,
 );
 
 const regressions = unreachable.filter((r) => !baseline.includes(r));

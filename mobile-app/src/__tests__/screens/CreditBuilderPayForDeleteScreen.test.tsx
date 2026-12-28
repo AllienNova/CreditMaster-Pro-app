@@ -57,14 +57,14 @@ describe("credit-builder/pay-for-delete", () => {
   it("keeps the process guide, which is about the strategy and not the user", () => {
     render(<PayForDeleteScreen />);
     expect(screen.getByText("The Process")).toBeTruthy();
-    expect(screen.getByText("Verify the Debt")).toBeTruthy();
-    expect(screen.getByText("Get Written Agreement")).toBeTruthy();
+    expect(screen.getByText("1. Verify the Debt")).toBeTruthy();
+    expect(screen.getByText("4. Get Written Agreement")).toBeTruthy();
     expect(screen.getByText("Negotiation Tips")).toBeTruthy();
   });
 
   it("still warns that a collector may refuse", () => {
     // The one honest thing the screen already did.
     render(<PayForDeleteScreen />);
-    expect(screen.getByText(/Not all collectors agree to PFD/i)).toBeTruthy();
+    expect(screen.getByText(/Not all collectors agree to this/i)).toBeTruthy();
   });
 });

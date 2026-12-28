@@ -28,20 +28,12 @@ export default function FinancialLayout() {
         options={{ title: "Accounts", headerShown: false }}
       />
       <Stack.Screen
-        name="account-detail"
-        options={{ title: "Account Details", headerShown: false }}
-      />
-      <Stack.Screen
         name="transactions"
         options={{ title: "Transactions", headerShown: false }}
       />
       <Stack.Screen
         name="budgets"
         options={{ title: "Budgets", headerShown: false }}
-      />
-      <Stack.Screen
-        name="budget-detail"
-        options={{ title: "Budget Details", headerShown: false }}
       />
       <Stack.Screen
         name="goals"
@@ -62,10 +54,6 @@ export default function FinancialLayout() {
       <Stack.Screen
         name="bills"
         options={{ title: "Bills & Payments", headerShown: false }}
-      />
-      <Stack.Screen
-        name="insights"
-        options={{ title: "Spending Insights", headerShown: false }}
       />
       <Stack.Screen
         name="cash-flow"

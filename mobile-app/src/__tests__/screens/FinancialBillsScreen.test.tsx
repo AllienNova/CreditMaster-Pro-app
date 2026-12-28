@@ -17,6 +17,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import {
   render,
@@ -37,6 +38,7 @@ jest.mock(
 );
 
 jest.mock("../../services/api/financial", () => ({
+  ...jest.requireActual("../../services/api/financial"),
   billsApi: {
     getBills: (...args: unknown[]) => mockGetBills(...args),
   },
@@ -127,22 +129,22 @@ describe("Financial BillsScreen", () => {
     expect(screen.getByText("City Water")).toBeTruthy();
 
     // Real amounts.
-    expect(screen.getByText("$120")).toBeTruthy();
-    expect(screen.getByText("$85")).toBeTruthy();
-    expect(screen.getByText("$60")).toBeTruthy();
+    expect(screen.getByText("$120.00")).toBeTruthy();
+    expect(screen.getByText("$85.00")).toBeTruthy();
+    expect(screen.getByText("$60.00")).toBeTruthy();
 
-    // Summary computed from real bills: Total Due = 120+85+60+40 = 305,
+    // Summary computed from real bills, all monthly: 120+85+60+40 = 305,
     // 1 due-soon, 2 on autopay.
     expect(screen.getByText("$305")).toBeTruthy();
-    expect(screen.getByText("Total Due")).toBeTruthy();
-    expect(screen.getByText("Auto-Pay")).toBeTruthy();
+    expect(screen.getByText("Monthly cost")).toBeTruthy();
+    expect(screen.getByText("Auto-pay")).toBeTruthy();
     // Two bills on autopay -> two "Auto" badges.
     expect(screen.getAllByText("Auto")).toHaveLength(2);
 
     // Derived per-bill statuses render as badges (proving the derivation, not just
-    // the filter chips). "Overdue" has no summary label, so chip + b3 badge = 2.
-    expect(screen.getAllByText("Due Soon")).toHaveLength(3); // summary + chip + b1 badge
-    expect(screen.getAllByText("Overdue")).toHaveLength(2); // chip + b3 badge
+    // the filter chips). "Date passed" has no summary label, so chip + b3 badge = 2.
+    expect(screen.getAllByText("Due soon")).toHaveLength(3); // summary + chip + b1 badge
+    expect(screen.getAllByText("Date passed")).toHaveLength(2); // chip + b3 badge
     expect(screen.getAllByText("Upcoming")).toHaveLength(4); // section header + chip + b2 + b4 badges
 
     // The fabricated "Paid" status is gone — payment history has no honest source.
@@ -161,6 +163,15 @@ describe("Financial BillsScreen", () => {
     expect(screen.queryByText("Gym Membership")).toBeNull();
   });
 
+  it("shows the day a bill is due, not the evening before", async () => {
+    mockGetBills.mockResolvedValue({
+      success: true,
+      data: { bills: [bill({ dueDate: "2031-03-01T00:00:00.000Z", category: "" })] },
+    });
+    render(<BillsScreen />);
+    expect(await screen.findByText(/Mar 1$/)).toBeTruthy();
+  });
+
   it("filters the list by derived status", async () => {
     mockGetBills.mockResolvedValue({
       success: true,
@@ -170,13 +181,13 @@ describe("Financial BillsScreen", () => {
     render(<BillsScreen />);
     await screen.findByText("Pacific Gas Electric");
 
-    // Tap the "Overdue" filter chip -> only the overdue bill remains.
+    // Tap the "Date passed" filter chip -> only the overdue bill remains.
     fireEvent.press(screen.getByTestId("bills-filter-overdue"));
 
     expect(screen.getByText("City Water")).toBeTruthy();
     expect(screen.queryByText("Pacific Gas Electric")).toBeNull();
     expect(screen.queryByText("State Farm")).toBeNull();
-    expect(screen.getByText("1 Bills")).toBeTruthy();
+    expect(screen.getByText("1 bill")).toBeTruthy();
   });
 
   it("shows the loading state while the first fetch is in flight", () => {
@@ -194,7 +205,7 @@ describe("Financial BillsScreen", () => {
     render(<BillsScreen />);
 
     expect(await screen.findByTestId("financial-bills-error")).toBeTruthy();
-    expect(screen.getByText("Network down")).toBeTruthy();
+    expect(screen.getByText("We could not load your bills.")).toBeTruthy();
 
     // The old silent fallback would have shown fabricated bills here — it must not.
     expect(screen.queryByText("Rent")).toBeNull();
@@ -229,4 +240,51 @@ describe("Financial BillsScreen", () => {
     // mount + refresh
     expect(mockGetBills).toHaveBeenCalledTimes(2);
   });
+});
+
+const refused = {
+  success: false,
+  error: { code: "HTTP_500", message: "boom" },
+};
+
+async function pullDown(tree: ReturnType<typeof render>) {
+  await act(async () => {
+    await tree
+      .UNSAFE_getAllByType(ScrollView)[0]
+      .props.refreshControl.props.onRefresh();
+  });
+}
+
+it("keeps the last figures and says so when a refresh fails", async () => {
+  mockGetBills.mockResolvedValue({ success: true, data: { bills: [bill()] } });
+  const tree = render(<BillsScreen />);
+  await screen.findAllByText("Pacific Gas Electric");
+  mockGetBills.mockResolvedValue(refused);
+  await pullDown(tree);
+  expect(screen.getByText(/last ones we loaded/)).toBeTruthy();
+  expect(screen.getAllByText("Pacific Gas Electric").length).toBeGreaterThan(0);
+});
+
+it("leads from nothing to link an account", async () => {
+  mockGetBills.mockResolvedValue({ success: true, data: { bills: [] } });
+  render(<BillsScreen />);
+  fireEvent.press(await screen.findByText("Link an account"));
+  expect(router.push).toHaveBeenCalledWith("/financial/accounts");
+});
+
+it("leaves a bill with an unknown schedule out of the monthly cost, and says so", async () => {
+  mockGetBills.mockResolvedValue({
+    success: true,
+    data: {
+      bills: [
+        bill({ amount: 1200, frequency: "yearly" }),
+        bill({ id: "b2", frequency: "sometimes" }),
+      ],
+    },
+  });
+  render(<BillsScreen />);
+  expect(await screen.findByText("$100")).toBeTruthy();
+  expect(screen.getByText(/unknown schedule/)).toBeTruthy();
+  fireEvent.press(screen.getByTestId("bills-filter-overdue"));
+  expect(screen.getByText("No bills match this filter.")).toBeTruthy();
 });

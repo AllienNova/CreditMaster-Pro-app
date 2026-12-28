@@ -129,7 +129,7 @@ export const useBudgetStore = create<BudgetState>()(
       createBudget: async (budget) => {
         set({ isCreating: true, error: null });
         try {
-          const response = await budgetApi.upsert(budget);
+          const response = await budgetApi.create(budget);
           if (response.success && response.data) {
             set({
               budgets: [...get().budgets, response.data],
@@ -166,11 +166,10 @@ export const useBudgetStore = create<BudgetState>()(
             set({ error: "Budget not found", isUpdating: false });
             return false;
           }
-          const response = await budgetApi.upsert({
-            category,
-            limit: updates.limit ?? existingBudget.limit,
-            period: updates.period ?? existingBudget.period,
-          });
+          const response = await budgetApi.update(
+            existingBudget.id,
+            updates,
+          );
           if (response.success) {
             set({
               budgets: get().budgets.map((b) =>
@@ -202,7 +201,14 @@ export const useBudgetStore = create<BudgetState>()(
       deleteBudget: async (category) => {
         set({ isDeleting: true, error: null });
         try {
-          const response = await budgetApi.delete(category);
+          const existingBudget = get().budgets.find(
+            (b) => b.category === category,
+          );
+          if (!existingBudget) {
+            set({ error: "Budget not found", isDeleting: false });
+            return false;
+          }
+          const response = await budgetApi.delete(existingBudget.id);
           if (response.success) {
             set({
               budgets: get().budgets.filter((b) => b.category !== category),

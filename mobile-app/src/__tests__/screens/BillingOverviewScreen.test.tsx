@@ -151,7 +151,9 @@ describe("Billing Overview screen", () => {
     render(<BillingScreen />);
 
     expect(await screen.findByTestId("billing-overview-empty")).toBeTruthy();
-    expect(screen.getByTestId("billing-overview-no-payment-method")).toBeTruthy();
+    expect(
+      screen.getByTestId("billing-overview-no-payment-method"),
+    ).toBeTruthy();
     expect(screen.getByText("No payment method on file.")).toBeTruthy();
     expect(screen.getByText("No invoices yet.")).toBeTruthy();
 
@@ -186,9 +188,7 @@ describe("Billing Overview screen", () => {
     mockGetBillingOverview.mockResolvedValue({ success: false });
     render(<BillingScreen />);
     expect(await screen.findByTestId("billing-overview-error")).toBeTruthy();
-    expect(
-      screen.getByText("Unable to load billing right now."),
-    ).toBeTruthy();
+    expect(screen.getByText("Unable to load billing right now.")).toBeTruthy();
   });
 
   it("re-fetches on pull-to-refresh", async () => {
@@ -205,4 +205,27 @@ describe("Billing Overview screen", () => {
     // mount + refresh
     expect(mockGetBillingOverview).toHaveBeenCalledTimes(2);
   });
+});
+
+const refused = {
+  success: false,
+  error: { code: "HTTP_500", message: "boom" },
+};
+
+async function pullDown(tree: ReturnType<typeof render>) {
+  await act(async () => {
+    await tree
+      .UNSAFE_getAllByType(ScrollView)[0]
+      .props.refreshControl.props.onRefresh();
+  });
+}
+
+it("keeps the last details and says so when a refresh fails", async () => {
+  resolve();
+  const tree = render(<BillingScreen />);
+  await screen.findByText("in_1001");
+  mockGetBillingOverview.mockResolvedValue(refused);
+  await pullDown(tree);
+  expect(screen.getByText(/last details we loaded/)).toBeTruthy();
+  expect(screen.getByText("in_1001")).toBeTruthy();
 });

@@ -1,463 +1,229 @@
 /**
- * AI Financial Coach - Debt Strategy Screen
+ * Debt Strategy: the two payoff orders side by side, simulated by the server
+ * from the balances, rates and minimum payments the user entered.
+ *
+ * The coach engine this screen used to call filled in a missing rate with
+ * 18.99% and a missing minimum with 2-3% of the balance, always reported $0
+ * saved, and gave its 30-year cut-off as a payoff date.
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { Button } from "../../src/components/Button";
+import { Input } from "../../src/components/Input";
 import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  RefreshControl,
-  ActivityIndicator,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../src/hooks/useTheme";
-import { useCoachStore } from "../../src/store";
-import { DebtStrategyPlan } from "../../src/types/coach.types";
+  EmptyNote,
+  ErrorState,
+  Heading,
+  kit,
+  LoadingState,
+} from "../../src/components/ScreenKit";
+import {
+  debtApi,
+  type DebtPlanData,
+} from "../../src/services/api/financial";
+import {
+  describeSavings,
+  formatDollars,
+  formatMonths,
+  interestOutrunsPayment,
+  monthFromNow,
+  parseDollars,
+  planFinishes,
+  type PlanFigures,
+} from "../../src/utils/coachMath";
 
-export default function DebtStrategyScreen() {
-  const { colors } = useTheme();
-  const { debtStrategy, debtLoading, fetchDebtStrategy } = useCoachStore();
-  const [selectedStrategy, setSelectedStrategy] = useState<string | null>(null);
+const STRATEGIES = [
+  {
+    key: "avalanche",
+    name: "Avalanche",
+    how: "Highest interest rate first",
+  },
+  { key: "snowball", name: "Snowball", how: "Smallest balance first" },
+] as const;
 
-  useEffect(() => {
-    fetchDebtStrategy({ includeRefinancing: true });
-  }, []);
-
-  useEffect(() => {
-    if (debtStrategy?.recommendedStrategy) {
-      setSelectedStrategy(debtStrategy.recommendedStrategy);
-    }
-  }, [debtStrategy]);
-
-  const getStrategyIcon = (strategy: string) => {
-    switch (strategy) {
-      case "avalanche":
-        return "trending-down-outline";
-      case "snowball":
-        return "snow-outline";
-      case "hybrid":
-        return "git-merge-outline";
-      case "consolidation":
-        return "layers-outline";
-      default:
-        return "card-outline";
-    }
-  };
-
-  if (debtLoading && !debtStrategy) {
-    return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: colors.background },
-        ]}
-      >
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-          Analyzing your debt...
-        </Text>
-      </View>
-    );
-  }
-
-  if (!debtStrategy || debtStrategy.totalDebt === 0) {
-    return (
-      <View
-        style={[styles.emptyContainer, { backgroundColor: colors.background }]}
-      >
-        <Ionicons name="checkmark-circle-outline" size={64} color="#22c55e" />
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>
-          Debt Free!
-        </Text>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-          Congratulations! You have no debt to manage.
-        </Text>
-      </View>
-    );
-  }
-
-  const data = debtStrategy;
-  const activeStrategy = data.strategies.find(
-    (s) => s.strategy === selectedStrategy,
-  );
-
+function StrategyCard({
+  name,
+  how,
+  plan,
+}: {
+  name: string;
+  how: string;
+  plan: PlanFigures;
+}) {
+  const finishes = planFinishes(plan);
+  const lines: [string, string][] = [
+    [
+      "Paid off",
+      finishes
+        ? `${monthFromNow(plan.totalMonths)}, in ${formatMonths(plan.totalMonths)}`
+        : "Over 30 years. The payments barely cover the interest.",
+    ],
+    [
+      "Interest you would pay",
+      finishes
+        ? formatDollars(Math.round(plan.totalInterestPaid))
+        : "Not available",
+    ],
+    ["Interest saved", describeSavings(plan)],
+  ];
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={debtLoading}
-          onRefresh={() => fetchDebtStrategy({ includeRefinancing: true })}
-        />
-      }
-    >
-      {/* Summary Card */}
-      <View style={[styles.summaryCard, { backgroundColor: colors.primary }]}>
-        <Text style={styles.summaryTitle}>Total Debt</Text>
-        <Text style={styles.summaryAmount}>
-          ${data.totalDebt.toLocaleString()}
-        </Text>
-        <View style={styles.summaryRow}>
-          <View style={styles.summaryItem}>
-            <Text style={styles.summaryLabel}>Accounts</Text>
-            <Text style={styles.summaryValue}>{data.debtCount}</Text>
-          </View>
-          <View style={styles.summaryItem}>
-            <Text style={styles.summaryLabel}>Avg Rate</Text>
-            <Text style={styles.summaryValue}>
-              {data.averageInterestRate.toFixed(1)}%
-            </Text>
-          </View>
-          <View style={styles.summaryItem}>
-            <Text style={styles.summaryLabel}>Monthly</Text>
-            <Text style={styles.summaryValue}>
-              ${data.monthlyPayments.toFixed(0)}
-            </Text>
-          </View>
+    <View style={kit.card}>
+      <Heading>{name}</Heading>
+      <Text style={kit.muted}>{how}</Text>
+      {lines.map(([label, value]) => (
+        <View key={label} accessible>
+          <Text style={kit.muted}>{label}</Text>
+          <Text style={kit.body}>{value}</Text>
         </View>
-        {data.debtToIncomeRatio > 40 && (
-          <View style={styles.warningBanner}>
-            <Ionicons name="warning-outline" size={16} color="#fff" />
-            <Text style={styles.warningText}>
-              High debt-to-income ratio: {data.debtToIncomeRatio.toFixed(0)}%
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* Strategy Selector */}
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>
-          Choose Your Strategy
-        </Text>
-        <Text style={[styles.recommendedText, { color: colors.textSecondary }]}>
-          Recommended: {data.recommendedStrategy}
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.strategySelector}
-        >
-          {data.strategies.map((strategy) => (
-            <TouchableOpacity
-              key={strategy.id}
-              style={[
-                styles.strategyTab,
-                selectedStrategy === strategy.strategy && {
-                  backgroundColor: colors.primary,
-                },
-              ]}
-              onPress={() => setSelectedStrategy(strategy.strategy)}
-            >
-              <Ionicons
-                name={getStrategyIcon(strategy.strategy) as any}
-                size={24}
-                color={
-                  selectedStrategy === strategy.strategy ? "#fff" : colors.text
-                }
-              />
-              <Text
-                style={[
-                  styles.strategyTabText,
-                  selectedStrategy === strategy.strategy && { color: "#fff" },
-                ]}
-              >
-                {strategy.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* Active Strategy Details */}
-      {activeStrategy && (
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>
-            {activeStrategy.name}
-          </Text>
-          <Text
-            style={[
-              styles.strategyDescription,
-              { color: colors.textSecondary },
-            ]}
-          >
-            {activeStrategy.description}
-          </Text>
-
-          <View style={styles.metricsGrid}>
-            <View style={styles.metricItem}>
-              <Text style={[styles.metricValue, { color: colors.text }]}>
-                {activeStrategy.totalMonths}
-              </Text>
-              <Text
-                style={[styles.metricLabel, { color: colors.textSecondary }]}
-              >
-                Months
-              </Text>
-            </View>
-            <View style={styles.metricItem}>
-              <Text style={[styles.metricValue, { color: colors.text }]}>
-                ${activeStrategy.totalInterestPaid.toLocaleString()}
-              </Text>
-              <Text
-                style={[styles.metricLabel, { color: colors.textSecondary }]}
-              >
-                Interest
-              </Text>
-            </View>
-            <View style={styles.metricItem}>
-              <Text style={[styles.metricValue, { color: "#22c55e" }]}>
-                ${activeStrategy.interestSaved.toLocaleString()}
-              </Text>
-              <Text
-                style={[styles.metricLabel, { color: colors.textSecondary }]}
-              >
-                Saved
-              </Text>
-            </View>
-            <View style={styles.metricItem}>
-              <Text style={[styles.metricValue, { color: "#22c55e" }]}>
-                {activeStrategy.monthsSaved}
-              </Text>
-              <Text
-                style={[styles.metricLabel, { color: colors.textSecondary }]}
-              >
-                Mo. Saved
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.payoffDate}>
-            <Ionicons
-              name="calendar-outline"
-              size={20}
-              color={colors.primary}
-            />
-            <Text style={[styles.payoffDateText, { color: colors.text }]}>
-              Debt-free by:{" "}
-              {new Date(activeStrategy.payoffDate).toLocaleDateString("en-US", {
-                month: "long",
-                year: "numeric",
-              })}
-            </Text>
-          </View>
-
-          <View style={styles.prosConsContainer}>
-            <View style={styles.prosSection}>
-              <Text style={[styles.prosConsTitle, { color: "#22c55e" }]}>
-                Advantages
-              </Text>
-              {activeStrategy.advantages.map((adv, idx) => (
-                <View key={idx} style={styles.prosConsItem}>
-                  <Ionicons name="checkmark-circle" size={16} color="#22c55e" />
-                  <Text style={[styles.prosConsText, { color: colors.text }]}>
-                    {adv}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            <View style={styles.consSection}>
-              <Text style={[styles.prosConsTitle, { color: "#ef4444" }]}>
-                Considerations
-              </Text>
-              {activeStrategy.disadvantages.map((dis, idx) => (
-                <View key={idx} style={styles.prosConsItem}>
-                  <Ionicons name="alert-circle" size={16} color="#ef4444" />
-                  <Text style={[styles.prosConsText, { color: colors.text }]}>
-                    {dis}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* Refinancing Opportunities */}
-      {data.refinancingOpportunities &&
-        data.refinancingOpportunities.length > 0 && (
-          <View style={[styles.card, { backgroundColor: colors.card }]}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>
-              Refinancing Opportunities
-            </Text>
-            {data.refinancingOpportunities.map((opp) => (
-              <View key={opp.debtId} style={styles.refiCard}>
-                <Text style={[styles.refiName, { color: colors.text }]}>
-                  {opp.debtName}
-                </Text>
-                <View style={styles.refiRates}>
-                  <Text style={[styles.refiRate, { color: "#ef4444" }]}>
-                    {opp.currentRate}%
-                  </Text>
-                  <Ionicons
-                    name="arrow-forward"
-                    size={16}
-                    color={colors.textSecondary}
-                  />
-                  <Text style={[styles.refiRate, { color: "#22c55e" }]}>
-                    {opp.potentialRate}%
-                  </Text>
-                </View>
-                <Text style={[styles.refiSavings, { color: "#22c55e" }]}>
-                  Save ${opp.monthlySavings.toFixed(0)}/mo ($
-                  {opp.totalSavings.toLocaleString()} total)
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-      {/* AI Insights */}
-      {data.aiInsights && data.aiInsights.length > 0 && (
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <View style={styles.cardHeader}>
-            <Ionicons name="sparkles" size={20} color={colors.primary} />
-            <Text style={[styles.cardTitle, { color: colors.text }]}>
-              AI Insights
-            </Text>
-          </View>
-          {data.aiInsights.map((insight, idx) => (
-            <View key={idx} style={styles.insightItem}>
-              <Ionicons name="bulb-outline" size={16} color={colors.primary} />
-              <Text style={[styles.insightText, { color: colors.text }]}>
-                {insight}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Motivational Tips */}
-      {data.motivationalTips && data.motivationalTips.length > 0 && (
-        <View style={[styles.card, { backgroundColor: `${colors.primary}10` }]}>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>
-            Stay Motivated
-          </Text>
-          {data.motivationalTips.map((tip, idx) => (
-            <View key={idx} style={styles.tipItem}>
-              <Ionicons name="heart-outline" size={16} color={colors.primary} />
-              <Text style={[styles.tipText, { color: colors.text }]}>
-                {tip}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
-    </ScrollView>
+      ))}
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: { marginTop: 12, fontSize: 16 },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 32,
-  },
-  emptyTitle: { fontSize: 24, fontWeight: "600", marginTop: 16 },
-  emptyText: { fontSize: 16, textAlign: "center", marginTop: 8 },
-  summaryCard: { margin: 16, borderRadius: 16, padding: 20 },
-  summaryTitle: { color: "rgba(255,255,255,0.8)", fontSize: 14 },
-  summaryAmount: {
-    color: "#fff",
-    fontSize: 36,
-    fontWeight: "bold",
-    marginTop: 4,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 20,
-  },
-  summaryItem: { alignItems: "center" },
-  summaryLabel: { color: "rgba(255,255,255,0.7)", fontSize: 12 },
-  summaryValue: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-    marginTop: 4,
-  },
-  warningBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(239,68,68,0.3)",
-    padding: 12,
-    borderRadius: 8,
-    marginTop: 16,
-  },
-  warningText: { color: "#fff", marginLeft: 8, fontSize: 14 },
-  card: { margin: 16, marginTop: 0, borderRadius: 12, padding: 16 },
-  cardHeader: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
-  cardTitle: { fontSize: 16, fontWeight: "600" },
-  recommendedText: { fontSize: 12, marginBottom: 12 },
-  strategySelector: { marginTop: 8 },
-  strategyTab: {
-    alignItems: "center",
-    padding: 16,
-    borderRadius: 12,
-    marginRight: 12,
-    backgroundColor: "rgba(0,0,0,0.05)",
-    minWidth: 100,
-  },
-  strategyTabText: { fontSize: 12, marginTop: 8, fontWeight: "500" },
-  strategyDescription: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
-  metricsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-  metricItem: {
-    width: "48%",
-    alignItems: "center",
-    padding: 12,
-    backgroundColor: "rgba(0,0,0,0.03)",
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  metricValue: { fontSize: 18, fontWeight: "bold" },
-  metricLabel: { fontSize: 12, marginTop: 4 },
-  payoffDate: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 16,
-    padding: 12,
-    backgroundColor: "rgba(0,0,0,0.03)",
-    borderRadius: 8,
-  },
-  payoffDateText: { fontSize: 14, fontWeight: "600", marginLeft: 8 },
-  prosConsContainer: { marginTop: 16 },
-  prosSection: { marginBottom: 16 },
-  consSection: {},
-  prosConsTitle: { fontSize: 14, fontWeight: "600", marginBottom: 8 },
-  prosConsItem: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    marginBottom: 6,
-  },
-  prosConsText: { flex: 1, marginLeft: 8, fontSize: 14 },
-  refiCard: {
-    backgroundColor: "rgba(0,0,0,0.03)",
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 12,
-  },
-  refiName: { fontSize: 14, fontWeight: "600" },
-  refiRates: { flexDirection: "row", alignItems: "center", marginTop: 8 },
-  refiRate: { fontSize: 16, fontWeight: "bold", marginHorizontal: 8 },
-  refiSavings: { fontSize: 14, fontWeight: "600", marginTop: 8 },
-  insightItem: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    marginTop: 12,
-  },
-  insightText: { flex: 1, marginLeft: 8, fontSize: 14, lineHeight: 20 },
-  tipItem: { flexDirection: "row", alignItems: "flex-start", marginTop: 12 },
-  tipText: { flex: 1, marginLeft: 8, fontSize: 14, lineHeight: 20 },
-});
+export default function DebtStrategyScreen() {
+  const [plan, setPlan] = useState<DebtPlanData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [extraText, setExtraText] = useState("");
+  const [extraError, setExtraError] = useState<string | undefined>();
+  const [extra, setExtra] = useState(0);
+  // The amount the plans on screen were worked out with.
+  const [shownExtra, setShownExtra] = useState(0);
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    const request = ++latest.current;
+    setIsLoading(true);
+    setFailed(false);
+    const res = await debtApi.getDebtPlan(extra);
+    // A slower answer for an older amount must not replace a newer one.
+    if (request !== latest.current) return;
+    if (res.success && res.data) {
+      setPlan(res.data);
+      setShownExtra(extra);
+    } else {
+      setPlan(null);
+      setFailed(true);
+    }
+    setIsLoading(false);
+  }, [extra]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const applyExtra = () => {
+    const isZero = /^\s*\$?0*(\.0*)?\s*$/.test(extraText);
+    const amount = isZero ? 0 : parseDollars(extraText);
+    if (amount === null) {
+      setExtraError("Enter an amount such as 100, or leave it empty.");
+      return;
+    }
+    setExtraError(undefined);
+    setExtra(amount);
+  };
+
+  if (!plan) {
+    return (
+      <View style={[kit.screen, kit.content]}>
+        {failed ? (
+          <ErrorState
+            message="Your debts could not be loaded."
+            onRetry={() => void load()}
+          />
+        ) : (
+          <LoadingState label="Loading your debts" />
+        )}
+      </View>
+    );
+  }
+
+  if (plan.debts.length === 0) {
+    return (
+      <View style={[kit.screen, kit.content]}>
+        <EmptyNote
+          title="No debts added yet"
+          message="Add your debts in Fynvita on the web to compare payoff orders here."
+        />
+      </View>
+    );
+  }
+
+  const { overview, debts, comparison } = plan;
+  return (
+    <ScrollView
+      style={kit.screen}
+      contentContainerStyle={kit.content}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl refreshing={isLoading} onRefresh={() => void load()} />
+      }
+    >
+      <View style={kit.card}>
+        <Heading>What you owe</Heading>
+        <Text style={kit.figure}>{formatDollars(overview.totalDebt)}</Text>
+        <Text style={kit.muted}>
+          {`${debts.length} ${debts.length === 1 ? "debt" : "debts"}, ${formatDollars(overview.totalMinimumPayments)} a month in minimum payments`}
+        </Text>
+      </View>
+
+      <View style={kit.card}>
+        <Input
+          label="Extra you could pay each month"
+          accessibilityLabel="Extra you could pay each month, in dollars"
+          keyboardType="decimal-pad"
+          value={extraText}
+          onChangeText={setExtraText}
+          error={extraError}
+        />
+        <Button
+          title="Compare"
+          variant="outline"
+          onPress={applyExtra}
+          loading={isLoading}
+        />
+        <Text style={kit.muted}>
+          {shownExtra > 0
+            ? `The plans below include ${formatDollars(shownExtra)} extra a month.`
+            : "The plans below use minimum payments only."}
+        </Text>
+      </View>
+
+      {comparison ? (
+        STRATEGIES.map(({ key, name, how }) => (
+          <StrategyCard key={key} name={name} how={how} plan={comparison[key]} />
+        ))
+      ) : (
+        <Text style={kit.body}>
+          The two payoff orders could not be compared for these debts.
+        </Text>
+      )}
+      <Text style={kit.muted}>
+        Dates and interest are calculated from the balances, rates and minimum
+        payments you entered, assuming no new charges.
+      </Text>
+
+      <View style={kit.card}>
+        <Heading>Your debts</Heading>
+        {debts.map((debt) => (
+          <View key={debt.id}>
+            <View style={kit.row}>
+              <Text style={kit.strong}>{debt.name || "Unnamed debt"}</Text>
+              <Text style={kit.strong}>{formatDollars(debt.balance)}</Text>
+            </View>
+            <Text style={kit.muted}>
+              {`${debt.interestRate}% interest, ${formatDollars(debt.minimumPayment)} a month minimum`}
+            </Text>
+            {interestOutrunsPayment(debt) ? (
+              <Text style={kit.body}>
+                The minimum payment does not cover the interest, so this balance
+                does not go down.
+              </Text>
+            ) : null}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}

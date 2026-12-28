@@ -71,12 +71,25 @@ export default function UseTemplateScreen() {
     templateId: string;
     templateName: string;
   }>();
-  return <TemplateLetter key={templateId} templateId={templateId} templateName={templateName} />;
+  return (
+    <TemplateLetter
+      key={templateId}
+      templateId={templateId}
+      templateName={templateName}
+    />
+  );
 }
 
-function TemplateLetter({ templateId, templateName }: { templateId?: string; templateName?: string }) {
+function TemplateLetter({
+  templateId,
+  templateName,
+}: {
+  templateId?: string;
+  templateName?: string;
+}) {
   const router = useRouter();
-  const { generateTemplateLetter, isGeneratingLetter, createDispute } = useDisputeStore();
+  const { generateTemplateLetter, isGeneratingLetter, createDispute } =
+    useDisputeStore();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [values, setValues] = useState<Record<string, string>>({});
   const [bureau, setBureau] = useState<InquiryBureau | null>(null);
@@ -92,7 +105,11 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
     setLoad({ status: "loading" });
     try {
       const res = await disputeResourcesApi.getTemplate(templateId || "");
-      setLoad(res.success && res.data?.template ? { status: "ready", template: res.data.template } : { status: "failed" });
+      setLoad(
+        res.success && res.data?.template
+          ? { status: "ready", template: res.data.template }
+          : { status: "failed" },
+      );
     } catch {
       setLoad({ status: "failed" });
     }
@@ -102,15 +119,25 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
     void fetchTemplate();
   }, [fetchTemplate]);
 
-  if (load.status === "loading") return <ScreenLoading title={title} message="Loading the template…" />;
+  if (load.status === "loading")
+    return <ScreenLoading title={title} message="Loading the template…" />;
   if (load.status === "failed") {
-    return <ScreenError title={title} message={COULD_NOT_LOAD} onRetry={() => void fetchTemplate()} />;
+    return (
+      <ScreenError
+        title={title}
+        message={COULD_NOT_LOAD}
+        onRetry={() => void fetchTemplate()}
+      />
+    );
   }
 
   const { template } = load;
   const { inputs, referencesAccount, itemInput } = template.letter;
   const canWrite =
-    requiredInputsGiven(inputs, values) && bureau !== null && isAccountLast4(accountLast4) && !isGeneratingLetter;
+    requiredInputsGiven(inputs, values) &&
+    bureau !== null &&
+    isAccountLast4(accountLast4) &&
+    !isGeneratingLetter;
 
   const writeLetter = async () => {
     if (!bureau) return;
@@ -119,10 +146,16 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
       templateId: template.id,
       variables,
       bureau,
-      ...(referencesAccount && accountLast4 ? { accountNumber: accountLast4 } : {}),
+      ...(referencesAccount && accountLast4
+        ? { accountNumber: accountLast4 }
+        : {}),
     });
     if (result.written) {
-      setWritten({ text: result.letter, bureau, item: variables[itemInput] ?? "" });
+      setWritten({
+        text: result.letter,
+        bureau,
+        item: variables[itemInput] ?? "",
+      });
       setSave("idle");
       return;
     }
@@ -152,11 +185,16 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
   if (written && typeof save === "object") {
     return (
       <View style={[styles.container, styles.centered]}>
-        <Ionicons name="checkmark-circle" size={72} color={lightTheme.colors.success} />
+        <Ionicons
+          name="checkmark-circle"
+          size={72}
+          color={lightTheme.colors.success}
+        />
         <Text style={styles.savedTitle}>Saved to your disputes</Text>
         <Text style={styles.savedText}>
-          It is a draft. Fynvita does not mail letters: share or print this letter, mail it to{" "}
-          {bureauName(written.bureau)}, then mark the dispute as mailed.
+          It is a draft. Fynvita does not mail letters: share or print this
+          letter, mail it to {bureauName(written.bureau)}, then mark the dispute
+          as mailed.
         </Text>
         <TouchableOpacity
           style={[styles.actionButton, styles.wide]}
@@ -165,7 +203,11 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
         >
           <Text style={styles.actionButtonText}>View Dispute</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.secondaryButton, styles.wide]} onPress={() => router.back()} accessibilityRole="button">
+        <TouchableOpacity
+          style={[styles.secondaryButton, styles.wide]}
+          onPress={() => router.back()}
+          accessibilityRole="button"
+        >
           <Text style={styles.secondaryButtonText}>Done</Text>
         </TouchableOpacity>
       </View>
@@ -183,7 +225,11 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
             accessibilityLabel="Back"
             accessibilityState={{ disabled: save === "saving" }}
           >
-            <Ionicons name="arrow-back" size={24} color={lightTheme.colors.text} />
+            <Ionicons
+              name="arrow-back"
+              size={24}
+              color={lightTheme.colors.text}
+            />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Your Letter</Text>
           <View style={{ width: 24 }} />
@@ -201,23 +247,39 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
 
         <View style={styles.footer}>
           <Text style={styles.footerNote}>
-            Fynvita has not sent this letter or filed a dispute. Share it to send or keep a copy.
+            Fynvita has not sent this letter or filed a dispute. Share it to
+            send or keep a copy.
           </Text>
           <LetterActions letter={written.text} />
           {save === "failed" ? (
             <Text style={styles.error} accessibilityRole="alert">
-              We couldn&apos;t save your dispute. Check your connection and try again. Your letter is still here.
+              We couldn&apos;t save your dispute. Check your connection and try
+              again. Your letter is still here.
             </Text>
           ) : null}
           <Pressable
-            style={({ pressed }) => [styles.actionButton, pressed && styles.pressed, save === "saving" && styles.buttonDisabled]}
+            style={({ pressed }) => [
+              styles.actionButton,
+              pressed && styles.pressed,
+              save === "saving" && styles.buttonDisabled,
+            ]}
             onPress={() => void saveDispute(written)}
             disabled={save === "saving"}
             accessibilityRole="button"
-            accessibilityState={{ disabled: save === "saving", busy: save === "saving" }}
+            accessibilityState={{
+              disabled: save === "saving",
+              busy: save === "saving",
+            }}
           >
-            {save === "saving" ? <ActivityIndicator size="small" color={lightTheme.colors.textInverse} /> : null}
-            <Text style={styles.actionButtonText}>{save === "saving" ? "Saving…" : "Save to My Disputes"}</Text>
+            {save === "saving" ? (
+              <ActivityIndicator
+                size="small"
+                color={lightTheme.colors.textInverse}
+              />
+            ) : null}
+            <Text style={styles.actionButtonText}>
+              {save === "saving" ? "Saving…" : "Save to My Disputes"}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -225,10 +287,21 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
   }
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={24} color={lightTheme.colors.text} />
+        <TouchableOpacity
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Ionicons
+            name="arrow-back"
+            size={24}
+            color={lightTheme.colors.text}
+          />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {title}
@@ -240,11 +313,6 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
         <View style={styles.section}>
           <View style={styles.metaRow}>
             <View style={styles.badge}>
-              <Text style={[styles.badgeText, { color: lightTheme.colors.success }]}>
-                {template.successRate}% success rate
-              </Text>
-            </View>
-            <View style={styles.badge}>
               <Text style={styles.badgeText}>{template.tone}</Text>
             </View>
           </View>
@@ -253,7 +321,12 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{BUREAU_QUESTION}</Text>
-          <BureauChoice value={bureau} onChange={setBureau} label={BUREAU_QUESTION} disabled={isGeneratingLetter} />
+          <BureauChoice
+            value={bureau}
+            onChange={setBureau}
+            label={BUREAU_QUESTION}
+            disabled={isGeneratingLetter}
+          />
         </View>
 
         <View style={styles.section}>
@@ -261,17 +334,25 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
           <LetterInputFields
             inputs={inputs}
             values={values}
-            onChange={(key, value) => setValues((prev) => ({ ...prev, [key]: value }))}
+            onChange={(key, value) =>
+              setValues((prev) => ({ ...prev, [key]: value }))
+            }
             disabled={isGeneratingLetter}
           />
           {referencesAccount ? (
-            <AccountLast4Field value={accountLast4} onChange={setAccountLast4} disabled={isGeneratingLetter} />
+            <AccountLast4Field
+              value={accountLast4}
+              onChange={setAccountLast4}
+              disabled={isGeneratingLetter}
+            />
           ) : null}
         </View>
 
         {template.requiredDocuments.length > 0 ? (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Gather these to mail with it</Text>
+            <Text style={styles.sectionTitle}>
+              Gather these to mail with it
+            </Text>
             {template.requiredDocuments.map((doc) => (
               <Text key={doc} style={styles.listItem}>
                 • {doc}
@@ -292,26 +373,39 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
         ) : null}
 
         <Text style={styles.note}>
-          The letter is signed with the name in your profile, and the address there is its return address. Writing it
-          uses no credits.
+          The letter is signed with the name in your profile, and the address
+          there is its return address. Writing it uses no credits.
         </Text>
         <View style={{ height: 100 }} />
       </ScrollView>
 
       <View style={styles.footer}>
         <Pressable
-          style={({ pressed }) => [styles.actionButton, pressed && styles.pressed, !canWrite && styles.buttonDisabled]}
+          style={({ pressed }) => [
+            styles.actionButton,
+            pressed && styles.pressed,
+            !canWrite && styles.buttonDisabled,
+          ]}
           onPress={() => void writeLetter()}
           disabled={!canWrite}
           accessibilityRole="button"
           accessibilityState={{ disabled: !canWrite, busy: isGeneratingLetter }}
         >
           {isGeneratingLetter ? (
-            <ActivityIndicator size="small" color={lightTheme.colors.textInverse} />
+            <ActivityIndicator
+              size="small"
+              color={lightTheme.colors.textInverse}
+            />
           ) : (
-            <Ionicons name="document-text-outline" size={20} color={lightTheme.colors.textInverse} />
+            <Ionicons
+              name="document-text-outline"
+              size={20}
+              color={lightTheme.colors.textInverse}
+            />
           )}
-          <Text style={styles.actionButtonText}>{isGeneratingLetter ? "Writing…" : "Write Letter"}</Text>
+          <Text style={styles.actionButtonText}>
+            {isGeneratingLetter ? "Writing…" : "Write Letter"}
+          </Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -320,7 +414,12 @@ function TemplateLetter({ templateId, templateName }: { templateId?: string; tem
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: lightTheme.colors.background },
-  centered: { justifyContent: "center", alignItems: "center", padding: 24, gap: 12 },
+  centered: {
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    gap: 12,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -343,7 +442,12 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 16,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "600", color: lightTheme.colors.text, marginBottom: 12 },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: lightTheme.colors.text,
+    marginBottom: 12,
+  },
   metaRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   badge: {
     paddingHorizontal: 10,
@@ -351,13 +455,45 @@ const styles = StyleSheet.create({
     backgroundColor: lightTheme.colors.background,
     borderRadius: 12,
   },
-  badgeText: { fontSize: 12, color: lightTheme.colors.textSecondary, textTransform: "capitalize" },
-  scenario: { fontSize: 14, color: lightTheme.colors.textSecondary, lineHeight: 20 },
-  listItem: { fontSize: 14, color: lightTheme.colors.text, lineHeight: 20, marginBottom: 6 },
-  note: { fontSize: 13, lineHeight: 18, color: lightTheme.colors.textSecondary, paddingHorizontal: 4 },
-  toLine: { fontSize: 14, fontWeight: "600", color: lightTheme.colors.textSecondary, marginBottom: 8 },
-  letterBox: { backgroundColor: lightTheme.colors.surface, borderRadius: 8, padding: 12 },
-  letterText: { fontSize: 13, color: lightTheme.colors.text, lineHeight: 20, fontFamily: "monospace" },
+  badgeText: {
+    fontSize: 12,
+    color: lightTheme.colors.textSecondary,
+    textTransform: "capitalize",
+  },
+  scenario: {
+    fontSize: 14,
+    color: lightTheme.colors.textSecondary,
+    lineHeight: 20,
+  },
+  listItem: {
+    fontSize: 14,
+    color: lightTheme.colors.text,
+    lineHeight: 20,
+    marginBottom: 6,
+  },
+  note: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: lightTheme.colors.textSecondary,
+    paddingHorizontal: 4,
+  },
+  toLine: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: lightTheme.colors.textSecondary,
+    marginBottom: 8,
+  },
+  letterBox: {
+    backgroundColor: lightTheme.colors.surface,
+    borderRadius: 8,
+    padding: 12,
+  },
+  letterText: {
+    fontSize: 13,
+    color: lightTheme.colors.text,
+    lineHeight: 20,
+    fontFamily: "monospace",
+  },
   footer: {
     padding: 16,
     gap: 12,
@@ -365,7 +501,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: lightTheme.colors.border,
   },
-  footerNote: { fontSize: 13, lineHeight: 18, color: lightTheme.colors.textSecondary },
+  footerNote: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: lightTheme.colors.textSecondary,
+  },
   error: { fontSize: 13, lineHeight: 18, color: lightTheme.colors.error },
   actionButton: {
     flexDirection: "row",
@@ -376,7 +516,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 8,
   },
-  actionButtonText: { color: lightTheme.colors.textInverse, fontSize: 16, fontWeight: "600" },
+  actionButtonText: {
+    color: lightTheme.colors.textInverse,
+    fontSize: 16,
+    fontWeight: "600",
+  },
   buttonDisabled: { opacity: 0.6 },
   pressed: { opacity: 0.8 },
   secondaryButton: {
@@ -387,8 +531,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: lightTheme.colors.border,
   },
-  secondaryButtonText: { color: lightTheme.colors.text, fontSize: 16, fontWeight: "600" },
-  savedTitle: { fontSize: 22, fontWeight: "700", color: lightTheme.colors.text },
-  savedText: { fontSize: 15, lineHeight: 22, color: lightTheme.colors.textSecondary, textAlign: "center" },
+  secondaryButtonText: {
+    color: lightTheme.colors.text,
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  savedTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: lightTheme.colors.text,
+  },
+  savedText: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: lightTheme.colors.textSecondary,
+    textAlign: "center",
+  },
   wide: { alignSelf: "stretch" },
 });

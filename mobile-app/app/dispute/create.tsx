@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { lightTheme } from "../../src/constants/theme";
+import { colors, lightTheme } from "../../src/constants/theme";
 import { useDisputeStore } from "../../src/store/disputeStore";
 import { ConfirmLeaveWhileWriting, alertLetterNotWritten } from "../../src/components/disputes/LetterForm";
 import { creditRepairApi } from "../../src/services/api/creditRepair";
@@ -35,9 +35,9 @@ const DISPUTE_TYPES = [
 ];
 
 const BUREAUS: { id: InquiryBureau; label: string; color: string }[] = [
-  { id: "experian", label: "Experian", color: "#0066CC" },
-  { id: "equifax", label: "Equifax", color: "#CC0000" },
-  { id: "transunion", label: "TransUnion", color: "#00AA00" },
+  { id: "experian", label: "Experian", color: colors.bureaus.experian },
+  { id: "equifax", label: "Equifax", color: colors.bureaus.equifax },
+  { id: "transunion", label: "TransUnion", color: colors.bureaus.transunion },
 ];
 
 // The screen's local item = the real disputable item plus a `selected` flag that
@@ -53,6 +53,18 @@ interface DisputeItem extends DisputableItem {
 function formatBalance(balance: number | null): string {
   if (balance === null) return "—";
   return `$${balance.toLocaleString()}`;
+}
+
+/** What a screen reader says for one item, in the order it is shown. */
+function itemLabel(item: DisputableItem): string {
+  return [
+    item.accountName,
+    item.status,
+    item.bureau === null ? "Bureau not recorded" : null,
+    item.balance === null ? "No balance recorded" : formatBalance(item.balance),
+  ]
+    .filter(Boolean)
+    .join(". ");
 }
 
 const TOTAL_STEPS = 6;
@@ -75,20 +87,25 @@ function bureauLabelOf(bureau: string): string {
   return BUREAUS.find((b) => b.id === bureau)?.label ?? bureau;
 }
 
+/**
+ * A starting point the person edits. It goes into a letter in their name, so it
+ * says only what choosing this kind of dispute already says: no records they
+ * were not asked about, and no reports they may not have filed.
+ */
 function getTemplateMessage(disputeType: string): string {
   const templates: Record<string, string> = {
     late_payment:
-      "I am writing to dispute a late payment reported on my credit report. I believe this information is inaccurate. My records show that payment was made on time and I request that this item be investigated and corrected.",
+      "I am disputing a late payment on my credit report. I believe it is wrong. Please investigate it and correct or remove it.",
     collection:
-      "I am writing to dispute a collection account on my credit report. I do not recognize this debt and request validation under the Fair Debt Collection Practices Act. Please provide documentation verifying this account belongs to me.",
+      "I am disputing a collection account on my credit report. I believe it is wrong. Please investigate it and correct or remove it.",
     inquiry:
-      "I am writing to dispute a hard inquiry on my credit report. I did not authorize this credit check and request it be removed immediately per the Fair Credit Reporting Act.",
+      "I am disputing a hard inquiry on my credit report. I do not recognize it. Please investigate it and remove it if you cannot confirm I agreed to it.",
     account_error:
-      "I am writing to dispute inaccurate information on my credit report. The account details reported are incorrect and I request a thorough investigation and correction of this entry.",
+      "I am disputing account details on my credit report. I believe they are wrong. Please investigate them and correct them.",
     identity_theft:
-      "I am a victim of identity theft and this account was opened fraudulently without my knowledge or consent. I have filed an identity theft report and request immediate removal of this account from my credit report.",
+      "I am disputing an account on my credit report that I believe was opened through identity theft. Please investigate it and remove it.",
     other:
-      "I am writing to dispute an item on my credit report that I believe is inaccurate or incomplete. I request that you investigate this matter and correct any errors found.",
+      "I am disputing an item on my credit report that I believe is wrong or incomplete. Please investigate it and correct it.",
   };
   return templates[disputeType] ?? templates.other;
 }
@@ -260,7 +277,7 @@ export default function CreateDisputeScreen() {
 
   const renderStep1Bureau = () => (
     <View style={styles.stepContent}>
-      <Text style={styles.stepTitle}>Select Credit Bureau</Text>
+      <Text style={styles.stepTitle} accessibilityRole="header">Select Credit Bureau</Text>
       <Text style={styles.stepDescription}>
         Choose which bureau to send your dispute to
       </Text>
@@ -272,6 +289,9 @@ export default function CreateDisputeScreen() {
             selectedBureau === bureau.id && { borderColor: bureau.color },
           ]}
           onPress={() => setSelectedBureau(bureau.id)}
+          accessibilityRole="radio"
+          accessibilityLabel={bureau.label}
+          accessibilityState={{ checked: selectedBureau === bureau.id }}
         >
           <View style={[styles.bureauDot, { backgroundColor: bureau.color }]} />
           <Text style={styles.optionLabel}>{bureau.label}</Text>
@@ -285,7 +305,7 @@ export default function CreateDisputeScreen() {
 
   const renderStep2Type = () => (
     <View style={styles.stepContent}>
-      <Text style={styles.stepTitle}>What type of dispute?</Text>
+      <Text style={styles.stepTitle} accessibilityRole="header">What type of dispute?</Text>
       <Text style={styles.stepDescription}>
         Select the type of item you want to dispute
       </Text>
@@ -297,6 +317,9 @@ export default function CreateDisputeScreen() {
             disputeType === type.id && styles.optionCardSelected,
           ]}
           onPress={() => setDisputeType(type.id)}
+          accessibilityRole="radio"
+          accessibilityLabel={type.label}
+          accessibilityState={{ checked: disputeType === type.id }}
         >
           <Ionicons
             name={type.icon as keyof typeof Ionicons.glyphMap}
@@ -331,7 +354,7 @@ export default function CreateDisputeScreen() {
     if (itemsLoading) {
       return (
         <View style={styles.stepContent}>
-          <Text style={styles.stepTitle}>Select Items to Dispute</Text>
+          <Text style={styles.stepTitle} accessibilityRole="header">Select Items to Dispute</Text>
           <View style={styles.itemsStateBox} testID="dispute-items-loading">
             <ActivityIndicator size="large" color={lightTheme.colors.primary} />
             <Text style={styles.itemsStateText}>
@@ -345,7 +368,7 @@ export default function CreateDisputeScreen() {
     if (itemsError) {
       return (
         <View style={styles.stepContent}>
-          <Text style={styles.stepTitle}>Select Items to Dispute</Text>
+          <Text style={styles.stepTitle} accessibilityRole="header">Select Items to Dispute</Text>
           <View style={styles.itemsStateBox} testID="dispute-items-error">
             <Ionicons
               name="cloud-offline-outline"
@@ -353,7 +376,11 @@ export default function CreateDisputeScreen() {
               color={lightTheme.colors.textSecondary}
             />
             <Text style={styles.itemsStateText}>{itemsError}</Text>
-            <TouchableOpacity style={styles.retryButton} onPress={loadItems}>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={loadItems}
+              accessibilityRole="button"
+            >
               <Text style={styles.retryButtonText}>Try Again</Text>
             </TouchableOpacity>
           </View>
@@ -364,7 +391,7 @@ export default function CreateDisputeScreen() {
     if (items.length === 0) {
       return (
         <View style={styles.stepContent}>
-          <Text style={styles.stepTitle}>Select Items to Dispute</Text>
+          <Text style={styles.stepTitle} accessibilityRole="header">Select Items to Dispute</Text>
           <View style={styles.itemsStateBox} testID="dispute-items-empty">
             <Ionicons
               name="checkmark-done-circle-outline"
@@ -389,7 +416,7 @@ export default function CreateDisputeScreen() {
     if (offeredItems.length === 0) {
       return (
         <View style={styles.stepContent}>
-          <Text style={styles.stepTitle}>Select Items to Dispute</Text>
+          <Text style={styles.stepTitle} accessibilityRole="header">Select Items to Dispute</Text>
           <View style={styles.itemsStateBox} testID="dispute-items-elsewhere">
             <Text style={styles.itemsStateTitle}>
               {`Nothing on your ${bureauLabel} report to dispute`}
@@ -404,7 +431,7 @@ export default function CreateDisputeScreen() {
 
     return (
       <View style={styles.stepContent}>
-        <Text style={styles.stepTitle}>Select Items to Dispute</Text>
+        <Text style={styles.stepTitle} accessibilityRole="header">Select Items to Dispute</Text>
         <Text style={styles.stepDescription}>
           {`Choose which items from your ${bureauLabel} report to include`}
         </Text>
@@ -412,6 +439,9 @@ export default function CreateDisputeScreen() {
         <TouchableOpacity
           style={[styles.selectAllRow]}
           onPress={toggleSelectAll}
+          accessibilityRole="checkbox"
+          accessibilityLabel="Select every item"
+          accessibilityState={{ checked: allSelected }}
         >
           <Ionicons
             name={allSelected ? "checkbox" : "square-outline"}
@@ -438,6 +468,9 @@ export default function CreateDisputeScreen() {
               item.selected && styles.itemCardSelected,
             ]}
             onPress={() => toggleItem(item.id)}
+            accessibilityRole="checkbox"
+            accessibilityLabel={itemLabel(item)}
+            accessibilityState={{ checked: item.selected }}
           >
             <View style={styles.itemCheckbox}>
               <Ionicons
@@ -475,7 +508,7 @@ export default function CreateDisputeScreen() {
 
   const renderStep4Message = () => (
     <View style={styles.stepContent}>
-      <Text style={styles.stepTitle}>Customize Your Message</Text>
+      <Text style={styles.stepTitle} accessibilityRole="header">Customize Your Message</Text>
       <Text style={styles.stepDescription}>
         Say why you are disputing. Save it as your letter, or have AI write the
         letter from it.
@@ -490,6 +523,10 @@ export default function CreateDisputeScreen() {
           onPress={() => void handleAIImprove(selectedBureau)}
           disabled={isGeneratingLetter}
           accessibilityRole="button"
+          accessibilityState={{
+            disabled: isGeneratingLetter,
+            busy: isGeneratingLetter,
+          }}
         >
           {isGeneratingLetter ? (
             <ActivityIndicator size="small" color={lightTheme.colors.primary} />
@@ -550,7 +587,7 @@ export default function CreateDisputeScreen() {
 
     return (
       <View style={styles.stepContent}>
-        <Text style={styles.stepTitle}>Review Your Dispute</Text>
+        <Text style={styles.stepTitle} accessibilityRole="header">Review Your Dispute</Text>
         <Text style={styles.stepDescription}>
           Confirm the details before saving
         </Text>
@@ -560,7 +597,12 @@ export default function CreateDisputeScreen() {
             <Text style={styles.reviewLabel}>Bureau</Text>
             <View style={styles.reviewValueRow}>
               <Text style={styles.reviewValue}>{bureauLabel}</Text>
-              <TouchableOpacity onPress={() => goToStep(1)}>
+              <TouchableOpacity
+                style={styles.editButton}
+                onPress={() => goToStep(1)}
+                accessibilityRole="button"
+                accessibilityLabel="Edit bureau"
+              >
                 <Text style={styles.editLink}>Edit</Text>
               </TouchableOpacity>
             </View>
@@ -572,7 +614,12 @@ export default function CreateDisputeScreen() {
             <Text style={styles.reviewLabel}>Dispute Type</Text>
             <View style={styles.reviewValueRow}>
               <Text style={styles.reviewValue}>{typeLabel}</Text>
-              <TouchableOpacity onPress={() => goToStep(2)}>
+              <TouchableOpacity
+                style={styles.editButton}
+                onPress={() => goToStep(2)}
+                accessibilityRole="button"
+                accessibilityLabel="Edit dispute type"
+              >
                 <Text style={styles.editLink}>Edit</Text>
               </TouchableOpacity>
             </View>
@@ -586,7 +633,12 @@ export default function CreateDisputeScreen() {
               <Text style={styles.reviewValue}>
                 {selectedItems.length} item{selectedItems.length !== 1 ? "s" : ""}
               </Text>
-              <TouchableOpacity onPress={() => goToStep(3)}>
+              <TouchableOpacity
+                style={styles.editButton}
+                onPress={() => goToStep(3)}
+                accessibilityRole="button"
+                accessibilityLabel="Edit items"
+              >
                 <Text style={styles.editLink}>Edit</Text>
               </TouchableOpacity>
             </View>
@@ -602,7 +654,12 @@ export default function CreateDisputeScreen() {
 
           <View style={styles.reviewRow}>
             <Text style={styles.reviewLabel}>Message</Text>
-            <TouchableOpacity onPress={() => goToStep(4)}>
+            <TouchableOpacity
+              style={styles.editButton}
+              onPress={() => goToStep(4)}
+              accessibilityRole="button"
+              accessibilityLabel="Edit message"
+            >
               <Text style={styles.editLink}>Edit</Text>
             </TouchableOpacity>
           </View>
@@ -615,7 +672,12 @@ export default function CreateDisputeScreen() {
               <View style={styles.reviewDivider} />
               <View style={styles.reviewRow}>
                 <Text style={styles.reviewLabel}>Letter, written with AI</Text>
-                <TouchableOpacity onPress={() => goToStep(4)}>
+                <TouchableOpacity
+              style={styles.editButton}
+              onPress={() => goToStep(4)}
+              accessibilityRole="button"
+              accessibilityLabel="Edit letter"
+            >
                   <Text style={styles.editLink}>Edit</Text>
                 </TouchableOpacity>
               </View>
@@ -639,13 +701,14 @@ export default function CreateDisputeScreen() {
             color={lightTheme.colors.success}
           />
         </View>
-        <Text style={styles.completeTitle}>Dispute saved</Text>
+        <Text style={styles.completeTitle} accessibilityRole="header">Dispute saved</Text>
         <Text style={styles.completeDescription}>
           {`Your dispute is saved as a draft. Fynvita has not sent it to ${bureauLabelOf(selectedBureau)}.`}
         </Text>
         <TouchableOpacity
           style={styles.completeButton}
           onPress={() => router.back()}
+          accessibilityRole="button"
         >
           <Text style={styles.completeButtonText}>Done</Text>
         </TouchableOpacity>
@@ -660,10 +723,15 @@ export default function CreateDisputeScreen() {
     <View style={styles.container}>
       <ConfirmLeaveWhileWriting writing={isGeneratingLetter} />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        >
           <Ionicons name="close" size={28} color={lightTheme.colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>New Dispute</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">New Dispute</Text>
         <Text style={styles.stepIndicator}>
           {step <= 5 ? `${step} of 5` : ""}
         </Text>
@@ -695,7 +763,11 @@ export default function CreateDisputeScreen() {
       {step <= 5 && (
         <View style={styles.footer}>
           {step > 1 && (
-            <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={handleBack}
+              accessibilityRole="button"
+            >
               <Text style={styles.backButtonText}>Back</Text>
             </TouchableOpacity>
           )}
@@ -703,6 +775,8 @@ export default function CreateDisputeScreen() {
             style={[styles.nextButton, submitting && styles.buttonDisabled]}
             onPress={handleNext}
             disabled={submitting}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: submitting, busy: submitting }}
           >
             <Text style={styles.nextButtonText}>
               {isLastStep
@@ -855,11 +929,12 @@ const styles = StyleSheet.create({
   retryButton: {
     marginTop: 16,
     paddingHorizontal: 20,
-    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 20,
     backgroundColor: lightTheme.colors.primary,
   },
-  retryButtonText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
+  retryButtonText: { color: lightTheme.colors.textInverse, fontWeight: "600", fontSize: 14 },
 
   // Step 4 - Message Customization
   aiButton: {
@@ -867,7 +942,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     alignSelf: "flex-start",
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 20,
     borderWidth: 1,
     borderColor: lightTheme.colors.primary,
@@ -930,6 +1006,8 @@ const styles = StyleSheet.create({
     color: lightTheme.colors.text,
     fontWeight: "500",
   },
+  editButton: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
+  closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   editLink: {
     fontSize: 14,
     fontWeight: "600",
@@ -984,7 +1062,7 @@ const styles = StyleSheet.create({
   completeButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: lightTheme.colors.textInverse,
   },
 
   // Footer
@@ -1016,6 +1094,6 @@ const styles = StyleSheet.create({
     backgroundColor: lightTheme.colors.primary,
     alignItems: "center",
   },
-  nextButtonText: { fontSize: 16, fontWeight: "600", color: "#FFFFFF" },
+  nextButtonText: { fontSize: 16, fontWeight: "600", color: lightTheme.colors.textInverse },
   buttonDisabled: { opacity: 0.6 },
 });

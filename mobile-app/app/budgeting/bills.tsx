@@ -6,12 +6,19 @@ import {
   ScrollView,
   TouchableOpacity,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
-import { billsApi, type BillItem } from "../../src/services/api/financial";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { EmptyNotice } from "../../src/components/financial/EmptyNotice";
+import {
+  billsApi,
+  monthlyCost,
+  type BillItem,
+} from "../../src/services/api/financial";
+import { formatDay, formatLabel } from "../../src/utils/money";
 
 /*
  * MOCK_BILLS, BillStatus and STATUS_CONFIG are gone.
@@ -67,116 +74,119 @@ export default function BillsScreen() {
     loadBills();
   }, [loadBills]);
 
-  const totalBills = bills.reduce((sum, bill) => sum + bill.amount, 0);
-
+  // Bills come weekly, monthly and yearly, so they are brought to a month
+  // before adding. One with an unknown schedule is left out, and counted.
+  const costs = bills.map(monthlyCost);
+  const monthlyTotal = costs.reduce<number>(
+    (sum, cost) => sum + (cost ?? 0),
+    0,
+  );
+  const uncosted = costs.filter((cost) => cost === null).length;
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons
-              name="arrow-back"
-              size={24}
-              color={theme.colors.text}
-            />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Bill Tracker</Text>
-          <TouchableOpacity style={styles.addButton}>
-            <Ionicons name="add" size={24} color={theme.colors.primary} />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Bill Tracker" />
 
         {/* Summary Card */}
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Total Due</Text>
-              <Text style={styles.summaryAmount}>{formatCurrency(totalBills)}</Text>
+        {bills.length > 0 ? (
+          <Card style={styles.summaryCard}>
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Monthly cost</Text>
+                <Text style={styles.summaryAmount}>
+                  {formatCurrency(monthlyTotal)}
+                </Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Tracked</Text>
+                <Text style={styles.summaryAmount}>{bills.length}</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Auto-pay</Text>
+                <Text style={styles.summaryAmount}>
+                  {bills.filter((b) => b.isAutoPay).length}
+                </Text>
+              </View>
             </View>
-            <View style={styles.summaryItem}>
-              {/* Was "Paid" over a count of fabricated paid bills. Payment history
-                  has no HTTP route, so this counts what is actually tracked. */}
-              <Text style={styles.summaryLabel}>Tracked</Text>
-              <Text style={[styles.summaryAmount, { color: theme.colors.success }]}>
-                {bills.length}
+            {uncosted > 0 ? (
+              <Text style={styles.billCategory}>
+                Bills with an unknown schedule are not in the monthly cost:{" "}
+                {uncosted}.
               </Text>
-            </View>
-            <View style={styles.summaryItem}>
-              {/* Was "Overdue". isAutoPay is a real column on the bill; overdue
-                  is not derivable from anything this endpoint returns. */}
-              <Text style={styles.summaryLabel}>Auto-pay</Text>
-              <Text style={[styles.summaryAmount, { color: theme.colors.error }]}>
-                {bills.filter((b) => b.isAutoPay).length}
-              </Text>
-            </View>
-          </View>
-        </Card>
+            ) : null}
+          </Card>
+        ) : null}
 
         {/* Bills List */}
         {isLoading ? (
           <Card>
-            <Text style={styles.billCategory}>Loading your bills…</Text>
+            <Text style={styles.billCategory}>Loading your bills...</Text>
           </Card>
         ) : error ? (
           <Card>
             <Text style={styles.billCategory}>{error}</Text>
-            <TouchableOpacity onPress={loadBills}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={loadBills}
+            >
               <Text style={styles.billName}>Try again</Text>
             </TouchableOpacity>
           </Card>
         ) : bills.length === 0 ? (
           <Card>
-            <Text style={styles.billCategory}>No bills tracked yet.</Text>
+            <EmptyNotice
+              message="No bills found yet. Recurring bills from your linked accounts appear here."
+              actionLabel="Link an account"
+              onAction={() => router.push("/financial/accounts")}
+            />
           </Card>
         ) : null}
 
         {bills.map((bill) => {
           return (
-            <TouchableOpacity key={bill.id} activeOpacity={0.7}>
-              <Card style={styles.billCard}>
-                <View style={styles.billRow}>
-                  <View style={styles.billIconContainer}>
-                    <Ionicons
-                      name="receipt-outline"
-                      size={22}
-                      color={theme.colors.primary}
-                    />
-                  </View>
-                  <View style={styles.billContent}>
-                    <Text style={styles.billName}>{bill.merchant}</Text>
-                    <Text style={styles.billCategory}>
-                      {bill.category} &middot; Due{" "}
-                      {new Date(bill.dueDate).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })}
-                    </Text>
-                  </View>
-                  <View style={styles.billRight}>
-                    <Text style={styles.billAmount}>
-                      {formatCurrency(bill.amount)}
-                    </Text>
-                    {bill.isAutoPay ? (
-                      <View
-                        style={[
-                          styles.statusBadge,
-                          { backgroundColor: "#DCFCE7" },
-                        ]}
-                      >
-                        <Text style={[styles.statusText, { color: "#22C55E" }]}>
-                          Auto-pay
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
+            <Card key={bill.id} style={styles.billCard}>
+              <View style={styles.billRow}>
+                <View style={styles.billIconContainer}>
+                  <Ionicons
+                    name="receipt-outline"
+                    size={22}
+                    color={theme.colors.primary}
+                  />
                 </View>
-              </Card>
-            </TouchableOpacity>
+                <View style={styles.billContent}>
+                  <Text style={styles.billName}>{bill.merchant}</Text>
+                  <Text style={styles.billCategory}>
+                    {[
+                      formatLabel(bill.category),
+                      formatDay(bill.dueDate) &&
+                        `Due ${formatDay(bill.dueDate)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </Text>
+                </View>
+                <View style={styles.billRight}>
+                  <Text style={styles.billAmount}>
+                    {formatCurrency(bill.amount)}
+                  </Text>
+                  {bill.isAutoPay ? (
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        { backgroundColor: "#DCFCE7" },
+                      ]}
+                    >
+                      <Text style={[styles.statusText, { color: "#22C55E" }]}>
+                        Auto-pay
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            </Card>
           );
         })}
 
@@ -194,23 +204,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: theme.spacing.md,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: {
-    padding: theme.spacing.sm,
-  },
-  headerTitle: {
-    fontSize: theme.fontSize.xl,
-    fontWeight: theme.fontWeight.bold,
-    color: theme.colors.text,
-  },
-  addButton: {
-    padding: theme.spacing.sm,
   },
   summaryCard: {
     marginBottom: theme.spacing.lg,

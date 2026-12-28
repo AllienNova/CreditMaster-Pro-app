@@ -4,19 +4,13 @@
  */
 
 import React, { useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-} from "react-native";
-import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { View, Text, StyleSheet, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { ScreenError } from "../../src/components/ScreenError";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
 import { useGamificationStore } from "../../src/store/gamificationStore";
 
 /*
@@ -36,8 +30,6 @@ import { useGamificationStore } from "../../src/store/gamificationStore";
  * already fetches both, splitting badges into earned / inProgress / locked.
  * Nothing needed building — only connecting.
  */
-
-
 
 export default function DashboardProgressScreen() {
   const {
@@ -71,69 +63,49 @@ export default function DashboardProgressScreen() {
   const completedCount = earnedBadges.length;
   const totalBadges = completedCount + milestones.length;
 
-  // Real XP, not a points total summed from invented milestones.
-  const totalPoints = progress?.xp.totalEarned ?? 0;
-
   // Guarded: a user with no badges at all would divide by zero here, and React
   // Native drops a NaN width silently — the bar would simply vanish.
   const progressPercent =
     totalBadges > 0 ? (completedCount / totalBadges) * 100 : 0;
 
-  if (loading) {
+  if (loading) return <ScreenLoading title="My progress" />;
+
+  // A failed read and "you have earned nothing" are different statements.
+  if (error) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading progress...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenError
+        title="My progress"
+        message="We could not load your progress."
+        onRetry={load}
+      />
     );
   }
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
+      <ScreenHeader
+        title="My progress"
+        right={
+          progress ? (
+            <View style={styles.pointsBadge}>
+              <Text style={styles.pointsValue}>
+                {progress.xp.totalEarned.toLocaleString()}
+              </Text>
+              <Text style={styles.pointsLabel}>points</Text>
+            </View>
+          ) : undefined
+        }
+      />
       <ScrollView
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
-        {error ? (
-          // A failed read and "you have earned nothing" are different
-          // statements, and this screen is about the user's own effort.
-          <Card style={styles.milestonesCard}>
-            <Text style={styles.milestoneDesc}>
-              We could not load your progress.
-            </Text>
-            <TouchableOpacity onPress={load}>
-              <Text style={styles.retryText}>Try again</Text>
-            </TouchableOpacity>
-          </Card>
-        ) : null}
-
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.title}>🏆 My Progress</Text>
-          </View>
-          <View style={styles.pointsBadge}>
-            <Text style={styles.pointsValue}>
-              {totalPoints.toLocaleString()}
-            </Text>
-            <Text style={styles.pointsLabel}>pts</Text>
-          </View>
-        </View>
-
         {/* Progress Bar */}
         <Card style={styles.progressCard}>
           <View style={styles.progressHeader}>
-            <Text style={styles.progressTitle}>Journey Progress</Text>
+            <Text style={styles.progressTitle}>Badges earned</Text>
             <Text style={styles.progressCount}>
-              {completedCount}/{milestones.length}
+              {completedCount} of {totalBadges}
             </Text>
           </View>
           <View style={styles.progressBarBg}>
@@ -145,14 +117,16 @@ export default function DashboardProgressScreen() {
 
         {/* Milestones */}
         <Card style={styles.milestonesCard}>
-          <Text style={styles.sectionTitle}>Milestones</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Not earned yet
+          </Text>
           {/* These are badges NOT yet earned — in-progress and locked. None is
               complete by definition, so the completed branch, the completion
               date and the "+points" credit are gone. The fixture marked every
               one complete with a date. */}
           {milestones.length === 0 ? (
             <Text style={styles.milestoneDesc}>
-              Nothing in progress right now.
+              No badges left to earn right now.
             </Text>
           ) : null}
           {milestones.map((milestone, i) => (
@@ -172,7 +146,7 @@ export default function DashboardProgressScreen() {
               </View>
               {"xpReward" in milestone ? (
                 <Text style={styles.milestonePoints}>
-                  +{milestone.xpReward}
+                  {milestone.xpReward} points
                 </Text>
               ) : null}
             </View>
@@ -181,15 +155,15 @@ export default function DashboardProgressScreen() {
 
         {/* Achievements */}
         <Card style={styles.achievementsCard}>
-          <Text style={styles.sectionTitle}>Achievements</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Earned
+          </Text>
           <View style={styles.achievementsGrid}>
             {/* Only badges the caller has actually EARNED. The fixture
                 hardcoded `unlocked: true` on every entry, so the locked style
                 below was unreachable and every user saw the same trophies. */}
             {earnedBadges.length === 0 ? (
-              <Text style={styles.achievementDesc}>
-                No badges earned yet.
-              </Text>
+              <Text style={styles.achievementDesc}>No badges earned yet.</Text>
             ) : null}
             {earnedBadges.map((earned) => (
               <View key={earned.id} style={styles.achievementItem}>
@@ -208,27 +182,8 @@ export default function DashboardProgressScreen() {
 }
 
 const styles = StyleSheet.create({
-  retryText: {
-    fontSize: 14,
-    color: theme.colors.primary,
-    fontWeight: "600",
-    marginTop: 8,
-  },
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
   pointsBadge: {
     alignItems: "center",
     backgroundColor: theme.colors.surface,
@@ -289,7 +244,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: 12,
   },
-  milestoneIconCompleted: { backgroundColor: theme.colors.success },
   milestoneNumber: {
     fontSize: 12,
     color: theme.colors.textSecondary,
@@ -303,7 +257,6 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     marginTop: 2,
   },
-  milestoneDate: { fontSize: 11, color: theme.colors.success, marginTop: 4 },
   milestonePoints: {
     fontSize: 12,
     fontWeight: "600",
@@ -323,7 +276,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
   },
-  achievementLocked: { opacity: 0.5, backgroundColor: theme.colors.border },
   achievementIcon: { fontSize: 32, marginBottom: 8 },
   achievementTitle: {
     fontSize: 13,

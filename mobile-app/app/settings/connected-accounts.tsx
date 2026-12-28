@@ -19,10 +19,11 @@
  *            webhooks actually reported (error_code / consent_expiration_time)
  *            and nothing else; silence is reported as connected, not as a
  *            problem.
- *   bureaus  GET /api/credit-bureau/connect ->
- *            CreditBureauService.getBureauConnectionStatuses, which answers for
- *            all three bureaus with connected true/false and a real last-pull
- *            date.
+ *   bureaus  GET /api/credit-bureau/connect, read only. Fynvita cannot pull a
+ *            report yet (that call answers with no bureau connected), so a
+ *            bureau is listed only if the server has a real link or pull for
+ *            it, and nothing here offers to connect one. The banks and the
+ *            bureaus load on their own: one failing never hides the other.
  *   sync     the real financial_accounts.last_synced, rendered relatively.
  *
  * WHAT IS DELIBERATELY ABSENT. There is no Reconnect button. Re-authenticating
@@ -43,11 +44,13 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { Button } from "../../src/components/Button";
 import { Card } from "../../src/components/Card";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { LoadProblem } from "../../src/components/settings/LoadProblem";
 import { PlaidHostedLink } from "../../src/components/PlaidHostedLink";
 import { useAuthStore } from "../../src/store/authStore";
 import {
@@ -67,7 +70,6 @@ const BUREAU_LABELS: Record<BureauConnection["bureau"], string> = {
 
 const CONNECTED_COLOR = "#22C55E";
 const ATTENTION_COLOR = "#F59E0B";
-const DISCONNECTED_COLOR = "#94A3B8";
 
 const currency = (amount: number, code: string): string =>
   new Intl.NumberFormat("en-US", {
@@ -129,41 +131,37 @@ function attentionReason(connection: BankConnection): string {
 export default function ConnectedAccountsScreen() {
   const { user } = useAuthStore();
 
-  const [connections, setConnections] = useState<BankConnection[]>([]);
-  const [bureaus, setBureaus] = useState<BureauConnection[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // null means "could not load", which is not the same as an empty list: the
+  // two lead a user to opposite actions.
+  const [connections, setConnections] = useState<BankConnection[] | null>([]);
+  const [bureaus, setBureaus] = useState<BureauConnection[] | null>([]);
+  const [banksLoading, setBanksLoading] = useState(true);
+  const [bureausLoading, setBureausLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isLinking, setIsLinking] = useState(false);
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadBanks = useCallback(async () => {
+    setBanksLoading(true);
+    const res = await bankConnectionApi.getConnections();
+    setConnections(res.success && res.data ? (res.data.connections ?? []) : null);
+    setBanksLoading(false);
+  }, []);
 
-    const [bankRes, bureauRes] = await Promise.all([
-      bankConnectionApi.getConnections(),
-      creditMonitoringApi.getBureauConnections(),
-    ]);
-
-    if (!bankRes.success || !bankRes.data) {
-      // Not an empty list. "We could not load this" and "you have linked
-      // nothing" lead a user to opposite actions, and conflating them is how
-      // the fabricated version looked plausible in the first place.
-      setError("We could not load your connections.");
-      setIsLoading(false);
-      return;
-    }
-
-    setConnections(bankRes.data.connections ?? []);
-    // The bureau list is secondary: a failure there leaves that section empty
-    // rather than blanking the banks the request did return.
-    setBureaus(bureauRes.success && bureauRes.data ? bureauRes.data : []);
-    setIsLoading(false);
+  const loadBureaus = useCallback(async () => {
+    setBureausLoading(true);
+    const res = await creditMonitoringApi.getBureauConnections();
+    setBureaus(
+      res.success && res.data
+        ? res.data.filter((b) => b.connected || b.last_pull_date)
+        : null,
+    );
+    setBureausLoading(false);
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void loadBanks();
+    void loadBureaus();
+  }, [loadBanks, loadBureaus]);
 
   const confirmDisconnect = (connection: BankConnection) => {
     const label = connection.institutionName ?? "this bank";
@@ -200,76 +198,24 @@ export default function ConnectedAccountsScreen() {
       Alert.alert(
         "Could not disconnect",
         res.error?.message ??
-          "The bank could not be disconnected right now. Nothing was changed — please try again.",
+          "The bank could not be disconnected right now. Nothing was changed. Please try again.",
       );
       return;
     }
 
-    await load();
-  };
-
-  const toggleBureau = async (bureau: BureauConnection) => {
-    setBusyId(bureau.bureau);
-    const res = bureau.connected
-      ? await creditMonitoringApi.disconnectBureau(bureau.bureau)
-      : await creditMonitoringApi.connectBureau(bureau.bureau);
-    setBusyId(null);
-
-    if (!res.success) {
-      Alert.alert(
-        bureau.connected ? "Could not disconnect" : "Could not connect",
-        res.error?.message ?? "Please try again.",
-      );
-      return;
-    }
-
-    await load();
+    await loadBanks();
   };
 
   const renderBureau = (bureau: BureauConnection) => {
-    const color = bureau.connected ? CONNECTED_COLOR : DISCONNECTED_COLOR;
     const lastPull = relativeTime(bureau.last_pull_date);
-
     return (
       <Card key={bureau.bureau} style={styles.accountCard}>
-        <View style={styles.accountRow}>
-          <View style={[styles.accountIcon, { backgroundColor: `${color}15` }]}>
-            <Ionicons name="shield-checkmark" size={22} color={color} />
-          </View>
-          <View style={styles.accountInfo}>
-            <Text style={styles.accountName}>
-              {BUREAU_LABELS[bureau.bureau]}
-            </Text>
-            <View style={styles.statusRow}>
-              <View style={[styles.statusDot, { backgroundColor: color }]} />
-              <Text style={[styles.statusText, { color }]}>
-                {bureau.connected ? "Connected" : "Not connected"}
-              </Text>
-              {/* Only shown when there has actually been a pull. */}
-              {lastPull ? (
-                <Text style={styles.syncText}>• Last pull {lastPull}</Text>
-              ) : null}
-            </View>
-          </View>
-        </View>
-        <View style={styles.accountActions}>
-          <TouchableOpacity
-            style={bureau.connected ? styles.disconnectButton : styles.linkButton}
-            disabled={busyId === bureau.bureau}
-            onPress={() => toggleBureau(bureau)}
-          >
-            <Text
-              style={
-                bureau.connected ? styles.disconnectText : styles.linkButtonText
-              }
-            >
-              {busyId === bureau.bureau
-                ? "Working…"
-                : bureau.connected
-                  ? "Disconnect"
-                  : "Connect"}
-            </Text>
-          </TouchableOpacity>
+        <View accessible>
+          <Text style={styles.accountName}>{BUREAU_LABELS[bureau.bureau]}</Text>
+          <Text style={styles.syncText}>
+            {bureau.connected ? "Connected" : "Not connected"}
+            {lastPull ? `, last report ${lastPull}` : ""}
+          </Text>
         </View>
       </Card>
     );
@@ -278,6 +224,7 @@ export default function ConnectedAccountsScreen() {
   const renderConnection = (connection: BankConnection) => {
     const needsAttention = connection.status === "needs_attention";
     const color = needsAttention ? ATTENTION_COLOR : CONNECTED_COLOR;
+    const name = connection.institutionName ?? "Bank connection";
     const synced = relativeTime(lastSyncedAt(connection));
 
     return (
@@ -290,11 +237,11 @@ export default function ConnectedAccountsScreen() {
             <Text style={styles.accountName}>
               {/* Null when Plaid could not name the institution. Saying so
                   beats picking a bank. */}
-              {connection.institutionName ?? "Bank connection"}
+              {name}
             </Text>
             <View style={styles.statusRow}>
               <View style={[styles.statusDot, { backgroundColor: color }]} />
-              <Text style={[styles.statusText, { color }]}>
+              <Text style={styles.statusText}>
                 {needsAttention ? "Needs attention" : "Connected"}
               </Text>
               {synced ? (
@@ -329,8 +276,16 @@ export default function ConnectedAccountsScreen() {
         <View style={styles.accountActions}>
           <TouchableOpacity
             style={styles.disconnectButton}
-            disabled={busyId === connection.id}
+            // One at a time: a second request would replace the first's
+            // busy state and report on the wrong bank.
+            disabled={busyId !== null}
             onPress={() => confirmDisconnect(connection)}
+            accessibilityRole="button"
+            accessibilityLabel={`Disconnect ${name}`}
+            accessibilityState={{
+              disabled: busyId !== null,
+              busy: busyId === connection.id,
+            }}
           >
             <Text style={styles.disconnectText}>
               {busyId === connection.id ? "Disconnecting…" : "Disconnect"}
@@ -343,47 +298,28 @@ export default function ConnectedAccountsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
+      <ScreenHeader title="Connected Accounts" />
       <ScrollView
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Connected Accounts</Text>
-          <View style={{ width: 24 }} />
-        </View>
-
-        {isLoading ? (
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Bank accounts
+        </Text>
+        {banksLoading ? (
           <Card>
             <ActivityIndicator color={theme.colors.primary} />
-            <Text style={styles.emptyText}>Loading your connections…</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.emptyText}>
+              Loading your linked banks…
+            </Text>
           </Card>
-        ) : error ? (
-          <Card>
-            <Text style={styles.emptyText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
-              <Text style={styles.retryText}>Try again</Text>
-            </TouchableOpacity>
-          </Card>
+        ) : !connections ? (
+          <LoadProblem
+            message="We could not load your linked banks."
+            onRetry={() => void loadBanks()}
+          />
         ) : (
           <>
-            <Text style={styles.sectionTitle}>Credit Bureaus</Text>
-            {bureaus.length === 0 ? (
-              <Card>
-                <Text style={styles.emptyText}>
-                  We could not load your bureau connections.
-                </Text>
-              </Card>
-            ) : (
-              bureaus.map(renderBureau)
-            )}
-
-            <Text style={styles.sectionTitle}>Bank Accounts</Text>
             {connections.length === 0 ? (
               <Card>
                 <Text style={styles.emptyText}>
@@ -405,7 +341,7 @@ export default function ConnectedAccountsScreen() {
                 userId={user.id}
                 onSuccess={() => {
                   setIsLinking(false);
-                  load();
+                  void loadBanks();
                 }}
                 onExit={(linkError) => {
                   setIsLinking(false);
@@ -418,16 +354,35 @@ export default function ConnectedAccountsScreen() {
                 }}
               />
             ) : (
-              <TouchableOpacity
-                style={styles.addButton}
+              <Button
+                title="Link a bank account"
+                variant="outline"
                 disabled={!user?.id}
                 onPress={() => setIsLinking(true)}
-              >
-                <Ionicons name="add" size={20} color={theme.colors.primary} />
-                <Text style={styles.addButtonText}>Link Bank Account</Text>
-              </TouchableOpacity>
+                style={{ marginTop: theme.spacing.sm }}
+              />
             )}
           </>
+        )}
+        <Text style={styles.footnote}>
+          You sign in to your bank through our bank-link provider. Fynvita never
+          sees your bank password and cannot move money from a linked account.
+        </Text>
+
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Credit bureaus
+        </Text>
+        <Text style={styles.footnote}>
+          Fynvita cannot get your report or score from the credit bureaus yet,
+          so there is nothing to connect here.
+        </Text>
+        {bureausLoading ? null : !bureaus ? (
+          <LoadProblem
+            message="We could not check for earlier bureau links."
+            onRetry={() => void loadBureaus()}
+          />
+        ) : (
+          bureaus.map(renderBureau)
         )}
 
         <View style={{ height: 40 }} />
@@ -439,19 +394,10 @@ export default function ConnectedAccountsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   sectionTitle: {
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
-    textTransform: "uppercase",
+    color: theme.colors.text,
     marginBottom: theme.spacing.sm,
     marginTop: theme.spacing.md,
   },
@@ -474,11 +420,11 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   statusDot: { width: 6, height: 6, borderRadius: 3, marginRight: 4 },
-  statusText: { fontSize: 11, fontWeight: "500" },
-  syncText: { fontSize: 11, color: theme.colors.textSecondary, marginLeft: 4 },
+  statusText: { fontSize: 13, fontWeight: "500", color: theme.colors.text },
+  syncText: { fontSize: 13, color: theme.colors.textSecondary, marginLeft: 4 },
   attentionText: {
-    fontSize: 12,
-    color: ATTENTION_COLOR,
+    fontSize: 13,
+    color: theme.colors.text,
     marginTop: theme.spacing.sm,
   },
   subAccountRow: {
@@ -508,12 +454,11 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     textAlign: "center",
   },
-  retryText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: theme.colors.primary,
-    textAlign: "center",
-    marginTop: theme.spacing.sm,
+  footnote: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.textSecondary,
+    marginVertical: theme.spacing.sm,
   },
   accountActions: {
     flexDirection: "row",
@@ -523,29 +468,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
   },
-  disconnectButton: { paddingHorizontal: 12, paddingVertical: 6 },
-  disconnectText: { fontSize: 12, fontWeight: "500", color: "#EF4444" },
-  linkButton: { paddingHorizontal: 12, paddingVertical: 6 },
-  linkButtonText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: theme.colors.primary,
-  },
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
+  disconnectButton: {
+    minHeight: 44,
     justifyContent: "center",
-    paddingVertical: 14,
-    borderWidth: 2,
-    borderColor: theme.colors.primary,
-    borderStyle: "dashed",
-    borderRadius: 12,
-    marginTop: theme.spacing.sm,
+    paddingHorizontal: 12,
   },
-  addButtonText: {
+  disconnectText: {
     fontSize: 14,
-    fontWeight: "600",
-    color: theme.colors.primary,
-    marginLeft: 8,
+    fontWeight: "500",
+    color: theme.colors.error,
   },
 });

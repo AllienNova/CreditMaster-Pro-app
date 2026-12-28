@@ -4,15 +4,12 @@
  */
 
 import { api } from "./client";
-import { offlineSyncService } from "../offline-sync";
 import type {
-  CreditScore,
-  CreditScoreHistory,
+  AlertType,
+  ApiResponse,
   CreditFactor,
   CreditMonitoringAlert,
-  MonitoringStatus,
-  ApiResponse,
-  PaginatedResponse,
+  CreditScore,
 } from "./types";
 
 /**
@@ -43,6 +40,138 @@ export interface BureauConnection {
   last_score: number | null;
   /** "sandbox" | "production" — which bureau API the server is pointed at. */
   environment: string;
+}
+
+// ---------------------------------------------------------------------------
+// Credit monitoring wire shapes, as the routes really answer
+// ---------------------------------------------------------------------------
+
+/** One bureau's latest score, from GET /api/credit-monitoring/scores. */
+interface WireScore {
+  id: string;
+  userId: string;
+  bureau: BureauName;
+  score: number;
+  /** ISO 8601. The mobile type calls this `date`. */
+  scoreDate: string;
+}
+
+/**
+ * The scores route answers an OBJECT keyed by bureau, not a list. A bureau
+ * with no score is simply absent.
+ */
+export type WireScores = Partial<Record<BureauName, WireScore>>;
+
+const BUREAUS: readonly BureauName[] = ["experian", "equifax", "transunion"];
+
+/** No `change` is set: this route does not send one, so the app has none. */
+export function mapWireScores(
+  wire: WireScores | null | undefined,
+): CreditScore[] {
+  return BUREAUS.flatMap((bureau) => {
+    const row = wire?.[bureau];
+    if (!row || typeof row.score !== "number") return [];
+    return [
+      {
+        id: row.id,
+        userId: row.userId,
+        bureau,
+        score: row.score,
+        date: row.scoreDate,
+        lastUpdated: row.scoreDate,
+      },
+    ];
+  });
+}
+
+export type MonitoringAlertSource =
+  | "score_increase"
+  | "score_decrease"
+  | "new_account"
+  | "new_inquiry"
+  | "account_closed"
+  | "payment_missed"
+  | "credit_limit_change"
+  | "address_change"
+  | "fraud_alert"
+  | "identity_theft";
+
+/** One alert, from GET /api/credit-monitoring/alerts (a plain array). */
+export interface WireAlert {
+  id: string;
+  userId: string;
+  type: MonitoringAlertSource;
+  bureau?: string;
+  title: string;
+  message: string;
+  severity: CreditMonitoringAlert["severity"];
+  read: boolean;
+  createdAt: string;
+  data?: Record<string, unknown>;
+}
+
+export interface MonitoringAlert extends CreditMonitoringAlert {
+  /** The type the server stored; `type` is the coarser group for icons. */
+  sourceType?: MonitoringAlertSource;
+}
+
+const ALERT_GROUP: Record<MonitoringAlertSource, AlertType> = {
+  score_increase: "score_change",
+  score_decrease: "score_change",
+  new_account: "new_account",
+  new_inquiry: "inquiry",
+  account_closed: "new_account",
+  payment_missed: "derogatory",
+  credit_limit_change: "new_account",
+  address_change: "address_change",
+  fraud_alert: "fraud_alert",
+  identity_theft: "fraud_alert",
+};
+
+export function mapWireAlert(wire: WireAlert): MonitoringAlert {
+  const group = ALERT_GROUP[wire.type];
+  return {
+    id: wire.id,
+    userId: wire.userId,
+    bureau: wire.bureau ?? "",
+    alertType: group,
+    type: group,
+    sourceType: wire.type,
+    severity: wire.severity,
+    title: wire.title,
+    description: wire.message,
+    data: wire.data,
+    createdAt: wire.createdAt,
+    acknowledged: wire.read,
+  };
+}
+
+/** GET and PUT /api/credit-monitoring/settings use this one shape. */
+export interface MonitoringSettings {
+  experianEnabled: boolean;
+  equifaxEnabled: boolean;
+  transunionEnabled: boolean;
+  alertPreferences: {
+    scoreChanges: boolean;
+    newAccounts: boolean;
+    inquiries: boolean;
+    addressChanges: boolean;
+    fraudAlerts: boolean;
+    emailNotifications: boolean;
+    smsNotifications: boolean;
+  };
+  scoreChangeThreshold: number;
+}
+
+/** Keep the failure as a failure; only a successful body is converted. */
+function mapResponse<Wire, View>(
+  res: ApiResponse<Wire>,
+  map: (data: Wire) => View,
+): ApiResponse<View> {
+  const { data, ...rest } = res;
+  return data === undefined || data === null
+    ? rest
+    : { ...rest, data: map(data) };
 }
 
 // Credit Score Endpoints
@@ -80,11 +209,14 @@ export const creditScoreApi = {
   /**
    * Get all current credit scores from connected bureaus
    */
-  getScores: () =>
-    api.get<CreditScore[]>("/credit-monitoring/scores", {
-      enableCache: true,
-      cacheTime: 5 * 60 * 1000,
-    }),
+  getScores: async (): Promise<ApiResponse<CreditScore[]>> =>
+    mapResponse(
+      await api.get<WireScores>("/credit-monitoring/scores", {
+        enableCache: true,
+        cacheTime: 5 * 60 * 1000,
+      }),
+      mapWireScores,
+    ),
 
   /**
    * Get credit score from a specific bureau.
@@ -96,10 +228,10 @@ export const creditScoreApi = {
    * existed — the previous `/credit/scores/${bureau}` 404'd for all three.
    */
   getScoreByBureau: async (bureau: "experian" | "equifax" | "transunion") => {
-    const res = await api.get<CreditScore[]>("/credit-monitoring/scores");
+    const res = await api.get<WireScores>("/credit-monitoring/scores");
     return {
       ...res,
-      data: res.data?.find((s) => s.bureau === bureau),
+      data: mapWireScores(res.data).find((s) => s.bureau === bureau),
     };
   },
 
@@ -125,63 +257,19 @@ export const creditScoreApi = {
    * Get credit score factors analysis
    */
   getFactors: () => api.get<CreditFactorsResponse>("/credit/factors"),
-
-  /**
-   * Simulate score impact for potential actions
-   */
-  simulateImpact: (scenarios: {
-    payOffDebt?: number;
-    newCreditLine?: number;
-    closeAccount?: boolean;
-    latePayment?: boolean;
-  }) =>
-    api.post<{
-      currentScore: number;
-      projectedScore: number;
-      impact: number;
-      confidence: "high" | "medium" | "low";
-      recommendations: string[];
-    }>("/credit/simulate", scenarios),
-
-  /**
-   * Request a fresh credit score pull
-   */
-  refreshScores: () =>
-    api.post<{ message: string; estimatedTime: string }>(
-      "/credit/scores/refresh",
-    ),
 };
 
 // Credit Monitoring Endpoints
 export const creditMonitoringApi = {
   /**
-   * Get monitoring status and connection info
-   */
-  getStatus: () => api.get<MonitoringStatus>("/credit-monitoring"),
-
-  /**
-   * Enable/disable monitoring for a bureau
-   */
-  toggleBureauMonitoring: (bureau: string, enabled: boolean) =>
-    // One endpoint governs all three bureau operations:
-    // POST /credit-bureau/connect { bureau, action: "connect" | "disconnect" }
-    // (connect/route.ts:4-5). There are no per-bureau sub-routes.
-    api.post<MonitoringStatus>("/credit-bureau/connect", {
-      bureau,
-      action: enabled ? "connect" : "disconnect",
-    }),
-
-  /**
    * Get all monitoring alerts
    */
-  getAlerts: (params?: {
-    page?: number;
+  getAlerts: async (params?: {
     limit?: number;
     unreadOnly?: boolean;
     severity?: string;
-  }) => {
+  }): Promise<ApiResponse<{ items: MonitoringAlert[] }>> => {
     const queryParams = new URLSearchParams();
-    if (params?.page) queryParams.append("page", params.page.toString());
     if (params?.limit) queryParams.append("limit", params.limit.toString());
     // The server reads `unreadOnly` (src/app/api/credit-monitoring/alerts/route.ts:17).
     // Sending `unread` meant the filter was silently ignored and every caller
@@ -189,8 +277,11 @@ export const creditMonitoringApi = {
     if (params?.unreadOnly) queryParams.append("unreadOnly", "true");
     if (params?.severity) queryParams.append("severity", params.severity);
     const query = queryParams.toString();
-    return api.get<PaginatedResponse<CreditMonitoringAlert>>(
-      `/credit-monitoring/alerts${query ? `?${query}` : ""}`,
+    return mapResponse(
+      await api.get<WireAlert[]>(
+        `/credit-monitoring/alerts${query ? `?${query}` : ""}`,
+      ),
+      (alerts) => ({ items: alerts.map(mapWireAlert) }),
     );
   },
 
@@ -215,18 +306,14 @@ export const creditMonitoringApi = {
       markAllAsRead: true,
     }),
 
+  getSettings: () => api.get<MonitoringSettings>("/credit-monitoring/settings"),
+
   /**
-   * Update monitoring preferences
+   * A field left out keeps its stored value; `alertPreferences` is stored as
+   * one object, so send all of it.
    */
-  updatePreferences: (preferences: {
-    alertTypes?: string[];
-    emailNotifications?: boolean;
-    pushNotifications?: boolean;
-    threshold?: number;
-  }) =>
-    // /credit-monitoring/settings exports GET and PUT — there is no PATCH, so a
-    // PATCH here would 405 even once the path was right.
-    api.put<MonitoringStatus>("/credit-monitoring/settings", preferences),
+  saveSettings: (settings: MonitoringSettings) =>
+    api.put<{ success: boolean }>("/credit-monitoring/settings", settings),
 
   /**
    * Which bureaus the caller has connected, and when each was last pulled.
@@ -272,14 +359,6 @@ export const creditMonitoringApi = {
 
 // Credit Report Endpoints
 export const creditReportApi = {
-  /**
-   * Get list of credit reports
-   */
-  getReports: () =>
-    api.get<{
-      reports: { id: string; bureau: string; date: string; status: string }[];
-    }>("/credit-bureau/report"),
-
   /*
    * getReport is gone.
    *
@@ -290,72 +369,6 @@ export const creditReportApi = {
    * web shape to the mobile one. Two functions for one screen, and the unused
    * one pointed at nothing.
    */
-
-  /**
-   * Upload and analyze a credit report.
-   * If the device is offline, the upload metadata is queued for sync.
-   */
-  uploadReport: async (file: {
-    uri: string;
-    name: string;
-    type: string;
-  }): Promise<ApiResponse<{ reportId: string; status: string }>> => {
-    // Check connectivity via the sync service
-    if (!offlineSyncService.getIsOnline()) {
-      // Queue the upload intent for when connectivity is restored
-      await offlineSyncService.addToQueue({
-        endpoint: "/credit/reports/upload",
-        method: "POST",
-        body: JSON.stringify({
-          fileName: file.name,
-          fileUri: file.uri,
-          fileType: file.type,
-        }),
-        entity: "credit_score",
-        operationType: "upload",
-        priority: "high",
-        conflictStrategy: "client_wins",
-        metadata: { fileName: file.name },
-      });
-      return {
-        success: false,
-        error: {
-          code: "OFFLINE_QUEUED",
-          message: "Upload queued for when online",
-          retryable: true,
-        },
-        message:
-          "You appear to be offline. This upload will be processed when you reconnect.",
-      } as ApiResponse<{ reportId: string; status: string }>;
-    }
-
-    const { supabase } = await import("../supabase");
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    const formData = new FormData();
-    formData.append("file", {
-      uri: file.uri,
-      name: file.name,
-      type: file.type,
-    } as unknown as Blob);
-
-    const response = await fetch(
-      `${process.env.EXPO_PUBLIC_API_URL || "https://api.fynvita.com"}/credit/reports/upload`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${session?.access_token}`,
-        },
-        body: formData,
-      },
-    );
-
-    return response.json() as Promise<
-      ApiResponse<{ reportId: string; status: string }>
-    >;
-  },
 
   /**
    * Request AI analysis of a report
@@ -436,11 +449,8 @@ export default {
 /**
  * Credit-builder recommendations — GET /api/credit-builder/recommendations.
  *
- * Personalised from the caller's own credit-builder score: the service
- * computes their weak categories and branches the action list on them. NOT AI
- * generated, and the payload says so — every action carries
- * `aiGenerated: false`. The route used to claim otherwise while discarding a
- * billable AI response; see the note in credit-builder-service.ts.
+ * The same general steps for every member. Nothing is worked out from the
+ * caller, so a step carries no point estimate or timeline.
  *
  * The response has NO { success, data } envelope: it is
  * `{ success, recommendations }`, so the client passes the body through and
@@ -448,18 +458,9 @@ export default {
  */
 export interface CreditBuilderAction {
   id: string;
-  type: "quick_win" | "short_term" | "long_term";
-  category: "payment" | "utilization" | "age" | "mix" | "inquiry";
+  category: "payment" | "utilization" | "age" | "mix";
   title: string;
   description: string;
-  impact: "low" | "medium" | "high";
-  /** Estimated points increase. */
-  pointsImpact: number;
-  timeframe: string;
-  difficulty: "easy" | "medium" | "hard";
-  completed: boolean;
-  aiGenerated: boolean;
-  reasoning?: string;
 }
 
 export const creditBuilderRecommendationsApi = {

@@ -29,6 +29,8 @@ import {
 interface GamificationState {
   // Progress
   progress: GamificationProgress | null;
+  /** UTC day (YYYY-MM-DD) of the last accepted check-in. */
+  lastCheckInDay: string | null;
   lastProgressFetch: string | null;
 
   // Badges
@@ -73,11 +75,11 @@ interface GamificationState {
 
   // Actions - Progress
   fetchProgress: () => Promise<void>;
+  /** Checks in at most once per UTC day; null when nothing was sent or saved. */
   updateStreak: () => Promise<StreakUpdateResponse | null>;
 
   // Actions - Badges
   fetchBadges: () => Promise<void>;
-  awardBadge: (badgeCode: string) => Promise<Badge | null>;
 
   // Actions - Quests
   fetchQuests: () => Promise<void>;
@@ -99,6 +101,7 @@ interface GamificationState {
 const initialState = {
   // Progress
   progress: null as GamificationProgress | null,
+  lastCheckInDay: null as string | null,
   lastProgressFetch: null as string | null,
 
   // Badges
@@ -142,6 +145,10 @@ const initialState = {
 // STORE
 // ============================================================================
 
+/** Quests are per UTC day, so yesterday's stored ones are not today's. */
+export const loadedToday = (fetchedAt: string | null): boolean =>
+  fetchedAt?.slice(0, 10) === new Date().toISOString().slice(0, 10);
+
 export const useGamificationStore = create<GamificationState>()(
   persist(
     (set, get) => ({
@@ -180,45 +187,23 @@ export const useGamificationStore = create<GamificationState>()(
       },
 
       updateStreak: async () => {
+        // The server pays once a day, counted in UTC. Remembering the day here
+        // saves a request each time the screen opens.
+        const today = new Date().toISOString().slice(0, 10);
+        if (get().isUpdatingStreak || get().lastCheckInDay === today) {
+          return null;
+        }
         set({ isUpdatingStreak: true });
         try {
           const response = await gamificationApi.updateStreak();
-          if (response.success && response.data) {
-            const data = response.data;
-            // Update progress with new streak data
-            const currentProgress = get().progress;
-            if (currentProgress) {
-              set({
-                progress: {
-                  ...currentProgress,
-                  xp: {
-                    ...currentProgress.xp,
-                    current: currentProgress.xp.current + (data.xpEarned || 0),
-                  },
-                  streak: {
-                    days: data.streak.currentStreak,
-                    multiplier: data.streak.multiplier,
-                    longestStreak: data.streak.longestStreak,
-                  },
-                  level:
-                    data.levelUp && data.newLevel
-                      ? {
-                          current: data.newLevel,
-                          title: data.newTitle || currentProgress.level.title,
-                          progress: 0,
-                        }
-                      : currentProgress.level,
-                },
-                isUpdatingStreak: false,
-              });
-            }
-            return data;
-          }
-          set({ isUpdatingStreak: false });
+          if (!response.success || !response.data) return null;
+          set({ lastCheckInDay: today });
+          await get().fetchProgress();
+          return response.data;
+        } catch {
           return null;
-        } catch (error) {
+        } finally {
           set({ isUpdatingStreak: false });
-          return null;
         }
       },
 
@@ -252,20 +237,6 @@ export const useGamificationStore = create<GamificationState>()(
               error instanceof Error ? error.message : "Failed to fetch badges",
             isLoadingBadges: false,
           });
-        }
-      },
-
-      awardBadge: async (badgeCode: string) => {
-        try {
-          const response = await gamificationApi.awardBadge(badgeCode);
-          if (response.success && response.data?.badge) {
-            // Refetch badges to update the list
-            get().fetchBadges();
-            return response.data.badge;
-          }
-          return null;
-        } catch {
-          return null;
         }
       },
 
@@ -309,8 +280,8 @@ export const useGamificationStore = create<GamificationState>()(
           if (response.success && response.data?.success) {
             const xpEarned = response.data.xpEarned || 0;
             // Update quest status locally
-            set((state) => ({
-              quests: state.quests.map((q) =>
+            set((state) => {
+              const quests = state.quests.map((q) =>
                 q.questId === questId
                   ? {
                       ...q,
@@ -318,11 +289,17 @@ export const useGamificationStore = create<GamificationState>()(
                       completedAt: new Date().toISOString(),
                     }
                   : q,
-              ),
-              questsCompletedToday: state.questsCompletedToday + 1,
-              availableXp: Math.max(0, state.availableXp - xpEarned),
-              isCompletingQuest: false,
-            }));
+              );
+              return {
+                quests,
+                questsCompletedToday: state.questsCompletedToday + 1,
+                // xpEarned includes the streak multiplier; this total does not.
+                availableXp: quests
+                  .filter((q) => !q.isCompleted)
+                  .reduce((sum, q) => sum + q.quest.xpReward, 0),
+                isCompletingQuest: false,
+              };
+            });
             // Refresh progress to get updated XP
             get().fetchProgress();
             return { xpEarned };
@@ -409,6 +386,7 @@ export const useGamificationStore = create<GamificationState>()(
       partialize: (state) => ({
         // Only persist essential data
         progress: state.progress,
+        lastCheckInDay: state.lastCheckInDay,
         earnedBadges: state.earnedBadges,
         inProgressBadges: state.inProgressBadges,
         badgeStats: state.badgeStats,

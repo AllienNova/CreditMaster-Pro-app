@@ -4,23 +4,27 @@
  * The real web route (GET /api/credit-repair/goodwill, withAuth) returns letters
  * shaped by src/lib/credit-repair/db/goodwill-db-service.ts: `creditorName` plus a
  * five-value status lifecycle (draft | sent | response_received | approved |
- * denied). The mobile screen speaks `creditor` and a narrower four-value enum
- * (draft | sent | responded | success). These tests pin the field map and the
- * status compression — in particular that a `denied` letter maps to `responded`
- * (a denial is a reply, never a success) and that unknown/missing statuses
- * degrade to `draft` — and prove getGoodwillLetters never fabricates on failure.
+ * denied). The mobile screen speaks `creditor` and the same five statuses, plus
+ * "unknown". These tests pin the field map, that a denial stays a denial, that a
+ * status this build does not know is never shown as a draft, and that
+ * getGoodwillLetters never fabricates on failure.
  */
 
 // Stub the module's side-effecting client import so creditRepair.ts loads in
 // isolation, while still driving api.get for the getGoodwillLetters wrapper tests.
 const mockApiGet = jest.fn();
+const mockApiPost = jest.fn();
 jest.mock("../client", () => ({
-  api: { get: (...args: unknown[]) => mockApiGet(...args) },
+  api: {
+    get: (...args: unknown[]) => mockApiGet(...args),
+    post: (...args: unknown[]) => mockApiPost(...args),
+  },
 }));
 
 import {
   mapWebGoodwillLetter,
   creditRepairApi,
+  localCalendarDate,
   type WebGoodwillLetter,
 } from "../creditRepair";
 
@@ -46,41 +50,41 @@ describe("mapWebGoodwillLetter", () => {
     expect(m.status).toBe("sent");
   });
 
-  it("passes draft/sent through and maps response_received -> responded and approved -> success", () => {
+  it("keeps every status the server records", () => {
     const s = (status?: string) =>
       mapWebGoodwillLetter({ ...base, status }).status;
     expect(s("draft")).toBe("draft");
     expect(s("sent")).toBe("sent");
-    expect(s("response_received")).toBe("responded");
-    expect(s("approved")).toBe("success");
+    expect(s("response_received")).toBe("response_received");
+    expect(s("approved")).toBe("approved");
   });
 
-  it("maps denied -> responded (a denial is a reply, not a success)", () => {
+  it("keeps a denial as a denial", () => {
     expect(mapWebGoodwillLetter({ ...base, status: "denied" }).status).toBe(
-      "responded",
+      "denied",
     );
   });
 
-  it("degrades unknown or missing status to draft rather than inventing an outcome", () => {
+  it("reports an unrecognised or missing status as unknown, never as a draft", () => {
     expect(
       mapWebGoodwillLetter({ ...base, status: "brand_new_status" }).status,
-    ).toBe("draft");
+    ).toBe("unknown");
     expect(mapWebGoodwillLetter({ ...base, status: undefined }).status).toBe(
-      "draft",
+      "unknown",
     );
-    expect(mapWebGoodwillLetter({ ...base }).status).toBe("draft");
+    expect(mapWebGoodwillLetter({ ...base }).status).toBe("unknown");
   });
 
-  it("degrades inherited object keys (__proto__, constructor) to draft, not a truthy prototype value", () => {
+  it("degrades inherited object keys (__proto__, constructor) to unknown, not a truthy prototype value", () => {
     expect(
       mapWebGoodwillLetter({ ...base, status: "__proto__" }).status,
-    ).toBe("draft");
+    ).toBe("unknown");
     expect(
       mapWebGoodwillLetter({ ...base, status: "constructor" }).status,
-    ).toBe("draft");
+    ).toBe("unknown");
     expect(
       mapWebGoodwillLetter({ ...base, status: "hasOwnProperty" }).status,
-    ).toBe("draft");
+    ).toBe("unknown");
   });
 
   it("defaults an absent creditorName to an empty string rather than a made-up name", () => {
@@ -123,13 +127,13 @@ describe("creditRepairApi.getGoodwillLetters", () => {
       {
         id: "g1",
         creditor: "Wells Fargo",
-        status: "success",
+        status: "approved",
         createdAt: "2026-01-10T00:00:00.000Z",
       },
       {
         id: "g2",
         creditor: "Discover",
-        status: "responded",
+        status: "denied",
         createdAt: "2026-02-01T00:00:00.000Z",
       },
     ]);
@@ -153,5 +157,53 @@ describe("creditRepairApi.getGoodwillLetters", () => {
     expect(res.success).toBe(false);
     expect(res.data).toBeUndefined();
     expect(res.error?.message).toBe("Unauthorized");
+  });
+});
+
+describe("creditRepairApi.createGoodwillLetter", () => {
+  const request = {
+    creditorName: "Discover",
+    accountNumber: "1234",
+    latePaymentDate: "2026-01-05",
+    reason: "illness",
+  };
+
+  it("posts the letter once, dated on the device's own day, and never queues it", async () => {
+    mockApiPost.mockResolvedValue({
+      success: true,
+      data: {
+        ...base,
+        creditorName: "Discover",
+        status: "draft",
+        letterContent: "Dear Discover",
+      },
+    });
+
+    const res = await creditRepairApi.createGoodwillLetter(request);
+
+    expect(mockApiPost).toHaveBeenCalledWith(
+      "/credit-repair/goodwill",
+      { ...request, letterDate: localCalendarDate(new Date()) },
+      { offlineSupport: false, retryCount: 0 },
+    );
+    expect(res.data).toMatchObject({
+      status: "draft",
+      letterContent: "Dear Discover",
+    });
+  });
+
+  it("passes a refusal through", async () => {
+    const error = { code: "HTTP_422", message: "Profile incomplete" };
+    mockApiPost.mockResolvedValue({ success: false, error });
+    expect(await creditRepairApi.createGoodwillLetter(request)).toEqual({
+      success: false,
+      error,
+    });
+  });
+});
+
+describe("localCalendarDate", () => {
+  it("uses the local day with padded parts", () => {
+    expect(localCalendarDate(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 });

@@ -117,8 +117,6 @@ const QUICK_ACTIONS: QuickAction[] = [
   { id: "6", title: "System health", icon: "pulse", route: "/admin/health" },
   { id: "7", title: "Logs", icon: "list", route: "/admin/logs" },
   { id: "8", title: "Audit trail", icon: "shield-checkmark", route: "/admin/audit" },
-  { id: "9", title: "Feature flags", icon: "flag", route: "/admin/features" },
-  { id: "10", title: "System config", icon: "construct", route: "/admin/config" },
   { id: "11", title: "Admin settings", icon: "settings", route: "/admin/settings" },
   { id: "12", title: "App settings", icon: "options", route: "/settings" },
 ];

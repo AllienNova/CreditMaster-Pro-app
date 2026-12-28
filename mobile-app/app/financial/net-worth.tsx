@@ -25,13 +25,16 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenError } from "../../src/components/ScreenError";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { PieChart } from "../../src/components/charts";
 import { financialOverviewApi } from "../../src/services/api/financial";
@@ -83,15 +86,15 @@ export default function NetWorthScreen() {
       setData(response.data);
       setError(null);
     } else {
-      setError(response.error?.message ?? "Unable to load net worth.");
+      setError("We could not load your accounts.");
     }
   }, []);
 
   const loadNetWorthData = useCallback(async () => {
     setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
+    // try/finally: a REJECTED request used to skip setLoading(false)
+    // entirely, leaving a permanent spinner the user cannot escape —
+    // indistinguishable from a slow network. See G-033.
     try {
       await fetchNetWorth();
     } finally {
@@ -129,33 +132,22 @@ export default function NetWorthScreen() {
 
   if (loading && !data) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centered} testID="financial-net-worth-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.stateText}>Calculating net worth...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Net Worth"
+        message="Loading your accounts..."
+        testID="financial-net-worth-loading"
+      />
     );
   }
 
   if (error && !data) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centered} testID="financial-net-worth-error">
-          <Ionicons
-            name="cloud-offline-outline"
-            size={48}
-            color={theme.colors.textSecondary}
-          />
-          <Text style={styles.stateText}>{error}</Text>
-          <TouchableOpacity
-            style={styles.retryButton}
-            onPress={loadNetWorthData}
-          >
-            <Text style={styles.retryText}>Try Again</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+      <ScreenError
+        title="Net Worth"
+        message={error}
+        onRetry={loadNetWorthData}
+        testID="financial-net-worth-error"
+      />
     );
   }
 
@@ -173,18 +165,7 @@ export default function NetWorthScreen() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.title}>Net Worth Tracker</Text>
-            <Text style={styles.subtitle}>Your financial snapshot</Text>
-          </View>
-        </View>
+        <ScreenHeader title="Net Worth" />
 
         {isEmpty ? (
           <View style={styles.emptyCard} testID="financial-net-worth-empty">
@@ -198,36 +179,43 @@ export default function NetWorthScreen() {
               Once you link a bank, credit, loan, or investment account, your
               assets, liabilities, and net worth will show here.
             </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={() => router.push("/financial/accounts")}
+            >
+              <Text style={styles.emptyAction}>Link an account</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <>
             {/* Net Worth Summary */}
             <Card style={styles.summaryCard}>
               <Text style={styles.summaryLabel}>Net Worth</Text>
-              <Text style={styles.summaryValue}>
-                ${netWorth.toLocaleString()}
-              </Text>
+              <Text style={styles.summaryValue}>{formatMoney(netWorth)}</Text>
             </Card>
 
             {/* Assets vs Liabilities */}
             <View style={styles.compareRow}>
               <TouchableOpacity
+                accessibilityRole="button"
                 style={[styles.compareCard, { backgroundColor: "#22C55E08" }]}
                 onPress={() => setShowAssetBreakdown(true)}
               >
                 <Ionicons name="trending-up" size={24} color="#22C55E" />
                 <Text style={[styles.compareValue, { color: "#22C55E" }]}>
-                  ${(totalAssets / 1000).toFixed(0)}K
+                  {formatMoney(totalAssets, 0)}
                 </Text>
                 <Text style={styles.compareLabel}>Total Assets</Text>
               </TouchableOpacity>
               <TouchableOpacity
+                accessibilityRole="button"
                 style={[styles.compareCard, { backgroundColor: "#EF444408" }]}
                 onPress={() => setShowAssetBreakdown(false)}
               >
                 <Ionicons name="trending-down" size={24} color="#EF4444" />
                 <Text style={[styles.compareValue, { color: "#EF4444" }]}>
-                  ${(totalLiabilities / 1000).toFixed(0)}K
+                  {formatMoney(totalLiabilities, 0)}
                 </Text>
                 <Text style={styles.compareLabel}>Total Liabilities</Text>
               </TouchableOpacity>
@@ -236,7 +224,9 @@ export default function NetWorthScreen() {
             {/* Net Worth History — no honest over-time source exists yet, so this is
                 empty-stated rather than fabricated. */}
             <Card style={styles.historyCard}>
-              <Text style={styles.sectionTitle}>Net Worth History</Text>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                Net Worth History
+              </Text>
               <View
                 style={styles.historyUnavailable}
                 testID="net-worth-history-unavailable"
@@ -247,8 +237,8 @@ export default function NetWorthScreen() {
                   color={theme.colors.textSecondary}
                 />
                 <Text style={styles.historyUnavailableText}>
-                  Net-worth history isn&apos;t available yet. Your trend will
-                  appear here as Fynvita records your balances over time.
+                  History isn&apos;t available yet. We show your net worth as it
+                  is now.
                 </Text>
               </View>
             </Card>
@@ -257,6 +247,8 @@ export default function NetWorthScreen() {
             <Card style={styles.breakdownCard}>
               <View style={styles.breakdownHeader}>
                 <TouchableOpacity
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: showAssetBreakdown }}
                   style={[
                     styles.breakdownTab,
                     showAssetBreakdown && styles.breakdownTabActive,
@@ -273,6 +265,8 @@ export default function NetWorthScreen() {
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: !showAssetBreakdown }}
                   style={[
                     styles.breakdownTab,
                     !showAssetBreakdown && styles.breakdownTabActive,
@@ -293,7 +287,10 @@ export default function NetWorthScreen() {
                 data={showAssetBreakdown ? assetPieData : liabilityPieData}
                 size={160}
                 innerRadius={45}
-                centerValue={`$${((showAssetBreakdown ? totalAssets : totalLiabilities) / 1000).toFixed(0)}K`}
+                centerValue={formatMoney(
+                  showAssetBreakdown ? totalAssets : totalLiabilities,
+                  0,
+                )}
                 centerLabel={showAssetBreakdown ? "Assets" : "Debt"}
                 showPercentages
               />
@@ -302,7 +299,9 @@ export default function NetWorthScreen() {
             {/* Assets List */}
             {assets.length > 0 && (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Assets</Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>
+                  Assets
+                </Text>
                 {assets.map((asset, i) => {
                   const color = ASSET_COLORS[i % ASSET_COLORS.length];
                   return (
@@ -321,7 +320,7 @@ export default function NetWorthScreen() {
                       </View>
                       <Text style={styles.itemName}>{asset.name}</Text>
                       <Text style={[styles.itemValue, { color: "#22C55E" }]}>
-                        ${asset.value.toLocaleString()}
+                        {formatMoney(asset.value)}
                       </Text>
                     </View>
                   );
@@ -332,7 +331,9 @@ export default function NetWorthScreen() {
             {/* Liabilities List */}
             {liabilities.length > 0 && (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Liabilities</Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>
+                  Liabilities
+                </Text>
                 {liabilities.map((liability, i) => {
                   const color = LIABILITY_COLORS[i % LIABILITY_COLORS.length];
                   return (
@@ -351,7 +352,7 @@ export default function NetWorthScreen() {
                       </View>
                       <Text style={styles.itemName}>{liability.name}</Text>
                       <Text style={[styles.itemValue, { color: "#EF4444" }]}>
-                        -${liability.value.toLocaleString()}
+                        {formatMoney(-liability.value)}
                       </Text>
                     </View>
                   );
@@ -370,25 +371,6 @@ export default function NetWorthScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1 },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: theme.spacing.xl,
-  },
-  stateText: {
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-  },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
   emptyCard: {
     alignItems: "center",
     padding: theme.spacing.xl,
@@ -400,21 +382,17 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     marginTop: theme.spacing.md,
   },
+  emptyAction: {
+    marginTop: theme.spacing.md,
+    fontWeight: "600",
+    color: theme.colors.primaryDark,
+  },
   emptyText: {
     fontSize: 14,
     color: theme.colors.textSecondary,
     marginTop: 4,
     textAlign: "center",
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
-  subtitle: { fontSize: 14, color: theme.colors.textSecondary },
   summaryCard: {
     marginHorizontal: theme.spacing.lg,
     padding: theme.spacing.xl,

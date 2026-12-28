@@ -30,24 +30,10 @@ jest.mock("expo-router", () => ({
   },
 }));
 
-const mockFetchCategories = jest.fn();
-const mockStoreState = {
-  categories: [] as Array<{ category: string; count: number }>,
-  isLoading: false,
-  error: null as string | null,
-  fetchCategories: mockFetchCategories,
-};
-jest.mock("../../store/marketplaceStore", () => ({
-  useMarketplaceStore: () => mockStoreState,
-}));
-
 import MarketplaceScreen from "../../../app/marketplace/index";
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockStoreState.categories = [];
-  mockStoreState.isLoading = false;
-  mockStoreState.error = null;
 });
 
 describe("marketplace/index", () => {
@@ -84,5 +70,15 @@ describe("marketplace/index", () => {
     render(<MarketplaceScreen />);
     fireEvent.press(screen.getByText("Secured Cards"));
     expect(mockPush).toHaveBeenCalledWith("/marketplace/secured-cards");
+  });
+
+  it("gives every section a role and a name that says what it is", () => {
+    render(<MarketplaceScreen />);
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(11);
+    for (const link of links) {
+      expect(link.props.accessibilityLabel).toMatch(/^.+\. .+$/);
+    }
+    expect(screen.getByText(/does not check or endorse/)).toBeTruthy();
   });
 });

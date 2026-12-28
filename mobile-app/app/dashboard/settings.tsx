@@ -1,26 +1,9 @@
 /**
  * Fynvita Settings Dashboard Screen
  *
- * Real-data wiring (PARITY): this composite screen used to render a hardcoded
- * profile ("John Doe" via INITIAL_SETTINGS), a fake setTimeout "save" that
- * persisted nothing, and a hardcoded "$79/month Premium" billing card. Each
- * section is now sourced honestly, or empty-stated when no honest source exists:
- *
- *  - Profile (name / email / phone): the real authenticated user from authStore
- *    (Supabase `profiles`). Name + phone are editable and saved through the real
- *    authStore.updateProfile mutation; email is account identity and shown
- *    read-only (the profile mutation does not change it). No more "John Doe".
- *  - Billing: the real Stripe-backed billing overview from GET /api/payment/billing
- *    via subscriptionApi.getBillingOverview (the same source the subscription
- *    screen uses), replacing the hardcoded $79 / Premium / renewal. No card data
- *    is rendered on this screen.
- *  - Notifications: empty-stated. The only mobile-reachable preferences endpoint
- *    (/api/notifications/preferences) is an unauthenticated in-memory "demo-user"
- *    mock with no per-user persistence, so this screen does NOT present fake
- *    toggles that look saved but aren't.
- *  - Security: unchanged action buttons (out of scope for real-data wiring).
- *
- * Honest inline states use testIDs dashboard-settings-{loading,error,empty}.
+ * Profile comes from authStore and saves through its updateProfile. Billing comes
+ * from GET /api/payment/billing. Notification switches live on their own screen,
+ * and there is no two-factor or session list to offer yet, so none is shown.
  */
 
 import React, { useCallback, useEffect, useState } from "react";
@@ -39,6 +22,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { EmptyNotice } from "../../src/components/financial/EmptyNotice";
+import { resetPassword } from "../../src/services/supabase";
 import { useAuthStore } from "../../src/store/authStore";
 import { subscriptionApi } from "../../src/services/api/user";
 import type { BillingOverview } from "../../src/services/api/user";
@@ -60,7 +45,8 @@ function formatStatus(status: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-function formatPrice(price: number, interval: string): string {
+function formatPrice(price: number | null, interval: string): string {
+  if (price === null) return "Price not available";
   if (price <= 0) return "Free";
   const period = interval === "year" ? "yr" : "mo";
   return `$${price.toFixed(2)}/${period}`;
@@ -75,6 +61,7 @@ export default function SettingsScreen() {
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
 
   // Billing overview (real: GET /api/payment/billing via getBillingOverview).
   const [billing, setBilling] = useState<BillingOverview | null>(null);
@@ -91,7 +78,11 @@ export default function SettingsScreen() {
   const loadBilling = useCallback(async () => {
     setBillingLoading(true);
     setBillingError(null);
-    const res = await subscriptionApi.getBillingOverview();
+    const res = await subscriptionApi.getBillingOverview().catch(() => ({
+      success: false as const,
+      data: undefined,
+      error: undefined,
+    }));
     if (res.success && res.data) {
       setBilling(res.data);
     } else {
@@ -129,17 +120,32 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleChangePassword = () => {
+  const sendResetLink = async () => {
+    if (!user?.email) return;
+    setSendingReset(true);
+    const { error } = await resetPassword(user.email).catch(() => ({
+      error: { message: "Please try again." },
+    }));
+    setSendingReset(false);
+    if (error) {
+      Alert.alert("The link was not sent", error.message);
+      return;
+    }
     Alert.alert(
-      "Change Password",
-      "A password reset link has been sent to your email.",
+      "Check your email",
+      `We asked for a password reset link to be sent to ${user.email}.`,
     );
   };
 
-  const handleEnable2FA = () => {
+  const handleChangePassword = () => {
+    if (!user?.email) return;
     Alert.alert(
-      "Two-Factor Authentication",
-      "Follow the link to set up 2FA for your account.",
+      "Change password",
+      `Send a password reset link to ${user.email}?`,
+      [
+        { text: "Not now", style: "cancel" },
+        { text: "Send link", onPress: sendResetLink },
+      ],
     );
   };
 
@@ -152,6 +158,8 @@ export default function SettingsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
           onPress={() => router.back()}
           style={styles.backButton}
         >
@@ -172,6 +180,8 @@ export default function SettingsScreen() {
               key={tab.id}
               style={[styles.tab, activeTab === tab.id && styles.tabActive]}
               onPress={() => setActiveTab(tab.id)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === tab.id }}
             >
               <Ionicons
                 name={tab.icon as keyof typeof Ionicons.glyphMap}
@@ -200,13 +210,12 @@ export default function SettingsScreen() {
         {/* Profile Tab */}
         {activeTab === "profile" && (
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Profile Information</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Profile Information
+            </Text>
 
             {!user ? (
-              <View
-                style={styles.stateBlock}
-                testID="dashboard-settings-empty"
-              >
+              <View style={styles.stateBlock} testID="dashboard-settings-empty">
                 <Ionicons
                   name="person-circle-outline"
                   size={48}
@@ -228,6 +237,7 @@ export default function SettingsScreen() {
                       setSaved(false);
                     }}
                     placeholder="Enter your name"
+                    accessibilityLabel="Full name"
                     placeholderTextColor={theme.colors.textSecondary}
                   />
                 </View>
@@ -254,6 +264,7 @@ export default function SettingsScreen() {
                       setSaved(false);
                     }}
                     placeholder="Enter your phone"
+                    accessibilityLabel="Phone"
                     placeholderTextColor={theme.colors.textSecondary}
                     keyboardType="phone-pad"
                   />
@@ -263,33 +274,35 @@ export default function SettingsScreen() {
           </Card>
         )}
 
-        {/* Notifications Tab — no honest per-user source (the only mobile-reachable
-            endpoint is an unauthenticated in-memory mock), so it is empty-stated
-            rather than showing fake toggles. */}
         {activeTab === "notifications" && (
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Notification Preferences</Text>
-            <View style={styles.stateBlock} testID="dashboard-settings-empty">
-              <Ionicons
-                name="notifications-off-outline"
-                size={48}
-                color={theme.colors.textSecondary}
-              />
-              <Text style={styles.stateText}>
-                Notification preferences aren&apos;t available in the app yet.
-              </Text>
-            </View>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Notifications
+            </Text>
+            <EmptyNotice
+              message="Choose what we tell you about, and how."
+              actionLabel="Notification preferences"
+              onAction={() => router.push("/settings/notification-preferences")}
+            />
           </Card>
         )}
 
         {/* Security Tab */}
         {activeTab === "security" && (
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Security Settings</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Security Settings
+            </Text>
 
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.securityButton}
               onPress={handleChangePassword}
+              disabled={sendingReset || !user}
+              accessibilityState={{
+                busy: sendingReset,
+                disabled: sendingReset || !user,
+              }}
             >
               <View style={styles.securityButtonContent}>
                 <Ionicons
@@ -302,54 +315,9 @@ export default function SettingsScreen() {
                     Change Password
                   </Text>
                   <Text style={styles.securityButtonDesc}>
-                    Update your account password
-                  </Text>
-                </View>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={20}
-                color={theme.colors.textSecondary}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.securityButton}
-              onPress={handleEnable2FA}
-            >
-              <View style={styles.securityButtonContent}>
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={22}
-                  color={theme.colors.text}
-                />
-                <View style={styles.securityButtonInfo}>
-                  <Text style={styles.securityButtonLabel}>
-                    Two-Factor Authentication
-                  </Text>
-                  <Text style={styles.securityButtonDesc}>
-                    Add extra security layer
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>Recommended</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.securityButton}>
-              <View style={styles.securityButtonContent}>
-                <Ionicons
-                  name="phone-portrait-outline"
-                  size={22}
-                  color={theme.colors.text}
-                />
-                <View style={styles.securityButtonInfo}>
-                  <Text style={styles.securityButtonLabel}>
-                    Active Sessions
-                  </Text>
-                  <Text style={styles.securityButtonDesc}>
-                    Manage logged in devices
+                    {sendingReset
+                      ? "Asking for a link..."
+                      : "We email you a link to set a new one"}
                   </Text>
                 </View>
               </View>
@@ -365,7 +333,9 @@ export default function SettingsScreen() {
         {/* Billing Tab */}
         {activeTab === "billing" && (
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Billing & Subscription</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Billing & Subscription
+            </Text>
 
             {billingLoading && !billing && (
               <View
@@ -386,6 +356,7 @@ export default function SettingsScreen() {
                 />
                 <Text style={styles.stateText}>{billingError}</Text>
                 <TouchableOpacity
+                  accessibilityRole="button"
                   style={styles.retryButton}
                   onPress={loadBilling}
                 >
@@ -424,6 +395,7 @@ export default function SettingsScreen() {
 
                 <View style={styles.billingActions}>
                   <TouchableOpacity
+                    accessibilityRole="button"
                     style={styles.primaryButton}
                     onPress={() => router.push("/billing/subscription")}
                   >
@@ -431,6 +403,7 @@ export default function SettingsScreen() {
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    accessibilityRole="button"
                     style={styles.secondaryButton}
                     onPress={() => router.push("/billing/invoices")}
                   >
@@ -453,6 +426,7 @@ export default function SettingsScreen() {
         {activeTab === "profile" && user && (
           <View style={styles.saveContainer}>
             <TouchableOpacity
+              accessibilityRole="button"
               style={[styles.saveButton, saving && styles.saveButtonDisabled]}
               onPress={handleSave}
               disabled={saving}
@@ -489,7 +463,13 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.sm,
   },
-  backButton: { padding: 4, marginRight: 12 },
+  backButton: {
+    padding: 4,
+    marginRight: 12,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: "center",
+  },
   title: { flex: 1, fontSize: 20, fontWeight: "700", color: theme.colors.text },
 
   tabsContainer: {
@@ -594,13 +574,6 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     marginTop: 2,
   },
-  badge: {
-    backgroundColor: theme.colors.primary + "20",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  badgeText: { fontSize: 11, fontWeight: "600", color: theme.colors.primary },
 
   planCard: {
     backgroundColor: theme.colors.primary + "10",

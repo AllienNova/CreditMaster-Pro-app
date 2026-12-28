@@ -48,7 +48,7 @@ beforeEach(() => {
 
 describe("Credit Builder UtilizationScreen", () => {
   it("fetches cards from the API on mount", async () => {
-    mockGetCards.mockResolvedValue({ success: true, data: { cards: [] } });
+    mockGetCards.mockResolvedValue({ success: true, data: { cards: [], incompleteCount: 0 } });
     render(<UtilizationScreen />);
     await waitFor(() => expect(mockGetCards).toHaveBeenCalledTimes(1));
   });
@@ -61,6 +61,7 @@ describe("Credit Builder UtilizationScreen", () => {
           card({ id: "c1", name: "Chase Sapphire", balance: 500, limit: 5000, utilization: 10 }),
           card({ id: "c2", name: "Amex Gold", balance: 2000, limit: 4000, utilization: 50 }),
         ],
+        incompleteCount: 1,
       },
     });
 
@@ -75,9 +76,12 @@ describe("Credit Builder UtilizationScreen", () => {
     expect(screen.getByText("50%")).toBeTruthy();
 
     // Overall utilization is computed from the real cards:
-    // totalBalance 2500 / totalLimit 9000 = 27.7 -> rounds to 28%, label "Good".
+    // totalBalance 2500 / totalLimit 9000 = 27.7 -> rounds to 28%.
     expect(screen.getByText("28%")).toBeTruthy();
-    expect(screen.getByText("Good")).toBeTruthy();
+    // A rating was never measured, so none is given.
+    expect(screen.queryByText("Good")).toBeNull();
+    // A card without a balance or limit is counted, not silently dropped.
+    expect(screen.getByText(/^1 more not shown/)).toBeTruthy();
 
     // The four former hardcoded MOCK_CARDS names must never appear.
     expect(screen.queryByText("Chase Freedom")).toBeNull();
@@ -103,12 +107,12 @@ describe("Credit Builder UtilizationScreen", () => {
     expect(await screen.findByTestId("utilization-error")).toBeTruthy();
     expect(screen.getByText("Network down")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Try Again"));
+    fireEvent.press(screen.getByText("Try again"));
     await waitFor(() => expect(mockGetCards).toHaveBeenCalledTimes(2));
   });
 
   it("shows the inline empty state when the user has no cards", async () => {
-    mockGetCards.mockResolvedValue({ success: true, data: { cards: [] } });
+    mockGetCards.mockResolvedValue({ success: true, data: { cards: [], incompleteCount: 0 } });
     render(<UtilizationScreen />);
     expect(await screen.findByTestId("utilization-empty")).toBeTruthy();
     expect(screen.getByText("No credit cards yet")).toBeTruthy();

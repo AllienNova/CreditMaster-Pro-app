@@ -25,15 +25,17 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
 } from "react-native";
-import { router, Href } from "expo-router";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenError } from "../../src/components/ScreenError";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { formatLabel, formatMoney } from "../../src/utils/money";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
-import { billsApi } from "../../src/services/api/financial";
+import { billsApi, monthlyCost } from "../../src/services/api/financial";
 import type { BillItem } from "../../src/services/api/financial";
 import { toArray } from "../../src/store/toArray";
 
@@ -58,6 +60,16 @@ const CATEGORY_ICONS: Record<string, string> = {
   other: "receipt",
 };
 
+// We know when a bill was due, not whether it was paid.
+const FILTERS = ["all", "upcoming", "due_soon", "overdue"] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_LABELS: Record<Filter, string> = {
+  all: "All",
+  upcoming: "Upcoming",
+  due_soon: "Due soon",
+  overdue: "Date passed",
+};
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
@@ -77,7 +89,10 @@ interface DisplayBill {
 // Returns null for a missing/unparseable value rather than an Invalid Date.
 function parseDueDate(iso: string): Date | null {
   if (!iso) return null;
-  const d = new Date(iso);
+  // A due date is a day, sent as UTC midnight: new Date() would show the day
+  // before anywhere west of Greenwich.
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  const d = new Date(year, month - 1, day);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -101,7 +116,7 @@ function formatDueLabel(due: Date | null): string {
 // category is a snake_case enum (credit_card, ...); show it with spaces. This only
 // reformats the real value — it never invents one.
 function formatCategory(category: string): string {
-  return category.replace(/_/g, " ");
+  return formatLabel(category);
 }
 
 function toDisplayBill(b: BillItem, now: number): DisplayBill {
@@ -120,12 +135,11 @@ function toDisplayBill(b: BillItem, now: number): DisplayBill {
 }
 
 export default function BillsScreen() {
-  const [selectedFilter, setSelectedFilter] = useState("all");
+  const [selectedFilter, setSelectedFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bills, setBills] = useState<BillItem[]>([]);
-  const filters = ["all", "upcoming", "due_soon", "overdue"];
 
   const fetchBills = useCallback(async () => {
     const res = await billsApi.getBills();
@@ -133,15 +147,15 @@ export default function BillsScreen() {
       setBills(toArray<BillItem>(res?.data?.bills));
       setError(null);
     } else {
-      setError(res.error?.message ?? "Unable to load bills.");
+      setError("We could not load your bills.");
     }
   }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
+    // try/finally: a REJECTED request used to skip setLoading(false)
+    // entirely, leaving a permanent spinner the user cannot escape —
+    // indistinguishable from a slow network. See G-033.
     try {
       await fetchBills();
     } finally {
@@ -191,9 +205,9 @@ export default function BillsScreen() {
       ? displayBills
       : displayBills.filter((b) => b.status === selectedFilter);
 
-  // Summary — all computed from real bills. No "paid" state exists, so every active
-  // recurring bill counts toward Total Due.
-  const totalDue = displayBills.reduce((sum, b) => sum + b.amount, 0);
+  // Weekly to yearly schedules are brought to a month before adding.
+  const monthlyTotal = bills.reduce((sum, b) => sum + (monthlyCost(b) ?? 0), 0);
+  const uncosted = bills.filter((b) => monthlyCost(b) === null).length;
   const dueSoon = displayBills.filter((b) => b.status === "due_soon").length;
   const autoPayCount = displayBills.filter((b) => b.autoPay).length;
 
@@ -211,9 +225,9 @@ export default function BillsScreen() {
   const getStatusLabel = (status: DerivedStatus) => {
     switch (status) {
       case "due_soon":
-        return "Due Soon";
+        return "Due soon";
       case "overdue":
-        return "Overdue";
+        return "Date passed";
       default:
         return "Upcoming";
     }
@@ -221,19 +235,18 @@ export default function BillsScreen() {
 
   if (loading && bills.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centered} testID="financial-bills-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.stateText}>Loading bills...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Bills"
+        message="Loading your bills..."
+        testID="financial-bills-loading"
+      />
     );
   }
 
   if (error && bills.length === 0) {
     return (
       <ScreenError
-        title="Bills & Payments"
+        title="Bills"
         message={error}
         onRetry={load}
         testID="financial-bills-error"
@@ -255,53 +268,50 @@ export default function BillsScreen() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Bills & Payments</Text>
-          <TouchableOpacity
-            onPress={() => router.push("/financial/bills" as Href)}
-          >
-            <Ionicons
-              name="add-circle-outline"
-              size={24}
-              color={theme.colors.primary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Bills" />
 
         {/* Summary Card */}
         <Card style={styles.summaryCard}>
           <View style={styles.summaryRow}>
             <View style={styles.summaryItem}>
               <Text style={styles.summaryValue}>
-                ${totalDue.toLocaleString()}
+                {formatMoney(monthlyTotal, 0)}
               </Text>
-              <Text style={styles.summaryLabel}>Total Due</Text>
+              <Text style={styles.summaryLabel}>Monthly cost</Text>
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryItem}>
               <Text style={[styles.summaryValue, { color: "#F59E0B" }]}>
                 {dueSoon}
               </Text>
-              <Text style={styles.summaryLabel}>Due Soon</Text>
+              <Text style={styles.summaryLabel}>Due soon</Text>
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryItem}>
               <Text style={[styles.summaryValue, { color: "#22C55E" }]}>
                 {autoPayCount}
               </Text>
-              <Text style={styles.summaryLabel}>Auto-Pay</Text>
+              <Text style={styles.summaryLabel}>Auto-pay</Text>
             </View>
           </View>
         </Card>
 
+        {uncosted > 0 ? (
+          <Text style={styles.billMeta}>
+            Bills with an unknown schedule are not in the monthly cost:{" "}
+            {uncosted}.
+          </Text>
+        ) : null}
+        {error ? (
+          <Text style={styles.billMeta} accessibilityRole="alert">
+            We could not update your bills. These are the last ones we loaded.
+          </Text>
+        ) : null}
+
         {/* Calendar Strip */}
-        <Text style={styles.sectionTitle}>Upcoming</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Upcoming
+        </Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -339,7 +349,7 @@ export default function BillsScreen() {
           showsHorizontalScrollIndicator={false}
           style={styles.filterScroll}
         >
-          {filters.map((filter) => (
+          {FILTERS.map((filter) => (
             <TouchableOpacity
               key={filter}
               testID={`bills-filter-${filter}`}
@@ -347,6 +357,9 @@ export default function BillsScreen() {
                 styles.filterChip,
                 selectedFilter === filter && styles.filterChipActive,
               ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedFilter === filter }}
+              hitSlop={8}
               onPress={() => setSelectedFilter(filter)}
             >
               <Text
@@ -355,16 +368,16 @@ export default function BillsScreen() {
                   selectedFilter === filter && styles.filterChipTextActive,
                 ]}
               >
-                {filter === "due_soon"
-                  ? "Due Soon"
-                  : filter.charAt(0).toUpperCase() + filter.slice(1)}
+                {FILTER_LABELS[filter]}
               </Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
 
         {/* Bills List */}
-        <Text style={styles.sectionTitle}>{filteredBills.length} Bills</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {filteredBills.length} {filteredBills.length === 1 ? "bill" : "bills"}
+        </Text>
         {filteredBills.length === 0 ? (
           <View style={styles.emptyCard} testID="financial-bills-empty">
             <Ionicons
@@ -374,9 +387,19 @@ export default function BillsScreen() {
             />
             <Text style={styles.emptyTitle}>No bills to show</Text>
             <Text style={styles.emptyText}>
-              Bills you add or that Fynvita detects from your linked accounts will
-              show here with their amounts and due dates.
+              {bills.length > 0
+                ? "No bills match this filter."
+                : "Recurring bills from your linked accounts appear here."}
             </Text>
+            {bills.length === 0 ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                hitSlop={12}
+                onPress={() => router.push("/financial/accounts")}
+              >
+                <Text style={styles.emptyAction}>Link an account</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : (
           filteredBills.map((bill) => (
@@ -415,13 +438,13 @@ export default function BillsScreen() {
                   </View>
                   <Text style={styles.billMeta}>
                     {bill.category
-                      ? `${formatCategory(bill.category)} • ${bill.dueLabel}`
+                      ? `${formatCategory(bill.category)}, ${bill.dueLabel}`
                       : bill.dueLabel}
                   </Text>
                 </View>
                 <View style={styles.billAmountContainer}>
                   <Text style={styles.billAmount}>
-                    ${bill.amount.toLocaleString()}
+                    {formatMoney(bill.amount)}
                   </Text>
                   <View
                     style={[
@@ -453,33 +476,6 @@ export default function BillsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: theme.spacing.xl,
-  },
-  stateText: {
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-  },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   summaryCard: { marginBottom: theme.spacing.lg },
   summaryRow: { flexDirection: "row", alignItems: "center" },
   summaryItem: { flex: 1, alignItems: "center" },
@@ -590,6 +586,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: theme.colors.text,
     marginTop: theme.spacing.md,
+  },
+  emptyAction: {
+    marginTop: theme.spacing.md,
+    fontWeight: "600",
+    color: theme.colors.primaryDark,
   },
   emptyText: {
     fontSize: 14,

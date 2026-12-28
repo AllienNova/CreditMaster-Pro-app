@@ -81,8 +81,9 @@ describe("Credit Builder AgeScreen", () => {
     expect(screen.getByText("Wells Fargo")).toBeTruthy();
 
     // Per-account ages: 118 -> 9y 10m, 78 -> 6y 6m.
-    expect(screen.getByText("9y 10m")).toBeTruthy();
-    expect(screen.getByText("6y 6m")).toBeTruthy();
+    // Each shows twice: on its own account, and as the oldest or newest age.
+    expect(screen.getAllByText("9y 10m")).toHaveLength(2);
+    expect(screen.getAllByText("6y 6m")).toHaveLength(2);
 
     // Average age is computed from the real accounts: (118 + 78) / 2 = 98 -> 8y 2m.
     expect(screen.getByText("8y 2m")).toBeTruthy();
@@ -147,7 +148,7 @@ describe("Credit Builder AgeScreen", () => {
       success: true,
       data: { accounts: [account()] },
     });
-    fireEvent.press(screen.getByText("Try Again"));
+    fireEvent.press(screen.getByText("Try again"));
     await waitFor(() => expect(mockGetAccounts).toHaveBeenCalledTimes(2));
   });
 

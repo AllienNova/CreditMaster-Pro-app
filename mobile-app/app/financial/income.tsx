@@ -16,6 +16,8 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { formatLabel, formatMoney } from "../../src/utils/money";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { incomeApi } from "../../src/services/api/financial";
 import type { IncomeSourceSummary } from "../../src/services/api/financial";
@@ -46,8 +48,6 @@ import type { IncomeSourceSummary } from "../../src/services/api/financial";
  * withholding figure the user did not give us is a claim about their payslip.
  */
 
-
-
 /**
  * `category` is optional on the server and free-form, so these lookups take a
  * plain string and fall back. Casting an arbitrary category into a closed
@@ -62,7 +62,7 @@ const getSourceIcon = (type: string): keyof typeof Ionicons.glyphMap => {
     rental: "home",
     other: "cash",
   };
-  return icons[type];
+  return icons[type] ?? icons.other;
 };
 
 const getSourceColor = (type: string): string => {
@@ -73,7 +73,7 @@ const getSourceColor = (type: string): string => {
     rental: "#F59E0B",
     other: "#6B7280",
   };
-  return colors[type];
+  return colors[type] ?? colors.other;
 };
 
 const getFrequencyLabel = (freq: string): string => {
@@ -83,7 +83,7 @@ const getFrequencyLabel = (freq: string): string => {
     monthly: "/month",
     annual: "/year",
   };
-  return labels[freq];
+  return labels[freq] ?? "";
 };
 
 export default function IncomeScreen() {
@@ -118,22 +118,7 @@ export default function IncomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Income</Text>
-          <TouchableOpacity>
-            <Ionicons
-              name="add-circle-outline"
-              size={24}
-              color={theme.colors.primary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Income" />
 
         {loading ? (
           <View style={styles.stateBlock}>
@@ -142,122 +127,131 @@ export default function IncomeScreen() {
         ) : error ? (
           <View style={styles.stateBlock}>
             <Text style={styles.stateText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={load}
+            >
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
-        {/* Summary Card — gross only. Taxes, net and the effective rate were
+            {/* Summary Card — gross only. Taxes, net and the effective rate were
             all derived from an invented per-source `taxWithheld`, which the
             server does not have. */}
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Monthly gross</Text>
-              <Text style={styles.summaryValue}>
-                ${totalMonthlyGross.toLocaleString()}
+            <Card style={styles.summaryCard}>
+              <View style={styles.summaryRow}>
+                <View style={styles.summaryItem}>
+                  <Text style={styles.summaryLabel}>Monthly income</Text>
+                  <Text style={styles.summaryValue}>
+                    {formatMoney(totalMonthlyGross)}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.noteText}>
+                From your recorded income sources and deposits in your linked
+                accounts. It may not match your pay before tax.
               </Text>
-            </View>
-          </View>
-          <Text style={styles.noteText}>
-            Take-home pay and withholding are not tracked yet — nothing records
-            what your employer withholds, so this is gross income only.
-          </Text>
-        </Card>
+            </Card>
 
-        {/* The period selector and the 6-Month Trend chart lived here.
+            {/* The period selector and the 6-Month Trend chart lived here.
             Nothing stores a monthly income history — the route returns current
             sources and a computed monthly total, and no table records past
             months — so both were drawing INCOME_HISTORY, six invented pairs of
             gross and net. */}
-        <Card style={styles.summaryCard}>
-          <Text style={styles.chartTitle}>Income over time</Text>
-          <Text style={styles.noteText}>
-            Not tracked yet. Your income sources are recorded, but no history of
-            what you actually received each month is stored, so there is no
-            trend to chart.
-          </Text>
-        </Card>
-
-
-        {/* Income Sources */}
-        <Text style={styles.sectionTitle}>Income Sources</Text>
-        {sources.length === 0 ? (
-          <Card style={styles.sourceCard}>
-            <Text style={styles.stateText}>
-              No income sources recorded yet.
-            </Text>
-          </Card>
-        ) : null}
-        {sources.map((source) => {
-          // `category` is optional on the server and often absent, so the
-          // colour and icon fall back rather than asserting a type the record
-          // does not carry.
-          const color = getSourceColor(source.category ?? "other");
-          const percent =
-            totalMonthlyGross > 0
-              ? ((source.amount / totalMonthlyGross) * 100).toFixed(0)
-              : null;
-          return (
-            <Card key={source.id} style={styles.sourceCard}>
-              <View style={styles.sourceRow}>
-                <View
-                  style={[styles.sourceIcon, { backgroundColor: `${color}15` }]}
-                >
-                  <Ionicons
-                    name={getSourceIcon(source.category ?? "other")}
-                    size={20}
-                    color={color}
-                  />
-                </View>
-                <View style={styles.sourceInfo}>
-                  <Text style={styles.sourceName}>{source.name}</Text>
-                  <Text style={styles.sourceType}>
-                    {source.category ?? source.frequency}
-                    {percent !== null ? ` • ${percent}% of income` : ""}
-                  </Text>
-                </View>
-                <View style={styles.sourceValues}>
-                  <Text style={styles.sourceAmount}>
-                    ${source.amount.toLocaleString()}
-                    {getFrequencyLabel(source.frequency)}
-                  </Text>
-                  {/* per-source withholding removed: not a field the server has */}
-
-                </View>
-              </View>
+            <Card style={styles.summaryCard}>
+              <Text accessibilityRole="header" style={styles.chartTitle}>
+                Income over time
+              </Text>
+              <Text style={styles.noteText}>
+                Not available yet. We keep your current sources, not a history
+                of what you received.
+              </Text>
             </Card>
-          );
-        })}
 
-        {/* The "Annual Tax Estimate" card lived here: estimated annual
+            {/* Income Sources */}
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Income Sources
+            </Text>
+            {sources.length === 0 ? (
+              <Card style={styles.sourceCard}>
+                <Text style={styles.stateText}>
+                  No income sources recorded yet.
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  hitSlop={12}
+                  onPress={() => router.push("/financial/accounts")}
+                >
+                  <Text style={styles.retryText}>Link an account</Text>
+                </TouchableOpacity>
+              </Card>
+            ) : null}
+            {sources.map((source) => {
+              // `category` is optional on the server and often absent, so the
+              // colour and icon fall back rather than asserting a type the record
+              // does not carry.
+              const color = getSourceColor(source.category ?? "other");
+              return (
+                <Card key={source.id} style={styles.sourceCard}>
+                  <View style={styles.sourceRow}>
+                    <View
+                      style={[
+                        styles.sourceIcon,
+                        { backgroundColor: `${color}15` },
+                      ]}
+                    >
+                      <Ionicons
+                        name={getSourceIcon(source.category ?? "other")}
+                        size={20}
+                        color={color}
+                      />
+                    </View>
+                    <View style={styles.sourceInfo}>
+                      <Text style={styles.sourceName}>{source.name}</Text>
+                      <Text style={styles.sourceType}>
+                        {formatLabel(source.category ?? source.frequency)}
+                      </Text>
+                    </View>
+                    <View style={styles.sourceValues}>
+                      <Text style={styles.sourceAmount}>
+                        {formatMoney(source.amount)}
+                        {getFrequencyLabel(source.frequency)}
+                      </Text>
+                      {/* per-source withholding removed: not a field the server has */}
+                    </View>
+                  </View>
+                </Card>
+              );
+            })}
+
+            {/* The "Annual Tax Estimate" card lived here: estimated annual
             income, estimated federal tax and estimated take-home. Only the
             first was real — the other two multiplied the invented
             per-source `taxWithheld` by twelve, so an invented withholding
             became an invented annual tax bill. Nothing withholds, computes or
             records tax for this user; /api/tax/* is a separate surface with
             its own findings. */}
-        <Card style={styles.taxCard}>
-          <View style={styles.taxHeader}>
-            <Ionicons
-              name="calculator"
-              size={20}
-              color={theme.colors.primary}
-            />
-            <Text style={styles.taxTitle}>Annual income</Text>
-          </View>
-          <View style={styles.taxRow}>
-            <Text style={styles.taxLabel}>Gross, at your current rate</Text>
-            <Text style={styles.taxValue}>
-              ${(totalMonthlyGross * 12).toLocaleString()}
-            </Text>
-          </View>
-          <Text style={styles.noteText}>
-            Twelve times your monthly gross. It is not a tax estimate: nothing
-            here knows your withholding, filing status or deductions.
-          </Text>
-        </Card>
+            <Card style={styles.taxCard}>
+              <View style={styles.taxHeader}>
+                <Ionicons
+                  name="calculator"
+                  size={20}
+                  color={theme.colors.primary}
+                />
+                <Text style={styles.taxTitle}>Annual income</Text>
+              </View>
+              <View style={styles.taxRow}>
+                <Text style={styles.taxLabel}>At your current rate</Text>
+                <Text style={styles.taxValue}>
+                  {formatMoney(totalMonthlyGross * 12)}
+                </Text>
+              </View>
+              <Text style={styles.noteText}>
+                Twelve times your monthly income. This is not a tax estimate.
+              </Text>
+            </Card>
           </>
         )}
 
@@ -287,22 +281,9 @@ const styles = StyleSheet.create({
   },
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   summaryCard: { marginBottom: theme.spacing.lg },
   summaryRow: { flexDirection: "row", alignItems: "center" },
   summaryItem: { flex: 1, alignItems: "center" },
-  summaryDivider: {
-    width: 1,
-    height: 40,
-    backgroundColor: theme.colors.border,
-  },
   summaryLabel: { fontSize: 11, color: theme.colors.textSecondary },
   summaryValue: {
     fontSize: 18,
@@ -310,71 +291,12 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     marginTop: 2,
   },
-  taxRateRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  taxRateLabel: { fontSize: 12, color: theme.colors.textSecondary },
-  taxRateValue: { fontSize: 14, fontWeight: "600", color: theme.colors.text },
-  periodSelector: { flexDirection: "row", marginBottom: theme.spacing.lg },
-  periodChip: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: "center",
-    backgroundColor: theme.colors.surface,
-    marginHorizontal: 2,
-    borderRadius: 8,
-  },
-  periodChipActive: { backgroundColor: theme.colors.primary },
-  periodText: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    fontWeight: "500",
-    textTransform: "capitalize",
-  },
-  periodTextActive: { color: "#fff" },
-  chartCard: { marginBottom: theme.spacing.lg },
   chartTitle: {
     fontSize: 16,
     fontWeight: "600",
     color: theme.colors.text,
     marginBottom: theme.spacing.md,
   },
-  chartContainer: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "flex-end",
-    height: 90,
-  },
-  chartColumn: { alignItems: "center" },
-  barGroup: { flexDirection: "row", alignItems: "flex-end" },
-  grossBar: {
-    width: 12,
-    backgroundColor: theme.colors.primary,
-    borderRadius: 2,
-    marginRight: 2,
-  },
-  netBar: { width: 12, backgroundColor: "#22C55E", borderRadius: 2 },
-  chartLabel: { fontSize: 10, color: theme.colors.textSecondary, marginTop: 4 },
-  chartLegend: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  legendItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginHorizontal: 16,
-  },
-  legendDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
-  legendText: { fontSize: 12, color: theme.colors.textSecondary },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "600",
@@ -401,7 +323,6 @@ const styles = StyleSheet.create({
   },
   sourceValues: { alignItems: "flex-end" },
   sourceAmount: { fontSize: 14, fontWeight: "600", color: theme.colors.text },
-  sourceTax: { fontSize: 10, color: "#EF4444", marginTop: 2 },
   taxCard: { marginTop: theme.spacing.md },
   taxHeader: {
     flexDirection: "row",

@@ -1,448 +1,139 @@
-/**
- * Badges Gallery Screen
- * View all badges - earned, in progress, and locked
- */
+/** Every badge: earned, under way and locked (GET /gamification/badges). */
 
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  RefreshControl,
-  ActivityIndicator,
-  Modal,
-} from "react-native";
-import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import React, { useCallback, useEffect, useState } from "react";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { lightTheme as theme } from "../../src/constants/theme";
 import { BadgeCard } from "../../src/components/gamification";
+import {
+  Chip,
+  EmptyNote,
+  ErrorState,
+  Heading,
+  kit,
+  LoadingState,
+} from "../../src/components/ScreenKit";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import type { Badge } from "../../src/services/api/gamification";
 import { useGamificationStore } from "../../src/store/gamificationStore";
-import type {
-  Badge,
-  BadgeCategory,
-  BadgeRarity,
-} from "../../src/services/api/gamification";
+import { formatCategory } from "../../src/utils/coachMath";
 
-const categoryLabels: Record<BadgeCategory, { label: string; icon: string }> = {
-  savings: { label: "Savings", icon: "💰" },
-  debt: { label: "Debt Freedom", icon: "⚔️" },
-  budget: { label: "Budget", icon: "📊" },
-  credit: { label: "Credit", icon: "📈" },
-  investing: { label: "Investing", icon: "📈" },
-  trading: { label: "Trading", icon: "📉" },
-  tax: { label: "Tax", icon: "📋" },
-  streak: { label: "Streaks", icon: "🔥" },
-  community: { label: "Community", icon: "🤝" },
-  special: { label: "Special", icon: "⭐" },
+const CATEGORY_LABELS: Record<string, string> = {
+  budget: "Budgeting",
+  streak: "Streaks",
+  tax: "Taxes",
 };
+
+const categoryLabel = (category: string) =>
+  CATEGORY_LABELS[category] ?? formatCategory(category);
 
 export default function BadgesScreen() {
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState<BadgeCategory | "all">("all");
-  const [selectedBadge, setSelectedBadge] = useState<Badge | null>(null);
-
+  const [category, setCategory] = useState<string | null>(null);
   const {
     earnedBadges,
     inProgressBadges,
     lockedBadges,
-    badgeStats,
-    isLoadingBadges,
+    lastBadgesFetch,
     badgesError,
     fetchBadges,
   } = useGamificationStore();
 
   useEffect(() => {
-    fetchBadges();
-  }, []);
+    void fetchBadges();
+  }, [fetchBadges]);
 
-  const onRefresh = useCallback(async () => {
+  const refresh = useCallback(async () => {
     setRefreshing(true);
     await fetchBadges();
     setRefreshing(false);
   }, [fetchBadges]);
 
-  const filterBadges = (badges: Badge[]) => {
-    if (filter === "all") return badges;
-    return badges.filter((b) => b.category === filter);
-  };
+  const all: Badge[] = [
+    ...earnedBadges.map(({ badge }) => badge),
+    ...inProgressBadges.map(({ badge }) => badge),
+    ...lockedBadges,
+  ];
+  const categories = [...new Set<string>(all.map((badge) => badge.category))];
+  const shown = (badge: Badge) =>
+    category === null || badge.category === category;
 
-  const allCategories = Object.keys(categoryLabels) as BadgeCategory[];
-  const totalBadges =
-    earnedBadges.length + inProgressBadges.length + lockedBadges.length;
-
-  // Transform store data to expected format
-  const earnedBadgesList = earnedBadges.map((ub) => ({
-    badge: ub.badge,
-    earnedAt: ub.earnedAt,
-  }));
-
-  const inProgressList = inProgressBadges.map((bp) => ({
-    badge: bp.badge,
-    progress: bp.progressPercent,
-  }));
-
-  const loading = isLoadingBadges && earnedBadges.length === 0;
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading badges...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const groups = [
+    {
+      title: "Earned",
+      cards: earnedBadges
+        .filter(({ badge }) => shown(badge))
+        .map(({ badge, earnedAt }) => (
+          <BadgeCard
+            key={badge.id}
+            badge={badge}
+            isEarned
+            earnedDate={earnedAt}
+          />
+        )),
+    },
+    {
+      title: "In progress",
+      cards: inProgressBadges
+        .filter(({ badge }) => shown(badge))
+        .map(({ badge, progressPercent }) => (
+          <BadgeCard key={badge.id} badge={badge} progress={progressPercent} />
+        )),
+    },
+    {
+      title: "Locked",
+      cards: lockedBadges
+        .filter(shown)
+        .map((badge) => <BadgeCard key={badge.id} badge={badge} />),
+    },
+  ].filter(({ cards }) => cards.length > 0);
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView style={kit.screen} edges={["top"]}>
+      <ScreenHeader title="Badges" />
       <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
+        contentContainerStyle={kit.content}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={theme.colors.primary}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>All Badges</Text>
-          <Text style={styles.badgeCount}>
-            {earnedBadges.length}/{totalBadges}
-          </Text>
-        </View>
-
-        {/* Category Filter */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          <TouchableOpacity
-            style={[
-              styles.filterChip,
-              filter === "all" && styles.filterChipActive,
-            ]}
-            onPress={() => setFilter("all")}
-          >
-            <Text
-              style={[
-                styles.filterText,
-                filter === "all" && styles.filterTextActive,
-              ]}
-            >
-              All
+        {badgesError ? (
+          <ErrorState
+            message="Your badges could not be loaded."
+            onRetry={() => void fetchBadges()}
+          />
+        ) : !lastBadgesFetch ? (
+          <LoadingState label="Loading your badges" />
+        ) : all.length === 0 ? (
+          <EmptyNote title="There are no badges to earn yet." />
+        ) : (
+          <>
+            <Text style={kit.body}>
+              {`${earnedBadges.length} of ${all.length} earned`}
             </Text>
-          </TouchableOpacity>
-          {allCategories.map((cat) => (
-            <TouchableOpacity
-              key={cat}
-              style={[
-                styles.filterChip,
-                filter === cat && styles.filterChipActive,
-              ]}
-              onPress={() => setFilter(cat)}
-            >
-              <Text style={styles.filterIcon}>{categoryLabels[cat].icon}</Text>
-              <Text
-                style={[
-                  styles.filterText,
-                  filter === cat && styles.filterTextActive,
-                ]}
-              >
-                {categoryLabels[cat].label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        {/* Error State */}
-        {badgesError && (
-          <View style={styles.errorContainer}>
-            <Ionicons
-              name="alert-circle"
-              size={48}
-              color={theme.colors.error}
-            />
-            <Text style={styles.errorText}>{badgesError}</Text>
-            <TouchableOpacity style={styles.retryButton} onPress={fetchBadges}>
-              <Text style={styles.retryText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Earned Badges */}
-        {earnedBadgesList.length > 0 &&
-          filterBadges(earnedBadgesList.map((e) => e.badge)).length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>✓ Earned</Text>
-              <View style={styles.badgeGrid}>
-                {filterBadges(earnedBadgesList.map((e) => e.badge)).map(
-                  (badge) => {
-                    const earned = earnedBadgesList.find(
-                      (e) => e.badge.id === badge.id,
-                    );
-                    return (
-                      <BadgeCard
-                        key={badge.id}
-                        badge={badge}
-                        isEarned
-                        earnedDate={earned?.earnedAt}
-                        size="sm"
-                        onPress={() => setSelectedBadge(badge)}
-                      />
-                    );
-                  },
-                )}
-              </View>
-            </View>
-          )}
-
-        {/* In Progress Badges */}
-        {inProgressList.length > 0 &&
-          filterBadges(inProgressList.map((e) => e.badge)).length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>⏳ In Progress</Text>
-              <View style={styles.badgeGrid}>
-                {filterBadges(inProgressList.map((e) => e.badge)).map(
-                  (badge) => {
-                    const prog = inProgressList.find(
-                      (e) => e.badge.id === badge.id,
-                    );
-                    return (
-                      <BadgeCard
-                        key={badge.id}
-                        badge={badge}
-                        isEarned={false}
-                        progress={prog?.progress}
-                        size="sm"
-                        onPress={() => setSelectedBadge(badge)}
-                      />
-                    );
-                  },
-                )}
-              </View>
-            </View>
-          )}
-
-        {/* Locked Badges */}
-        {lockedBadges.length > 0 && filterBadges(lockedBadges).length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>🔒 Locked</Text>
-            <View style={styles.badgeGrid}>
-              {filterBadges(lockedBadges).map((badge) => (
-                <BadgeCard
-                  key={badge.id}
-                  badge={badge}
-                  isEarned={false}
-                  size="sm"
-                  onPress={() => setSelectedBadge(badge)}
+            <View style={kit.chips}>
+              <Chip
+                label="All"
+                selected={category === null}
+                onPress={() => setCategory(null)}
+              />
+              {categories.map((name) => (
+                <Chip
+                  key={name}
+                  label={categoryLabel(name)}
+                  selected={category === name}
+                  onPress={() => setCategory(name)}
                 />
               ))}
             </View>
-          </View>
+            {groups.map(({ title, cards }) => (
+              <React.Fragment key={title}>
+                <Heading>{title}</Heading>
+                {cards}
+              </React.Fragment>
+            ))}
+          </>
         )}
-
-        <View style={{ height: 40 }} />
       </ScrollView>
-
-      {/* Badge Detail Modal */}
-      <Modal
-        visible={!!selectedBadge}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSelectedBadge(null)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setSelectedBadge(null)}
-        >
-          <View style={styles.modalContent}>
-            {selectedBadge && (
-              <>
-                <Text style={styles.modalIcon}>{selectedBadge.icon}</Text>
-                <Text style={styles.modalName}>{selectedBadge.name}</Text>
-                <Text
-                  style={[
-                    styles.modalRarity,
-                    { color: getRarityColor(selectedBadge.rarity) },
-                  ]}
-                >
-                  {selectedBadge.rarity}
-                </Text>
-                <Text style={styles.modalDescription}>
-                  {selectedBadge.description}
-                </Text>
-                <View style={styles.modalCategory}>
-                  <Text>{categoryLabels[selectedBadge.category].icon}</Text>
-                  <Text style={styles.modalCategoryText}>
-                    {categoryLabels[selectedBadge.category].label}
-                  </Text>
-                </View>
-                <Text style={styles.modalXp}>+{selectedBadge.xpReward} XP</Text>
-                <TouchableOpacity
-                  style={styles.modalClose}
-                  onPress={() => setSelectedBadge(null)}
-                >
-                  <Text style={styles.modalCloseText}>Close</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </TouchableOpacity>
-      </Modal>
     </SafeAreaView>
   );
 }
-
-const getRarityColor = (rarity: BadgeRarity): string => {
-  const colors: Record<BadgeRarity, string> = {
-    common: "#6B7280",
-    uncommon: "#22C55E",
-    rare: "#3B82F6",
-    epic: "#A855F7",
-    legendary: "#F59E0B",
-  };
-  return colors[rarity];
-};
-
-const styles = StyleSheet.create({
-  errorContainer: {
-    alignItems: "center",
-    paddingVertical: 40,
-    paddingHorizontal: theme.spacing.lg,
-  },
-  errorText: {
-    fontSize: 14,
-    color: theme.colors.error,
-    marginTop: 12,
-    textAlign: "center",
-  },
-  retryButton: {
-    marginTop: 16,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    backgroundColor: theme.colors.primary,
-    borderRadius: 8,
-  },
-  retryText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#fff",
-  },
-  container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: { marginTop: 12, color: theme.colors.textSecondary },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
-  badgeCount: { fontSize: 14, color: theme.colors.textSecondary },
-  filterRow: {
-    paddingHorizontal: theme.spacing.lg,
-    paddingBottom: theme.spacing.md,
-    gap: 8,
-  },
-  filterChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: theme.colors.surface,
-    gap: 4,
-  },
-  filterChipActive: { backgroundColor: theme.colors.primary },
-  filterIcon: { fontSize: 14 },
-  filterText: { fontSize: 13, color: theme.colors.textSecondary },
-  filterTextActive: { color: "#fff" },
-  section: {
-    paddingHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.lg,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginBottom: theme.spacing.md,
-  },
-  badgeGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  modalContent: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 20,
-    padding: 24,
-    alignItems: "center",
-    width: "100%",
-    maxWidth: 320,
-  },
-  modalIcon: { fontSize: 56, marginBottom: 12 },
-  modalName: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: theme.colors.text,
-    marginBottom: 4,
-  },
-  modalRarity: {
-    fontSize: 14,
-    fontWeight: "600",
-    textTransform: "capitalize",
-    marginBottom: 12,
-  },
-  modalDescription: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-    marginBottom: 16,
-  },
-  modalCategory: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 12,
-  },
-  modalCategoryText: { fontSize: 13, color: theme.colors.textSecondary },
-  modalXp: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: theme.colors.primary,
-    marginBottom: 20,
-  },
-  modalClose: {
-    width: "100%",
-    paddingVertical: 12,
-    backgroundColor: theme.colors.border,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  modalCloseText: { fontSize: 15, fontWeight: "500", color: theme.colors.text },
-});

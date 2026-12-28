@@ -13,26 +13,6 @@ import type {
   TemplateLetterRequest,
 } from "../services/api/disputes";
 
-/**
- * dev-seed is loaded LAZILY, inside the `__DEV__` branch — never as a top-level
- * import.
- *
- * A static import puts the module in the production graph whether or not the
- * branch runs: Metro does not tree-shake it, so a release bundle carried the
- * fabricated seed strings ("Your Experian score increased", "Emergency Fund",
- * a 731 credit score). The `if (__DEV__)` guard stopped it EXECUTING but not
- * SHIPPING — protection by build-time flag over a payload already on the
- * device, which is the FND-064 shape.
- *
- * `require()` inside the guard is dead code once Metro folds `__DEV__` to
- * false, so the module leaves the graph entirely. Verified by audit:bundle
- * against a real `expo export`.
- */
-function devSeed(): typeof import("../data/dev-seed") {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- deliberate: see above
-  return require("../data/dev-seed");
-}
-
 import {
   disputeApi,
   disputeLetterApi,
@@ -61,6 +41,8 @@ type LetterOutcome =
       message: string;
     };
 
+const COULD_NOT_LOAD_DISPUTES = "We could not load your disputes.";
+const COULD_NOT_LOAD_REASONS = "We could not load the dispute reasons.";
 const COULD_NOT_WRITE =
   "We couldn't write your letter. Check your connection and try again.";
 const NO_ANSWER_IN_TIME =
@@ -187,10 +169,6 @@ export const useDisputeStore = create<DisputeState>()(
 
       fetchDisputes: async (params) => {
         set({ isLoading: true, error: null });
-        if (__DEV__) {
-          set({ disputes: devSeed().seedDisputes, totalDisputes: devSeed().seedDisputes.length, isLoading: false });
-          return;
-        }
         try {
           const { statusFilter, bureauFilter } = get();
           const response = await disputeApi.getAll({
@@ -205,7 +183,7 @@ export const useDisputeStore = create<DisputeState>()(
               isLoading: false,
             });
           } else {
-            set({ error: response.error?.message, isLoading: false });
+            set({ error: response.error?.message ?? COULD_NOT_LOAD_DISPUTES, isLoading: false });
           }
         } catch (error) {
           set({
@@ -346,14 +324,11 @@ export const useDisputeStore = create<DisputeState>()(
         writeLetter(() => disputeLetterApi.writeTemplateLetter(request), "free"),
 
       fetchReasons: async () => {
-        if (__DEV__) { set({ reasons: devSeed().seedDisputeReasons }); return; }
-        try {
-          const response = await disputeResourcesApi.getReasons();
-          if (response.success && response.data) {
-            set({ reasons: toArray(response.data.reasons) });
-          }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to fetch reasons:", error);
+        const response = await disputeResourcesApi.getReasons();
+        if (response.success && response.data) {
+          set({ reasons: toArray(response.data.reasons) });
+        } else {
+          set({ error: response.error?.message ?? COULD_NOT_LOAD_REASONS });
         }
       },
 

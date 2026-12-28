@@ -9,47 +9,39 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { creditScoreApi, creditMonitoringApi } from "../services/api";
 import type {
+  BureauConnection,
+  MonitoringAlert,
+  MonitoringSettings,
+  UnavailableCreditFactor,
+} from "../services/api/credit";
+import type {
+  ApiResponse,
   CreditScore,
   CreditFactor,
   CreditScoreHistory,
-  CreditMonitoringAlert,
-  MonitoringStatus,
 } from "../services/api/types";
 import { pushNotificationService } from "../services/notifications/pushNotificationService";
 
-/**
- * dev-seed is loaded LAZILY, inside the `__DEV__` branch — never as a top-level
- * import.
- *
- * A static import puts the module in the production graph whether or not the
- * branch runs: Metro does not tree-shake it, so a release bundle carried the
- * fabricated seed strings ("Your Experian score increased", "Emergency Fund",
- * a 731 credit score). The `if (__DEV__)` guard stopped it EXECUTING but not
- * SHIPPING — protection by build-time flag over a payload already on the
- * device, which is the FND-064 shape.
- *
- * `require()` inside the guard is dead code once Metro folds `__DEV__` to
- * false, so the module leaves the graph entirely. Verified by audit:bundle
- * against a real `expo export`.
- */
-function devSeed(): typeof import("../data/dev-seed") {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- deliberate: see above
-  return require("../data/dev-seed");
+/** What the server holds about monitoring: links on file and saved settings. */
+export interface MonitoringOverview {
+  connections: BureauConnection[];
+  settings: MonitoringSettings;
 }
-
 
 interface CreditState {
   // Credit Scores
   scores: CreditScore[];
   scoreHistory: CreditScoreHistory | null;
   factors: CreditFactor[];
-  lastScoreUpdate: string | null;
+  /** Factors the server cannot measure, each with the reason. */
+  unavailableFactors: UnavailableCreditFactor[];
+  lastScoreUpdate: string | null; // Date of the newest score, not of the fetch
   lastScoreFetch: string | null;
   currentScore: number | null; // Computed from scores
 
   // Monitoring
-  monitoringStatus: MonitoringStatus | null;
-  alerts: CreditMonitoringAlert[];
+  monitoringStatus: MonitoringOverview | null;
+  alerts: MonitoringAlert[];
   unreadAlertCount: number;
   lastAlertFetch: string | null;
 
@@ -68,34 +60,22 @@ interface CreditState {
   // Errors
   scoreError: string | null;
   alertError: string | null;
+  historyError: string | null;
+  factorsError: string | null;
+  monitoringError: string | null;
 
   // Actions - Scores
   fetchScores: () => Promise<void>;
   fetchScoreHistory: (months?: number) => Promise<void>;
   fetchFactors: () => Promise<void>;
-  refreshScores: () => Promise<void>;
-  simulateImpact: (scenarios: {
-    payOffDebt?: number;
-    newCreditLine?: number;
-    closeAccount?: boolean;
-    latePayment?: boolean;
-  }) => Promise<{
-    currentScore: number;
-    projectedScore: number;
-    impact: number;
-  } | null>;
 
   // Actions - Monitoring
   fetchMonitoringStatus: () => Promise<void>;
   fetchAlerts: (params?: { unreadOnly?: boolean }) => Promise<void>;
-  acknowledgeAlert: (alertId: string) => Promise<void>;
-  acknowledgeAllAlerts: () => Promise<void>;
-  toggleBureauMonitoring: (bureau: string, enabled: boolean) => Promise<void>;
-  deleteAlert: (alertId: string) => Promise<void>;
-  updateAlertPreferences: (
-    preferences: Record<string, boolean>,
-  ) => Promise<void>;
-  toggleMonitoring: (enabled: boolean) => Promise<void>;
+  /** These three resolve false when the server did not take the change. */
+  acknowledgeAlert: (alertId: string) => Promise<boolean>;
+  acknowledgeAllAlerts: () => Promise<boolean>;
+  saveMonitoringSettings: (settings: MonitoringSettings) => Promise<boolean>;
 
   // Actions - Real-time Updates
   enableBackgroundSync: (intervalMs?: number) => void;
@@ -105,7 +85,7 @@ interface CreditState {
     newScores: CreditScore[],
     oldScores: CreditScore[],
   ) => Promise<void>;
-  handleNewAlert: (alert: CreditMonitoringAlert) => Promise<void>;
+  handleNewAlert: (alert: MonitoringAlert) => Promise<void>;
 
   // Actions - Utility
   clearErrors: () => void;
@@ -122,11 +102,12 @@ const initialState = {
   scores: [] as CreditScore[],
   scoreHistory: null as CreditScoreHistory | null,
   factors: [] as CreditFactor[],
+  unavailableFactors: [] as UnavailableCreditFactor[],
   lastScoreUpdate: null as string | null,
   lastScoreFetch: null as string | null,
   currentScore: null as number | null,
-  monitoringStatus: null as MonitoringStatus | null,
-  alerts: [] as CreditMonitoringAlert[],
+  monitoringStatus: null as MonitoringOverview | null,
+  alerts: [] as MonitoringAlert[],
   unreadAlertCount: 0,
   lastAlertFetch: null as string | null,
   isBackgroundSyncEnabled: false,
@@ -139,73 +120,99 @@ const initialState = {
   isSyncingInBackground: false,
   scoreError: null as string | null,
   alertError: null as string | null,
+  historyError: null as string | null,
+  factorsError: null as string | null,
+  monitoringError: null as string | null,
 };
 
 /** The route takes days; the store's callers speak months. */
 const DAYS_PER_MONTH = 30;
+
+/**
+ * The running score request. History needs to know which bureau has a score,
+ * and screens ask for both at once, so history waits for this one.
+ */
+let scoresInFlight: Promise<void> | null = null;
+
+function averageOf(scores: { score: number }[]): number | null {
+  if (scores.length === 0) return null;
+  return Math.round(
+    scores.reduce((sum, s) => sum + s.score, 0) / scores.length,
+  );
+}
+
+/** The date of the newest score itself, so "updated" never means "fetched". */
+function newestScoreDate(scores: CreditScore[]): string | null {
+  return scores.reduce<string | null>((newest, score) => {
+    if (!score.date) return newest;
+    return !newest || new Date(score.date) > new Date(newest)
+      ? score.date
+      : newest;
+  }, null);
+}
+
+function trendOf(points: { score: number }[]): CreditScoreHistory["trend"] {
+  const change = points[points.length - 1].score - points[0].score;
+  if (change === 0) return "stable";
+  return change > 0 ? "improving" : "declining";
+}
+
+function failureMessage(response: ApiResponse<unknown>, fallback: string) {
+  return response.error?.message || fallback;
+}
+
+function thrownMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
+}
 
 export const useCreditStore = create<CreditState>()(
   persist(
     (set, get) => ({
       ...initialState,
 
-      fetchScores: async () => {
-        set({ isLoadingScores: true, scoreError: null });
-        if (__DEV__) {
-          const avgScore = devSeed().seedCreditScores.length > 0 ? Math.round(devSeed().seedCreditScores.reduce((sum, s) => sum + s.score, 0) / devSeed().seedCreditScores.length) : null;
-          const now = new Date().toISOString();
-          set({ scores: devSeed().seedCreditScores, currentScore: avgScore, lastScoreUpdate: now, lastScoreFetch: now, isLoadingScores: false });
-          return;
-        }
-        try {
-          const oldScores = get().scores;
-          const response = await creditScoreApi.getScores();
-          if (response.success && response.data) {
-            const newScores = response.data;
-            const now = new Date().toISOString();
-            // Calculate average score
-            const avgScore =
-              newScores.length > 0
-                ? Math.round(
-                    newScores.reduce((sum, s) => sum + s.score, 0) /
-                      newScores.length,
-                  )
-                : null;
-            set({
-              scores: newScores,
-              currentScore: avgScore,
-              lastScoreUpdate: now,
-              lastScoreFetch: now,
-              isLoadingScores: false,
-            });
+      fetchScores: () => {
+        const run = async () => {
+          set({ isLoadingScores: true, scoreError: null });
+          try {
+            const oldScores = get().scores;
+            const response = await creditScoreApi.getScores();
+            if (response.success && response.data) {
+              const newScores = response.data;
+              const now = new Date().toISOString();
+              set({
+                scores: newScores,
+                currentScore: averageOf(newScores),
+                lastScoreUpdate: newestScoreDate(newScores),
+                lastScoreFetch: now,
+                isLoadingScores: false,
+              });
 
-            // Check for score changes and notify
-            if (oldScores.length > 0) {
-              await get().handleScoreChange(newScores, oldScores);
+              // Check for score changes and notify
+              if (oldScores.length > 0) {
+                await get().handleScoreChange(newScores, oldScores);
+              }
+            } else {
+              set({
+                scoreError: failureMessage(response, "Failed to fetch scores"),
+                isLoadingScores: false,
+              });
             }
-          } else {
+          } catch (error) {
             set({
-              scoreError:
-                (response.error as { message?: string })?.message ||
-                "Failed to fetch scores",
+              scoreError: thrownMessage(error, "Unknown error"),
               isLoadingScores: false,
             });
           }
-        } catch (error) {
-          set({
-            scoreError:
-              error instanceof Error ? error.message : "Unknown error",
-            isLoadingScores: false,
-          });
-        }
+        };
+        const request = run().finally(() => {
+          if (scoresInFlight === request) scoresInFlight = null;
+        });
+        scoresInFlight = request;
+        return request;
       },
 
       fetchScoreHistory: async (months = 6) => {
-        set({ isLoadingScores: true });
-        if (__DEV__) {
-          set({ scoreHistory: devSeed().seedScoreHistory, isLoadingScores: false });
-          return;
-        }
+        if (scoresInFlight) await scoresInFlight;
         // The route requires a bureau and answers 400 without one. Take it
         // from the scores already in state rather than guessing: asking for a
         // bureau the user has no score with returns an empty series, which
@@ -215,10 +222,8 @@ export const useCreditStore = create<CreditState>()(
         // read, so it 400'd every time and the catch below swallowed it —
         // leaving the screen with no history and no error either.
         const bureau = get().scores[0]?.bureau;
-        if (!bureau) {
-          set({ isLoadingScores: false });
-          return;
-        }
+        if (!bureau) return;
+        set({ isLoadingScores: true, historyError: null });
 
         try {
           const response = await creditScoreApi.getHistory(
@@ -229,45 +234,45 @@ export const useCreditStore = create<CreditState>()(
             const points = Array.isArray(response.data.scores)
               ? response.data.scores
               : [];
-            const history: CreditScoreHistory = {
-              history: points.map((point) => ({
-                date: point.date,
-                score: point.score,
-                bureau,
-              })),
-              averageScore: points.length
-                ? points.reduce((sum, p) => sum + p.score, 0) / points.length
-                : 0,
-              // Guarded: Math.max() of an empty list is -Infinity, and the
-              // old seeds (0 / 850) reported a real-looking range for a user
-              // with no history at all.
-              highestScore: points.length
-                ? Math.max(...points.map((p) => p.score))
-                : 0,
-              lowestScore: points.length
-                ? Math.min(...points.map((p) => p.score))
-                : 0,
-              trend: "stable",
-              // The route returns ascending by score_date, so the FIRST point
-              // starts the period. The previous code read it backwards.
-              periodStart: points[0]?.date ?? new Date().toISOString(),
-              periodEnd:
-                points[points.length - 1]?.date ?? new Date().toISOString(),
-            };
+            // No points means no history. A record of zeros would show a
+            // highest and lowest score of 0 to a person who has neither.
+            const history: CreditScoreHistory | null =
+              points.length === 0
+                ? null
+                : {
+                    history: points.map((point) => ({
+                      date: point.date,
+                      score: point.score,
+                      bureau,
+                    })),
+                    averageScore:
+                      points.reduce((sum, p) => sum + p.score, 0) /
+                      points.length,
+                    highestScore: Math.max(...points.map((p) => p.score)),
+                    lowestScore: Math.min(...points.map((p) => p.score)),
+                    trend: trendOf(points),
+                    // The route returns ascending by score_date, so the FIRST
+                    // point starts the period.
+                    periodStart: points[0].date,
+                    periodEnd: points[points.length - 1].date,
+                  };
             set({ scoreHistory: history, isLoadingScores: false });
           } else {
-            set({ isLoadingScores: false });
+            set({
+              historyError: failureMessage(response, "Failed to fetch history"),
+              isLoadingScores: false,
+            });
           }
-        } catch {
-          set({ isLoadingScores: false });
+        } catch (error) {
+          set({
+            historyError: thrownMessage(error, "Failed to fetch history"),
+            isLoadingScores: false,
+          });
         }
       },
 
       fetchFactors: async () => {
-        if (__DEV__) {
-          set({ factors: devSeed().seedCreditFactors });
-          return;
-        }
+        set({ factorsError: null });
         try {
           const response = await creditScoreApi.getFactors();
           if (response.success && response.data) {
@@ -279,81 +284,71 @@ export const useCreditStore = create<CreditState>()(
             // object, so it threw on every call and the catch below swallowed
             // it: the store silently held an empty list in production while
             // __DEV__ showed a seeded one.
-            set({ factors: response.data.factors });
+            set({
+              factors: response.data.factors ?? [],
+              unavailableFactors: response.data.unavailable ?? [],
+            });
+          } else {
+            set({
+              factorsError: failureMessage(response, "Failed to fetch factors"),
+            });
           }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to fetch factors:", error);
-        }
-      },
-
-      refreshScores: async () => {
-        set({ isRefreshing: true, scoreError: null });
-        try {
-          const response = await creditScoreApi.refreshScores();
-          if (response.success) {
-            // Wait a moment then fetch updated scores
-            setTimeout(() => get().fetchScores(), 2000);
-          }
-          set({ isRefreshing: false });
         } catch (error) {
           set({
-            scoreError:
-              error instanceof Error ? error.message : "Refresh failed",
-            isRefreshing: false,
+            factorsError: thrownMessage(error, "Failed to fetch factors"),
           });
         }
       },
 
-      simulateImpact: async (scenarios) => {
-        try {
-          const response = await creditScoreApi.simulateImpact(scenarios);
-          if (response.success && response.data) {
-            return {
-              currentScore: response.data.currentScore,
-              projectedScore: response.data.projectedScore,
-              impact: response.data.impact,
-            };
-          }
-          return null;
-        } catch {
-          return null;
-        }
-      },
-
       fetchMonitoringStatus: async () => {
-        if (__DEV__) {
-          set({ monitoringStatus: devSeed().seedMonitoringStatus });
-          return;
-        }
+        set({ monitoringError: null });
         try {
-          const response = await creditMonitoringApi.getStatus();
-          if (response.success && response.data) {
-            set({ monitoringStatus: response.data });
+          const [connections, settings] = await Promise.all([
+            creditMonitoringApi.getBureauConnections(),
+            creditMonitoringApi.getSettings(),
+          ]);
+          if (
+            connections.success &&
+            connections.data &&
+            settings.success &&
+            settings.data
+          ) {
+            set({
+              monitoringStatus: {
+                connections: connections.data,
+                settings: settings.data,
+              },
+            });
+            return;
           }
+          set({
+            monitoringError: failureMessage(
+              connections.success ? settings : connections,
+              "Failed to fetch monitoring status",
+            ),
+          });
         } catch (error) {
-          if (__DEV__)
-            console.error("Failed to fetch monitoring status:", error);
+          set({
+            monitoringError: thrownMessage(
+              error,
+              "Failed to fetch monitoring status",
+            ),
+          });
         }
       },
 
       fetchAlerts: async (params) => {
         set({ isLoadingAlerts: true, alertError: null });
-        if (__DEV__) {
-          const now = new Date().toISOString();
-          set({ alerts: devSeed().seedAlerts, unreadAlertCount: devSeed().seedAlerts.filter(a => !a.acknowledged).length, lastAlertFetch: now, isLoadingAlerts: false });
-          return;
-        }
         try {
           const oldAlerts = get().alerts;
           const response = await creditMonitoringApi.getAlerts(params);
           if (response.success && response.data) {
-            const paginatedData = response.data;
-            const alerts = paginatedData.items;
+            const alerts = response.data.items;
             const now = new Date().toISOString();
             set({
               alerts,
               unreadAlertCount: alerts.filter(
-                (a: CreditMonitoringAlert) => !a.acknowledged,
+                (a: MonitoringAlert) => !a.acknowledged,
               ).length,
               lastAlertFetch: now,
               isLoadingAlerts: false,
@@ -362,7 +357,7 @@ export const useCreditStore = create<CreditState>()(
             // Check for new alerts and notify
             if (oldAlerts.length > 0) {
               const newAlerts = alerts.filter(
-                (alert: CreditMonitoringAlert) =>
+                (alert: MonitoringAlert) =>
                   !oldAlerts.some((old) => old.id === alert.id),
               );
               for (const alert of newAlerts) {
@@ -371,16 +366,13 @@ export const useCreditStore = create<CreditState>()(
             }
           } else {
             set({
-              alertError:
-                (response.error as { message?: string })?.message ||
-                "Failed to fetch alerts",
+              alertError: failureMessage(response, "Failed to fetch alerts"),
               isLoadingAlerts: false,
             });
           }
         } catch (error) {
           set({
-            alertError:
-              error instanceof Error ? error.message : "Failed to fetch alerts",
+            alertError: thrownMessage(error, "Failed to fetch alerts"),
             isLoadingAlerts: false,
           });
         }
@@ -389,46 +381,49 @@ export const useCreditStore = create<CreditState>()(
       acknowledgeAlert: async (alertId) => {
         try {
           const response = await creditMonitoringApi.acknowledgeAlert(alertId);
-          if (response.success) {
-            set((state) => ({
-              alerts: state.alerts.map((a) =>
-                a.id === alertId ? { ...a, acknowledged: true } : a,
-              ),
-              unreadAlertCount: Math.max(0, state.unreadAlertCount - 1),
-            }));
-          }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to acknowledge alert:", error);
+          if (!response.success) return false;
+          set((state) => {
+            const alerts = state.alerts.map((a) =>
+              a.id === alertId ? { ...a, acknowledged: true } : a,
+            );
+            return {
+              alerts,
+              unreadAlertCount: alerts.filter((a) => !a.acknowledged).length,
+            };
+          });
+          return true;
+        } catch {
+          return false;
         }
       },
 
       acknowledgeAllAlerts: async () => {
         try {
           const response = await creditMonitoringApi.acknowledgeAllAlerts();
-          if (response.success) {
-            set((state) => ({
-              alerts: state.alerts.map((a) => ({ ...a, acknowledged: true })),
-              unreadAlertCount: 0,
-            }));
-          }
-        } catch (error) {
-          if (__DEV__)
-            console.error("Failed to acknowledge all alerts:", error);
+          if (!response.success) return false;
+          set((state) => ({
+            alerts: state.alerts.map((a) => ({ ...a, acknowledged: true })),
+            unreadAlertCount: 0,
+          }));
+          return true;
+        } catch {
+          return false;
         }
       },
 
-      toggleBureauMonitoring: async (bureau, enabled) => {
+      saveMonitoringSettings: async (settings) => {
         try {
-          const response = await creditMonitoringApi.toggleBureauMonitoring(
-            bureau,
-            enabled,
-          );
-          if (response.success) {
-            get().fetchMonitoringStatus();
-          }
-        } catch (error) {
-          if (__DEV__)
-            console.error("Failed to toggle bureau monitoring:", error);
+          const response = await creditMonitoringApi.saveSettings(settings);
+          if (!response.success) return false;
+          set((state) => ({
+            monitoringStatus: state.monitoringStatus && {
+              ...state.monitoringStatus,
+              settings,
+            },
+          }));
+          return true;
+        } catch {
+          return false;
         }
       },
 
@@ -452,7 +447,7 @@ export const useCreditStore = create<CreditState>()(
         });
 
         if (__DEV__) {
-          console.log(`📡 Background sync enabled (interval: ${intervalMs}ms)`);
+          console.log(`Background sync enabled (interval: ${intervalMs}ms)`);
         }
       },
 
@@ -468,7 +463,7 @@ export const useCreditStore = create<CreditState>()(
           _backgroundSyncTimer: null, // MEMORY LEAK FIX: Clear state reference
         });
         if (__DEV__) {
-          console.log("📡 Background sync disabled");
+          console.log("Background sync disabled");
         }
       },
 
@@ -493,7 +488,7 @@ export const useCreditStore = create<CreditState>()(
           });
 
           if (__DEV__) {
-            console.log("📡 Background sync completed");
+            console.log("Background sync completed");
           }
         } catch (error) {
           if (__DEV__) console.error("Background sync failed:", error);
@@ -514,7 +509,7 @@ export const useCreditStore = create<CreditState>()(
             // Send notification for significant changes (5+ points)
             if (absChange >= 5) {
               await pushNotificationService.scheduleLocalNotification(
-                `Credit Score ${direction === "increased" ? "📈" : "📉"}`,
+                `Credit score ${direction}`,
                 `Your ${newScore.bureau} score ${direction} by ${absChange} points to ${newScore.score}`,
                 {
                   screen: "/credit/score-detail",
@@ -525,7 +520,7 @@ export const useCreditStore = create<CreditState>()(
 
             if (__DEV__) {
               console.log(
-                `📊 Score change detected: ${newScore.bureau} ${oldScore.score} → ${newScore.score} (${change > 0 ? "+" : ""}${change})`,
+                `Score change detected: ${newScore.bureau} ${oldScore.score} → ${newScore.score} (${change > 0 ? "+" : ""}${change})`,
               );
             }
           }
@@ -534,16 +529,8 @@ export const useCreditStore = create<CreditState>()(
 
       handleNewAlert: async (alert) => {
         // Send push notification for new alert
-        const severityEmoji =
-          {
-            critical: "🚨",
-            high: "⚠️",
-            medium: "ℹ️",
-            low: "📋",
-          }[alert.severity] || "📢";
-
         await pushNotificationService.scheduleLocalNotification(
-          `${severityEmoji} ${alert.title}`,
+          alert.title,
           alert.description,
           {
             screen: "/monitoring/alerts",
@@ -552,50 +539,18 @@ export const useCreditStore = create<CreditState>()(
         );
 
         if (__DEV__) {
-          console.log(`🔔 New alert notification sent: ${alert.title}`);
+          console.log(`New alert notification sent: ${alert.title}`);
         }
       },
 
-      deleteAlert: async (alertId: string) => {
-        try {
-          const response = await creditMonitoringApi.acknowledgeAlert(alertId);
-          if (response.success) {
-            set((state) => ({
-              alerts: state.alerts.filter((a) => a.id !== alertId),
-            }));
-          }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to delete alert:", error);
-        }
-      },
-
-      updateAlertPreferences: async (preferences: Record<string, boolean>) => {
-        try {
-          const response =
-            await creditMonitoringApi.updatePreferences(preferences);
-          if (response.success) {
-            // Refresh monitoring status to get updated preferences
-            await get().fetchMonitoringStatus();
-          }
-        } catch (error) {
-          if (__DEV__)
-            console.error("Failed to update alert preferences:", error);
-        }
-      },
-
-      toggleMonitoring: async (enabled: boolean) => {
-        try {
-          // Toggle all bureaus
-          const bureaus = ["experian", "equifax", "transunion"];
-          for (const bureau of bureaus) {
-            await get().toggleBureauMonitoring(bureau, enabled);
-          }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to toggle monitoring:", error);
-        }
-      },
-
-      clearErrors: () => set({ scoreError: null, alertError: null }),
+      clearErrors: () =>
+        set({
+          scoreError: null,
+          alertError: null,
+          historyError: null,
+          factorsError: null,
+          monitoringError: null,
+        }),
 
       resetStore: () => {
         // MEMORY LEAK FIX: Clean up background sync timer from state
@@ -607,12 +562,7 @@ export const useCreditStore = create<CreditState>()(
       },
 
       setScores: (scores) => {
-        const currentScore =
-          scores.length > 0
-            ? Math.round(
-                scores.reduce((sum, s) => sum + s.score, 0) / scores.length,
-              )
-            : null;
+        const currentScore = averageOf(scores);
         set({
           scores,
           currentScore,
@@ -626,12 +576,7 @@ export const useCreditStore = create<CreditState>()(
             ? { ...s, score, change: score - s.score }
             : s,
         );
-        const currentScore =
-          scores.length > 0
-            ? Math.round(
-                scores.reduce((sum, s) => sum + s.score, 0) / scores.length,
-              )
-            : null;
+        const currentScore = averageOf(scores);
         set({
           scores,
           currentScore,
@@ -642,10 +587,16 @@ export const useCreditStore = create<CreditState>()(
     {
       name: "cpfi-credit-store",
       storage: createJSONStorage(() => AsyncStorage),
+      // Version 0 could hold sample scores saved by a development build, and a
+      // monitoring status in a shape the server never sent. Drop both.
+      version: 1,
+      migrate: () => ({
+        scores: [],
+        lastScoreUpdate: null,
+      }),
       partialize: (state) => ({
         scores: state.scores,
         lastScoreUpdate: state.lastScoreUpdate,
-        monitoringStatus: state.monitoringStatus,
       }),
     },
   ),
@@ -654,17 +605,14 @@ export const useCreditStore = create<CreditState>()(
 // Selectors
 export const selectScores = (state: CreditState) => state.scores;
 export const selectAverageScore = (state: CreditState) => {
-  if (state.scores.length === 0) return 0;
-  return Math.round(
-    state.scores.reduce((sum, s) => sum + s.score, 0) / state.scores.length,
-  );
+  return averageOf(state.scores) ?? 0;
 };
 export const selectScoreByBureau = (bureau: string) => (state: CreditState) =>
   state.scores.find((s) => s.bureau.toLowerCase() === bureau.toLowerCase());
 export const selectUnreadAlerts = (state: CreditState) =>
   state.alerts.filter((a) => !a.acknowledged);
 export const selectIsMonitoringActive = (state: CreditState) =>
-  state.monitoringStatus?.isActive ?? false;
+  state.monitoringStatus?.connections.some((c) => c.connected) ?? false;
 export const selectLastScoreFetch = (state: CreditState) =>
   state.lastScoreFetch;
 export const selectLastAlertFetch = (state: CreditState) =>

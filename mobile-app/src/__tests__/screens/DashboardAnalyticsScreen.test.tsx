@@ -88,12 +88,14 @@ describe("Dashboard AnalyticsScreen", () => {
     expect(await screen.findByText("700")).toBeTruthy();
     expect(screen.getByText("720")).toBeTruthy();
     expect(screen.getByText("740")).toBeTruthy();
-    // scoreGain: 740 - 700 = +40.
-    expect(screen.getByText("+40")).toBeTruthy();
+    // Months can cover different bureaus, so a difference is not a gain.
+    expect(screen.queryByText("+40")).toBeNull();
+    expect(screen.queryByText(/points/i)).toBeNull();
     // disputeStats.
     expect(screen.getByText("7")).toBeTruthy();
     expect(screen.getByText("57%")).toBeTruthy();
-    // scoreFactors (all three statuses render).
+    // scoreFactors, labelled as general weights.
+    expect(screen.getByText(/not a reading of/)).toBeTruthy();
     expect(screen.getByText("Payment History")).toBeTruthy();
     expect(screen.getByText("Credit Utilization")).toBeTruthy();
     expect(screen.getByText("New Credit")).toBeTruthy();
@@ -107,7 +109,7 @@ describe("Dashboard AnalyticsScreen", () => {
     expect(screen.queryByText("75%")).toBeNull(); // mock success rate
   });
 
-  it("renders a negative score change when the trend declines", async () => {
+  it("claims no loss when a month is lower than the one before", async () => {
     mockGetAnalytics.mockResolvedValue({
       success: true,
       data: analytics({
@@ -118,8 +120,8 @@ describe("Dashboard AnalyticsScreen", () => {
       }),
     });
     render(<DashboardAnalyticsScreen />);
-    // 680 - 700 = -20 (no leading "+").
-    expect(await screen.findByText("-20")).toBeTruthy();
+    expect(await screen.findByText("680")).toBeTruthy();
+    expect(screen.queryByText("-20")).toBeNull();
   });
 
   it("shows an honest empty chart note when the user has no score history", async () => {
@@ -129,9 +131,7 @@ describe("Dashboard AnalyticsScreen", () => {
     });
     render(<DashboardAnalyticsScreen />);
 
-    expect(
-      await screen.findByTestId("dashboard-analytics-empty"),
-    ).toBeTruthy();
+    expect(await screen.findByTestId("dashboard-analytics-empty")).toBeTruthy();
     // The dispute stats card still renders (real/zeroed data), proving this is a
     // per-section empty rather than a screen-wide failure.
     expect(screen.getByText("Dispute Performance")).toBeTruthy();
@@ -163,9 +163,7 @@ describe("Dashboard AnalyticsScreen", () => {
     });
     render(<DashboardAnalyticsScreen />);
 
-    expect(
-      await screen.findByTestId("dashboard-analytics-error"),
-    ).toBeTruthy();
+    expect(await screen.findByTestId("dashboard-analytics-error")).toBeTruthy();
     expect(screen.getByText("Network down")).toBeTruthy();
     // The removed silent fallback would have shown fabricated figures — it must not.
     expect(screen.queryByText("Dispute Performance")).toBeNull();
@@ -181,9 +179,7 @@ describe("Dashboard AnalyticsScreen", () => {
     });
     render(<DashboardAnalyticsScreen />);
 
-    expect(
-      await screen.findByTestId("dashboard-analytics-error"),
-    ).toBeTruthy();
+    expect(await screen.findByTestId("dashboard-analytics-error")).toBeTruthy();
     expect(screen.getByText("Unable to load analytics.")).toBeTruthy();
   });
 
@@ -201,4 +197,21 @@ describe("Dashboard AnalyticsScreen", () => {
     // mount + refresh
     expect(mockGetAnalytics).toHaveBeenCalledTimes(2);
   });
+});
+
+it("reads again for another period, and keeps the last figures when that fails", async () => {
+  mockGetAnalytics.mockResolvedValue({ success: true, data: analytics() });
+  render(<DashboardAnalyticsScreen />);
+  await screen.findByText("57%");
+  mockGetAnalytics.mockResolvedValue({ success: false });
+  const other = screen
+    .getAllByRole("radio")
+    .find((r) => r.props.accessibilityState.checked === false);
+  await act(async () => fireEvent.press(other as never));
+  expect(mockGetAnalytics).toHaveBeenCalledTimes(2);
+  expect(mockGetAnalytics).not.toHaveBeenLastCalledWith("6m");
+  expect(
+    await screen.findByText(/could not update these figures/),
+  ).toBeTruthy();
+  expect(screen.getByText("57%")).toBeTruthy();
 });

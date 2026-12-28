@@ -1,364 +1,302 @@
-/**
- * Fynvita Goodwill Letters Screen
- *
- * Real-data wiring (PARITY-P2): renders the user's real goodwill letters from
- * GET /api/credit-repair/goodwill (withAuth) via creditRepairApi.getGoodwillLetters,
- * adapted web -> mobile by mapWebGoodwillLetter. Fetch on mount with honest inline
- * loading / error / empty states and pull-to-refresh. The former hardcoded LETTERS
- * array, the local Letter interface, and the fake setTimeout load were removed;
- * the stats are computed from the real letters. Nothing is fabricated.
- */
+/** Goodwill letters: write one, and read the ones already written. */
 
 import React, { useCallback, useEffect, useState } from "react";
+import { View } from "react-native";
+import { Button } from "../../src/components/Button";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  RefreshControl,
-} from "react-native";
-import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenError } from "../../src/components/ScreenError";
-import { lightTheme as theme } from "../../src/constants/theme";
-import { Card } from "../../src/components/Card";
-import { creditRepairApi } from "../../src/services/api/creditRepair";
-import { toArray } from "../../src/store/toArray";
-import type {
-  GoodwillLetter,
-  GoodwillLetterStatus,
+  Body,
+  ChoiceGroup,
+  EmptyPanel,
+  ErrorPanel,
+  Fact,
+  Field,
+  formatDate,
+  LoadingPanel,
+  Note,
+  Screen,
+  ScreenHeader,
+  Section,
+} from "../../src/components/credit/ScreenKit";
+import { ShareableText } from "../../src/components/credit/ShareableText";
+import {
+  writeFailure,
+  type WriteFailure,
+} from "../../src/components/credit/writeFailure";
+import { WriteFailurePanel } from "../../src/components/credit/WriteFailurePanel";
+import {
+  creditRepairApi,
+  type GoodwillLetter,
+  type GoodwillLetterRequest,
+  type GoodwillLetterStatus,
 } from "../../src/services/api/creditRepair";
 
-// createdAt arrives as an ISO string; render a compact locale date.
-function formatDate(iso?: string): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString();
+const STATUS_LABELS: Record<GoodwillLetterStatus, string> = {
+  draft: "Draft, not sent",
+  sent: "Sent",
+  response_received: "Answered",
+  approved: "Approved",
+  denied: "Refused",
+  unknown: "Not known",
+};
+
+const REASONS = [
+  "Financial Hardship",
+  "Oversight/Mistake",
+  "Medical Emergency",
+  "Family Emergency",
+  "Natural Disaster",
+  "Identity Theft",
+  "Other",
+].map((reason) => ({ value: reason, label: reason }));
+
+const NOT_SAID = "not_said";
+
+const CUSTOMER_FOR = [
+  { value: "<1", label: "Less than a year" },
+  { value: "1-2", label: "1 to 2 years" },
+  { value: "3-5", label: "3 to 5 years" },
+  { value: "5+", label: "More than 5 years" },
+  { value: NOT_SAID, label: "Prefer not to say" },
+] as const;
+
+const OTHER_LATE_PAYMENTS = [
+  { value: "none", label: "None" },
+  { value: "1-2", label: "1 or 2" },
+  { value: "3-5", label: "3 to 5" },
+  { value: "6+", label: "6 or more" },
+  { value: NOT_SAID, label: "Prefer not to say" },
+] as const;
+
+const LAST_FOUR = /^\d{4}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const COULD_NOT_WRITE = "We couldn't write your letter. Try again.";
+
+const EMPTY_FORM = {
+  creditorName: "",
+  accountNumber: "",
+  latePaymentDate: "",
+  reason: null as string | null,
+  customerFor: NOT_SAID as (typeof CUSTOMER_FOR)[number]["value"],
+  otherLatePayments: NOT_SAID as (typeof OTHER_LATE_PAYMENTS)[number]["value"],
+  circumstances: "",
+};
+
+/** A real calendar day: "2026-02-31" is not one. */
+function isCalendarDay(value: string): boolean {
+  if (!DATE.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
-export default function GoodwillScreen() {
-  const [letters, setLetters] = useState<GoodwillLetter[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+function requestFrom(form: typeof EMPTY_FORM): GoodwillLetterRequest | null {
+  const isComplete =
+    form.creditorName.trim() !== "" &&
+    LAST_FOUR.test(form.accountNumber) &&
+    isCalendarDay(form.latePaymentDate) &&
+    form.reason !== null;
+  if (!isComplete || form.reason === null) return null;
+  const circumstances = form.circumstances.trim();
+  return {
+    creditorName: form.creditorName.trim(),
+    accountNumber: form.accountNumber,
+    latePaymentDate: form.latePaymentDate,
+    reason: form.reason,
+    ...(form.customerFor !== NOT_SAID ? { customerFor: form.customerFor } : {}),
+    ...(form.otherLatePayments !== NOT_SAID
+      ? { otherLatePayments: form.otherLatePayments }
+      : {}),
+    ...(circumstances ? { circumstances } : {}),
+  };
+}
 
-  const fetchLetters = useCallback(async () => {
-    const res = await creditRepairApi.getGoodwillLetters();
-    if (res.success && res.data) {
-      setLetters(toArray<GoodwillLetter>(res?.data?.letters));
-      setError(null);
+function LetterForm({
+  onWritten,
+}: {
+  onWritten: (letter: GoodwillLetter) => void;
+}) {
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [isWriting, setIsWriting] = useState(false);
+  const [failure, setFailure] = useState<WriteFailure | null>(null);
+  const request = requestFrom(form);
+
+  const write = async () => {
+    if (!request || isWriting) return;
+    setIsWriting(true);
+    setFailure(null);
+    const response = await creditRepairApi.createGoodwillLetter(request);
+    setIsWriting(false);
+    if (response.success && response.data) {
+      setForm(EMPTY_FORM);
+      onWritten(response.data);
     } else {
-      setError(res.error?.message ?? "Unable to load goodwill letters.");
-    }
-  }, []);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
-    try {
-      await fetchLetters();
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchLetters]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await fetchLetters();
-    setRefreshing(false);
-  };
-
-  // status is a closed union (GoodwillLetterStatus); the switch is exhaustive.
-  const getStatusColor = (status: GoodwillLetterStatus): string => {
-    switch (status) {
-      case "draft":
-        return theme.colors.textSecondary;
-      case "sent":
-        return theme.colors.primary;
-      case "responded":
-        return theme.colors.warning;
-      case "success":
-        return theme.colors.success;
+      setFailure(writeFailure(response.error, COULD_NOT_WRITE));
     }
   };
-
-  const total = letters.length;
-  const successCount = letters.filter((l) => l.status === "success").length;
-  const pendingCount = letters.filter((l) => l.status === "sent").length;
-
-  if (loading && letters.length === 0) {
-    return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centered} testID="credit-repair-goodwill-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.stateText}>Loading goodwill letters...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (error && letters.length === 0) {
-    return (
-      <ScreenError
-        title="Goodwill Letters"
-        message={error}
-        onRetry={load}
-        testID="credit-repair-goodwill-error"
-      />
-    );
-  }
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={theme.colors.primary}
-          />
+    <Section title="Write a letter">
+      <Field
+        label="Creditor"
+        value={form.creditorName}
+        maxLength={120}
+        onChangeText={(creditorName) => setForm({ ...form, creditorName })}
+      />
+      <Field
+        label="Last four digits of the account"
+        value={form.accountNumber}
+        keyboardType="number-pad"
+        maxLength={4}
+        onChangeText={(accountNumber) => setForm({ ...form, accountNumber })}
+      />
+      <Field
+        label="Date of the late payment"
+        hint="Year, month, day, such as 2026-03-15"
+        value={form.latePaymentDate}
+        maxLength={10}
+        onChangeText={(latePaymentDate) =>
+          setForm({ ...form, latePaymentDate })
         }
-      >
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.title}>Goodwill Letters</Text>
-            <Text style={styles.subtitle}>Request late payment removal</Text>
-          </View>
-        </View>
-
-        {/* Info Card */}
-        <Card style={styles.infoCard}>
-          <View style={styles.infoHeader}>
-            <Ionicons
-              name="information-circle"
-              size={20}
-              color={theme.colors.primary}
-            />
-            <Text style={styles.infoTitle}> What is a Goodwill Letter?</Text>
-          </View>
-          <Text style={styles.infoText}>
-            A goodwill letter is a polite request to a creditor asking them to
-            remove a late payment from your credit report as a gesture of
-            goodwill. Success rates are higher if you have a good payment
-            history otherwise.
-          </Text>
-        </Card>
-
-        {/* Stats — computed from real letters */}
-        <View style={styles.statsRow}>
-          <Card style={styles.statCard}>
-            <Text style={styles.statValue}>{total}</Text>
-            <Text style={styles.statLabel}>Total</Text>
-          </Card>
-          <Card
-            style={[
-              styles.statCard,
-              { backgroundColor: `${theme.colors.success}10` },
-            ]}
-          >
-            <Text style={[styles.statValue, { color: theme.colors.success }]}>
-              {successCount}
-            </Text>
-            <Text style={styles.statLabel}>Successful</Text>
-          </Card>
-          <Card
-            style={[
-              styles.statCard,
-              { backgroundColor: `${theme.colors.primary}10` },
-            ]}
-          >
-            <Text style={[styles.statValue, { color: theme.colors.primary }]}>
-              {pendingCount}
-            </Text>
-            <Text style={styles.statLabel}>Pending</Text>
-          </Card>
-        </View>
-
-        {/* Letters List */}
-        <View style={styles.lettersList}>
-          <Text style={styles.sectionTitle}>Your Letters</Text>
-          {letters.length === 0 ? (
-            <View
-              style={styles.emptyCard}
-              testID="credit-repair-goodwill-empty"
-            >
-              <Ionicons
-                name="mail-outline"
-                size={40}
-                color={theme.colors.textSecondary}
-              />
-              <Text style={styles.emptyTitle}>No goodwill letters yet</Text>
-              <Text style={styles.emptyText}>
-                Create a goodwill letter to ask a creditor to remove a late
-                payment from your credit report.
-              </Text>
-            </View>
-          ) : (
-            letters.map((letter) => (
-              <Card key={letter.id} style={styles.letterCard}>
-                <View style={styles.letterHeader}>
-                  <View style={styles.letterIcon}>
-                    <Ionicons
-                      name="mail"
-                      size={20}
-                      color={theme.colors.primary}
-                    />
-                  </View>
-                  <View style={styles.letterInfo}>
-                    <Text style={styles.letterCreditor}>{letter.creditor}</Text>
-                    <Text style={styles.letterDate}>
-                      {formatDate(letter.createdAt)}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      { backgroundColor: `${getStatusColor(letter.status)}15` },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusText,
-                        { color: getStatusColor(letter.status) },
-                      ]}
-                    >
-                      {letter.status}
-                    </Text>
-                  </View>
-                </View>
-              </Card>
-            ))
-          )}
-        </View>
-
-        {/* Create Button */}
-        <TouchableOpacity style={styles.createButton}>
-          <Ionicons name="create" size={22} color="#fff" />
-          <Text style={styles.createText}>Create New Letter</Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </SafeAreaView>
+      />
+      <ChoiceGroup
+        label="Why was it late?"
+        options={REASONS}
+        value={form.reason}
+        onChange={(reason) => setForm({ ...form, reason })}
+      />
+      <ChoiceGroup
+        label="How long have you been a customer?"
+        options={CUSTOMER_FOR}
+        value={form.customerFor}
+        onChange={(customerFor) => setForm({ ...form, customerFor })}
+      />
+      <ChoiceGroup
+        label="Other late payments on this account"
+        options={OTHER_LATE_PAYMENTS}
+        value={form.otherLatePayments}
+        onChange={(otherLatePayments) =>
+          setForm({ ...form, otherLatePayments })
+        }
+      />
+      <Field
+        label="What happened (optional)"
+        hint="The letter is written from this. Leave out account numbers: the letter adds the account reference itself."
+        value={form.circumstances}
+        maxLength={1000}
+        multiline
+        onChangeText={(circumstances) => setForm({ ...form, circumstances })}
+      />
+      {failure ? <WriteFailurePanel failure={failure} /> : null}
+      <Button
+        title={isWriting ? "Writing..." : "Write my letter"}
+        disabled={!request || isWriting}
+        onPress={() => void write()}
+      />
+      {request ? null : (
+        <Note>
+          Fill in the creditor, the four digits, the date and the reason.
+        </Note>
+      )}
+    </Section>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1 },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: theme.spacing.xl,
-  },
-  stateText: {
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-  },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
-  subtitle: { fontSize: 14, color: theme.colors.textSecondary },
-  infoCard: {
-    marginHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    padding: theme.spacing.md,
-    backgroundColor: `${theme.colors.primary}08`,
-  },
-  infoHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
-  infoTitle: { fontSize: 14, fontWeight: "600", color: theme.colors.primary },
-  infoText: { fontSize: 13, color: theme.colors.text, lineHeight: 20 },
-  statsRow: {
-    flexDirection: "row",
-    paddingHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-  },
-  statCard: {
-    flex: 1,
-    marginHorizontal: 4,
-    alignItems: "center",
-    paddingVertical: theme.spacing.md,
-  },
-  statValue: { fontSize: 22, fontWeight: "700", color: theme.colors.text },
-  statLabel: { fontSize: 11, color: theme.colors.textSecondary, marginTop: 2 },
-  lettersList: { paddingHorizontal: theme.spacing.lg },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginBottom: 12,
-  },
-  letterCard: { marginBottom: theme.spacing.sm, padding: theme.spacing.md },
-  letterHeader: { flexDirection: "row", alignItems: "center" },
-  letterIcon: {
-    width: 40,
-    height: 40,
-    backgroundColor: `${theme.colors.primary}10`,
-    borderRadius: 10,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  letterInfo: { flex: 1, marginLeft: 12 },
-  letterCreditor: { fontSize: 15, fontWeight: "600", color: theme.colors.text },
-  letterDate: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 2 },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  statusText: { fontSize: 10, fontWeight: "600", textTransform: "capitalize" },
-  emptyCard: {
-    padding: theme.spacing.xl,
-    alignItems: "center",
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginTop: theme.spacing.md,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    marginTop: 4,
-    textAlign: "center",
-  },
-  createButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: theme.colors.primary,
-    marginHorizontal: theme.spacing.lg,
-    marginVertical: theme.spacing.lg,
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  createText: { fontSize: 16, fontWeight: "600", color: "#fff", marginLeft: 8 },
-});
+export default function GoodwillScreen() {
+  const [letters, setLetters] = useState<GoodwillLetter[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [openLetter, setOpenLetter] = useState<GoodwillLetter | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    setError(null);
+    const response = await creditRepairApi.getGoodwillLetters();
+    if (response.success && response.data) setLetters(response.data.letters);
+    else setError(response.error?.message ?? "We could not load your letters.");
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const refresh = async () => {
+    setIsRefreshing(true);
+    await load();
+    setIsRefreshing(false);
+  };
+
+  return (
+    <Screen
+      header={<ScreenHeader title="Goodwill letters" />}
+      refreshing={isRefreshing}
+      onRefresh={() => void refresh()}
+    >
+      <Body>
+        A goodwill letter asks your creditor to remove a late payment as a
+        courtesy. The creditor can say no.
+      </Body>
+      {openLetter?.letterContent ? (
+        <>
+          <ShareableText
+            title={`Letter to ${openLetter.creditor}`}
+            text={openLetter.letterContent}
+          />
+          <Note>
+            Read it before you use it. We have not sent it: mail it to the
+            creditor yourself.
+          </Note>
+          <Button
+            title="Close letter"
+            variant="outline"
+            onPress={() => setOpenLetter(null)}
+          />
+        </>
+      ) : (
+        <LetterForm
+          onWritten={(letter) => {
+            setOpenLetter(letter);
+            void load();
+          }}
+        />
+      )}
+      {error ? (
+        <View testID="credit-repair-goodwill-error">
+          <ErrorPanel message={error} onRetry={() => void load()} />
+        </View>
+      ) : null}
+      {!error && !letters ? (
+        <View testID="credit-repair-goodwill-loading">
+          <LoadingPanel message="Loading your letters..." />
+        </View>
+      ) : null}
+      {!error && letters?.length === 0 ? (
+        <View testID="credit-repair-goodwill-empty">
+          <EmptyPanel
+            title="No goodwill letters yet"
+            message="Letters you write are kept here."
+          />
+        </View>
+      ) : null}
+      {!error && letters
+        ? letters.map((letter) => (
+            <Section
+              key={letter.id}
+              title={letter.creditor || "Creditor not named"}
+            >
+              <Fact label="Status" value={STATUS_LABELS[letter.status]} />
+              <Fact
+                label="Written"
+                value={formatDate(letter.createdAt) || "Not recorded"}
+              />
+              {letter.letterContent ? (
+                <Button
+                  title="Read letter"
+                  accessibilityLabel={`Read letter to ${letter.creditor}`}
+                  variant="outline"
+                  onPress={() => setOpenLetter(letter)}
+                />
+              ) : null}
+            </Section>
+          ))
+        : null}
+    </Screen>
+  );
+}

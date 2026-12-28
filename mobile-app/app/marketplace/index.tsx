@@ -1,200 +1,94 @@
 /**
- * Fynvita Marketplace Dashboard
- * Shows marketplace categories with real data from API
+ * Marketplace: the tools and the outside-provider lists.
+ *
+ * It asks for nothing. The counts it used to show came from a route that sends
+ * plain category names, so they could never appear.
  */
-
-import React, { useEffect } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-} from "react-native";
-import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { lightTheme as theme } from "../../src/constants/theme";
-import { useMarketplaceStore } from "../../src/store/marketplaceStore";
+import React from "react";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
-
-const SERVICES = [
-  {
-    icon: "card",
-    title: "Secured Cards",
-    subtitle: "Build credit with secured cards",
-    route: "/marketplace/secured-cards",
-  },
-  {
-    icon: "eye",
-    title: "Monitoring Services",
-    subtitle: "Credit monitoring options",
-    route: "/marketplace/monitoring-services",
-  },
-  {
-    icon: "school",
-    title: "Credit Education",
-    subtitle: "Courses and guides",
-    route: "/marketplace/education",
-  },
-  {
-    icon: "briefcase",
-    title: "Credit Attorneys",
-    subtitle: "Legal assistance",
-    route: "/marketplace/attorneys",
-  },
-  {
-    icon: "people",
-    title: "Community",
-    subtitle: "Coming soon",
-    route: "/marketplace/community",
-  },
-  {
-    icon: "construct",
-    title: "Credit Services",
-    subtitle: "Professional services",
-    route: "/marketplace/services",
-  },
-  {
-    icon: "calculator",
-    title: "Calculators",
-    subtitle: "Financial calculators",
-    route: "/marketplace/calculators",
-  },
-  {
-    icon: "trending-up",
-    title: "Tradelines",
-    subtitle: "Authorized user tradelines",
-    route: "/marketplace/tradelines",
-  },
-  {
-    icon: "person",
-    title: "Credit Coaching",
-    subtitle: "1-on-1 coaching",
-    route: "/marketplace/coaching",
-  },
-  {
-    icon: "git-merge",
-    title: "Debt Consolidation",
-    subtitle: "Consolidation options",
-    route: "/marketplace/consolidation",
-  },
-  {
-    icon: "analytics",
-    title: "Credit Analysis",
-    subtitle: "Professional analysis",
-    route: "/marketplace/analysis",
-  },
-];
+import { Body, Heading, LinkRow, Page } from "../../src/components/marketplace/ui";
 
 export default function MarketplaceScreen() {
-  const { categories, isLoading, fetchCategories } = useMarketplaceStore();
-
-  useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  const getCategoryCount = (title: string): number | null => {
-    if (categories.length === 0) return null;
-    const categoryMap: Record<string, string> = {
-      "Secured Cards": "secured_cards",
-      "Monitoring Services": "monitoring",
-      "Credit Education": "education",
-      "Credit Attorneys": "legal",
-      "Credit Services": "services",
-      "Tradelines": "tradelines",
-      "Credit Coaching": "coaching",
-      "Debt Consolidation": "loans",
-      "Credit Analysis": "analysis",
-    };
-    const apiCategory = categoryMap[title];
-    if (!apiCategory) return null;
-    const found = categories.find((c) => c.category === apiCategory);
-    return found ? found.count : 0;
-  };
-
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView style={styles.scrollView}>
-        <ScreenHeader title="Marketplace" />
-        <View style={styles.header}>
-          <Text style={styles.subtitle}>
-            Products and services to help your credit journey
-          </Text>
-        </View>
+    <Page header={<ScreenHeader title="Marketplace" />}>
+      <Body>
+        Work out the cost of a loan or card, and see outside providers when they
+        are listed.
+      </Body>
 
-        {/* Services Grid */}
-        <View style={styles.servicesSection}>
-          {SERVICES.map((service, index) => {
-            const count = getCategoryCount(service.title);
-            return (
-              <TouchableOpacity
-                key={index}
-                style={styles.serviceItem}
-                onPress={() => router.push(service.route as never)}
-              >
-                <View style={styles.serviceIcon}>
-                  <Ionicons
-                    name={service.icon as keyof typeof Ionicons.glyphMap}
-                    size={24}
-                    color={theme.colors.primary}
-                  />
-                </View>
-                <View style={styles.serviceContent}>
-                  <Text style={styles.serviceTitle}>{service.title}</Text>
-                  <Text style={styles.serviceSubtitle}>
-                    {count !== null && count > 0
-                      ? `${count} available`
-                      : service.subtitle}
-                  </Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={theme.colors.textSecondary}
-                />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      <Heading>Tools and comparisons</Heading>
+      <LinkRow
+        icon="calculator"
+        title="Calculators"
+        subtitle="Loan, card, mortgage and savings sums"
+        href="/marketplace/calculators"
+      />
+      <LinkRow
+        icon="card"
+        title="Secured Cards"
+        subtitle="What to check before you open one"
+        href="/marketplace/secured-cards"
+      />
+      <LinkRow
+        icon="git-merge"
+        title="Debt Consolidation"
+        subtitle="When one loan costs less, and when it does not"
+        href="/marketplace/consolidation"
+      />
+      <LinkRow
+        icon="document-text"
+        title="Credit Analysis"
+        subtitle="How to read your own report"
+        href="/marketplace/analysis"
+      />
+      <LinkRow
+        icon="people"
+        title="Community"
+        subtitle="Challenges to take on with other members"
+        href="/marketplace/community"
+      />
+
+      <Heading>Outside providers</Heading>
+      <Body>
+        Fynvita does not check or endorse the companies listed here. Some
+        sections have no listings yet.
+      </Body>
+      <LinkRow
+        icon="eye"
+        title="Monitoring Services"
+        subtitle="Products that watch your credit reports"
+        href="/marketplace/monitoring-services"
+      />
+      <LinkRow
+        icon="school"
+        title="Credit Education"
+        subtitle="Credit and money courses"
+        href="/marketplace/education"
+      />
+      <LinkRow
+        icon="briefcase"
+        title="Credit Attorneys"
+        subtitle="Consumer-law firms"
+        href="/marketplace/attorneys"
+      />
+      <LinkRow
+        icon="construct"
+        title="Credit Services"
+        subtitle="Companies that offer to dispute errors for you"
+        href="/marketplace/services"
+      />
+      <LinkRow
+        icon="person"
+        title="Credit Coaching"
+        subtitle="Coaching with a person"
+        href="/marketplace/coaching"
+      />
+      <LinkRow
+        icon="swap-horizontal"
+        title="Tradelines"
+        subtitle="Paid places on someone else's card"
+        href="/marketplace/tradelines"
+      />
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: { marginBottom: theme.spacing.xl },
-  // `title` used to live here; ScreenHeader owns the title now.
-  subtitle: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-  },
-  servicesSection: { marginTop: theme.spacing.md },
-  serviceItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.borderRadius.lg,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.sm,
-  },
-  serviceIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: `${theme.colors.primary}15`,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: theme.spacing.md,
-  },
-  serviceContent: { flex: 1 },
-  serviceTitle: { fontSize: 16, fontWeight: "600", color: theme.colors.text },
-  serviceSubtitle: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-});

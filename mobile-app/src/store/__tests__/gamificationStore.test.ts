@@ -11,7 +11,6 @@ jest.mock("../../services/api/gamification", () => ({
     getProgress: jest.fn(),
     updateStreak: jest.fn(),
     getBadges: jest.fn(),
-    awardBadge: jest.fn(),
     getQuests: jest.fn(),
     completeQuest: jest.fn(),
     getLeaderboard: jest.fn(),

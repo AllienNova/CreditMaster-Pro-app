@@ -7,10 +7,13 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { notificationApi } from "../services/api";
-import type {
-  Notification,
-  NotificationPreferences,
-} from "../services/api/types";
+import type { Notification } from "../services/api/types";
+import type { NotificationSettings } from "../services/api/user";
+
+const MARK_READ_FAILED = "We couldn't mark that as read. Please try again.";
+const MARK_ALL_FAILED =
+  "We couldn't mark your notifications as read. Please try again.";
+const DELETE_FAILED = "We couldn't delete that notification. Please try again.";
 
 interface NotificationState {
   // Notifications
@@ -19,7 +22,7 @@ interface NotificationState {
   totalNotifications: number;
 
   // Preferences
-  preferences: NotificationPreferences | null;
+  preferences: NotificationSettings | null;
 
   // Push token
   pushToken: string | null;
@@ -29,8 +32,10 @@ interface NotificationState {
   isLoading: boolean;
   isLoadingPreferences: boolean;
 
-  // Error
+  // Error: the last load that failed
   error: string | null;
+  /** The last mark-read or delete that failed; the list itself is still good. */
+  actionError: string | null;
 
   // Actions - Notifications
   fetchNotifications: (params?: {
@@ -44,7 +49,7 @@ interface NotificationState {
   // Actions - Preferences
   fetchPreferences: () => Promise<void>;
   updatePreferences: (
-    preferences: Partial<NotificationPreferences>,
+    preferences: Partial<NotificationSettings>,
   ) => Promise<boolean>;
 
   // Actions - Push
@@ -67,6 +72,7 @@ const initialState = {
   isLoading: false,
   isLoadingPreferences: false,
   error: null,
+  actionError: null,
 };
 
 export const useNotificationStore = create<NotificationState>()(
@@ -87,7 +93,10 @@ export const useNotificationStore = create<NotificationState>()(
               isLoading: false,
             });
           } else {
-            set({ error: response.error?.message, isLoading: false });
+            set({
+              error: response.error?.message ?? "Failed to fetch notifications",
+              isLoading: false,
+            });
           }
         } catch (error) {
           set({
@@ -101,23 +110,32 @@ export const useNotificationStore = create<NotificationState>()(
       },
 
       markAsRead: async (notificationId) => {
+        set({ actionError: null });
         try {
           const response = await notificationApi.markAsRead(notificationId);
-          if (response.success) {
-            set((state) => ({
+          if (!response.success) {
+            set({ actionError: MARK_READ_FAILED });
+            return;
+          }
+          set((state) => {
+            // Pressed twice, it was counted off twice.
+            const wasUnread = state.notifications.some(
+              (n) => n.id === notificationId && !n.read,
+            );
+            return {
               notifications: state.notifications.map((n) =>
                 n.id === notificationId ? { ...n, read: true } : n,
               ),
-              unreadCount: Math.max(0, state.unreadCount - 1),
-            }));
-          }
-        } catch (error) {
-          if (__DEV__)
-            console.error("Failed to mark notification as read:", error);
+              unreadCount: Math.max(0, state.unreadCount - (wasUnread ? 1 : 0)),
+            };
+          });
+        } catch {
+          set({ actionError: MARK_READ_FAILED });
         }
       },
 
       markAllAsRead: async () => {
+        set({ actionError: null });
         try {
           const response = await notificationApi.markAllAsRead();
           if (response.success) {
@@ -128,14 +146,16 @@ export const useNotificationStore = create<NotificationState>()(
               })),
               unreadCount: 0,
             }));
+          } else {
+            set({ actionError: MARK_ALL_FAILED });
           }
-        } catch (error) {
-          if (__DEV__)
-            console.error("Failed to mark all notifications as read:", error);
+        } catch {
+          set({ actionError: MARK_ALL_FAILED });
         }
       },
 
       deleteNotification: async (notificationId) => {
+        set({ actionError: null });
         try {
           const response = await notificationApi.delete(notificationId);
           if (response.success) {
@@ -154,9 +174,11 @@ export const useNotificationStore = create<NotificationState>()(
                 totalNotifications: state.totalNotifications - 1,
               };
             });
+          } else {
+            set({ actionError: DELETE_FAILED });
           }
-        } catch (error) {
-          if (__DEV__) console.error("Failed to delete notification:", error);
+        } catch {
+          set({ actionError: DELETE_FAILED });
         }
       },
 
@@ -207,15 +229,22 @@ export const useNotificationStore = create<NotificationState>()(
       setPushPermissionGranted: (granted) =>
         set({ pushPermissionGranted: granted }),
 
-      clearError: () => set({ error: null }),
+      clearError: () => set({ error: null, actionError: null }),
 
       resetStore: () => set(initialState),
     }),
     {
       name: "cpfi-notification-store",
       storage: createJSONStorage(() => AsyncStorage),
+      // Preferences are read from the server each time: a saved copy outlived
+      // the account it belonged to, and older ones have another shape.
+      version: 1,
+      migrate: (saved) => {
+        const { pushToken = null, pushPermissionGranted = false } = (saved ??
+          {}) as Partial<NotificationState>;
+        return { pushToken, pushPermissionGranted };
+      },
       partialize: (state) => ({
-        preferences: state.preferences,
         pushToken: state.pushToken,
         pushPermissionGranted: state.pushPermissionGranted,
       }),

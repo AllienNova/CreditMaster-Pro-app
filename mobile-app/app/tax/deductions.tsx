@@ -1,1029 +1,375 @@
 /**
- * Deduction Tracker Screen - Mobile App
+ * The deductions the reader has recorded, and whether itemizing beats the
+ * standard deduction. Categories, limits and the comparison come from the
+ * server.
  *
- * Track and manage tax deductions with:
- * - Category-based organization
- * - Itemized vs standard deduction comparison
- * - Receipt tracking
- * - Deduction recommendations
+ * Reads the API directly instead of the tax store, whose summary fetch drops
+ * errors: the comparison would then be missing with no reason given.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Alert, ScrollView, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Button } from "../../src/components/Button";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { ScreenError } from "../../src/components/ScreenError";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { api } from "../../src/services/api/client";
 import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  RefreshControl,
-  ActivityIndicator,
-  Modal,
-  TextInput,
-  Alert,
-  Dimensions,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { useTaxStore } from "../../src/store/taxStore";
+  taxDeductionsApi,
+  type DeductionCategory,
+  type TaxDeduction,
+} from "../../src/services/api/tax";
+import {
+  AmountField,
+  Choice,
+  ErrorCard,
+  FigureRow,
+  formatDay,
+  formatMoney,
+  LOAD_ERROR,
+  parseAmount,
+  taxStyles,
+} from "./index";
 
-const { width } = Dimensions.get("window");
+const TITLE = "Deductions";
+const YEARS_SHOWN = 3;
 
-// Mock deduction categories
-const DEDUCTION_CATEGORIES = [
-  {
-    id: "charitable",
-    name: "Charitable Donations",
-    icon: "❤️",
-    description: "Cash and property donations to qualified organizations",
-    maxDeductible: undefined,
-    currentTotal: 5200,
-    items: [
-      {
-        id: "1",
-        name: "United Way",
-        amount: 2000,
-        date: "2026-03-15",
-        isVerified: true,
-      },
-      {
-        id: "2",
-        name: "Red Cross",
-        amount: 1500,
-        date: "2026-06-20",
-        isVerified: true,
-      },
-      {
-        id: "3",
-        name: "Local Food Bank",
-        amount: 700,
-        date: "2026-09-10",
-        isVerified: false,
-      },
-      {
-        id: "4",
-        name: "Habitat for Humanity",
-        amount: 1000,
-        date: "2026-11-25",
-        isVerified: true,
-      },
-    ],
-  },
-  {
-    id: "mortgage",
-    name: "Mortgage Interest",
-    icon: "🏠",
-    description: "Interest paid on home mortgage",
-    maxDeductible: 750000, // On loans up to this amount
-    currentTotal: 18500,
-    items: [
-      {
-        id: "5",
-        name: "Primary Residence Mortgage",
-        amount: 18500,
-        date: "2026-12-31",
-        isVerified: true,
-      },
-    ],
-  },
-  {
-    id: "state_local",
-    name: "State & Local Taxes (SALT)",
-    icon: "🏛️",
-    description: "State income tax, property tax, etc.",
-    maxDeductible: 10000, // SALT cap
-    currentTotal: 12500,
-    items: [
-      {
-        id: "6",
-        name: "CA State Income Tax",
-        amount: 8500,
-        date: "2026-12-31",
-        isVerified: true,
-      },
-      {
-        id: "7",
-        name: "Property Tax",
-        amount: 4000,
-        date: "2026-12-31",
-        isVerified: true,
-      },
-    ],
-  },
-  {
-    id: "medical",
-    name: "Medical Expenses",
-    icon: "🏥",
-    description: "Unreimbursed medical expenses exceeding 7.5% of AGI",
-    maxDeductible: undefined,
-    currentTotal: 3200,
-    items: [
-      {
-        id: "8",
-        name: "Dental Work",
-        amount: 1800,
-        date: "2026-05-15",
-        isVerified: true,
-      },
-      {
-        id: "9",
-        name: "Vision Care",
-        amount: 800,
-        date: "2026-08-20",
-        isVerified: false,
-      },
-      {
-        id: "10",
-        name: "Out-of-pocket prescriptions",
-        amount: 600,
-        date: "2026-12-01",
-        isVerified: false,
-      },
-    ],
-  },
-  {
-    id: "education",
-    name: "Student Loan Interest",
-    icon: "🎓",
-    description: "Interest paid on qualified student loans",
-    maxDeductible: 2500,
-    currentTotal: 2100,
-    items: [
-      {
-        id: "11",
-        name: "Federal Student Loan Interest",
-        amount: 2100,
-        date: "2026-12-31",
-        isVerified: true,
-      },
-    ],
-  },
-  {
-    id: "business",
-    name: "Business Expenses",
-    icon: "💼",
-    description: "Unreimbursed business expenses (if applicable)",
-    maxDeductible: undefined,
-    currentTotal: 4800,
-    items: [
-      {
-        id: "12",
-        name: "Home Office",
-        amount: 2400,
-        date: "2026-12-31",
-        isVerified: false,
-      },
-      {
-        id: "13",
-        name: "Professional Development",
-        amount: 1200,
-        date: "2026-07-15",
-        isVerified: true,
-      },
-      {
-        id: "14",
-        name: "Business Travel",
-        amount: 1200,
-        date: "2026-10-20",
-        isVerified: false,
-      },
-    ],
-  },
-];
+interface DeductionSummary {
+  itemizedVsStandard: {
+    itemizedTotal: number;
+    standardDeduction: number;
+    recommendation: "itemize" | "standard";
+    savings: number;
+  };
+  filingStatusAssumed: boolean;
+  notes: string[];
+}
 
-// 2026 Standard Deduction
-const STANDARD_DEDUCTION_2026 = 14600; // Single filer
+type NewDeduction = Pick<TaxDeduction, "category" | "name" | "amount" | "date">;
+
+/** Today on this phone, as YYYY-MM-DD. */
+function today(): string {
+  const now = new Date();
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 export default function DeductionsScreen() {
-  const {
-    deductionCategories,
-    deductionSummary,
-    fetchDeductionCategories,
-    addDeduction,
-  } = useTaxStore();
-
-  const [categories, setCategories] = useState(DEDUCTION_CATEGORIES);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [selectedCategory, setSelectedCategory] =
-    useState<string>("charitable");
-  const [newDeduction, setNewDeduction] = useState({
-    name: "",
-    amount: "",
-    date: "",
-  });
-
-  const totalItemizedDeductions = categories.reduce(
-    (sum, cat) =>
-      sum + Math.min(cat.currentTotal, cat.maxDeductible || Infinity),
-    0,
+  const [thisYear] = useState(() => new Date().getFullYear());
+  const [year, setYear] = useState(thisYear);
+  const [categories, setCategories] = useState<DeductionCategory[] | null>(
+    null,
   );
+  const [summary, setSummary] = useState<DeductionSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
 
-  const saltCapped = categories.find((c) => c.id === "state_local");
-  const saltOverage = saltCapped
-    ? Math.max(0, saltCapped.currentTotal - (saltCapped.maxDeductible || 0))
-    : 0;
-
-  const effectiveItemized = totalItemizedDeductions - saltOverage;
-  const shouldItemize = effectiveItemized > STANDARD_DEDUCTION_2026;
-  const savingsFromItemizing = effectiveItemized - STANDARD_DEDUCTION_2026;
-
-  const handleRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    await fetchDeductionCategories();
-    setIsRefreshing(false);
-  }, [fetchDeductionCategories]);
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const toggleCategory = (categoryId: string) => {
-    setExpandedCategory(expandedCategory === categoryId ? null : categoryId);
-  };
-
-  const handleAddDeduction = () => {
-    if (!newDeduction.name || !newDeduction.amount) {
-      Alert.alert("Error", "Please enter a description and amount");
-      return;
+  const load = useCallback(async () => {
+    setError(null);
+    setSummaryError(null);
+    const [list, comparison] = await Promise.all([
+      taxDeductionsApi.getCategories(year),
+      api.get<DeductionSummary>(`/tax/deductions/summary?year=${year}`),
+    ]);
+    if (list.success && list.data) setCategories(list.data.categories);
+    else setError(list.error?.message ?? LOAD_ERROR);
+    if (comparison.success && comparison.data) setSummary(comparison.data);
+    else {
+      setSummary(null);
+      setSummaryError(comparison.error?.message ?? LOAD_ERROR);
     }
+  }, [year]);
 
-    const category = categories.find((c) => c.id === selectedCategory);
-    if (!category) return;
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-    const newItem = {
-      id: `new-${Date.now()}`,
-      name: newDeduction.name,
-      amount: parseFloat(newDeduction.amount) || 0,
-      date: newDeduction.date || new Date().toISOString().split("T")[0],
-      isVerified: false,
-    };
-
-    setCategories((prev) =>
-      prev.map((cat) =>
-        cat.id === selectedCategory
-          ? {
-              ...cat,
-              items: [...cat.items, newItem],
-              currentTotal: cat.currentTotal + newItem.amount,
-            }
-          : cat,
-      ),
-    );
-
-    setShowAddModal(false);
-    setNewDeduction({ name: "", amount: "", date: "" });
-    Alert.alert("Success", "Deduction added");
+  const changeYear = (next: number) => {
+    if (next === year) return;
+    setCategories(null);
+    setSummary(null);
+    setYear(next);
   };
 
-  const handleDeleteItem = (categoryId: string, itemId: string) => {
-    Alert.alert(
-      "Delete Deduction",
-      "Are you sure you want to delete this item?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            setCategories((prev) =>
-              prev.map((cat) => {
-                if (cat.id !== categoryId) return cat;
-                const item = cat.items.find((i) => i.id === itemId);
-                return {
-                  ...cat,
-                  items: cat.items.filter((i) => i.id !== itemId),
-                  currentTotal: cat.currentTotal - (item?.amount || 0),
-                };
-              }),
-            );
-          },
+  const add = async (deduction: NewDeduction): Promise<string | null> => {
+    const response = await taxDeductionsApi.add(deduction);
+    if (!response.success) return response.error?.message ?? LOAD_ERROR;
+    setShowForm(false);
+    // The date decides the tax year, so show the year it was filed under.
+    const filedYear = Number(deduction.date.slice(0, 4));
+    if (filedYear === year) await load();
+    else changeYear(filedYear);
+    return null;
+  };
+
+  const confirmDelete = (item: TaxDeduction) =>
+    Alert.alert("Delete this deduction?", item.name, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          const response = await taxDeductionsApi.delete(item.id);
+          if (response.success) await load();
+          else Alert.alert("Not deleted", `"${item.name}" is still recorded.`);
         },
-      ],
-    );
-  };
+      },
+    ]);
+
+  if (error) {
+    return <ScreenError title={TITLE} message={error} onRetry={load} />;
+  }
+  if (!categories) {
+    return <ScreenLoading title={TITLE} message="Loading deductions" />;
+  }
+
+  const recorded = categories.filter(({ items }) => items.length > 0);
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={taxStyles.screen} edges={["top"]}>
+      <ScreenHeader title={TITLE} />
       <ScrollView
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={handleRefresh}
-            tintColor="#F59E0B"
-          />
-        }
+        contentContainerStyle={taxStyles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Summary Card */}
-        <View style={styles.summaryContainer}>
-          <LinearGradient
-            colors={
-              shouldItemize ? ["#16A34A", "#15803D"] : ["#F59E0B", "#EA580C"]
-            }
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.summaryGradient}
-          >
-            <Text style={styles.summaryLabel}>
-              {shouldItemize
-                ? "Itemize Your Deductions"
-                : "Take Standard Deduction"}
-            </Text>
-            <Text style={styles.summaryValue}>
-              {formatCurrency(
-                shouldItemize ? effectiveItemized : STANDARD_DEDUCTION_2026,
-              )}
-            </Text>
-            <Text style={styles.summarySubtext}>
-              {shouldItemize
-                ? `Save ${formatCurrency(savingsFromItemizing)} more by itemizing`
-                : `Standard deduction saves you ${formatCurrency(STANDARD_DEDUCTION_2026 - effectiveItemized)} more`}
-            </Text>
-          </LinearGradient>
-        </View>
-
-        {/* Comparison */}
-        <View style={styles.comparisonCard}>
-          <View style={styles.comparisonRow}>
-            <View style={styles.comparisonItem}>
-              <Text style={styles.comparisonLabel}>Itemized</Text>
-              <Text style={styles.comparisonValue}>
-                {formatCurrency(effectiveItemized)}
-              </Text>
-            </View>
-            <View style={styles.comparisonDivider}>
-              <Text style={styles.comparisonVs}>vs</Text>
-            </View>
-            <View style={styles.comparisonItem}>
-              <Text style={styles.comparisonLabel}>Standard</Text>
-              <Text style={styles.comparisonValue}>
-                {formatCurrency(STANDARD_DEDUCTION_2026)}
-              </Text>
-            </View>
-          </View>
-
-          {saltOverage > 0 && (
-            <View style={styles.saltWarning}>
-              <Text style={styles.saltWarningIcon}>⚠️</Text>
-              <Text style={styles.saltWarningText}>
-                SALT cap reduces your deduction by {formatCurrency(saltOverage)}
-              </Text>
-            </View>
+        <View style={taxStyles.card}>
+          <Text style={taxStyles.label}>Tax year</Text>
+          {Array.from({ length: YEARS_SHOWN }, (_, i) => thisYear - i).map(
+            (option) => (
+              <Choice
+                key={option}
+                role="radio"
+                label={String(option)}
+                selected={option === year}
+                onPress={() => changeYear(option)}
+              />
+            ),
           )}
         </View>
 
-        {/* Categories */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Deduction Categories</Text>
-            <TouchableOpacity
-              onPress={() => setShowAddModal(true)}
-              style={styles.addButton}
-            >
-              <Text style={styles.addButtonText}>+ Add</Text>
-            </TouchableOpacity>
+        {summary && <SummaryCard summary={summary} year={year} />}
+        {summaryError && (
+          <ErrorCard
+            message={`We could not compare with the standard deduction. ${summaryError}`}
+            onRetry={load}
+          />
+        )}
+
+        {showForm ? (
+          <DeductionForm
+            categories={categories}
+            oldestYear={thisYear - YEARS_SHOWN + 1}
+            newestYear={thisYear}
+            onAdd={add}
+            onCancel={() => setShowForm(false)}
+          />
+        ) : (
+          <Button title="Add a deduction" onPress={() => setShowForm(true)} />
+        )}
+
+        {recorded.length === 0 && (
+          <View style={taxStyles.card}>
+            <Text accessibilityRole="header" style={taxStyles.heading}>
+              No deductions for {year}
+            </Text>
+            <Text style={taxStyles.muted}>
+              Add gifts, mortgage interest, medical bills or taxes you paid.
+            </Text>
           </View>
-
-          {categories.map((category) => {
-            const isExpanded = expandedCategory === category.id;
-            const isCapped =
-              category.maxDeductible &&
-              category.currentTotal > category.maxDeductible;
-
-            return (
-              <View key={category.id} style={styles.categoryCard}>
-                <TouchableOpacity
-                  style={styles.categoryHeader}
-                  onPress={() => toggleCategory(category.id)}
-                >
-                  <Text style={styles.categoryIcon}>{category.icon}</Text>
-                  <View style={styles.categoryInfo}>
-                    <Text style={styles.categoryName}>{category.name}</Text>
-                    <Text style={styles.categoryItemCount}>
-                      {category.items.length} item
-                      {category.items.length !== 1 ? "s" : ""}
-                    </Text>
-                  </View>
-                  <View style={styles.categoryAmountContainer}>
-                    <Text
-                      style={[
-                        styles.categoryAmount,
-                        isCapped ? styles.categoryAmountCapped : undefined,
-                      ]}
-                    >
-                      {formatCurrency(
-                        Math.min(
-                          category.currentTotal,
-                          category.maxDeductible || Infinity,
-                        ),
-                      )}
-                    </Text>
-                    {isCapped && <Text style={styles.cappedLabel}>CAPPED</Text>}
-                  </View>
-                  <Text style={styles.expandIcon}>
-                    {isExpanded ? "▼" : "▶"}
-                  </Text>
-                </TouchableOpacity>
-
-                {isExpanded && (
-                  <View style={styles.categoryItems}>
-                    {category.description && (
-                      <Text style={styles.categoryDescription}>
-                        {category.description}
-                      </Text>
-                    )}
-
-                    {category.maxDeductible && (
-                      <View style={styles.limitInfo}>
-                        <Text style={styles.limitText}>
-                          Max deductible:{" "}
-                          {formatCurrency(category.maxDeductible)}
-                        </Text>
-                        <View style={styles.limitBar}>
-                          <View
-                            style={[
-                              styles.limitProgress,
-                              {
-                                width: `${Math.min(100, (category.currentTotal / category.maxDeductible) * 100)}%`,
-                                backgroundColor: isCapped
-                                  ? "#DC2626"
-                                  : "#16A34A",
-                              },
-                            ]}
-                          />
-                        </View>
-                      </View>
-                    )}
-
-                    {category.items.map((item) => (
-                      <View key={item.id} style={styles.deductionItem}>
-                        <View style={styles.itemInfo}>
-                          <View style={styles.itemHeader}>
-                            <Text style={styles.itemName}>{item.name}</Text>
-                            {item.isVerified ? (
-                              <View style={styles.verifiedBadge}>
-                                <Text style={styles.verifiedText}>✓</Text>
-                              </View>
-                            ) : (
-                              <View style={styles.pendingBadge}>
-                                <Text style={styles.pendingText}>!</Text>
-                              </View>
-                            )}
-                          </View>
-                          <Text style={styles.itemDate}>{item.date}</Text>
-                        </View>
-                        <Text style={styles.itemAmount}>
-                          {formatCurrency(item.amount)}
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.deleteButton}
-                          onPress={() => handleDeleteItem(category.id, item.id)}
-                        >
-                          <Text style={styles.deleteIcon}>🗑️</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-
-                    <TouchableOpacity
-                      style={styles.addItemButton}
-                      onPress={() => {
-                        setSelectedCategory(category.id);
-                        setShowAddModal(true);
-                      }}
-                    >
-                      <Text style={styles.addItemText}>
-                        + Add to {category.name}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </View>
-
-        {/* Tips */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Deduction Tips</Text>
-
-          <View style={styles.tipCard}>
-            <Text style={styles.tipIcon}>💡</Text>
-            <View style={styles.tipContent}>
-              <Text style={styles.tipTitle}>Bunch Charitable Donations</Text>
-              <Text style={styles.tipDescription}>
-                Consider making 2 years of donations in one year to exceed the
-                standard deduction threshold.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.tipCard}>
-            <Text style={styles.tipIcon}>📋</Text>
-            <View style={styles.tipContent}>
-              <Text style={styles.tipTitle}>Keep All Receipts</Text>
-              <Text style={styles.tipDescription}>
-                Document all expenses with receipts, bank statements, or
-                acknowledgment letters.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.tipCard}>
-            <Text style={styles.tipIcon}>🔍</Text>
-            <View style={styles.tipContent}>
-              <Text style={styles.tipTitle}>Review Missing Deductions</Text>
-              <Text style={styles.tipDescription}>
-                Check for commonly missed deductions like job search expenses,
-                tax preparation fees, and educator expenses.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.bottomPadding} />
+        )}
+        {recorded.map((category) => (
+          <CategoryCard
+            key={category.id}
+            category={category}
+            onDelete={confirmDelete}
+          />
+        ))}
       </ScrollView>
+    </SafeAreaView>
+  );
+}
 
-      {/* Add Deduction Modal */}
-      <Modal
-        visible={showAddModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setShowAddModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Deduction</Text>
-              <TouchableOpacity onPress={() => setShowAddModal(false)}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.modalBody}>
-              <Text style={styles.inputLabel}>Category</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.categoryPicker}
-              >
-                {categories.map((cat) => (
-                  <TouchableOpacity
-                    key={cat.id}
-                    style={[
-                      styles.categoryOption,
-                      selectedCategory === cat.id &&
-                        styles.categoryOptionActive,
-                    ]}
-                    onPress={() => setSelectedCategory(cat.id)}
-                  >
-                    <Text style={styles.categoryOptionIcon}>{cat.icon}</Text>
-                    <Text
-                      style={[
-                        styles.categoryOptionText,
-                        selectedCategory === cat.id &&
-                          styles.categoryOptionTextActive,
-                      ]}
-                    >
-                      {cat.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              <Text style={styles.inputLabel}>Description</Text>
-              <TextInput
-                style={styles.input}
-                value={newDeduction.name}
-                onChangeText={(v) =>
-                  setNewDeduction({ ...newDeduction, name: v })
-                }
-                placeholder="e.g., Red Cross Donation"
-              />
-
-              <Text style={styles.inputLabel}>Amount ($)</Text>
-              <TextInput
-                style={styles.input}
-                value={newDeduction.amount}
-                onChangeText={(v) =>
-                  setNewDeduction({ ...newDeduction, amount: v })
-                }
-                placeholder="0.00"
-                keyboardType="numeric"
-              />
-
-              <Text style={styles.inputLabel}>Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={styles.input}
-                value={newDeduction.date}
-                onChangeText={(v) =>
-                  setNewDeduction({ ...newDeduction, date: v })
-                }
-                placeholder={new Date().toISOString().split("T")[0]}
-              />
-
-              <TouchableOpacity
-                style={styles.modalButton}
-                onPress={handleAddDeduction}
-              >
-                <Text style={styles.modalButtonText}>Add Deduction</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+function SummaryCard({
+  summary,
+  year,
+}: {
+  summary: DeductionSummary;
+  year: number;
+}) {
+  const { itemizedTotal, standardDeduction, recommendation, savings } =
+    summary.itemizedVsStandard;
+  const better =
+    recommendation === "itemize"
+      ? "Your recorded deductions are larger"
+      : "The standard deduction is larger";
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="header" style={taxStyles.heading}>
+        {better}
+      </Text>
+      <Text style={taxStyles.muted}>
+        By {formatMoney(savings)} for {year}. That is the difference in the
+        deduction, not tax saved.
+      </Text>
+      <FigureRow
+        label="Recorded deductions that count"
+        value={formatMoney(itemizedTotal)}
+      />
+      <FigureRow
+        label={`${year} standard deduction`}
+        value={formatMoney(standardDeduction)}
+      />
+      {summary.filingStatusAssumed && (
+        <Text style={taxStyles.muted}>
+          We do not have your filing status, so this uses the figures for a
+          single person.
+        </Text>
+      )}
+      {summary.notes.map((note) => (
+        <Text key={note} style={taxStyles.muted}>
+          {note}
+        </Text>
+      ))}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#FFF7ED",
-  },
-  summaryContainer: {
-    padding: 16,
-  },
-  summaryGradient: {
-    borderRadius: 16,
-    padding: 24,
-    alignItems: "center",
-  },
-  summaryLabel: {
-    fontSize: 14,
-    color: "rgba(255,255,255,0.9)",
-    fontWeight: "500",
-  },
-  summaryValue: {
-    fontSize: 40,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-    marginVertical: 8,
-  },
-  summarySubtext: {
-    fontSize: 14,
-    color: "rgba(255,255,255,0.8)",
-    textAlign: "center",
-  },
-  comparisonCard: {
-    backgroundColor: "#FFFFFF",
-    marginHorizontal: 16,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  comparisonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  comparisonItem: {
-    flex: 1,
-    alignItems: "center",
-  },
-  comparisonLabel: {
-    fontSize: 12,
-    color: "#78716C",
-    marginBottom: 4,
-  },
-  comparisonValue: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#1C1917",
-  },
-  comparisonDivider: {
-    paddingHorizontal: 16,
-  },
-  comparisonVs: {
-    fontSize: 14,
-    color: "#9CA3AF",
-    fontWeight: "500",
-  },
-  saltWarning: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FEF3C7",
-    padding: 12,
-    borderRadius: 8,
-    marginTop: 12,
-  },
-  saltWarningIcon: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-  saltWarningText: {
-    flex: 1,
-    fontSize: 13,
-    color: "#92400E",
-  },
-  section: {
-    padding: 16,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#1C1917",
-  },
-  addButton: {
-    backgroundColor: "#F59E0B",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  addButtonText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  categoryCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    marginBottom: 12,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  categoryHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 16,
-  },
-  categoryIcon: {
-    fontSize: 24,
-    marginRight: 12,
-  },
-  categoryInfo: {
-    flex: 1,
-  },
-  categoryName: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#1C1917",
-  },
-  categoryItemCount: {
-    fontSize: 12,
-    color: "#9CA3AF",
-    marginTop: 2,
-  },
-  categoryAmountContainer: {
-    alignItems: "flex-end",
-    marginRight: 8,
-  },
-  categoryAmount: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#16A34A",
-  },
-  categoryAmountCapped: {
-    color: "#DC2626",
-  },
-  cappedLabel: {
-    fontSize: 10,
-    color: "#DC2626",
-    fontWeight: "600",
-    marginTop: 2,
-  },
-  expandIcon: {
-    fontSize: 12,
-    color: "#9CA3AF",
-  },
-  categoryItems: {
-    padding: 16,
-    paddingTop: 0,
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
-  },
-  categoryDescription: {
-    fontSize: 13,
-    color: "#78716C",
-    marginBottom: 12,
-    paddingTop: 12,
-  },
-  limitInfo: {
-    marginBottom: 12,
-  },
-  limitText: {
-    fontSize: 12,
-    color: "#78716C",
-    marginBottom: 6,
-  },
-  limitBar: {
-    height: 6,
-    backgroundColor: "#E5E7EB",
-    borderRadius: 3,
-    overflow: "hidden",
-  },
-  limitProgress: {
-    height: "100%",
-    borderRadius: 3,
-  },
-  deductionItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  itemInfo: {
-    flex: 1,
-  },
-  itemHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  itemName: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#1C1917",
-  },
-  verifiedBadge: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: "#D1FAE5",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 6,
-  },
-  verifiedText: {
-    fontSize: 10,
-    color: "#16A34A",
-    fontWeight: "bold",
-  },
-  pendingBadge: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: "#FEF3C7",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 6,
-  },
-  pendingText: {
-    fontSize: 10,
-    color: "#F59E0B",
-    fontWeight: "bold",
-  },
-  itemDate: {
-    fontSize: 12,
-    color: "#9CA3AF",
-    marginTop: 2,
-  },
-  itemAmount: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#1C1917",
-    marginRight: 12,
-  },
-  deleteButton: {
-    padding: 4,
-  },
-  deleteIcon: {
-    fontSize: 16,
-  },
-  addItemButton: {
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  addItemText: {
-    fontSize: 14,
-    color: "#F59E0B",
-    fontWeight: "600",
-  },
-  tipCard: {
-    flexDirection: "row",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  tipIcon: {
-    fontSize: 24,
-    marginRight: 12,
-  },
-  tipContent: {
-    flex: 1,
-  },
-  tipTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#1C1917",
-    marginBottom: 4,
-  },
-  tipDescription: {
-    fontSize: 13,
-    color: "#78716C",
-    lineHeight: 18,
-  },
-  bottomPadding: {
-    height: 40,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  modalContent: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: "85%",
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#1C1917",
-  },
-  modalClose: {
-    fontSize: 24,
-    color: "#9CA3AF",
-  },
-  modalBody: {
-    padding: 20,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#374151",
-    marginBottom: 8,
-    marginTop: 16,
-  },
-  input: {
-    backgroundColor: "#F3F4F6",
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: "#1C1917",
-  },
-  categoryPicker: {
-    marginBottom: 8,
-  },
-  categoryOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F3F4F6",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginRight: 8,
-  },
-  categoryOptionActive: {
-    backgroundColor: "#FEF3C7",
-    borderWidth: 1,
-    borderColor: "#F59E0B",
-  },
-  categoryOptionIcon: {
-    fontSize: 16,
-    marginRight: 6,
-  },
-  categoryOptionText: {
-    fontSize: 13,
-    color: "#78716C",
-  },
-  categoryOptionTextActive: {
-    color: "#92400E",
-    fontWeight: "500",
-  },
-  modalButton: {
-    backgroundColor: "#F59E0B",
-    borderRadius: 12,
-    paddingVertical: 16,
-    alignItems: "center",
-    marginTop: 24,
-    marginBottom: 20,
-  },
-  modalButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-});
+function CategoryCard({
+  category,
+  onDelete,
+}: {
+  category: DeductionCategory;
+  onDelete: (item: TaxDeduction) => void;
+}) {
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="header" style={taxStyles.heading}>
+        {category.name}
+      </Text>
+      <FigureRow label="Recorded" value={formatMoney(category.currentTotal)} />
+      {category.maxDeductible !== undefined && (
+        <FigureRow
+          label="Most that can count"
+          value={formatMoney(category.maxDeductible)}
+        />
+      )}
+      {category.items.map((item) => (
+        <View key={item.id} style={taxStyles.item}>
+          <FigureRow label={item.name} value={formatMoney(item.amount)} />
+          <Text style={taxStyles.muted}>{formatDay(item.date)}</Text>
+          <Button
+            title="Delete"
+            accessibilityLabel={`Delete ${item.name}`}
+            variant="outline"
+            size="sm"
+            onPress={() => onDelete(item)}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+interface DeductionFormProps {
+  categories: DeductionCategory[];
+  oldestYear: number;
+  newestYear: number;
+  /** Resolves to a message when the deduction was not saved. */
+  onAdd: (deduction: NewDeduction) => Promise<string | null>;
+  onCancel: () => void;
+}
+
+function DeductionForm({
+  categories,
+  oldestYear,
+  newestYear,
+  onAdd,
+  onCancel,
+}: DeductionFormProps) {
+  const [category, setCategory] = useState("");
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(today);
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const findProblem = (): string | null => {
+    const value = parseAmount(amount);
+    const paidYear = Number(date.slice(0, 4));
+    if (!category) return "Choose a category";
+    if (!name.trim()) return "Enter a description";
+    if (!Number.isFinite(value) || value <= 0) {
+      return "Enter the amount as a number above 0";
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+      return "Enter the date as YYYY-MM-DD";
+    }
+    return paidYear < oldestYear || paidYear > newestYear
+      ? `The date must be in ${oldestYear} to ${newestYear}`
+      : null;
+  };
+
+  const save = async () => {
+    const problem = findProblem();
+    setError(problem);
+    if (problem) return;
+    setIsSaving(true);
+    const failure = await onAdd({
+      category,
+      name: name.trim(),
+      amount: parseAmount(amount),
+      date,
+    });
+    if (failure) {
+      setError(`Not saved. ${failure}`);
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <View style={taxStyles.card}>
+      <Text accessibilityRole="header" style={taxStyles.heading}>
+        Add a deduction
+      </Text>
+      <Text style={taxStyles.label}>Category</Text>
+      {categories.map((option) => (
+        <Choice
+          key={option.id}
+          role="radio"
+          label={option.name}
+          selected={category === option.id}
+          onPress={() => setCategory(option.id)}
+        />
+      ))}
+      <Text style={taxStyles.label}>Description</Text>
+      <TextInput
+        accessibilityLabel="Description"
+        style={taxStyles.input}
+        value={name}
+        onChangeText={setName}
+      />
+      <AmountField label="Amount" value={amount} onChange={setAmount} />
+      <Text style={taxStyles.label}>Date paid (YYYY-MM-DD)</Text>
+      <TextInput
+        accessibilityLabel="Date paid"
+        style={taxStyles.input}
+        value={date}
+        onChangeText={setDate}
+      />
+      {error && (
+        <Text accessibilityRole="alert" style={taxStyles.error}>
+          {error}
+        </Text>
+      )}
+      <Button
+        title="Save deduction"
+        onPress={save}
+        loading={isSaving}
+        disabled={isSaving}
+      />
+      <Button title="Cancel" variant="outline" onPress={onCancel} />
+    </View>
+  );
+}

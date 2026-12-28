@@ -1,782 +1,245 @@
 /**
- * Trading Signals Screen
- * Display and manage AI-generated trading signals
+ * Trading Signals: the active signals saved for this user, and a way to run
+ * the rule engines on a symbol.
+ *
+ * The score is the engine's own number for how strongly its rules matched. It
+ * was shown twice, as "Confidence" and "Strength", though the route sends one
+ * value for both, and an analysis result was shown as a saved signal with an
+ * id made up on the phone.
  */
 
-import React, { useEffect, useCallback, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  RefreshControl,
-  ActivityIndicator,
-  TextInput,
-  Alert,
-} from "react-native";
-import { Stack, router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { lightTheme as theme } from "../../src/constants/theme";
-import { useTradingStore } from "../../src/store/tradingStore";
+import React, { useState } from "react";
+import { Alert, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { router } from "expo-router";
 import { OrderEntrySheet } from "../../src/components/trading/OrderEntrySheet";
-import type {
-  TradingSignal,
-  SignalSource,
+import {
+  NOW_OR_NOT_AT_ALL,
+  refusalMessage,
+  refusedForCertain,
+  tradingApi,
+  type TradingSignal,
 } from "../../src/services/api/trading";
+import {
+  ActionButton,
+  Card,
+  EmptyState,
+  ErrorState,
+  Figure,
+  LoadingState,
+  Notice,
+  SectionTitle,
+  ui,
+} from "../../src/components/trading/TradingUi";
+import { SCORE_NOTE, SignalFacts, tradeSideFor } from "../../src/components/trading/SignalFacts";
+import { toSymbol } from "../../src/components/trading/priceHistory";
+import { useTradingLoad } from "../../src/components/trading/useTradingLoad";
+import { isNumber, percentOfRatio, sentence } from "../../src/components/trading/tradingFormat";
+import type { ApiResponse } from "../../src/services/api/types";
 
-// ============================================================================
-// HELPER FUNCTIONS
-// ============================================================================
-
-const getSourceColor = (source: SignalSource): string => {
-  switch (source) {
-    case "pctt":
-      return "#8B5CF6";
-    case "rule":
-      return "#3B82F6";
-    case "ml":
-      return "#10B981";
-    case "llm":
-      return "#EC4899";
-    case "fused":
-    default:
-      return "#F59E0B";
-  }
-};
-
-const getConfidenceColor = (confidence: number): string => {
-  if (confidence >= 0.8) return "#10B981";
-  if (confidence >= 0.6) return "#F59E0B";
-  return "#EF4444";
-};
-
-// ============================================================================
-// COMPONENTS
-// ============================================================================
-
-function SignalsSummaryCard({
-  total,
-  bySource,
-  avgConfidence,
-}: {
-  total: number;
-  bySource: Record<SignalSource, number>;
-  avgConfidence: number;
-}) {
-  return (
-    <View style={styles.summaryCard}>
-      <View style={styles.summaryHeader}>
-        <View style={styles.summaryMain}>
-          <Text style={styles.summaryValue}>{total}</Text>
-          <Text style={styles.summaryLabel}>Active Signals</Text>
-        </View>
-        <View style={styles.summaryConfidence}>
-          <Text
-            style={[
-              styles.confidenceValue,
-              { color: getConfidenceColor(avgConfidence) },
-            ]}
-          >
-            {(avgConfidence * 100).toFixed(0)}%
-          </Text>
-          <Text style={styles.confidenceLabel}>Avg Confidence</Text>
-        </View>
-      </View>
-      <View style={styles.sourceBadges}>
-        {/* `Object.entries(undefined)` throws "Cannot convert undefined value
-            to object". The prop is typed Record<SignalSource, number> but
-            arrives from signalSummary.bySource, which the API may omit — so
-            the type is a promise the payload does not keep. Guarded here rather
-            than at the call site so every caller is covered. */}
-        {Object.entries(bySource ?? {}).map(([source, count]) =>
-          count > 0 ? (
-            <View
-              key={source}
-              style={[
-                styles.sourceBadge,
-                {
-                  backgroundColor: `${getSourceColor(source as SignalSource)}20`,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.sourceBadgeText,
-                  { color: getSourceColor(source as SignalSource) },
-                ]}
-              >
-                {source.toUpperCase()}: {count}
-              </Text>
-            </View>
-          ) : null,
-        )}
-      </View>
-    </View>
-  );
+/** The active signals. An answer without the list is a failure, not "none". */
+async function loadSignals(): Promise<ApiResponse<TradingSignal[]>> {
+  const res = await tradingApi.getActiveSignals();
+  if (!res.success) return { success: false, error: res.error, message: res.message };
+  const signals: unknown = res.data?.signals;
+  return Array.isArray(signals)
+    ? { success: true, data: signals as TradingSignal[] }
+    : { success: false, message: "Your signals came back in a form this app can't read." };
 }
-
-function AnalyzeSymbolCard({
-  onAnalyze,
-  isAnalyzing,
-}: {
-  onAnalyze: (symbol: string) => void;
-  isAnalyzing: boolean;
-}) {
-  const [symbol, setSymbol] = useState("");
-
-  const handleAnalyze = () => {
-    if (!symbol.trim()) {
-      Alert.alert("Error", "Please enter a symbol");
-      return;
-    }
-    onAnalyze(symbol.toUpperCase());
-  };
-
-  return (
-    <View style={styles.analyzeCard}>
-      <Text style={styles.analyzeTitle}>Analyze Symbol</Text>
-      <Text style={styles.analyzeSubtitle}>
-        Get AI-powered trading signals for any symbol
-      </Text>
-      <View style={styles.analyzeInputRow}>
-        <TextInput
-          style={styles.analyzeInput}
-          value={symbol}
-          onChangeText={(text) => setSymbol(text.toUpperCase())}
-          placeholder="Enter symbol (e.g., AAPL)"
-          placeholderTextColor={theme.colors.textSecondary}
-          autoCapitalize="characters"
-          editable={!isAnalyzing}
-        />
-        <TouchableOpacity
-          style={[
-            styles.analyzeButton,
-            isAnalyzing && styles.analyzeButtonDisabled,
-          ]}
-          onPress={handleAnalyze}
-          disabled={isAnalyzing}
-        >
-          {isAnalyzing ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              <Ionicons name="flash" size={18} color="#FFFFFF" />
-              <Text style={styles.analyzeButtonText}>Analyze</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
-
-function SignalCard({
-  signal,
-  onTrade,
-  onCancel,
-}: {
-  signal: TradingSignal;
-  onTrade: (signal: TradingSignal) => void;
-  onCancel: (signalId: string) => void;
-}) {
-  const isLong = signal.side === "long";
-
-  return (
-    <View style={styles.signalCard}>
-      {/* Header */}
-      <View style={styles.signalHeader}>
-        <View style={styles.signalSymbolContainer}>
-          <View
-            style={[
-              styles.signalIcon,
-              { backgroundColor: isLong ? "#10B98120" : "#EF444420" },
-            ]}
-          >
-            <Ionicons
-              name={isLong ? "trending-up" : "trending-down"}
-              size={24}
-              color={isLong ? "#10B981" : "#EF4444"}
-            />
-          </View>
-          <View>
-            <View style={styles.signalSymbolRow}>
-              <Text style={styles.signalSymbol}>{signal.symbol}</Text>
-              <View
-                style={[
-                  styles.sideBadge,
-                  { backgroundColor: isLong ? "#10B98120" : "#EF444420" },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.sideBadgeText,
-                    { color: isLong ? "#10B981" : "#EF4444" },
-                  ]}
-                >
-                  {signal.side.toUpperCase()}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.signalSourceRow}>
-              <View
-                style={[
-                  styles.sourceBadge,
-                  { backgroundColor: `${getSourceColor(signal.source)}20` },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.sourceBadgeText,
-                    { color: getSourceColor(signal.source) },
-                  ]}
-                >
-                  {signal.source.toUpperCase()}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
-        <View style={styles.signalConfidence}>
-          <Text
-            style={[
-              styles.confidenceValue,
-              { color: getConfidenceColor(signal.confidence) },
-            ]}
-          >
-            {(signal.confidence * 100).toFixed(0)}%
-          </Text>
-          <Text style={styles.confidenceLabel}>Confidence</Text>
-        </View>
-      </View>
-
-      {/* Details */}
-      <View style={styles.signalDetails}>
-        {signal.entryPrice && (
-          <View style={styles.signalDetailItem}>
-            <Text style={styles.signalDetailLabel}>Entry</Text>
-            <Text style={styles.signalDetailValue}>
-              ${signal.entryPrice.toFixed(2)}
-            </Text>
-          </View>
-        )}
-        {signal.stopLoss && (
-          <View style={styles.signalDetailItem}>
-            <Text style={styles.signalDetailLabel}>Stop Loss</Text>
-            <Text style={[styles.signalDetailValue, { color: "#EF4444" }]}>
-              ${signal.stopLoss.toFixed(2)}
-            </Text>
-          </View>
-        )}
-        {signal.targets && signal.targets[0] && (
-          <View style={styles.signalDetailItem}>
-            <Text style={styles.signalDetailLabel}>Target</Text>
-            <Text style={[styles.signalDetailValue, { color: "#10B981" }]}>
-              ${signal.targets[0].toFixed(2)}
-            </Text>
-          </View>
-        )}
-        <View style={styles.signalDetailItem}>
-          <Text style={styles.signalDetailLabel}>Strength</Text>
-          <View style={styles.strengthBar}>
-            <View
-              style={[
-                styles.strengthFill,
-                {
-                  width: `${signal.strength * 100}%`,
-                  backgroundColor: getConfidenceColor(signal.strength),
-                },
-              ]}
-            />
-          </View>
-        </View>
-      </View>
-
-      {/* Rationale */}
-      {signal.rationale && (
-        <View style={styles.rationaleContainer}>
-          <Text style={styles.rationaleText}>{signal.rationale}</Text>
-        </View>
-      )}
-
-      {/* Actions */}
-      <View style={styles.signalActions}>
-        <TouchableOpacity
-          style={styles.cancelSignalButton}
-          onPress={() => onCancel(signal.id)}
-        >
-          <Ionicons
-            name="close-outline"
-            size={18}
-            color={theme.colors.textSecondary}
-          />
-          <Text style={styles.cancelSignalText}>Dismiss</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.tradeButton,
-            { backgroundColor: isLong ? "#10B981" : "#EF4444" },
-          ]}
-          onPress={() => onTrade(signal)}
-        >
-          <Ionicons name="swap-horizontal" size={18} color="#FFFFFF" />
-          <Text style={styles.tradeButtonText}>Trade</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
-
-// ============================================================================
-// MAIN COMPONENT
-// ============================================================================
 
 export default function SignalsScreen() {
-  const [showOrderEntry, setShowOrderEntry] = useState(false);
-  const [selectedSignal, setSelectedSignal] = useState<TradingSignal | null>(
-    null,
-  );
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const signals = useTradingLoad(loadSignals);
+  const [traded, setTraded] = useState<TradingSignal | null>(null);
+  const [dismissing, setDismissing] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const {
-    signals,
-    signalSummary,
-    isLoading,
-    isRefreshing,
-    fetchSignals,
-    analyzeSymbol,
-    cancelSignal,
-    refreshAll,
-  } = useTradingStore();
-
-  useEffect(() => {
-    fetchSignals();
-  }, []);
-
-  const onRefresh = useCallback(() => {
-    fetchSignals();
-  }, [fetchSignals]);
-
-  const handleAnalyze = async (symbol: string) => {
-    setIsAnalyzing(true);
-    try {
-      const signal = await analyzeSymbol(symbol);
-      if (signal) {
-        Alert.alert(
-          "Signal Generated",
-          `${signal.side.toUpperCase()} signal for ${symbol} with ${(signal.confidence * 100).toFixed(0)}% confidence`,
-          [
-            { text: "Dismiss", style: "cancel" },
-            {
-              text: "Trade Now",
-              onPress: () => handleTrade(signal),
-            },
-          ],
-        );
-        fetchSignals(); // Refresh signals list
-      } else {
-        Alert.alert("No Signal", `No trading signal generated for ${symbol}`);
-      }
-    } finally {
-      setIsAnalyzing(false);
+  const dismiss = async (signal: TradingSignal) => {
+    setDismissing(signal.id);
+    setNotice(null);
+    const res = await tradingApi.cancelSignal(signal.id, NOW_OR_NOT_AT_ALL);
+    if (!res.success) {
+      setNotice(
+        `The ${signal.symbol} signal was not dismissed. ${refusalMessage(res, "Try again.")}`,
+      );
     }
+    await signals.reload();
+    setDismissing(null);
   };
 
-  const handleTrade = (signal: TradingSignal) => {
-    setSelectedSignal(signal);
-    setShowOrderEntry(true);
-  };
+  const confirmDismiss = (signal: TradingSignal) =>
+    Alert.alert("Dismiss this signal?", `${signal.symbol} will leave your active signals.`, [
+      { text: "Keep it", style: "cancel" },
+      { text: "Dismiss", onPress: () => void dismiss(signal) },
+    ]);
 
-  const handleCancelSignal = (signalId: string) => {
-    Alert.alert(
-      "Dismiss Signal",
-      "Are you sure you want to dismiss this signal?",
-      [
-        { text: "No", style: "cancel" },
-        { text: "Yes", onPress: () => cancelSignal(signalId) },
-      ],
-    );
-  };
+  const rows = signals.data ?? [];
 
   return (
-    <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: "Trading Signals",
-          headerRight: () => (
-            <TouchableOpacity
-              style={styles.headerButton}
-              onPress={() => router.push("/trading/chart" as any)}
-            >
-              <Ionicons
-                name="analytics-outline"
-                size={24}
-                color={theme.colors.primary}
-              />
-            </TouchableOpacity>
-          ),
-        }}
-      />
-
+    <View style={ui.screen}>
       <ScrollView
-        style={styles.scrollView}
+        contentContainerStyle={ui.content}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
+          <RefreshControl refreshing={signals.refreshing} onRefresh={signals.refresh} />
         }
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
       >
-        {/* Summary */}
-        {signalSummary && (
-          <SignalsSummaryCard
-            total={signalSummary.active}
-            bySource={signalSummary.bySource}
-            avgConfidence={signalSummary.avgConfidence}
+        <AnalyzeCard />
+        {notice ? <Notice alert>{notice}</Notice> : null}
+
+        {signals.status === "loading" ? <LoadingState label="Loading signals" /> : null}
+        {signals.status === "error" ? (
+          <ErrorState
+            title="We couldn't load your signals"
+            message={signals.message ?? ""}
+            onRetry={signals.reload}
           />
-        )}
+        ) : null}
+        {signals.status === "ready" && signals.message ? (
+          <Notice alert onRetry={signals.reload}>
+            {"We couldn't reload your signals. This list may be out of date."}
+          </Notice>
+        ) : null}
+        {signals.status === "ready" && rows.length === 0 ? (
+          <EmptyState
+            title="No active signals"
+            message="Signals saved to your account appear here until they expire or you dismiss them."
+          />
+        ) : null}
 
-        {/* Analyze Symbol */}
-        <AnalyzeSymbolCard
-          onAnalyze={handleAnalyze}
-          isAnalyzing={isAnalyzing}
-        />
-
-        {/* Signals List */}
-        {isLoading && signals.length === 0 ? (
-          <View style={styles.centerContent}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
-            <Text style={styles.loadingText}>Loading signals...</Text>
-          </View>
-        ) : signals.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons
-              name="flash-outline"
-              size={64}
-              color={theme.colors.textSecondary}
-            />
-            <Text style={styles.emptyStateTitle}>No Active Signals</Text>
-            <Text style={styles.emptyStateText}>
-              Analyze a symbol to generate trading signals
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.signalsList}>
-            <Text style={styles.sectionTitle}>
-              Active Signals ({signals.length})
-            </Text>
-            {signals.map((signal) => (
-              <SignalCard
-                key={signal.id}
-                signal={signal}
-                onTrade={handleTrade}
-                onCancel={handleCancelSignal}
-              />
+        {rows.length > 0 ? (
+          <>
+            <SectionTitle>{`Active signals (${rows.length})`}</SectionTitle>
+            <Text style={ui.small}>{SCORE_NOTE}</Text>
+            {rows.map((signal) => (
+              <Card key={signal.id}>
+                <SignalFacts signal={signal} />
+                {signal.rationale ? <Text style={ui.body}>{signal.rationale}</Text> : null}
+                <View style={ui.row}>
+                  <ActionButton
+                    label="Dismiss"
+                    accessibilityLabel={`Dismiss the ${signal.symbol} signal`}
+                    variant="plain"
+                    busy={dismissing === signal.id}
+                    disabled={dismissing !== null}
+                    onPress={() => confirmDismiss(signal)}
+                  />
+                  <ActionButton
+                    label="Trade"
+                    accessibilityLabel={`Open an order form for ${signal.symbol}`}
+                    onPress={() => setTraded(signal)}
+                  />
+                </View>
+              </Card>
             ))}
-          </View>
-        )}
+          </>
+        ) : null}
+
+        <ActionButton
+          label="Open a price chart"
+          variant="plain"
+          onPress={() => router.push("/trading/chart")}
+        />
       </ScrollView>
 
-      {/* Order Entry Sheet */}
       <OrderEntrySheet
-        visible={showOrderEntry}
-        onClose={() => {
-          setShowOrderEntry(false);
-          setSelectedSignal(null);
-        }}
-        symbol={selectedSignal?.symbol}
-        currentPrice={selectedSignal?.entryPrice}
-        suggestedSide={selectedSignal?.side === "long" ? "buy" : "sell"}
-        suggestedStopLoss={selectedSignal?.stopLoss}
-        suggestedTakeProfit={selectedSignal?.targets?.[0]}
-        onOrderCreated={() => {
-          setShowOrderEntry(false);
-          setSelectedSignal(null);
-          refreshAll();
-        }}
+        visible={traded !== null}
+        onClose={() => setTraded(null)}
+        defaultSymbol={traded?.symbol}
+        defaultSide={traded ? tradeSideFor(traded) : undefined}
+        currentPrice={traded?.entryPrice}
+        suggestedStopLoss={traded?.stopLoss}
+        suggestedTakeProfit={traded?.targets?.[0]}
       />
     </View>
   );
 }
 
 // ============================================================================
-// STYLES
+// ANALYZE A SYMBOL
 // ============================================================================
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-  },
-  headerButton: {
-    padding: 8,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  summaryCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
-  },
-  summaryHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 16,
-  },
-  summaryMain: {},
-  summaryValue: {
-    fontSize: 36,
-    fontWeight: "700",
-    color: theme.colors.text,
-  },
-  summaryLabel: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    marginTop: 4,
-  },
-  summaryConfidence: {
-    alignItems: "flex-end",
-  },
-  confidenceValue: {
-    fontSize: 24,
-    fontWeight: "700",
-  },
-  confidenceLabel: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginTop: 4,
-  },
-  sourceBadges: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  sourceBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  sourceBadgeText: {
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  analyzeCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-  },
-  analyzeTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginBottom: 4,
-  },
-  analyzeSubtitle: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    marginBottom: 16,
-  },
-  analyzeInputRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  analyzeInput: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: theme.colors.text,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  analyzeButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: theme.colors.primary,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    minWidth: 110,
-    justifyContent: "center",
-  },
-  analyzeButtonDisabled: {
-    opacity: 0.7,
-  },
-  analyzeButtonText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#FFFFFF",
-  },
-  centerContent: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingTop: 60,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: theme.colors.textSecondary,
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingTop: 40,
-    paddingHorizontal: 32,
-  },
-  emptyStateTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginTop: 16,
-  },
-  emptyStateText: {
-    fontSize: 14,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-    marginTop: 8,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    marginBottom: 12,
-  },
-  signalsList: {
-    gap: 12,
-  },
-  signalCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 4,
-  },
-  signalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 16,
-  },
-  signalSymbolContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  signalIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  signalSymbolRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  signalSymbol: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: theme.colors.text,
-  },
-  sideBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  sideBadgeText: {
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  signalSourceRow: {
-    marginTop: 4,
-  },
-  signalConfidence: {
-    alignItems: "flex-end",
-  },
-  signalDetails: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    backgroundColor: theme.colors.background,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-  },
-  signalDetailItem: {
-    flex: 1,
-    minWidth: "40%",
-  },
-  signalDetailLabel: {
-    fontSize: 11,
-    color: theme.colors.textSecondary,
-    marginBottom: 4,
-  },
-  signalDetailValue: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: theme.colors.text,
-  },
-  strengthBar: {
-    height: 8,
-    backgroundColor: theme.colors.border,
-    borderRadius: 4,
-    overflow: "hidden",
-    marginTop: 4,
-  },
-  strengthFill: {
-    height: "100%",
-    borderRadius: 4,
-  },
-  rationaleContainer: {
-    marginBottom: 12,
-  },
-  rationaleText: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    lineHeight: 20,
-  },
-  signalActions: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  cancelSignalButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: theme.colors.background,
-    borderRadius: 8,
-  },
-  cancelSignalText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: theme.colors.textSecondary,
-  },
-  tradeButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  tradeButtonText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#FFFFFF",
-  },
-});
+interface Analysis {
+  symbol: string;
+  side: "long" | "short";
+  score: number;
+  agreement: number | null;
+}
+
+function AnalyzeCard() {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [result, setResult] = useState<Analysis | null>(null);
+
+  const analyze = async () => {
+    const symbol = toSymbol(text);
+    setResult(null);
+    if (!symbol) {
+      setFailure("Enter a symbol of up to 15 letters, numbers, dots or dashes.");
+      return;
+    }
+    setFailure(null);
+    setBusy(true);
+    // It uses credits, so it runs once and is never queued or repeated.
+    const res = await tradingApi.analyzeSymbol(symbol, undefined, undefined, NOW_OR_NOT_AT_ALL);
+    const fused = res.data?.fusedSignal;
+    if (res.success && fused && isNumber(fused.confidence)) {
+      setResult({
+        symbol,
+        side: fused.side,
+        score: fused.confidence,
+        agreement: isNumber(fused.consensus) ? fused.consensus : null,
+      });
+    } else if (res.error?.code === "HTTP_402") {
+      setFailure("You don't have enough credits to analyze a symbol.");
+    } else {
+      const unsure =
+        res.success || refusedForCertain(res) || res.error?.code === "HTTP_503"
+          ? ""
+          : " It may still have used credits.";
+      setFailure(`No result for ${symbol}. ${sentence(refusalMessage(res, "Try again later."))}${unsure}`);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Card title="Analyze a symbol">
+      <Text style={ui.body}>
+        Runs trend and momentum rules on past daily prices. Each analysis uses credits. The result
+        is educational. It is not advice or a forecast.
+      </Text>
+      <View style={ui.row}>
+        <TextInput
+          style={ui.input}
+          value={text}
+          onChangeText={setText}
+          onSubmitEditing={() => void analyze()}
+          placeholder="Symbol"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={15}
+          editable={!busy}
+          accessibilityLabel="Symbol to analyze"
+        />
+        <ActionButton label="Analyze" busy={busy} onPress={() => void analyze()} />
+      </View>
+      {failure ? <Notice alert>{failure}</Notice> : null}
+      {result ? (
+        <View accessibilityLiveRegion="polite">
+          <Text style={ui.subtitle}>{`Result for ${result.symbol}`}</Text>
+          <Figure
+            label="Rules lean"
+            value={result.side === "long" ? "Long (price rising)" : "Short (price falling)"}
+          />
+          <Figure label="Engine score" value={percentOfRatio(result.score, { digits: 0 })} />
+          {result.agreement !== null ? (
+            <Figure
+              label="Engines that agree"
+              value={percentOfRatio(result.agreement, { digits: 0 })}
+            />
+          ) : null}
+          <Text style={ui.small}>This result is not saved to your signals.</Text>
+        </View>
+      ) : null}
+    </Card>
+  );
+}

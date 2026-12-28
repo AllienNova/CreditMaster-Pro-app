@@ -228,17 +228,25 @@ describe("analytics/disputes", () => {
     expect(screen.queryByText("Late Payments")).toBeNull();
   });
 
-  it("shows a dash, not 0% or NaN, for a user who has filed nothing", async () => {
+  it("shows no rate, not 0% or NaN, for a user who has filed nothing", async () => {
     // The old expression divided by a fixture that was always 24, so the NaN
     // a real new user produces was never reachable.
     mockGetAll.mockResolvedValue(ok([]));
     render(<DisputeAnalyticsScreen />);
 
-    expect(await screen.findByText("—")).toBeTruthy();
-    expect(screen.queryByText("NaN%")).toBeNull();
     expect(
-      screen.getByText(/have not filed any disputes yet/i),
+      await screen.findByText(/have not filed any disputes yet/i),
     ).toBeTruthy();
+    expect(screen.queryByText(/\d%|NaN/)).toBeNull();
+  });
+
+  it("shows no rate while every dispute is still open", async () => {
+    mockGetAll.mockResolvedValue(
+      ok([dispute({ status: "sent", resolvedAt: undefined, outcome: undefined })]),
+    );
+    render(<DisputeAnalyticsScreen />);
+    expect(await screen.findByText("None yet")).toBeTruthy();
+    expect(screen.queryByText("0%")).toBeNull();
   });
 
   it("shows the real counts", async () => {
@@ -249,14 +257,16 @@ describe("analytics/disputes", () => {
       ]),
     );
     render(<DisputeAnalyticsScreen />);
-    expect(await screen.findByText("50%")).toBeTruthy();
+    // One of the two is still open, so the rate covers the decided one only.
+    expect((await screen.findAllByText("100%")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("50%")).toBeNull();
   });
 
   it("shows how many of a type were DECIDED beside the count", async () => {
     // So a 100% over one decided dispute does not read as a track record.
     mockGetAll.mockResolvedValue(ok([dispute()]));
     render(<DisputeAnalyticsScreen />);
-    expect(await screen.findByText(/1 dispute · 1 decided/)).toBeTruthy();
+    expect(await screen.findByText(/1 dispute, 1 decided/)).toBeTruthy();
   });
 
   it("distinguishes a failed read from having no disputes, and retries", async () => {

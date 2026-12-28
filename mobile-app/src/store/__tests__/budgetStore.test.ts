@@ -10,7 +10,8 @@ jest.mock("../../services/api", () => ({
   budgetApi: {
     getAll: jest.fn(),
     getAlerts: jest.fn(),
-    upsert: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
     delete: jest.fn(),
   },
 }));
@@ -127,7 +128,7 @@ describe("Budget Store", () => {
   describe("createBudget", () => {
     it("should create budget and append to list", async () => {
       const newBudget = { category: "entertainment", limit: 100, period: "monthly" as const };
-      budgetApi.upsert.mockResolvedValue({ success: true, data: newBudget });
+      budgetApi.create.mockResolvedValue({ success: true, data: newBudget });
       budgetApi.getAlerts.mockResolvedValue({ success: true, data: { alerts: [] } });
 
       let result = false;
@@ -140,7 +141,7 @@ describe("Budget Store", () => {
     });
 
     it("should return false on failure", async () => {
-      budgetApi.upsert.mockRejectedValue(new Error("Create failed"));
+      budgetApi.create.mockRejectedValue(new Error("Create failed"));
 
       let result = true;
       await act(async () => {
@@ -155,7 +156,7 @@ describe("Budget Store", () => {
   describe("updateBudget", () => {
     it("should update existing budget", async () => {
       useBudgetStore.setState({ budgets: mockBudgets });
-      budgetApi.upsert.mockResolvedValue({ success: true });
+      budgetApi.update.mockResolvedValue({ success: true });
       budgetApi.getAlerts.mockResolvedValue({ success: true, data: { alerts: [] } });
 
       let result = false;
@@ -164,6 +165,9 @@ describe("Budget Store", () => {
       });
 
       expect(result).toBe(true);
+      expect(budgetApi.update).toHaveBeenCalledWith("budget-food", {
+        limit: 600,
+      });
       expect(useBudgetStore.getState().budgets[0].limit).toBe(600);
     });
 
@@ -192,6 +196,15 @@ describe("Budget Store", () => {
       expect(result).toBe(true);
       expect(useBudgetStore.getState().budgets).toHaveLength(1);
       expect(useBudgetStore.getState().budgets[0].category).toBe("transport");
+      // The route deletes by id, not by category.
+      expect(budgetApi.delete).toHaveBeenCalledWith("budget-food");
+    });
+
+    it("sends nothing for a category with no budget", async () => {
+      useBudgetStore.setState({ budgets: mockBudgets });
+      expect(await useBudgetStore.getState().deleteBudget("yachts")).toBe(false);
+      expect(budgetApi.delete).not.toHaveBeenCalled();
+      expect(useBudgetStore.getState().budgets).toHaveLength(mockBudgets.length);
     });
   });
 

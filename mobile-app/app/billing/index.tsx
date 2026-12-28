@@ -21,13 +21,15 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
 import { Card } from "../../src/components/Card";
 import { subscriptionApi } from "../../src/services/api/user";
 import type { BillingOverview } from "../../src/services/api/user";
@@ -97,30 +99,18 @@ export default function BillingScreen() {
 
   if (loading && !billing) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer} testID="billing-overview-loading">
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading billing...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Billing"
+        message="Loading billing..."
+        testID="billing-overview-loading"
+      />
     );
   }
 
   if (error && !billing) {
     return (
       <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.title}>Billing</Text>
-            <Text style={styles.subtitle}>Manage your subscription</Text>
-          </View>
-        </View>
+        <ScreenHeader title="Billing" subtitle="Your plan and payments" />
         <View style={styles.stateBlock} testID="billing-overview-error">
           <Ionicons
             name="cloud-offline-outline"
@@ -128,7 +118,11 @@ export default function BillingScreen() {
             color={theme.colors.textSecondary}
           />
           <Text style={styles.stateText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={loadBilling}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.retryButton}
+            onPress={loadBilling}
+          >
             <Text style={styles.retryText}>Try Again</Text>
           </TouchableOpacity>
         </View>
@@ -153,18 +147,13 @@ export default function BillingScreen() {
           />
         }
       >
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.title}>Billing</Text>
-            <Text style={styles.subtitle}>Manage your subscription</Text>
-          </View>
-        </View>
+        <ScreenHeader title="Billing" subtitle="Your plan and payments" />
+
+        {error ? (
+          <Text style={styles.stateText} accessibilityRole="alert">
+            We could not update this. These are the last details we loaded.
+          </Text>
+        ) : null}
 
         {billing && (
           <>
@@ -185,10 +174,14 @@ export default function BillingScreen() {
                   </Text>
                 </View>
               </View>
-              <Text style={styles.planPrice}>
-                ${billing.price.toFixed(2)}
-                <Text style={styles.planPeriod}>/{billing.interval}</Text>
-              </Text>
+              {billing.price !== null ? (
+                <Text style={styles.planPrice}>
+                  {formatMoney(billing.price)}
+                  {billing.price > 0 ? (
+                    <Text style={styles.planPeriod}> a {billing.interval}</Text>
+                  ) : null}
+                </Text>
+              ) : null}
               {billing.nextBilling && (
                 <Text style={styles.nextBilling}>
                   {billing.cancelAtPeriodEnd ? "Access ends" : "Next billing"}:{" "}
@@ -196,10 +189,11 @@ export default function BillingScreen() {
                 </Text>
               )}
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.managePlanButton}
                 onPress={() => router.push("/billing/subscription")}
               >
-                <Text style={styles.managePlanText}>Manage Plan</Text>
+                <Text style={styles.managePlanText}>Manage plan</Text>
                 <Ionicons
                   name="chevron-forward"
                   size={18}
@@ -210,7 +204,9 @@ export default function BillingScreen() {
 
             {/* Payment Method */}
             <Card style={styles.paymentCard}>
-              <Text style={styles.sectionTitle}>Payment Method</Text>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                Payment method
+              </Text>
               {billing.paymentMethod ? (
                 <View style={styles.paymentRow}>
                   <View style={styles.cardIcon}>
@@ -247,12 +243,17 @@ export default function BillingScreen() {
             {/* Recent Invoices */}
             <Card style={styles.invoicesCard}>
               <View style={styles.invoicesHeader}>
-                <Text style={styles.sectionTitle}>Recent Invoices</Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>
+                  Recent invoices
+                </Text>
                 {billing.recentInvoices.length > 0 && (
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="View all invoices"
+                    hitSlop={12}
                     onPress={() => router.push("/billing/invoices")}
                   >
-                    <Text style={styles.viewAllText}>View All</Text>
+                    <Text style={styles.viewAllText}>View all</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -271,7 +272,7 @@ export default function BillingScreen() {
                         <Text style={styles.invoiceDate}>{invoice.date}</Text>
                       </View>
                       <Text style={styles.invoiceAmount}>
-                        ${invoice.amount.toFixed(2)}
+                        {formatMoney(invoice.amount)}
                       </Text>
                       <View
                         style={[
@@ -312,20 +313,6 @@ export default function BillingScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
-  subtitle: { fontSize: 14, color: theme.colors.textSecondary },
   stateBlock: { alignItems: "center", paddingVertical: 40 },
   stateText: {
     fontSize: 14,

@@ -115,16 +115,14 @@ export default function MonitoringScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
         </TouchableOpacity>
         <Text style={styles.title}>Credit Monitoring</Text>
-        <View style={styles.statusBadge}>
-          <View style={styles.statusDot} />
-          <Text style={styles.statusText}>Active</Text>
-        </View>
       </View>
 
       <ScrollView
@@ -141,7 +139,9 @@ export default function MonitoringScreen() {
             testID="dashboard-monitoring-loading"
           >
             <ActivityIndicator size="large" color={theme.colors.primary} />
-            <Text style={styles.stateText}>Loading credit monitoring...</Text>
+            <Text style={styles.stateText}>
+              Loading your scores and alerts...
+            </Text>
           </View>
         )}
 
@@ -156,7 +156,11 @@ export default function MonitoringScreen() {
               color={theme.colors.textSecondary}
             />
             <Text style={styles.stateText}>{error}</Text>
-            <TouchableOpacity style={styles.emptyButton} onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={styles.emptyButton}
+              onPress={load}
+            >
               <Text style={styles.emptyButtonText}>Try Again</Text>
             </TouchableOpacity>
           </View>
@@ -181,46 +185,56 @@ export default function MonitoringScreen() {
 
         {!showLoading && !showError && !showEmpty && (
           <>
+            {scoreError ? (
+              <Text style={styles.scoreError} accessibilityRole="alert">
+                We could not load your scores. Pull down to try again.
+              </Text>
+            ) : null}
+
             {/* Bureau Scores */}
             <View style={styles.scoresSection}>
               {bureauScores.map((bureau) => (
                 <Card key={bureau.id} style={styles.scoreCard}>
                   <View style={styles.scoreHeader}>
                     <Text style={styles.bureauName}>{bureau.bureau}</Text>
-                    <View
-                      style={[
-                        styles.changeBadge,
-                        {
-                          backgroundColor:
-                            (bureau.change >= 0
-                              ? theme.colors.success
-                              : theme.colors.error) + "20",
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={bureau.change >= 0 ? "arrow-up" : "arrow-down"}
-                        size={12}
-                        color={
-                          bureau.change >= 0
-                            ? theme.colors.success
-                            : theme.colors.error
-                        }
-                      />
-                      <Text
+                    {bureau.change === 0 ? null : (
+                      <View
+                        accessible
+                        accessibilityLabel={`${bureau.change > 0 ? "Up" : "Down"} ${Math.abs(bureau.change)} points since the last score`}
                         style={[
-                          styles.changeText,
+                          styles.changeBadge,
                           {
-                            color:
-                              bureau.change >= 0
+                            backgroundColor:
+                              (bureau.change >= 0
                                 ? theme.colors.success
-                                : theme.colors.error,
+                                : theme.colors.error) + "20",
                           },
                         ]}
                       >
-                        {Math.abs(bureau.change)}
-                      </Text>
-                    </View>
+                        <Ionicons
+                          name={bureau.change >= 0 ? "arrow-up" : "arrow-down"}
+                          size={12}
+                          color={
+                            bureau.change >= 0
+                              ? theme.colors.success
+                              : theme.colors.error
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.changeText,
+                            {
+                              color:
+                                bureau.change >= 0
+                                  ? theme.colors.success
+                                  : theme.colors.error,
+                            },
+                          ]}
+                        >
+                          {Math.abs(bureau.change)}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                   <Text style={styles.scoreValue}>{bureau.score}</Text>
                   <Text style={styles.lastUpdated}>
@@ -232,7 +246,9 @@ export default function MonitoringScreen() {
 
             {/* Score History Chart */}
             <Card style={styles.chartCard}>
-              <Text style={styles.sectionTitle}>Score Trend</Text>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                Score Trend
+              </Text>
               {trend.length > 0 ? (
                 <LineChart
                   data={trend}
@@ -260,39 +276,23 @@ export default function MonitoringScreen() {
               )}
             </Card>
 
-            {/* Credit Factors — honest empty state.
-                The /credit/factors endpoint returns no utilization %, credit
-                age, or credit-mix values, so the previously hardcoded numbers
-                are not rendered; nothing is fabricated. */}
-            <Card style={styles.factorsCard}>
-              <Text style={styles.sectionTitle}>Key Factors</Text>
-              <View
-                style={styles.factorsEmpty}
-                testID="dashboard-monitoring-factors-unavailable"
-              >
-                <Ionicons
-                  name="information-circle-outline"
-                  size={28}
-                  color={theme.colors.textSecondary}
-                />
-                <Text style={styles.factorsEmptyText}>
-                  Score factors unavailable. Detailed credit factor data is not
-                  available yet.
-                </Text>
-              </View>
-            </Card>
-
             {/* Alerts */}
             <Card style={styles.alertsCard}>
               <View style={styles.alertsHeader}>
-                <Text style={styles.sectionTitle}>Recent Alerts</Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>
+                  Recent Alerts
+                </Text>
                 {unreadCount > 0 && (
                   <View style={styles.unreadBadge}>
                     <Text style={styles.unreadText}>{unreadCount} new</Text>
                   </View>
                 )}
               </View>
-              {alertViews.length === 0 ? (
+              {alertError ? (
+                <Text style={styles.alertsEmptyText} accessibilityRole="alert">
+                  We could not load your alerts. Pull down to try again.
+                </Text>
+              ) : alertViews.length === 0 ? (
                 <View
                   style={styles.alertsEmpty}
                   testID="dashboard-monitoring-alerts-empty"
@@ -305,12 +305,18 @@ export default function MonitoringScreen() {
                 alertViews.map((alert) => (
                   <View
                     key={alert.id}
-                    style={[styles.alertItem, !alert.read && styles.alertUnread]}
+                    style={[
+                      styles.alertItem,
+                      !alert.read && styles.alertUnread,
+                    ]}
                   >
                     <View
                       style={[
                         styles.alertIconContainer,
-                        { backgroundColor: SEVERITY_COLOR[alert.severity] + "20" },
+                        {
+                          backgroundColor:
+                            SEVERITY_COLOR[alert.severity] + "20",
+                        },
                       ]}
                     >
                       <Ionicons
@@ -370,24 +376,14 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     paddingBottom: 0,
   },
-  backButton: { padding: 4, marginRight: 12 },
+  backButton: {
+    padding: 4,
+    marginRight: 12,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: "center",
+  },
   title: { flex: 1, fontSize: 20, fontWeight: "700", color: theme.colors.text },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: theme.colors.success + "20",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: theme.colors.success,
-  },
-  statusText: { fontSize: 13, fontWeight: "600", color: theme.colors.success },
   scrollView: { flex: 1, padding: theme.spacing.lg },
 
   scoresSection: {
@@ -435,20 +431,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  factorsCard: { marginBottom: theme.spacing.md },
-  factorsEmpty: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: theme.spacing.sm,
-  },
-  factorsEmptyText: {
-    flex: 1,
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    lineHeight: 18,
-  },
-
   alertsCard: { marginBottom: theme.spacing.md },
   alertsHeader: {
     flexDirection: "row",
@@ -464,6 +446,12 @@ const styles = StyleSheet.create({
   },
   unreadText: { color: "#fff", fontSize: 11, fontWeight: "600" },
   alertsEmpty: { paddingVertical: theme.spacing.md, alignItems: "center" },
+  scoreError: {
+    marginHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+    fontSize: 14,
+    color: theme.colors.error,
+  },
   alertsEmptyText: { fontSize: 13, color: theme.colors.textSecondary },
 
   alertItem: {

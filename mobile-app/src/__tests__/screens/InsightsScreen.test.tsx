@@ -11,6 +11,7 @@
  */
 
 import React from "react";
+import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import {
   render,
@@ -65,7 +66,10 @@ beforeEach(() => {
 
 describe("InsightsScreen", () => {
   it("fetches insights from the API on mount", async () => {
-    mockGetInsights.mockResolvedValue({ success: true, data: { insights: [] } });
+    mockGetInsights.mockResolvedValue({
+      success: true,
+      data: { insights: [] },
+    });
     render(<InsightsScreen />);
     await waitFor(() => expect(mockGetInsights).toHaveBeenCalledTimes(1));
   });
@@ -135,10 +139,13 @@ describe("InsightsScreen", () => {
   });
 
   it("shows the inline empty state when there are no insights", async () => {
-    mockGetInsights.mockResolvedValue({ success: true, data: { insights: [] } });
+    mockGetInsights.mockResolvedValue({
+      success: true,
+      data: { insights: [] },
+    });
     render(<InsightsScreen />);
     expect(await screen.findByTestId("insights-empty")).toBeTruthy();
-    expect(screen.getByText("All Clear!")).toBeTruthy();
+    expect(screen.getByText("No insights yet")).toBeTruthy();
   });
 
   it("re-fetches on pull-to-refresh", async () => {
@@ -158,4 +165,19 @@ describe("InsightsScreen", () => {
     // mount + refresh
     expect(mockGetInsights).toHaveBeenCalledTimes(2);
   });
+});
+
+it("shows an error when the request is lost, and opens notification settings", async () => {
+  mockGetInsights.mockRejectedValueOnce(new Error("offline"));
+  mockGetInsights.mockResolvedValue({
+    success: true,
+    data: { insights: [insight()] },
+  });
+  render(<InsightsScreen />);
+  expect(
+    await screen.findByText("Unable to load insights right now."),
+  ).toBeTruthy();
+  fireEvent.press(screen.getByText("Try Again"));
+  fireEvent.press(await screen.findByLabelText("Notification settings"));
+  expect(router.push).toHaveBeenCalledWith("/settings/notifications");
 });

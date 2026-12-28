@@ -3,14 +3,14 @@
  * Handles user profile, subscriptions, notifications, and settings
  */
 
-import { api } from "./client";
+import { api, API_BASE_URL } from "./client";
 import { offlineSyncService } from "../offline-sync";
+import { supabase } from "../supabase";
 import type {
   UserProfile,
   Subscription,
   SubscriptionPlan,
   Notification,
-  NotificationPreferences,
   Recommendation,
   IdentityProtectionStatus,
   IdentityAlert,
@@ -94,8 +94,12 @@ export const userProfileApi = {
             // reading profiles.onboarding_completed straight from the table —
             // which the `authenticated` role has no grant on (task #65).
             onboardingCompleted: Boolean(p.onboarding_completed),
-            subscriptionTier: (p.subscription?.tier ??
-              "free") as UserProfile["subscriptionTier"],
+            // No subscription row is the free plan. A row carries a price id,
+            // not a plan name, so a subscriber's plan is left unread here
+            // rather than called "free": billing (/payment/billing) names it.
+            subscriptionTier: (p.subscription
+              ? p.subscription.tier
+              : "free") as UserProfile["subscriptionTier"],
             subscriptionStatus: (p.subscription?.status ??
               "active") as UserProfile["subscriptionStatus"],
           } as UserProfile)
@@ -129,68 +133,6 @@ export const userProfileApi = {
     // Sent now or not at all: queued, it would go later with whichever session
     // is signed in then, and the save would have been reported as failed.
     return api.patch<UserProfile>("/profile", body, { offlineSupport: false });
-  },
-
-  /**
-   * Upload avatar.
-   * If the device is offline, the upload is queued for sync.
-   */
-  uploadAvatar: async (file: {
-    uri: string;
-    name: string;
-    type: string;
-  }): Promise<ApiResponse<{ avatarUrl: string }>> => {
-    if (!offlineSyncService.getIsOnline()) {
-      await offlineSyncService.addToQueue({
-        endpoint: "/user/avatar",
-        method: "POST",
-        body: JSON.stringify({
-          fileName: file.name,
-          fileUri: file.uri,
-          fileType: file.type,
-        }),
-        entity: "profile",
-        operationType: "upload",
-        priority: "low",
-        conflictStrategy: "last_write_wins",
-        metadata: { fileName: file.name },
-      });
-      return {
-        success: false,
-        error: {
-          code: "OFFLINE_QUEUED",
-          message: "Upload queued for when online",
-          retryable: true,
-        },
-        message:
-          "You appear to be offline. This upload will be processed when you reconnect.",
-      } as ApiResponse<{ avatarUrl: string }>;
-    }
-
-    const { supabase } = await import("../supabase");
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    const formData = new FormData();
-    formData.append("avatar", {
-      uri: file.uri,
-      name: file.name,
-      type: file.type,
-    } as unknown as Blob);
-
-    const response = await fetch(
-      `${process.env.EXPO_PUBLIC_API_URL || "https://api.fynvita.com"}/user/avatar`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${session?.access_token}`,
-        },
-        body: formData,
-      },
-    );
-
-    return response.json() as Promise<ApiResponse<{ avatarUrl: string }>>;
   },
 
   /**
@@ -313,7 +255,8 @@ export interface BillingInvoiceView {
 /** The mobile billing-overview view-model — every field sourced, none invented. */
 export interface BillingOverview {
   planName: string;
-  price: number;
+  /** Null when the plan is not in the catalog. */
+  price: number | null;
   interval: string;
   status: string;
   nextBilling: string | null;
@@ -338,8 +281,9 @@ export function mapWebBilling(res: WebBillingResponse): BillingOverview {
     null;
 
   return {
-    planName: plan?.name ?? "Free",
-    price: plan?.price ?? 0,
+    // Every plan, Free included, is in the catalog: one that is not is unknown.
+    planName: plan?.name ?? "Plan name not available",
+    price: plan?.price ?? null,
     interval: plan?.interval ?? "month",
     status: res.subscription.status,
     nextBilling: toBillingDate(res.subscription.currentPeriodEnd),
@@ -500,7 +444,10 @@ export function mapWebPaymentMethods(
       last4: pm.last4,
       // Never guess a brand; an unlabelled card is still a real card.
       brand: pm.brand || "Card",
-      expiry: `${String(pm.expMonth).padStart(2, "0")}/${String(pm.expYear).slice(-2)}`,
+      expiry:
+        pm.expMonth && pm.expYear
+          ? `${String(pm.expMonth).padStart(2, "0")}/${String(pm.expYear).slice(-2)}`
+          : "",
       isDefault: Boolean(pm.isDefault),
     }));
 }
@@ -517,6 +464,20 @@ export function mapWebInvoices(res: WebBillingResponse): InvoiceView[] {
     if (inv.pdfUrl) view.pdfUrl = inv.pdfUrl;
     return view;
   });
+}
+
+/** A change to what someone pays is sent once, now, or visibly not at all. */
+const SEND_ONCE = { offlineSupport: false, retryCount: 0 } as const;
+
+/** What the billing settings screen renders. */
+export interface BillingSettings {
+  paymentMethods: PaymentMethodListView[];
+  invoices: InvoiceView[];
+  planId: string | null;
+  /** The plan's name in the catalog, or null when the server named none. */
+  planName: string | null;
+  nextBilling: string | null;
+  cancelAtPeriodEnd: boolean;
 }
 
 // Subscription Endpoints
@@ -536,21 +497,20 @@ export const subscriptionApi = {
    * paymentMethods and invoices whole, and a parallel mapper over the same
    * payload is exactly the drift this codebase keeps paying for.
    */
-  getBillingSettings: async (): Promise<
-    ApiResponse<{
-      paymentMethods: PaymentMethodListView[];
-      invoices: InvoiceView[];
-      planId: string | null;
-    }>
-  > => {
+  getBillingSettings: async (): Promise<ApiResponse<BillingSettings>> => {
     const res = await api.get<WebBillingResponse>("/payment/billing");
     if (res.success && res.data) {
+      const { plans, subscription } = res.data;
+      const planId = subscription?.planId ?? null;
       return {
         success: true,
         data: {
           paymentMethods: mapWebPaymentMethods(res.data),
           invoices: mapWebInvoices(res.data),
-          planId: res.data.subscription?.planId ?? null,
+          planId,
+          planName: plans?.find((p) => p.id === planId)?.name ?? null,
+          nextBilling: toBillingDate(subscription?.currentPeriodEnd),
+          cancelAtPeriodEnd: Boolean(subscription?.cancelAtPeriodEnd),
         },
       };
     }
@@ -600,16 +560,18 @@ export const subscriptionApi = {
    * subscription must go through Stripe Checkout.
    */
   updatePlan: (planId: string): Promise<ApiResponse<PlanUpdateResult>> =>
-    api.post<PlanUpdateResult>("/payment/billing/plan", { planId }),
+    api.post<PlanUpdateResult>("/payment/billing/plan", { planId }, SEND_ONCE),
 
   /**
    * Cancel the current subscription via POST /api/payment/billing/plan with
    * cancelSubscription: true (server keeps access until period end, then Free).
    */
   cancelPlan: (): Promise<ApiResponse<PlanUpdateResult>> =>
-    api.post<PlanUpdateResult>("/payment/billing/plan", {
-      cancelSubscription: true,
-    }),
+    api.post<PlanUpdateResult>(
+      "/payment/billing/plan",
+      { cancelSubscription: true },
+      SEND_ONCE,
+    ),
 
   // GET /api/payment/billing is the ONE billing read. It returns
   // { plans, subscription, paymentMethods, invoices } in a single response
@@ -637,9 +599,11 @@ export const subscriptionApi = {
    * Create checkout session
    */
   createCheckout: (priceId: string) =>
-    api.post<{ sessionId: string; url: string }>("/payment/checkout", {
-      priceId,
-    }),
+    api.post<{ sessionId: string; url: string }>(
+      "/payment/checkout",
+      { priceId },
+      SEND_ONCE,
+    ),
 
   // upgrade / cancel / reactivate were exact duplicates of updatePlan and
   // cancelPlan above, except that those two call the REAL route and these
@@ -668,7 +632,7 @@ export const subscriptionApi = {
         id: string;
         amount: number;
         status: string;
-        date: string;
+        created: string;
         pdfUrl?: string;
       }[];
     }>("/payment/billing"),
@@ -722,6 +686,36 @@ export function mapWebNotification(n: WebNotification): Notification {
     read: n.read,
     createdAt: n.createdAt,
   };
+}
+
+/** The topics /notifications/preferences keeps a switch for. */
+export interface NotificationTopics {
+  dispute_update: boolean;
+  score_change: boolean;
+  payment_reminder: boolean;
+  document_processed: boolean;
+  recommendation: boolean;
+  system: boolean;
+  promotion: boolean;
+}
+
+/** What GET /notifications/preferences returns; quiet hours are "HH:MM". */
+export interface NotificationSettings {
+  pushEnabled: boolean;
+  emailEnabled: boolean;
+  smsEnabled: boolean;
+  channels: NotificationTopics;
+  quietHours: { enabled: boolean; start: string; end: string };
+}
+
+/** Both verbs answer { preferences }. An answer without them is a failure. */
+function toNotificationSettings(
+  res: ApiResponse<{ preferences?: NotificationSettings }>,
+): ApiResponse<NotificationSettings> {
+  const preferences = res.data?.preferences;
+  return res.success && preferences?.channels && preferences.quietHours
+    ? { success: true, data: preferences }
+    : { success: false, error: res.error };
 }
 
 // Notification Endpoints
@@ -779,16 +773,25 @@ export const notificationApi = {
   /**
    * Get notification preferences
    */
-  getPreferences: () =>
-    api.get<NotificationPreferences>("/notifications/preferences"),
+  getPreferences: async () =>
+    toNotificationSettings(
+      await api.get<{ preferences?: NotificationSettings }>(
+        "/notifications/preferences",
+      ),
+    ),
 
   /**
-   * Update notification preferences
+   * Save notification preferences. The route takes PUT and merges what it is
+   * sent. Never queued: a queued save would be reported as failed, then land
+   * later over whatever the user chose since.
    */
-  updatePreferences: (preferences: Partial<NotificationPreferences>) =>
-    api.patch<NotificationPreferences>(
-      "/notifications/preferences",
-      preferences,
+  updatePreferences: async (preferences: Partial<NotificationSettings>) =>
+    toNotificationSettings(
+      await api.put<{ preferences?: NotificationSettings }>(
+        "/notifications/preferences",
+        preferences,
+        { offlineSupport: false },
+      ),
     ),
 
   /**
@@ -978,7 +981,6 @@ export const identityProtectionApi = {
   enableDarkWebMonitoring: (personalInfo: {
     email: string;
     phone?: string;
-    ssn?: string;
   }) =>
     api.post<{ success: boolean; nextScan: string }>(
       "/identity/dark-web/enable",
@@ -1009,6 +1011,22 @@ export const identityProtectionApi = {
     api.post<{ success: boolean; scanId: string }>("/identity/scan"),
 };
 
+const UPLOAD_FAILED = "The file was not uploaded. Please try again.";
+
+/** The upload route's own document types; it refuses any other name. */
+const UPLOAD_DOCUMENT_TYPE: Record<Document["type"], string> = {
+  credit_report: "credit_report",
+  identity: "id",
+  dispute_response: "supporting_doc",
+  income: "supporting_doc",
+  other: "supporting_doc",
+};
+
+const uploadFailure = (code: string, message: string) => ({
+  success: false as const,
+  error: { code, message, retryable: true },
+});
+
 // Document Endpoints
 export const documentApi = {
   /**
@@ -1023,42 +1041,21 @@ export const documentApi = {
     api.get<Document>(`/documents/${documentId}`),
 
   /**
-   * Upload document.
-   * If the device is offline, the upload metadata is queued for sync.
+   * Upload a document to POST /documents/upload. A file is sent now or not at
+   * all: the offline queue replays JSON, so a queued upload never carried the
+   * file it said it would send.
    */
   upload: async (
     file: { uri: string; name: string; type: string },
     docType: Document["type"],
   ): Promise<ApiResponse<Document>> => {
     if (!offlineSyncService.getIsOnline()) {
-      await offlineSyncService.addToQueue({
-        endpoint: "/documents/upload",
-        method: "POST",
-        body: JSON.stringify({
-          fileName: file.name,
-          fileUri: file.uri,
-          fileType: file.type,
-          docType,
-        }),
-        entity: "document",
-        operationType: "upload",
-        priority: "normal",
-        conflictStrategy: "client_wins",
-        metadata: { fileName: file.name, docType },
-      });
-      return {
-        success: false,
-        error: {
-          code: "OFFLINE_QUEUED",
-          message: "Upload queued for when online",
-          retryable: true,
-        },
-        message:
-          "You appear to be offline. This upload will be processed when you reconnect.",
-      } as ApiResponse<Document>;
+      return uploadFailure(
+        "OFFLINE",
+        "You are offline. Connect to the internet and upload the file again.",
+      );
     }
 
-    const { supabase } = await import("../supabase");
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -1069,20 +1066,28 @@ export const documentApi = {
       name: file.name,
       type: file.type,
     } as unknown as Blob);
-    formData.append("type", docType);
+    formData.append("documentType", UPLOAD_DOCUMENT_TYPE[docType]);
 
-    const response = await fetch(
-      `${process.env.EXPO_PUBLIC_API_URL || "https://api.fynvita.com"}/documents/upload`,
-      {
+    try {
+      const response = await fetch(`${API_BASE_URL}/documents/upload`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${session?.access_token}`,
-        },
+        headers: { Authorization: `Bearer ${session?.access_token}` },
         body: formData,
-      },
-    );
-
-    return response.json() as Promise<ApiResponse<Document>>;
+      });
+      const body = (await response.json().catch(() => null)) as {
+        document?: Document;
+        error?: unknown;
+      } | null;
+      if (response.ok && body?.document) {
+        return { success: true, data: body.document };
+      }
+      return uploadFailure(
+        `HTTP_${response.status}`,
+        typeof body?.error === "string" ? body.error : UPLOAD_FAILED,
+      );
+    } catch {
+      return uploadFailure("NETWORK_ERROR", UPLOAD_FAILED);
+    }
   },
 
   /**
@@ -1130,6 +1135,8 @@ export const settingsApi = {
         display?: { theme?: "light" | "dark" | "system"; language?: string };
       };
     }>("/settings");
+    // A failed read has no settings: defaults would pass for the user's own.
+    if (!res.success) return { ...res, data: undefined };
     const s = res.data?.settings;
     return {
       ...res,

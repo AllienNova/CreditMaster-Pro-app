@@ -118,6 +118,8 @@ export default function DisputesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
           onPress={() => router.back()}
           style={styles.backButton}
         >
@@ -126,7 +128,9 @@ export default function DisputesScreen() {
         <Text style={styles.title}>My Disputes</Text>
         <TouchableOpacity
           style={styles.addButton}
-          onPress={() => router.push("/credit-builder")}
+          accessibilityRole="button"
+          accessibilityLabel="Start a new dispute"
+          onPress={() => router.push("/dispute/create")}
         >
           <Ionicons name="add" size={24} color="#fff" />
         </TouchableOpacity>
@@ -154,6 +158,8 @@ export default function DisputesScreen() {
                 filter === filterKey && styles.filterPillActive,
               ]}
               onPress={() => setFilter(filterKey)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === filterKey }}
             >
               <Text
                 style={[
@@ -194,7 +200,11 @@ export default function DisputesScreen() {
               color={theme.colors.textSecondary}
             />
             <Text style={styles.stateText}>{error}</Text>
-            <TouchableOpacity style={styles.emptyButton} onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={styles.emptyButton}
+              onPress={load}
+            >
               <Text style={styles.emptyButtonText}>Try Again</Text>
             </TouchableOpacity>
           </View>
@@ -202,98 +212,107 @@ export default function DisputesScreen() {
 
         {/* Disputes List */}
         {!showLoading && !showError && (
-        <View style={styles.disputesList}>
-          {filteredDisputes.map((dispute) => (
-            <Card key={dispute.id} style={styles.disputeCard}>
-              <View style={styles.disputeHeader}>
-                <View style={styles.bureauBadge}>
-                  <Text
-                    style={[
-                      styles.bureauText,
-                      { color: getBureauColor(dispute.bureau) },
-                    ]}
-                  >
-                    {dispute.bureau.charAt(0).toUpperCase() +
-                      dispute.bureau.slice(1)}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    { backgroundColor: getStatusColor(dispute.status) + "20" },
-                  ]}
-                >
-                  <Ionicons
-                    name={
-                      getStatusIcon(
-                        dispute.status,
-                      ) as keyof typeof Ionicons.glyphMap
-                    }
-                    size={14}
-                    color={getStatusColor(dispute.status)}
-                  />
-                  <Text
-                    style={[
-                      styles.statusText,
-                      { color: getStatusColor(dispute.status) },
-                    ]}
-                  >
-                    {dispute.status.replace("_", " ")}
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={styles.itemType}>{dispute.itemType}</Text>
-              {!!dispute.creditorName && (
-                <Text style={styles.itemDescription}>
-                  {dispute.creditorName}
-                </Text>
-              )}
-
-              <View style={styles.disputeFooter}>
-                <Text style={styles.dateText}>
-                  Created: {formatDate(dispute.createdAt)}
-                </Text>
-                {dispute.outcome && (
-                  <View style={styles.outcomeBadge}>
-                    <Ionicons
-                      name="checkmark"
-                      size={12}
-                      color={theme.colors.success}
-                    />
-                    <Text style={styles.outcomeText}>{dispute.outcome}</Text>
+          <View style={styles.disputesList}>
+            {filteredDisputes.map((dispute) => (
+              <Card key={dispute.id} style={styles.disputeCard}>
+                <View style={styles.disputeHeader}>
+                  <View style={styles.bureauBadge}>
+                    <Text
+                      style={[
+                        styles.bureauText,
+                        { color: getBureauColor(dispute.bureau) },
+                      ]}
+                    >
+                      {dispute.bureau.charAt(0).toUpperCase() +
+                        dispute.bureau.slice(1)}
+                    </Text>
                   </View>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor: getStatusColor(dispute.status) + "20",
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        getStatusIcon(
+                          dispute.status,
+                        ) as keyof typeof Ionicons.glyphMap
+                      }
+                      size={14}
+                      color={getStatusColor(dispute.status)}
+                    />
+                    <Text
+                      style={[
+                        styles.statusText,
+                        { color: getStatusColor(dispute.status) },
+                      ]}
+                    >
+                      {dispute.status.replace("_", " ")}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.itemType}>{dispute.itemType}</Text>
+                {!!dispute.creditorName && (
+                  <Text style={styles.itemDescription}>
+                    {dispute.creditorName}
+                  </Text>
                 )}
-              </View>
 
-              <TouchableOpacity style={styles.detailsButton}>
-                <Text style={styles.detailsButtonText}>View Details</Text>
+                <View style={styles.disputeFooter}>
+                  <Text style={styles.dateText}>
+                    Created: {formatDate(dispute.createdAt)}
+                  </Text>
+                  {dispute.outcome && (
+                    <View style={styles.outcomeBadge}>
+                      <Text style={styles.outcomeText}>{dispute.outcome}</Text>
+                    </View>
+                  )}
+                </View>
+
+                <TouchableOpacity
+                  style={styles.detailsButton}
+                  accessibilityRole="link"
+                  accessibilityLabel={`View details: ${dispute.itemType}`}
+                  onPress={() => router.push(`/dispute/${dispute.id}` as never)}
+                >
+                  <Text style={styles.detailsButtonText}>View Details</Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={theme.colors.primary}
+                  />
+                </TouchableOpacity>
+              </Card>
+            ))}
+
+            {filteredDisputes.length === 0 && (
+              <View style={styles.emptyState} testID="dashboard-disputes-empty">
                 <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={theme.colors.primary}
+                  name="document-text-outline"
+                  size={48}
+                  color={theme.colors.textSecondary}
                 />
-              </TouchableOpacity>
-            </Card>
-          ))}
-
-          {filteredDisputes.length === 0 && (
-            <View style={styles.emptyState} testID="dashboard-disputes-empty">
-              <Ionicons
-                name="document-text-outline"
-                size={48}
-                color={theme.colors.textSecondary}
-              />
-              <Text style={styles.emptyTitle}>No disputes found</Text>
-              <TouchableOpacity
-                style={styles.emptyButton}
-                onPress={() => router.push("/credit-builder")}
-              >
-                <Text style={styles.emptyButtonText}>Start a New Dispute</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
+                <Text style={styles.emptyTitle}>
+                  {filter === "all"
+                    ? "No disputes yet"
+                    : "No disputes with this status"}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.emptyButton}
+                  onPress={() => router.push("/dispute/create")}
+                >
+                  <Text style={styles.emptyButtonText}>
+                    Start a New Dispute
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
         )}
 
         <View style={{ height: 40 }} />
@@ -310,12 +329,18 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     paddingBottom: 0,
   },
-  backButton: { padding: 4, marginRight: 12 },
+  backButton: {
+    padding: 4,
+    marginRight: 12,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: "center",
+  },
   title: { flex: 1, fontSize: 20, fontWeight: "700", color: theme.colors.text },
   addButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: theme.colors.primary,
     justifyContent: "center",
     alignItems: "center",
@@ -390,7 +415,7 @@ const styles = StyleSheet.create({
   outcomeText: {
     fontSize: 12,
     fontWeight: "600",
-    color: theme.colors.success,
+    color: theme.colors.text,
     textTransform: "capitalize",
   },
   detailsButton: {

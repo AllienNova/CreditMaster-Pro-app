@@ -13,7 +13,12 @@
  */
 
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react-native";
 
 const mockFetchScores = jest.fn();
 const mockFetchScoreHistory = jest.fn();
@@ -179,7 +184,9 @@ describe("analytics/trends", () => {
 
     it("refetches with the window the period names", async () => {
       render(<TrendsAnalyticsScreen />);
-      await waitFor(() => expect(mockFetchScoreHistory).toHaveBeenCalledWith(6));
+      await waitFor(() =>
+        expect(mockFetchScoreHistory).toHaveBeenCalledWith(6),
+      );
 
       fireEvent.press(screen.getByText("1Y"));
       await waitFor(() =>
@@ -245,5 +252,29 @@ describe("analytics/trends", () => {
       await waitFor(() => expect(mockGetFactors).toHaveBeenCalled());
       expect(screen.queryByText("Not tracked yet")).toBeNull();
     });
+  });
+});
+
+describe("analytics/trends states", () => {
+  it("shows no score and no history as unavailable when the reads fail", async () => {
+    mockStoreState = {
+      scores: [],
+      scoreHistory: null,
+      historyError: "boom",
+    } as never;
+    render(<TrendsAnalyticsScreen />);
+    expect(
+      await screen.findByText("We could not load your score history."),
+    ).toBeTruthy();
+    expect(screen.getByText("Not available")).toBeTruthy();
+  });
+
+  it("shows a fall as a fall", async () => {
+    mockStoreState = {
+      scores: [{ bureau: "experian", score: 751 }],
+      scoreHistory: history([742, 700]),
+    };
+    render(<TrendsAnalyticsScreen />);
+    expect(await screen.findByText(/^-42/)).toBeTruthy();
   });
 });

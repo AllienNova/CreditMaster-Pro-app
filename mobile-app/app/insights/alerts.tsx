@@ -1,6 +1,6 @@
 /**
  * Fynvita Smart Alerts Screen
- * AI-powered proactive alerts for financial events
+ * Credit monitoring alerts, and budgets that are over their limit
  */
 
 import React, { useState, useCallback, useEffect } from "react";
@@ -11,12 +11,14 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { formatLabel } from "../../src/utils/money";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import { creditMonitoringApi } from "../../src/services/api/credit";
 import { budgetApi } from "../../src/services/api/financial";
@@ -47,9 +49,9 @@ interface Alert {
   actionLabel: string;
   data: Record<string, unknown>;
   status: AlertStatus;
-  createdAt: Date;
+  /** null for a budget alert: it is worked out on load, not recorded. */
+  createdAt: Date | null;
 }
-
 
 const ALERT_TYPE_CONFIG: Record<
   AlertType,
@@ -75,6 +77,9 @@ const ALERT_TYPE_CONFIG: Record<
  * would PATCH an alert id that does not exist.
  */
 const CREDIT_ALERT_PREFIX = "credit:";
+
+const NOT_SAVED = "We could not mark that as read. Try again.";
+const FAILED = { success: false as const, data: undefined };
 
 /** Credit-monitoring severities map onto this screen's priorities one-to-one. */
 function fromCreditAlert(a: CreditMonitoringAlert): Alert {
@@ -105,15 +110,13 @@ function fromBudgetAlert(a: BudgetOverviewAlert, index: number): Alert {
     id: `budget:${a.category}:${index}`,
     type: "budget_exceeded",
     priority: a.severity,
-    title: a.category,
+    title: formatLabel(a.category),
     message: a.message,
     actionRoute: "/financial/budgets",
     actionLabel: "View budgets",
     data: {},
     status: "pending",
-    // Derived at read time, so "now" is the honest stamp: it is when the
-    // condition was observed, not when a row was written.
-    createdAt: new Date(),
+    createdAt: null,
   };
 }
 
@@ -122,17 +125,18 @@ export default function SmartAlertsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "pending" | "read">("all");
   const [priorityFilter, setPriorityFilter] = useState<"all" | AlertPriority>(
     "all",
   );
 
-  const filteredAlerts = alerts.filter((alert) => {
-    if (filter !== "all" && alert.status !== filter) return false;
-    if (priorityFilter !== "all" && alert.priority !== priorityFilter)
-      return false;
-    return true;
-  });
+  const visible = alerts.filter((a) => a.status !== "dismissed");
+  const filteredAlerts = visible.filter(
+    (alert) =>
+      (filter === "all" || alert.status === filter) &&
+      (priorityFilter === "all" || alert.priority === priorityFilter),
+  );
 
   const pendingCount = alerts.filter((a) => a.status === "pending").length;
   const criticalCount = alerts.filter(
@@ -141,12 +145,13 @@ export default function SmartAlertsScreen() {
 
   const load = useCallback(async () => {
     setError(null);
+    setNotice(null);
 
     // Two independent real sources. Either failing must not hide the other,
     // so neither gates the other and each contributes what it has.
     const [credit, budget] = await Promise.all([
-      creditMonitoringApi.getAlerts(),
-      budgetApi.getBudgetSummary(),
+      creditMonitoringApi.getAlerts().catch(() => FAILED),
+      budgetApi.getBudgetSummary().catch(() => FAILED),
     ]);
 
     const next: Alert[] = [];
@@ -162,6 +167,14 @@ export default function SmartAlertsScreen() {
     // nothing is wrong.
     if (!credit.success && !budget.success) {
       setError("We could not load your alerts.");
+    } else if (!credit.success) {
+      setNotice(
+        "We could not load your credit alerts. Pull down to try again.",
+      );
+    } else if (!budget.success) {
+      setNotice(
+        "We could not load your budget alerts. Pull down to try again.",
+      );
     }
     setAlerts(next);
     setLoading(false);
@@ -204,7 +217,7 @@ export default function SmartAlertsScreen() {
     // Reflect it only if the server took it. The previous version set state
     // unconditionally, so an alert marked itself read and came back on the
     // next load with no error shown.
-    if (!res.success) return;
+    if (!res.success) return setNotice(NOT_SAVED);
     setAlerts((prev) =>
       prev.map((a) =>
         a.id === alertId ? { ...a, status: "read" as AlertStatus } : a,
@@ -214,7 +227,7 @@ export default function SmartAlertsScreen() {
 
   const handleMarkAllRead = async () => {
     const res = await creditMonitoringApi.acknowledgeAllAlerts();
-    if (!res.success) return;
+    if (!res.success) return setNotice(NOT_SAVED);
     setAlerts((prev) =>
       prev.map((a) =>
         a.status === "pending" && isAcknowledgeable(a.id)
@@ -249,14 +262,7 @@ export default function SmartAlertsScreen() {
   };
 
   if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading alerts...</Text>
-        </View>
-      </SafeAreaView>
-    );
+    return <ScreenLoading title="Alerts" message="Loading alerts..." />;
   }
 
   return (
@@ -273,31 +279,29 @@ export default function SmartAlertsScreen() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <View style={styles.headerCenter}>
-            <Text style={styles.title}>Smart Alerts</Text>
-            {pendingCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{pendingCount}</Text>
-              </View>
-            )}
-          </View>
-          <TouchableOpacity
-            onPress={() => router.push("/settings/notifications" as never)}
-          >
-            <Ionicons
-              name="settings-outline"
-              size={24}
-              color={theme.colors.textSecondary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader
+          title={pendingCount > 0 ? `Alerts (${pendingCount} new)` : "Alerts"}
+          right={
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Notification settings"
+              hitSlop={12}
+              onPress={() => router.push("/settings/notifications")}
+            >
+              <Ionicons
+                name="settings-outline"
+                size={24}
+                color={theme.colors.textSecondary}
+              />
+            </TouchableOpacity>
+          }
+        />
+
+        {notice ? (
+          <Text style={styles.emptySubtitle} accessibilityRole="alert">
+            {notice}
+          </Text>
+        ) : null}
 
         {/* Critical Alert Banner */}
         {criticalCount > 0 && (
@@ -305,11 +309,9 @@ export default function SmartAlertsScreen() {
             <Ionicons name="shield" size={24} color="#DC2626" />
             <View style={styles.criticalContent}>
               <Text style={styles.criticalTitle}>
-                {criticalCount} Critical Alert{criticalCount > 1 ? "s" : ""}
+                {criticalCount} critical alert{criticalCount > 1 ? "s" : ""}
               </Text>
-              <Text style={styles.criticalSubtitle}>
-                Requires immediate attention
-              </Text>
+              <Text style={styles.criticalSubtitle}>Look at this first</Text>
             </View>
           </View>
         )}
@@ -321,6 +323,9 @@ export default function SmartAlertsScreen() {
               {(["all", "pending", "read"] as const).map((f) => (
                 <TouchableOpacity
                   key={f}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: filter === f }}
+                  hitSlop={8}
                   style={[
                     styles.filterChip,
                     filter === f && styles.filterChipActive,
@@ -333,7 +338,7 @@ export default function SmartAlertsScreen() {
                       filter === f && styles.filterTextActive,
                     ]}
                   >
-                    {f.charAt(0).toUpperCase() + f.slice(1)}
+                    {f === "pending" ? "New" : formatLabel(f)}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -342,6 +347,14 @@ export default function SmartAlertsScreen() {
                 (p) => (
                   <TouchableOpacity
                     key={p}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: priorityFilter === p }}
+                    accessibilityLabel={
+                      p === "all"
+                        ? "Any priority"
+                        : `${formatLabel(p)} priority`
+                    }
+                    hitSlop={8}
                     style={[
                       styles.filterChip,
                       priorityFilter === p && styles.filterChipActive,
@@ -354,7 +367,7 @@ export default function SmartAlertsScreen() {
                         priorityFilter === p && styles.filterTextActive,
                       ]}
                     >
-                      {p.charAt(0).toUpperCase() + p.slice(1)}
+                      {p === "all" ? "Any priority" : formatLabel(p)}
                     </Text>
                   </TouchableOpacity>
                 ),
@@ -364,8 +377,12 @@ export default function SmartAlertsScreen() {
         </View>
 
         {/* Mark All Read */}
-        {pendingCount > 0 && (
+        {alerts.some(
+          (a) => a.status === "pending" && isAcknowledgeable(a.id),
+        ) && (
           <TouchableOpacity
+            accessibilityRole="button"
+            hitSlop={12}
             style={styles.markAllButton}
             onPress={handleMarkAllRead}
           >
@@ -374,7 +391,7 @@ export default function SmartAlertsScreen() {
               size={18}
               color={theme.colors.primary}
             />
-            <Text style={styles.markAllText}>Mark All Read</Text>
+            <Text style={styles.markAllText}>Mark credit alerts as read</Text>
           </TouchableOpacity>
         )}
 
@@ -390,7 +407,11 @@ export default function SmartAlertsScreen() {
               color={theme.colors.textSecondary}
             />
             <Text style={styles.emptyTitle}>{error}</Text>
-            <TouchableOpacity onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={load}
+            >
               <Text style={styles.secondaryActionText}>Try again</Text>
             </TouchableOpacity>
           </View>
@@ -401,9 +422,11 @@ export default function SmartAlertsScreen() {
               size={48}
               color={theme.colors.textSecondary}
             />
-            <Text style={styles.emptyTitle}>No Alerts</Text>
+            <Text style={styles.emptyTitle}>No alerts</Text>
             <Text style={styles.emptySubtitle}>
-              You're all caught up! No alerts match your current filters.
+              {visible.length > 0
+                ? "No alerts match these filters."
+                : "Changes to your credit and budgets that go over their limit appear here."}
             </Text>
           </View>
         ) : (
@@ -435,6 +458,9 @@ export default function SmartAlertsScreen() {
                       <Text style={styles.alertTitle}>{alert.title}</Text>
                       {alert.status === "pending" && (
                         <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={`Hide ${alert.title} for now`}
+                          hitSlop={14}
                           onPress={() => handleDismiss(alert.id)}
                         >
                           <Ionicons
@@ -460,21 +486,21 @@ export default function SmartAlertsScreen() {
                             { color: getPriorityColor(alert.priority) },
                           ]}
                         >
-                          {alert.priority}
+                          {`${formatLabel(alert.priority)} priority`}
                         </Text>
                       </View>
-                      <Text style={styles.timeAgo}>
-                        {formatTimeAgo(alert.createdAt)}
-                      </Text>
-                      {alert.status === "pending" && (
-                        <View style={styles.unreadDot} />
-                      )}
+                      {alert.createdAt ? (
+                        <Text style={styles.timeAgo}>
+                          {formatTimeAgo(alert.createdAt)}
+                        </Text>
+                      ) : null}
                     </View>
                     <Text style={styles.alertMessage}>{alert.message}</Text>
                   </View>
                 </View>
                 <View style={styles.alertActions}>
                   <TouchableOpacity
+                    accessibilityRole="button"
                     style={[
                       styles.actionButton,
                       { backgroundColor: config.color },
@@ -489,47 +515,24 @@ export default function SmartAlertsScreen() {
                     </Text>
                     <Ionicons name="chevron-forward" size={16} color="#fff" />
                   </TouchableOpacity>
-                  {alert.status === "pending" && (
-                    <TouchableOpacity
-                      style={styles.secondaryAction}
-                      onPress={() => handleMarkRead(alert.id)}
-                    >
-                      <Text style={styles.secondaryActionText}>
-                        Mark as read
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                  {alert.status === "pending" &&
+                    isAcknowledgeable(alert.id) && (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        hitSlop={12}
+                        style={styles.secondaryAction}
+                        onPress={() => handleMarkRead(alert.id)}
+                      >
+                        <Text style={styles.secondaryActionText}>
+                          Mark as read
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                 </View>
               </Card>
             );
           })
         )}
-
-        {/* Alert Stats */}
-        <View style={styles.statsContainer}>
-          <View style={styles.statItem}>
-            <Text style={styles.statValue}>{alerts.length}</Text>
-            <Text style={styles.statLabel}>Total</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={[styles.statValue, { color: theme.colors.primary }]}>
-              {alerts.filter((a) => a.status === "pending").length}
-            </Text>
-            <Text style={styles.statLabel}>Pending</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={[styles.statValue, { color: "#DC2626" }]}>
-              {alerts.filter((a) => a.priority === "critical").length}
-            </Text>
-            <Text style={styles.statLabel}>Critical</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={[styles.statValue, { color: "#22C55E" }]}>
-              {alerts.filter((a) => a.status === "acted_upon").length}
-            </Text>
-            <Text style={styles.statLabel}>Acted On</Text>
-          </View>
-        </View>
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -540,28 +543,6 @@ export default function SmartAlertsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  headerCenter: { flexDirection: "row", alignItems: "center" },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
-  badge: {
-    marginLeft: 8,
-    backgroundColor: "#EF4444",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-  },
-  badgeText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   criticalBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -663,13 +644,6 @@ const styles = StyleSheet.create({
     textTransform: "capitalize",
   },
   timeAgo: { fontSize: 12, color: theme.colors.textSecondary, marginLeft: 8 },
-  unreadDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: theme.colors.primary,
-    marginLeft: 8,
-  },
   alertMessage: {
     fontSize: 13,
     color: theme.colors.textSecondary,
@@ -698,14 +672,4 @@ const styles = StyleSheet.create({
   },
   secondaryAction: { marginLeft: 12, padding: 8 },
   secondaryActionText: { fontSize: 13, color: theme.colors.textSecondary },
-  statsContainer: {
-    flexDirection: "row",
-    backgroundColor: theme.colors.surface,
-    borderRadius: 12,
-    padding: theme.spacing.md,
-    marginTop: theme.spacing.lg,
-  },
-  statItem: { flex: 1, alignItems: "center" },
-  statValue: { fontSize: 22, fontWeight: "700", color: theme.colors.text },
-  statLabel: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4 },
 });

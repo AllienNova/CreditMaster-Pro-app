@@ -96,8 +96,7 @@ const COACHING_SESSIONS: CoachingSession[] = [
       "Review progress monthly",
     ],
     duration: "8 min",
-    completed: true,
-    completedAt: "2026-01-15",
+    completed: false,
   },
   {
     id: "3",

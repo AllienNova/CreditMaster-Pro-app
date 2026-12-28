@@ -40,14 +40,6 @@ export default function SettingsLayout() {
         options={{ title: "Billing & Subscription", headerShown: false }}
       />
       <Stack.Screen
-        name="appearance"
-        options={{ title: "Appearance", headerShown: false }}
-      />
-      <Stack.Screen
-        name="data-export"
-        options={{ title: "Export Data", headerShown: false }}
-      />
-      <Stack.Screen
         name="transaction-rules"
         options={{ title: "Transaction Rules", headerShown: false }}
       />

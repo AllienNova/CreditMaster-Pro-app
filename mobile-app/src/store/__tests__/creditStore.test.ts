@@ -7,6 +7,7 @@ import {
   useCreditStore,
   selectAverageScore,
   selectScoreByBureau,
+  selectIsMonitoringActive,
   selectUnreadAlerts,
 } from "../creditStore";
 
@@ -16,23 +17,43 @@ jest.mock("../../services/api", () => ({
     getScores: jest.fn(),
     getHistory: jest.fn(),
     getFactors: jest.fn(),
-    refreshScores: jest.fn(),
-    simulateImpact: jest.fn(),
   },
   creditMonitoringApi: {
-    getStatus: jest.fn(),
     getAlerts: jest.fn(),
     acknowledgeAlert: jest.fn(),
     acknowledgeAllAlerts: jest.fn(),
-    updateSettings: jest.fn(),
+    getBureauConnections: jest.fn(),
+    getSettings: jest.fn(),
+    saveSettings: jest.fn(),
   },
-  creditReportApi: {
-    getReports: jest.fn(),
-    getReport: jest.fn(),
-  },
+  creditReportApi: {},
 }));
 
 const { creditScoreApi, creditMonitoringApi } = require("../../services/api");
+
+const EXPERIAN = {
+  id: "s1",
+  userId: "u1",
+  bureau: "experian" as const,
+  score: 710,
+  date: "2026-02-01",
+};
+
+const SETTINGS = {
+  experianEnabled: true,
+  equifaxEnabled: true,
+  transunionEnabled: true,
+  alertPreferences: {
+    scoreChanges: true,
+    newAccounts: true,
+    inquiries: true,
+    addressChanges: true,
+    fraudAlerts: true,
+    emailNotifications: true,
+    smsNotifications: false,
+  },
+  scoreChangeThreshold: 10,
+};
 
 describe("Credit Store", () => {
   beforeEach(() => {
@@ -240,42 +261,189 @@ describe("Credit Store", () => {
     });
   });
 
-  describe("simulateImpact", () => {
-    it("should simulate score impact successfully", async () => {
-      const mockResult = {
-        currentScore: 720,
-        projectedScore: 750,
-        impact: 30,
-      };
+  describe("read failures", () => {
+    it("reports a failed factors read instead of leaving an unexplained gap", async () => {
+      creditScoreApi.getFactors.mockResolvedValueOnce({ success: false });
+      await act(() => useCreditStore.getState().fetchFactors());
+      expect(useCreditStore.getState().factorsError).toBe(
+        "Failed to fetch factors",
+      );
 
-      creditScoreApi.simulateImpact.mockResolvedValueOnce({
-        success: true,
-        data: mockResult,
-      });
-
-      let result;
-      await act(async () => {
-        result = await useCreditStore
-          .getState()
-          .simulateImpact({ payOffDebt: 5000 });
-      });
-
-      expect(result).toEqual(mockResult);
+      creditScoreApi.getFactors.mockRejectedValueOnce(new Error("offline"));
+      await act(() => useCreditStore.getState().fetchFactors());
+      expect(useCreditStore.getState().factorsError).toBe("offline");
     });
 
-    it("should return null on simulation failure", async () => {
-      creditScoreApi.simulateImpact.mockResolvedValueOnce({
+    it("reports a failed history read", async () => {
+      useCreditStore.setState({ scores: [EXPERIAN] });
+      creditScoreApi.getHistory.mockResolvedValueOnce({
+        success: false,
+        error: { code: "HTTP_500", message: "history down" },
+      });
+      await act(() => useCreditStore.getState().fetchScoreHistory());
+      expect(useCreditStore.getState().historyError).toBe("history down");
+
+      creditScoreApi.getHistory.mockRejectedValueOnce("not an Error");
+      await act(() => useCreditStore.getState().fetchScoreHistory());
+      expect(useCreditStore.getState().historyError).toBe(
+        "Failed to fetch history",
+      );
+      expect(useCreditStore.getState().isLoadingScores).toBe(false);
+    });
+  });
+
+  describe("score history edge cases", () => {
+    it("holds no history rather than a record of zeros", async () => {
+      useCreditStore.setState({ scores: [EXPERIAN] });
+      creditScoreApi.getHistory.mockResolvedValueOnce({
+        success: true,
+        data: { bureau: "experian", scores: [] },
+      });
+      await act(() => useCreditStore.getState().fetchScoreHistory());
+      expect(useCreditStore.getState().scoreHistory).toBeNull();
+    });
+
+    it.each([
+      [700, 710, "improving"],
+      [710, 700, "declining"],
+      [700, 700, "stable"],
+    ])("reads the direction from the points: %i to %i", async (a, b, trend) => {
+      useCreditStore.setState({ scores: [EXPERIAN] });
+      creditScoreApi.getHistory.mockResolvedValueOnce({
+        success: true,
+        data: {
+          bureau: "experian",
+          scores: [
+            { date: "2026-01-01", score: a },
+            { date: "2026-02-01", score: b },
+          ],
+        },
+      });
+      await act(() => useCreditStore.getState().fetchScoreHistory());
+      expect(useCreditStore.getState().scoreHistory?.trend).toBe(trend);
+    });
+
+    it("waits for a score request that is still running", async () => {
+      // Screens ask for scores and history together. Before the scores land
+      // there is no bureau to ask about, so history was skipped on first open.
+      creditScoreApi.getScores.mockResolvedValueOnce({
+        success: true,
+        data: [EXPERIAN],
+      });
+      creditScoreApi.getHistory.mockResolvedValueOnce({
+        success: true,
+        data: {
+          bureau: "experian",
+          scores: [{ date: "2026-02-01", score: 710 }],
+        },
+      });
+      await act(async () => {
+        const { fetchScores, fetchScoreHistory } = useCreditStore.getState();
+        await Promise.all([fetchScores(), fetchScoreHistory()]);
+      });
+      expect(creditScoreApi.getHistory).toHaveBeenCalledWith("experian", 180);
+    });
+
+    it("dates the scores by the newest reading, not by the request", async () => {
+      creditScoreApi.getScores.mockResolvedValueOnce({
+        success: true,
+        data: [
+          EXPERIAN,
+          { ...EXPERIAN, bureau: "equifax", date: "2026-03-01" },
+          { ...EXPERIAN, bureau: "transunion", date: "" },
+        ],
+      });
+      await act(() => useCreditStore.getState().fetchScores());
+      expect(useCreditStore.getState().lastScoreUpdate).toBe("2026-03-01");
+    });
+  });
+
+  describe("monitoring overview", () => {
+    const CONNECTIONS = [
+      {
+        bureau: "experian",
+        connected: true,
+        last_pull_date: null,
+        last_score: null,
+        environment: "sandbox",
+      },
+    ];
+
+    it("holds the links and the saved settings the server returned", async () => {
+      creditMonitoringApi.getBureauConnections.mockResolvedValueOnce({
+        success: true,
+        data: CONNECTIONS,
+      });
+      creditMonitoringApi.getSettings.mockResolvedValueOnce({
+        success: true,
+        data: SETTINGS,
+      });
+      await act(() => useCreditStore.getState().fetchMonitoringStatus());
+      const state = useCreditStore.getState();
+      expect(state.monitoringStatus).toEqual({
+        connections: CONNECTIONS,
+        settings: SETTINGS,
+      });
+      expect(selectIsMonitoringActive(state)).toBe(true);
+    });
+
+    it("reports a failure of either read", async () => {
+      creditMonitoringApi.getBureauConnections.mockResolvedValue({
+        success: true,
+        data: CONNECTIONS,
+      });
+      creditMonitoringApi.getSettings.mockResolvedValueOnce({
+        success: false,
+        error: { code: "HTTP_500", message: "settings down" },
+      });
+      await act(() => useCreditStore.getState().fetchMonitoringStatus());
+      expect(useCreditStore.getState().monitoringError).toBe("settings down");
+
+      creditMonitoringApi.getSettings.mockRejectedValueOnce(new Error("lost"));
+      await act(() => useCreditStore.getState().fetchMonitoringStatus());
+      expect(useCreditStore.getState().monitoringError).toBe("lost");
+      expect(selectIsMonitoringActive(useCreditStore.getState())).toBe(false);
+    });
+
+    it("keeps the old settings when the save is refused", async () => {
+      useCreditStore.setState({
+        monitoringStatus: { connections: [], settings: SETTINGS },
+      });
+      const next = { ...SETTINGS, scoreChangeThreshold: 20 };
+
+      creditMonitoringApi.saveSettings.mockResolvedValueOnce({
         success: false,
       });
+      expect(await useCreditStore.getState().saveMonitoringSettings(next)).toBe(
+        false,
+      );
+      creditMonitoringApi.saveSettings.mockRejectedValueOnce(new Error("x"));
+      expect(await useCreditStore.getState().saveMonitoringSettings(next)).toBe(
+        false,
+      );
+      expect(useCreditStore.getState().monitoringStatus?.settings).toBe(
+        SETTINGS,
+      );
 
-      let result;
-      await act(async () => {
-        result = await useCreditStore
-          .getState()
-          .simulateImpact({ payOffDebt: 5000 });
-      });
+      creditMonitoringApi.saveSettings.mockResolvedValueOnce({ success: true });
+      expect(await useCreditStore.getState().saveMonitoringSettings(next)).toBe(
+        true,
+      );
+      expect(useCreditStore.getState().monitoringStatus?.settings).toBe(next);
+    });
+  });
 
-      expect(result).toBeNull();
+  describe("acknowledging that the server refuses", () => {
+    it("says so and leaves the alerts unread", async () => {
+      for (const action of [
+        "acknowledgeAlert",
+        "acknowledgeAllAlerts",
+      ] as const) {
+        creditMonitoringApi[action].mockResolvedValueOnce({ success: false });
+        expect(await useCreditStore.getState()[action]("1")).toBe(false);
+        creditMonitoringApi[action].mockRejectedValueOnce(new Error("x"));
+        expect(await useCreditStore.getState()[action]("1")).toBe(false);
+      }
     });
   });
 

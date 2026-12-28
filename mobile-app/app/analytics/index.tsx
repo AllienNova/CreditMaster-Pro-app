@@ -21,26 +21,26 @@ export default function AnalyticsScreen() {
     {
       icon: "speedometer",
       title: "Credit Score Analytics",
-      subtitle: "Score trends and predictions",
+      subtitle: "Score history and factors",
       route: "/analytics/credit-score",
     },
     {
       icon: "document-text",
       title: "Dispute Analytics",
-      subtitle: "Success rates and patterns",
+      subtitle: "What happened to the items you disputed",
       route: "/analytics/disputes",
     },
     {
       icon: "trending-up",
       title: "Trends",
-      subtitle: "Historical data analysis",
+      subtitle: "Your score over time",
       route: "/analytics/trends",
     },
     {
       icon: "bar-chart",
       title: "Reports",
-      subtitle: "Generate detailed reports",
-      route: "/analytics/reports",
+      subtitle: "Where to find your figures",
+      route: "/financial/reports",
     },
   ];
 
@@ -48,7 +48,10 @@ export default function AnalyticsScreen() {
     <SafeAreaView style={styles.container} edges={["top"]}>
       <ScrollView style={styles.scrollView}>
         {/* Header */}
-        <ScreenHeader title="Analytics" subtitle="Insights and data analysis" />
+        <ScreenHeader
+          title="Analytics"
+          subtitle="Your score and disputes over time"
+        />
 
         {/*
           A "Quick Stats" row lived here telling EVERY user their score had
@@ -69,6 +72,7 @@ export default function AnalyticsScreen() {
           {analyticsItems.map((item, index) => (
             <TouchableOpacity
               key={index}
+              accessibilityRole="button"
               style={styles.analyticsItem}
               onPress={() => router.push(item.route as never)}
             >

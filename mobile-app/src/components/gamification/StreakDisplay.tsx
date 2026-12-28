@@ -1,12 +1,10 @@
-/**
- * Streak Display Component for Mobile
- * Shows current streak with fire emoji intensity
- */
+/** Current daily streak, its XP multiplier and the longest streak. */
 
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../constants/theme";
+import { kit } from "../ScreenKit";
 
 interface StreakDisplayProps {
   streak: number;
@@ -15,131 +13,42 @@ interface StreakDisplayProps {
   size?: "sm" | "md" | "lg";
 }
 
+const ICON_SIZE = { sm: 20, md: 28, lg: 36 } as const;
+
 export function StreakDisplay({
   streak,
   multiplier = 1,
   longestStreak,
   size = "md",
 }: StreakDisplayProps) {
-  const getFireIntensity = (): string => {
-    if (streak >= 30) return "🔥🔥🔥";
-    if (streak >= 14) return "🔥🔥";
-    if (streak >= 7) return "🔥";
-    return "🔥";
-  };
-
-  const getFireColor = (): string => {
-    if (streak >= 30) return "#EF4444";
-    if (streak >= 14) return "#F97316";
-    if (streak >= 7) return "#F59E0B";
-    return "#FCD34D";
-  };
-
-  const sizeStyles = {
-    sm: { container: styles.containerSm, text: styles.textSm, icon: 20 },
-    md: { container: styles.containerMd, text: styles.textMd, icon: 28 },
-    lg: { container: styles.containerLg, text: styles.textLg, icon: 36 },
-  };
-
-  const currentSize = sizeStyles[size];
-
+  const days = `${streak} ${streak === 1 ? "day" : "days"}`;
+  const bonus = multiplier > 1 ? `${multiplier.toFixed(1)}x XP` : null;
+  const best =
+    longestStreak !== undefined && longestStreak > streak
+      ? `Best: ${longestStreak}`
+      : null;
   return (
-    <View style={[styles.container, currentSize.container]}>
-      <View style={styles.mainDisplay}>
-        <Text style={styles.fireEmoji}>{getFireIntensity()}</Text>
-        <Text
-          style={[
-            styles.streakNumber,
-            currentSize.text,
-            { color: getFireColor() },
-          ]}
-        >
-          {streak}
-        </Text>
-        <Text style={styles.dayLabel}>day{streak !== 1 ? "s" : ""}</Text>
-      </View>
-
-      {multiplier > 1 && (
-        <View
-          style={[styles.multiplierBadge, { backgroundColor: getFireColor() }]}
-        >
-          <Text style={styles.multiplierText}>{multiplier.toFixed(1)}x</Text>
-        </View>
-      )}
-
-      {longestStreak !== undefined && longestStreak > streak && (
-        <View style={styles.bestStreak}>
-          <Ionicons
-            name="trophy"
-            size={12}
-            color={theme.colors.textSecondary}
-          />
-          <Text style={styles.bestText}>Best: {longestStreak}</Text>
-        </View>
-      )}
+    <View
+      style={styles.container}
+      accessible
+      accessibilityLabel={[`Streak: ${days}`, bonus, best]
+        .filter(Boolean)
+        .join(". ")}
+    >
+      <Ionicons
+        name="flame-outline"
+        size={ICON_SIZE[size]}
+        color={theme.colors.primaryDark}
+      />
+      <Text style={kit.strong}>{days}</Text>
+      {bonus ? <Text style={kit.muted}>{bonus}</Text> : null}
+      {best ? <Text style={kit.muted}>{best}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  containerSm: {
-    padding: 8,
-  },
-  containerMd: {
-    padding: 12,
-  },
-  containerLg: {
-    padding: 16,
-  },
-  mainDisplay: {
-    alignItems: "center",
-  },
-  fireEmoji: {
-    fontSize: 24,
-    marginBottom: 4,
-  },
-  streakNumber: {
-    fontWeight: "800",
-  },
-  textSm: {
-    fontSize: 20,
-  },
-  textMd: {
-    fontSize: 28,
-  },
-  textLg: {
-    fontSize: 36,
-  },
-  dayLabel: {
-    fontSize: 11,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  multiplierBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    marginTop: 6,
-  },
-  multiplierText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#fff",
-  },
-  bestStreak: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 8,
-  },
-  bestText: {
-    fontSize: 11,
-    color: theme.colors.textSecondary,
-  },
+  container: { alignItems: "center", justifyContent: "center", gap: 2 },
 });
 
 export default StreakDisplay;

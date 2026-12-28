@@ -1,10 +1,7 @@
 /**
- * Student Loans Tab Entry Point
- * Redirects to the student-loans stack navigator
+ * This file and app/student-loans/index.tsx both resolve to /student-loans, so
+ * a redirect to that path can land back here and loop (see reports.tsx). The
+ * tab re-exports the real screen instead.
  */
 
-import { Redirect } from "expo-router";
-
-export default function StudentLoansTab() {
-  return <Redirect href="/student-loans" />;
-}
+export { default } from "../student-loans/index";

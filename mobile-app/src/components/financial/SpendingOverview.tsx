@@ -8,6 +8,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme as theme } from "../../constants/theme";
+import { formatLabel, formatMoney } from "../../utils/money";
 import Svg, { G, Path } from "react-native-svg";
 
 interface SpendingCategory {
@@ -19,7 +20,8 @@ interface SpendingCategory {
 
 interface SpendingOverviewProps {
   totalSpent: number;
-  lastMonthSpent: number;
+  /** null when last month is not known. */
+  lastMonthSpent: number | null;
   categories: SpendingCategory[];
   isLoading?: boolean;
 }
@@ -35,10 +37,6 @@ const CATEGORY_COLORS: Record<string, string> = {
   Travel: "#06B6D4",
   Other: "#9CA3AF",
 };
-
-function formatCurrency(value: number): string {
-  return `$${value.toLocaleString()}`;
-}
 
 // Mini donut chart for the widget
 function MiniDonutChart({
@@ -165,15 +163,6 @@ export function SpendingOverview({
     return <LoadingSkeleton />;
   }
 
-  const changeAmount = totalSpent - lastMonthSpent;
-  const changePercent =
-    lastMonthSpent > 0
-      ? Math.abs((changeAmount / lastMonthSpent) * 100).toFixed(1)
-      : "0";
-
-  const isUp = changeAmount > 0;
-  const isDown = changeAmount < 0;
-
   const topCategory = [...categories].sort((a, b) => b.value - a.value)[0];
 
   return (
@@ -181,47 +170,18 @@ export function SpendingOverview({
       style={styles.container}
       onPress={() => router.push("/dashboard/spending")}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityHint="Opens your spending"
     >
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={styles.title}>Spent this month</Text>
-          <Text style={styles.value}>{formatCurrency(totalSpent)}</Text>
-          <View style={styles.changeRow}>
-            {isUp && (
-              <>
-                <Ionicons
-                  name="trending-up"
-                  size={14}
-                  color={theme.colors.error}
-                />
-                <Text style={[styles.changeText, styles.changeUp]}>
-                  {changePercent}% vs last month
-                </Text>
-              </>
-            )}
-            {isDown && (
-              <>
-                <Ionicons
-                  name="trending-down"
-                  size={14}
-                  color={theme.colors.success}
-                />
-                <Text style={[styles.changeText, styles.changeDown]}>
-                  {changePercent}% vs last month
-                </Text>
-              </>
-            )}
-            {!isUp && !isDown && (
-              <>
-                <Ionicons
-                  name="remove"
-                  size={14}
-                  color={theme.colors.textSecondary}
-                />
-                <Text style={styles.changeText}>Same as last month</Text>
-              </>
-            )}
-          </View>
+          <Text style={styles.value}>{formatMoney(totalSpent, 0)}</Text>
+          {lastMonthSpent !== null ? (
+            <Text style={styles.changeText}>
+              All of last month: {formatMoney(lastMonthSpent, 0)}
+            </Text>
+          ) : null}
         </View>
 
         <MiniDonutChart categories={categories} size={60} />
@@ -238,9 +198,11 @@ export function SpendingOverview({
               },
             ]}
           />
-          <Text style={styles.categoryName}>{topCategory.name}</Text>
+          <Text style={styles.categoryName}>
+            {formatLabel(topCategory.name)}
+          </Text>
           <Text style={styles.categoryValue}>
-            {formatCurrency(topCategory.value)}
+            {formatMoney(topCategory.value, 0)}
           </Text>
         </View>
       )}
@@ -303,21 +265,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: theme.colors.text,
   },
-  changeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 4,
-  },
   changeText: {
     fontSize: 12,
     color: theme.colors.textSecondary,
-  },
-  changeUp: {
-    color: theme.colors.error,
-  },
-  changeDown: {
-    color: theme.colors.success,
   },
   topCategory: {
     flexDirection: "row",

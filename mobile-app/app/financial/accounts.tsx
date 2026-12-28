@@ -38,6 +38,8 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { Card } from "../../src/components/Card";
 import {
   financialOverviewApi,
@@ -72,6 +74,15 @@ const getTypeColor = (
     loan: "#EF4444",
   };
   return colors[type] ?? "#3B82F6";
+};
+
+/** Plaid's type names in plain words. */
+const TYPE_LABELS: Record<string, string> = {
+  all: "All",
+  depository: "Bank",
+  credit: "Credit",
+  investment: "Investment",
+  loan: "Loan",
 };
 
 export default function AccountsScreen() {
@@ -126,50 +137,37 @@ export default function AccountsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Accounts</Text>
-          <TouchableOpacity>
-            <Ionicons
-              name="add-circle-outline"
-              size={24}
-              color={theme.colors.primary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Accounts" />
 
         {/* Summary Card */}
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Assets</Text>
-              <Text style={[styles.summaryValue, { color: "#22C55E" }]}>
-                ${totalAssets.toLocaleString()}
-              </Text>
+        {accounts.length > 0 ? (
+          <Card style={styles.summaryCard}>
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Assets</Text>
+                <Text style={[styles.summaryValue, { color: "#22C55E" }]}>
+                  {formatMoney(totalAssets)}
+                </Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Liabilities</Text>
+                <Text style={[styles.summaryValue, { color: "#EF4444" }]}>
+                  {formatMoney(totalLiabilities)}
+                </Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Net Worth</Text>
+                <Text
+                  style={[styles.summaryValue, { color: theme.colors.primary }]}
+                >
+                  {formatMoney(netWorth)}
+                </Text>
+              </View>
             </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Liabilities</Text>
-              <Text style={[styles.summaryValue, { color: "#EF4444" }]}>
-                ${totalLiabilities.toLocaleString()}
-              </Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Net Worth</Text>
-              <Text
-                style={[styles.summaryValue, { color: theme.colors.primary }]}
-              >
-                ${netWorth.toLocaleString()}
-              </Text>
-            </View>
-          </View>
-        </Card>
+          </Card>
+        ) : null}
 
         {/* Filter Chips */}
         <ScrollView
@@ -184,6 +182,9 @@ export default function AccountsScreen() {
                 styles.filterChip,
                 filter === f && styles.filterChipActive,
               ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: filter === f }}
+              hitSlop={8}
               onPress={() => setFilter(f)}
             >
               <Text
@@ -192,7 +193,7 @@ export default function AccountsScreen() {
                   filter === f && styles.filterTextActive,
                 ]}
               >
-                {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}
+                {TYPE_LABELS[f]}
               </Text>
             </TouchableOpacity>
           ))}
@@ -201,21 +202,22 @@ export default function AccountsScreen() {
         {/* Accounts List */}
         {loading ? (
           <Card>
-            <Text style={styles.emptyText}>Loading your accounts…</Text>
+            <Text style={styles.emptyText}>Loading your accounts...</Text>
           </Card>
         ) : error ? (
           <Card>
             <Text style={styles.emptyText}>{error}</Text>
-            <TouchableOpacity onPress={load}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={load}
+            >
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           </Card>
         ) : accounts.length === 0 ? (
           <Card>
-            <Text style={styles.emptyText}>
-              No accounts linked yet. Link a bank from Settings to see them
-              here.
-            </Text>
+            <Text style={styles.emptyText}>No accounts linked yet.</Text>
           </Card>
         ) : filteredAccounts.length === 0 ? (
           <Card>
@@ -268,8 +270,9 @@ export default function AccountsScreen() {
                     {/* value is the absolute amount; a liability is negated
                         here rather than read off a sign the payload does not
                         carry. */}
-                    {account.isLiability ? "-" : ""}$
-                    {account.value.toLocaleString()}
+                    {formatMoney(
+                      account.isLiability ? -account.value : account.value,
+                    )}
                   </Text>
                   {/* No "Available" line: the accounts payload has no
                       available balance, and the fixture's was invented. */}
@@ -280,9 +283,13 @@ export default function AccountsScreen() {
         })}
 
         {/* Add Account Button */}
-        <TouchableOpacity style={styles.addButton}>
-          <Ionicons name="add" size={24} color={theme.colors.primary} />
-          <Text style={styles.addButtonText}>Link New Account</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => router.push("/settings/connected-accounts")}
+          style={styles.addButton}
+        >
+          <Ionicons name="link" size={24} color={theme.colors.primary} />
+          <Text style={styles.addButtonText}>Manage linked accounts</Text>
         </TouchableOpacity>
 
         <View style={{ height: 40 }} />
@@ -307,14 +314,6 @@ const styles = StyleSheet.create({
   },
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1, padding: theme.spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
   summaryCard: { marginBottom: theme.spacing.lg },
   summaryRow: { flexDirection: "row", alignItems: "center" },
   summaryItem: { flex: 1, alignItems: "center" },
@@ -353,33 +352,13 @@ const styles = StyleSheet.create({
   accountInfo: { flex: 1 },
   accountHeader: { flexDirection: "row", alignItems: "center" },
   accountName: { fontSize: 14, fontWeight: "600", color: theme.colors.text },
-  statusDot: { width: 6, height: 6, borderRadius: 3, marginLeft: 6 },
   accountInstitution: {
     fontSize: 12,
     color: theme.colors.textSecondary,
     marginTop: 2,
   },
-  accountUpdated: {
-    fontSize: 10,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
   accountValues: { alignItems: "flex-end" },
   accountBalance: { fontSize: 16, fontWeight: "600" },
-  accountAvailable: {
-    fontSize: 10,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  statusBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginTop: theme.spacing.sm,
-  },
-  statusText: { fontSize: 12, fontWeight: "500", marginLeft: 6 },
   addButton: {
     flexDirection: "row",
     alignItems: "center",

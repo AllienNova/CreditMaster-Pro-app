@@ -90,7 +90,11 @@ export default function LoginScreen() {
             }}
           />
           {error && (
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={{ color: colors.error }}
+            >
               {error}
             </Text>
           )}
@@ -98,7 +102,11 @@ export default function LoginScreen() {
             onPress={handleVerifyMfa}
             disabled={isLoading || mfaCode.length !== 6}
             accessibilityRole="button"
-            accessibilityState={{ disabled: isLoading || mfaCode.length !== 6 }}
+            accessibilityLabel="Verify"
+            accessibilityState={{
+              disabled: isLoading || mfaCode.length !== 6,
+              busy: isLoading,
+            }}
             style={{
               backgroundColor: colors.primary,
               borderRadius: borderRadius.md,
@@ -154,6 +162,7 @@ export default function LoginScreen() {
           <Ionicons name="card-outline" size={40} color={colors.primary} />
         </View>
         <Text
+          accessibilityRole="header"
           style={{
             fontSize: fontSize.xxl + 4,
             fontWeight: fontWeight.bold,
@@ -178,7 +187,11 @@ export default function LoginScreen() {
               marginBottom: spacing.md,
             }}
           >
-            <Text style={{ color: colors.error, textAlign: "center" }}>
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={{ color: colors.error, textAlign: "center" }}
+            >
               {formError || error}
             </Text>
           </View>
@@ -205,6 +218,7 @@ export default function LoginScreen() {
               fontSize: fontSize.md,
               color: colors.text,
             }}
+            accessibilityLabel="Email"
             placeholder="you@example.com"
             placeholderTextColor={colors.textSecondary}
             value={email}
@@ -239,6 +253,7 @@ export default function LoginScreen() {
               fontSize: fontSize.md,
               color: colors.text,
             }}
+            accessibilityLabel="Password"
             placeholder="Enter your password"
             placeholderTextColor={colors.textSecondary}
             value={password}
@@ -252,8 +267,14 @@ export default function LoginScreen() {
         </View>
 
         <TouchableOpacity
-          style={{ alignSelf: "flex-end", marginBottom: spacing.lg }}
+          style={{
+            alignSelf: "flex-end",
+            minHeight: 44,
+            justifyContent: "center",
+            marginBottom: spacing.md,
+          }}
           onPress={() => router.push("/(auth)/forgot-password")}
+          accessibilityRole="button"
         >
           <Text style={{ color: colors.primary, fontSize: fontSize.sm }}>
             Forgot password?
@@ -264,11 +285,16 @@ export default function LoginScreen() {
           style={{
             backgroundColor: colors.primary,
             padding: spacing.md,
+            minHeight: 48,
             borderRadius: borderRadius.md,
             alignItems: "center",
+            justifyContent: "center",
           }}
           onPress={handleLogin}
           disabled={isLoading}
+          accessibilityRole="button"
+          accessibilityLabel="Sign In"
+          accessibilityState={{ disabled: isLoading, busy: isLoading }}
         >
           {isLoading ? (
             <ActivityIndicator color={colors.white} />
@@ -290,13 +316,18 @@ export default function LoginScreen() {
         style={{
           flexDirection: "row",
           justifyContent: "center",
-          paddingBottom: 40,
+          alignItems: "center",
+          paddingBottom: 28,
         }}
       >
         <Text style={{ color: colors.textSecondary }}>
           Don&apos;t have an account?{" "}
         </Text>
-        <Link href="/(auth)/register">
+        <Link
+          href="/(auth)/register"
+          accessibilityRole="link"
+          style={{ paddingVertical: 12, paddingHorizontal: 4 }}
+        >
           <Text
             style={{ color: colors.primary, fontWeight: fontWeight.semibold }}
           >

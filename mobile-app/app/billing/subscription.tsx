@@ -26,10 +26,12 @@ import {
   Alert,
   RefreshControl,
 } from "react-native";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { formatMoney } from "../../src/utils/money";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
 import { Card } from "../../src/components/Card";
 import { subscriptionApi } from "../../src/services/api/user";
 import type {
@@ -108,12 +110,19 @@ export default function SubscriptionScreen() {
   const submitPlanChange = useCallback(
     async (planId: string) => {
       setPendingPlanId(planId);
-      const res = await subscriptionApi.updatePlan(planId);
+      const res = await subscriptionApi.updatePlan(planId).catch(() => null);
       setPendingPlanId(null);
-      if (!res.success || !res.data) {
+      if (!res?.success || !res.data) {
         Alert.alert(
           "Unable to change plan",
-          res.error?.message ?? "Please try again.",
+          res?.error?.message ?? "Please try again.",
+        );
+        return;
+      }
+      if (res.data.status === "redirect" && !res.data.checkoutUrl) {
+        Alert.alert(
+          "Unable to change plan",
+          "The checkout page did not open. Your plan has not changed.",
         );
         return;
       }
@@ -136,10 +145,13 @@ export default function SubscriptionScreen() {
 
   const submitCancel = useCallback(async () => {
     setPendingPlanId("cancel");
-    const res = await subscriptionApi.cancelPlan();
+    const res = await subscriptionApi.cancelPlan().catch(() => null);
     setPendingPlanId(null);
-    if (!res.success || !res.data) {
-      Alert.alert("Unable to cancel", res.error?.message ?? "Please try again.");
+    if (!res?.success || !res.data) {
+      Alert.alert(
+        "Unable to cancel",
+        res?.error?.message ?? "Please try again.",
+      );
       return;
     }
     await loadSubscription();
@@ -162,28 +174,16 @@ export default function SubscriptionScreen() {
   };
 
   const header = (
-    <View style={styles.header}>
-      <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-      </TouchableOpacity>
-      <View style={styles.headerContent}>
-        <Text style={styles.title}>Subscription</Text>
-        <Text style={styles.subtitle}>Choose your plan</Text>
-      </View>
-    </View>
+    <ScreenHeader title="Subscription" subtitle="Choose your plan" />
   );
 
   if (loading && !detail) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View
-          style={styles.loadingContainer}
-          testID="billing-subscription-loading"
-        >
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading plans...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Subscription"
+        message="Loading plans..."
+        testID="billing-subscription-loading"
+      />
     );
   }
 
@@ -199,6 +199,7 @@ export default function SubscriptionScreen() {
           />
           <Text style={styles.stateText}>{error}</Text>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.retryButton}
             onPress={loadSubscription}
           >
@@ -229,6 +230,12 @@ export default function SubscriptionScreen() {
         }
       >
         {header}
+
+        {error ? (
+          <Text style={styles.stateText} accessibilityRole="alert">
+            We could not update this. These are the last details we loaded.
+          </Text>
+        ) : null}
 
         {detail && !hasPlans && (
           <View style={styles.stateBlock} testID="billing-subscription-empty">
@@ -273,66 +280,67 @@ export default function SubscriptionScreen() {
 
             {/* Plans */}
             {detail.plans.map((plan) => (
-              <TouchableOpacity
+              <Card
                 key={plan.id}
-                onPress={() => handleSelectPlan(plan)}
-                disabled={plan.isCurrent || !!pendingPlanId}
+                style={[styles.planCard, plan.isCurrent && styles.currentPlan]}
               >
-                <Card
-                  style={[styles.planCard, plan.isCurrent && styles.currentPlan]}
-                >
-                  {plan.isCurrent && (
-                    <View style={styles.currentBadge}>
-                      <Text style={styles.currentText}>Current Plan</Text>
-                    </View>
-                  )}
-                  <View style={styles.planHeader}>
-                    <Text style={styles.planName}>{plan.name}</Text>
-                    <View style={styles.priceContainer}>
-                      <Text style={styles.planPrice}>
-                        ${plan.price.toFixed(2)}
-                      </Text>
-                      {plan.price > 0 && (
-                        <Text style={styles.planPeriod}>
-                          /{plan.interval === "year" ? "yr" : "mo"}
-                        </Text>
-                      )}
-                    </View>
+                {plan.isCurrent && (
+                  <View style={styles.currentBadge}>
+                    <Text style={styles.currentText}>Current Plan</Text>
                   </View>
-                  {plan.features.length > 0 && (
-                    <View style={styles.featuresContainer}>
-                      {plan.features.map((feature, i) => (
-                        <View key={i} style={styles.featureRow}>
-                          <Ionicons
-                            name="checkmark-circle"
-                            size={18}
-                            color={theme.colors.success}
-                          />
-                          <Text style={styles.featureText}>{feature}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  {!plan.isCurrent && (
-                    <TouchableOpacity
-                      style={styles.selectButton}
-                      onPress={() => handleSelectPlan(plan)}
-                      disabled={!!pendingPlanId}
-                    >
-                      {pendingPlanId === plan.id ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={theme.colors.primary}
+                )}
+                <View style={styles.planHeader}>
+                  <Text style={styles.planName}>{plan.name}</Text>
+                  <View style={styles.priceContainer}>
+                    <Text style={styles.planPrice}>
+                      {formatMoney(plan.price)}
+                    </Text>
+                    {plan.price > 0 && (
+                      <Text style={styles.planPeriod}>
+                        /{plan.interval === "year" ? "yr" : "mo"}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+                {plan.features.length > 0 && (
+                  <View style={styles.featuresContainer}>
+                    {plan.features.map((feature, i) => (
+                      <View key={i} style={styles.featureRow}>
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={18}
+                          color={theme.colors.success}
                         />
-                      ) : (
-                        <Text style={styles.selectText}>
-                          {actionLabel(plan, currentPlan)}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  )}
-                </Card>
-              </TouchableOpacity>
+                        <Text style={styles.featureText}>{feature}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {!plan.isCurrent && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`${actionLabel(plan, currentPlan)}, ${plan.name} plan`}
+                    accessibilityState={{
+                      disabled: !!pendingPlanId,
+                      busy: pendingPlanId === plan.id,
+                    }}
+                    style={styles.selectButton}
+                    onPress={() => handleSelectPlan(plan)}
+                    disabled={!!pendingPlanId}
+                  >
+                    {pendingPlanId === plan.id ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={theme.colors.primary}
+                      />
+                    ) : (
+                      <Text style={styles.selectText}>
+                        {actionLabel(plan, currentPlan)}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+              </Card>
             ))}
 
             {/* Cancel — only offered while on a paid, non-cancelling plan */}
@@ -340,6 +348,11 @@ export default function SubscriptionScreen() {
               currentPlan.price > 0 &&
               !detail.cancelAtPeriodEnd && (
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: !!pendingPlanId,
+                    busy: pendingPlanId === "cancel",
+                  }}
                   style={styles.cancelButton}
                   onPress={handleCancelSubscription}
                   disabled={!!pendingPlanId}
@@ -365,20 +378,6 @@ export default function SubscriptionScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: theme.spacing.lg,
-  },
-  backButton: { padding: theme.spacing.sm },
-  headerContent: { flex: 1, marginLeft: theme.spacing.sm },
-  title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
-  subtitle: { fontSize: 14, color: theme.colors.textSecondary },
   stateBlock: { alignItems: "center", paddingVertical: 40 },
   stateText: {
     fontSize: 14,

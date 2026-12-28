@@ -133,7 +133,11 @@ describe("budgeting/auto-save", () => {
       render(<AutoSaveScreen />);
       await waitFor(() => expect(mockGetRules).toHaveBeenCalledTimes(1));
 
-      fireEvent(screen.UNSAFE_getByType(require("react-native").Switch), "valueChange", false);
+      fireEvent(
+        screen.UNSAFE_getByType(require("react-native").Switch),
+        "valueChange",
+        false,
+      );
 
       await waitFor(() => expect(mockToggleRule).toHaveBeenCalledWith("r1"));
       await waitFor(() => expect(mockGetRules).toHaveBeenCalledTimes(2));
@@ -149,7 +153,11 @@ describe("budgeting/auto-save", () => {
       render(<AutoSaveScreen />);
       await waitFor(() => expect(mockGetRules).toHaveBeenCalledTimes(1));
 
-      fireEvent(screen.UNSAFE_getByType(require("react-native").Switch), "valueChange", false);
+      fireEvent(
+        screen.UNSAFE_getByType(require("react-native").Switch),
+        "valueChange",
+        false,
+      );
 
       expect(await screen.findByText(/It is unchanged/i)).toBeTruthy();
       // No re-read: nothing changed, so there is nothing to re-read.
@@ -189,4 +197,17 @@ describe("budgeting/auto-save", () => {
       ).toBeTruthy();
     });
   });
+});
+
+it("shows a paused rule as paused, with a schedule it does not know", async () => {
+  mockGetRules.mockResolvedValue(
+    ok([
+      rule({
+        status: "paused",
+        frequency: "sometimes" as SavingsRule["frequency"],
+      }),
+    ]),
+  );
+  render(<AutoSaveScreen />);
+  expect(await screen.findByText(/sometimes/)).toBeTruthy();
 });

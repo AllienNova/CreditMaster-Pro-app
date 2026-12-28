@@ -1,95 +1,49 @@
 /**
- * Fynvita Onboarding Connect Accounts Screen
- * Connect credit bureaus and bank accounts
+ * Onboarding step 3: link a bank.
+ *
+ * Credit bureaus are not offered: Fynvita cannot get reports from them yet
+ * (GET /credit-bureau/connect has no bureau to connect to), so a Connect
+ * button here could only fail or pretend.
  */
 
-import React, { useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, Alert } from "react-native";
+import React, { useRef, useState } from "react";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../src/hooks/useTheme";
-import { withOpacity } from "../../src/constants/theme";
 import { Card } from "../../src/components/Card";
+import { OnboardingStep } from "../../src/components/onboarding/OnboardingStep";
 import { PlaidHostedLink } from "../../src/components/PlaidHostedLink";
 import { useOnboardingProgress } from "../../src/hooks/useOnboardingProgress";
 import { useAuthStore } from "../../src/store/authStore";
-import { creditMonitoringApi } from "../../src/services/api/credit";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
 
 const STEP = 3;
-
-const BUREAUS = [
-  {
-    id: "experian",
-    name: "Experian",
-    color: "#0066CC",
-    description: "Connect to pull your Experian credit report",
-  },
-  {
-    id: "equifax",
-    name: "Equifax",
-    color: "#C41230",
-    description: "Connect to pull your Equifax credit report",
-  },
-  {
-    id: "transunion",
-    name: "TransUnion",
-    color: "#00A3E0",
-    description: "Connect to pull your TransUnion credit report",
-  },
-];
+/** The site the three bureaus run for free reports, per the CFPB and FTC. */
+const FREE_REPORTS_URL = "https://www.annualcreditreport.com";
 
 export default function OnboardingConnectScreen() {
-  const { colors, spacing, borderRadius, fontSize, fontWeight } = useTheme();
+  const { colors, spacing, fontSize, fontWeight } = useTheme();
   const { user } = useAuthStore();
   const { completeStep } = useOnboardingProgress();
-  const [connectedBureaus, setConnectedBureaus] = useState<string[]>([]);
   const [bankConnected, setBankConnected] = useState(false);
-  const [isConnecting, setIsConnecting] = useState<string | null>(null);
-
-  /**
-   * Connect a bureau for real.
-   *
-   * This used to be `await new Promise(r => setTimeout(r, 1500))` followed by
-   * marking the bureau connected — a 1.5s pause, a green tick, and a footer
-   * reading "N of 3 bureaus connected", with no request made and nothing
-   * stored. The user finished onboarding believing their credit bureaus were
-   * linked. It now posts to the same endpoint the web app uses, and a failure
-   * says so instead of showing success.
-   */
-  const handleConnectBureau = async (bureauId: string) => {
-    setIsConnecting(bureauId);
-    try {
-      const res = await creditMonitoringApi.connectBureau(bureauId);
-      if (!res.success) {
-        throw new Error(res.error?.message ?? "Connection failed");
-      }
-      setConnectedBureaus((prev) =>
-        prev.includes(bureauId) ? prev : [...prev, bureauId],
-      );
-    } catch (error) {
-      console.error(`Failed to connect ${bureauId}:`, error);
-      Alert.alert(
-        "Could not connect",
-        `We could not connect to ${bureauId}. You can try again, or skip and connect later from Settings.`,
-      );
-    } finally {
-      setIsConnecting(null);
-    }
-  };
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const handleContinue = async () => {
-    await completeStep(STEP, {
-      connectedBureaus,
-      bankConnected,
-    });
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    await completeStep(STEP, { bankConnected });
+    savingRef.current = false;
+    setSaving(false);
     router.push("/onboarding/complete");
   };
 
   const handleSkip = () => {
     Alert.alert(
-      "Skip Account Connection?",
-      "You can connect your accounts later from Settings. Some features may be limited.",
+      "Skip linking a bank?",
+      "You can link one later in Settings, under Connected Accounts. Spending, bills and balances stay empty until then.",
       [
         { text: "Cancel", style: "cancel" },
         { text: "Skip", onPress: () => router.push("/onboarding/complete") },
@@ -97,349 +51,110 @@ export default function OnboardingConnectScreen() {
     );
   };
 
-  const progress = 3 / 4;
+  const openFreeReports = () => {
+    openExternalUrl(FREE_REPORTS_URL).catch(() =>
+      Alert.alert(
+        "Could not open your browser",
+        "Go to annualcreditreport.com to get your free reports.",
+      ),
+    );
+  };
+
+  const heading = {
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
+    color: colors.text,
+    marginBottom: spacing.sm,
+  };
+  const body = {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+    lineHeight: 20,
+  };
 
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      edges={["top"]}
+    <OnboardingStep
+      step={STEP}
+      title="Link your bank"
+      intro="Link a bank to see spending, bills and balances. You can also do this later."
+      busy={saving}
+      onContinue={() => void handleContinue()}
+      onSkip={handleSkip}
+      onBack={() => router.back()}
     >
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.md,
-          }}
-        >
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={{ padding: 4 }}
-          >
-            <Ionicons name="arrow-back" size={24} color={colors.text} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleSkip}>
-            <Text style={{ fontSize: 16, color: colors.primary }}>Skip</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Progress Bar */}
-        <View
-          style={{ paddingHorizontal: spacing.lg, marginBottom: spacing.lg }}
-        >
+      <Card>
+        <Text accessibilityRole="header" style={heading}>
+          Bank account (optional)
+        </Text>
+        <Text style={body}>
+          You sign in with your bank through Plaid, so we never see your
+          password. Access is read-only, and you can remove the link in
+          Settings.
+        </Text>
+        {bankConnected ? (
           <View
-            style={{
-              height: 4,
-              backgroundColor: colors.border,
-              borderRadius: 2,
-            }}
-          >
-            <View
-              style={{
-                height: "100%",
-                backgroundColor: colors.primary,
-                borderRadius: 2,
-                width: `${progress * 100}%`,
-              }}
-            />
-          </View>
-          <Text
-            style={{
-              fontSize: 12,
-              color: colors.textSecondary,
-              marginTop: 8,
-              textAlign: "center",
-            }}
-          >
-            Step 3 of 4
-          </Text>
-        </View>
-
-        {/* Content */}
-        <View style={{ paddingHorizontal: spacing.lg }}>
-          <Text
-            style={{
-              fontSize: 28,
-              fontWeight: fontWeight.bold,
-              color: colors.text,
-              marginBottom: 8,
-            }}
-          >
-            Connect your accounts
-          </Text>
-          <Text
-            style={{
-              fontSize: 16,
-              color: colors.textSecondary,
-              marginBottom: spacing.xl,
-            }}
-          >
-            Link your credit bureaus and bank to unlock all features
-          </Text>
-
-          {/* Credit Bureaus */}
-          <Text
-            style={{
-              fontSize: 16,
-              fontWeight: fontWeight.semibold,
-              color: colors.text,
-              marginBottom: spacing.md,
-            }}
-          >
-            Credit Bureaus
-          </Text>
-          {BUREAUS.map((bureau) => {
-            const isConnected = connectedBureaus.includes(bureau.id);
-            const isLoading = isConnecting === bureau.id;
-            return (
-              <Card key={bureau.id} style={{ marginBottom: spacing.sm }}>
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <View
-                    style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: 24,
-                      justifyContent: "center",
-                      alignItems: "center",
-                      marginRight: spacing.md,
-                      backgroundColor: withOpacity(bureau.color, 0.12),
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 20,
-                        fontWeight: fontWeight.bold,
-                        color: bureau.color,
-                      }}
-                    >
-                      {bureau.name[0]}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        fontSize: 15,
-                        fontWeight: fontWeight.semibold,
-                        color: colors.text,
-                      }}
-                    >
-                      {bureau.name}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                        marginTop: 2,
-                      }}
-                    >
-                      {bureau.description}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    style={[
-                      {
-                        backgroundColor: colors.primary,
-                        paddingHorizontal: 16,
-                        paddingVertical: 8,
-                        borderRadius: borderRadius.md,
-                      },
-                      isConnected && { backgroundColor: colors.success },
-                    ]}
-                    onPress={() =>
-                      !isConnected && handleConnectBureau(bureau.id)
-                    }
-                    disabled={isConnected || isLoading}
-                  >
-                    {isLoading ? (
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight: fontWeight.medium,
-                          color: colors.white,
-                        }}
-                      >
-                        ...
-                      </Text>
-                    ) : isConnected ? (
-                      <Ionicons
-                        name="checkmark"
-                        size={18}
-                        color={colors.white}
-                      />
-                    ) : (
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight: fontWeight.medium,
-                          color: colors.white,
-                        }}
-                      >
-                        Connect
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
-              </Card>
-            );
-          })}
-
-          {/* Bank Account */}
-          <Text
-            style={{
-              fontSize: 16,
-              fontWeight: fontWeight.semibold,
-              color: colors.text,
-              marginBottom: spacing.md,
-              marginTop: spacing.lg,
-            }}
-          >
-            Bank Account (Optional)
-          </Text>
-          <Card style={{ marginBottom: spacing.sm }}>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <View
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 24,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  marginRight: spacing.md,
-                  backgroundColor: withOpacity(colors.success, 0.12),
-                }}
-              >
-                <Ionicons name="business" size={24} color={colors.success} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontSize: 15,
-                    fontWeight: fontWeight.semibold,
-                    color: colors.text,
-                  }}
-                >
-                  Link Bank Account
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    color: colors.textSecondary,
-                    marginTop: 2,
-                  }}
-                >
-                  Track spending and get financial insights
-                </Text>
-              </View>
-              {bankConnected ? (
-                <View
-                  style={{
-                    backgroundColor: colors.success,
-                    paddingHorizontal: 16,
-                    paddingVertical: 8,
-                    borderRadius: borderRadius.md,
-                  }}
-                >
-                  <Ionicons name="checkmark" size={18} color={colors.white} />
-                </View>
-              ) : null}
-            </View>
-
-            {/*
-              The real Plaid flow: hosted-link -> WebView -> deep-link callback
-              -> exchange-token. It replaces a button that waited 1.5s and then
-              set bankConnected = true without contacting anything, while this
-              exact component already existed in the same app.
-
-              Rendered only for a signed-in user because /financial/plaid/
-              hosted-link requires a userId matching the caller's token.
-            */}
-            {!bankConnected && user?.id ? (
-              <PlaidHostedLink
-                userId={user.id}
-                onSuccess={() => setBankConnected(true)}
-                onExit={(error) => {
-                  if (error) {
-                    console.error("Plaid link failed:", error);
-                    Alert.alert(
-                      "Could not link your bank",
-                      "You can try again, or skip and link it later from Settings.",
-                    );
-                  }
-                }}
-              />
-            ) : null}
-          </Card>
-
-          <View
+            accessible
+            accessibilityLiveRegion="polite"
             style={{
               flexDirection: "row",
-              alignItems: "flex-start",
-              backgroundColor: withOpacity(colors.success, 0.12),
-              padding: spacing.md,
-              borderRadius: borderRadius.md,
-              marginTop: spacing.lg,
+              alignItems: "center",
+              marginTop: spacing.md,
             }}
           >
             <Ionicons
-              name="shield-checkmark"
+              name="checkmark-circle"
               size={20}
               color={colors.success}
             />
-            <Text
-              style={{
-                flex: 1,
-                fontSize: 13,
-                color: colors.textSecondary,
-                marginLeft: 10,
-                lineHeight: 18,
-              }}
-            >
-              Your data is encrypted in transit and at rest. We never store
-              your login credentials.
+            <Text style={{ ...body, color: colors.text, marginLeft: 8 }}>
+              Bank linked
             </Text>
           </View>
-        </View>
-      </ScrollView>
+        ) : user?.id ? (
+          // The real flow: hosted link, callback, then exchange-token. The
+          // route wants a userId matching the caller's, hence the guard.
+          <PlaidHostedLink
+            userId={user.id}
+            onSuccess={() => setBankConnected(true)}
+            onExit={(error) => {
+              if (error) {
+                Alert.alert(
+                  "Could not link your bank",
+                  "Nothing was linked. You can try again, or skip and link it later in Settings.",
+                );
+              }
+            }}
+          />
+        ) : null}
+      </Card>
 
-      {/* Footer */}
-      <View style={{ padding: spacing.lg, paddingBottom: spacing.xl }}>
+      <Card style={{ marginTop: spacing.md }}>
+        <Text accessibilityRole="header" style={heading}>
+          Credit reports
+        </Text>
+        <Text style={body}>
+          Fynvita can&apos;t get or read credit reports yet. If something on
+          your own copy is wrong, you can draft a dispute letter about it. You
+          can get free copies at annualcreditreport.com.
+        </Text>
         <TouchableOpacity
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: colors.primary,
-            paddingVertical: 16,
-            borderRadius: borderRadius.lg,
-          }}
-          onPress={handleContinue}
+          onPress={openFreeReports}
+          accessibilityRole="link"
+          accessibilityLabel="Get your free credit reports"
+          accessibilityHint="Opens annualcreditreport.com in your browser"
+          style={{ minHeight: 44, justifyContent: "center" }}
         >
           <Text
             style={{
-              fontSize: 18,
+              fontSize: fontSize.sm,
+              color: colors.primary,
               fontWeight: fontWeight.semibold,
-              color: colors.white,
-              marginRight: 8,
             }}
           >
-            Continue
+            Get your free reports
           </Text>
-          <Ionicons name="arrow-forward" size={20} color={colors.white} />
         </TouchableOpacity>
-        <Text
-          style={{
-            fontSize: 13,
-            color: colors.textSecondary,
-            textAlign: "center",
-            marginTop: 12,
-          }}
-        >
-          {connectedBureaus.length} of 3 bureaus connected
-        </Text>
-      </View>
-    </SafeAreaView>
+      </Card>
+    </OnboardingStep>
   );
 }

@@ -2,6 +2,7 @@
  * Fynvita Student Loan Store Unit Tests
  */
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act } from "@testing-library/react-native";
 import {
   useStudentLoanStore,
@@ -9,6 +10,9 @@ import {
   selectTotalMonthlyPayment,
   selectAverageInterestRate,
   selectHighestInterestLoan,
+  selectEligibilityResults,
+  selectPSLFEligibleLoans,
+  selectStrategies,
   selectSmallestBalanceLoan,
   selectFederalLoans,
   selectPrivateLoans,
@@ -16,15 +20,13 @@ import {
 } from "../studentLoanStore";
 
 jest.mock("../../services/api/studentLoans", () => ({
+  ...jest.requireActual("../../services/api/studentLoans"),
   studentLoansApi: {
     getLoans: jest.fn(),
     getLoan: jest.fn(),
     addLoan: jest.fn(),
     updateLoan: jest.fn(),
     deleteLoan: jest.fn(),
-    analyzePortfolio: jest.fn(),
-    generateStrategies: jest.fn(),
-    checkEligibility: jest.fn(),
   },
 }));
 
@@ -55,7 +57,6 @@ describe("Student Loan Store", () => {
       expect(state.loans).toEqual([]);
       expect(state.selectedLoan).toBeNull();
       expect(state.portfolioStats).toBeNull();
-      expect(state.strategies).toEqual([]);
       expect(state.error).toBeNull();
     });
   });
@@ -181,16 +182,20 @@ describe("Student Loan Store", () => {
 
     it("should analyze portfolio with loans", async () => {
       useStudentLoanStore.setState({ loans: mockLoans as never[] });
-      const mockStats = { totalBalance: 40000, avgRate: 5.8 };
-      studentLoansApi.analyzePortfolio.mockResolvedValue({ data: mockStats });
+      // 15,000 at 4.5% and 25,000 at 7.2%, weighted by balance.
+      const expected = {
+        loanCount: 2,
+        totalDebt: 40000,
+        weightedInterestRate: expect.closeTo(6.1875, 4),
+      };
 
       let result;
       await act(async () => {
         result = await useStudentLoanStore.getState().analyzePortfolio();
       });
 
-      expect(result).toEqual(mockStats);
-      expect(useStudentLoanStore.getState().portfolioStats).toEqual(mockStats);
+      expect(result).toEqual(expected);
+      expect(useStudentLoanStore.getState().portfolioStats).toEqual(expected);
     });
   });
 
@@ -203,8 +208,8 @@ describe("Student Loan Store", () => {
       expect(selectTotalDebt(useStudentLoanStore.getState())).toBe(40000);
     });
 
-    it("selectTotalMonthlyPayment sums payments", () => {
-      expect(selectTotalMonthlyPayment(useStudentLoanStore.getState())).toBe(550);
+    it("selectTotalMonthlyPayment is null: no payment is recorded with a loan", () => {
+      expect(selectTotalMonthlyPayment(useStudentLoanStore.getState())).toBeNull();
     });
 
     it("selectAverageInterestRate computes weighted average", () => {
@@ -238,7 +243,7 @@ describe("Student Loan Store", () => {
     it("returns defaults with empty loans", () => {
       useStudentLoanStore.setState({ loans: [] });
       expect(selectTotalDebt(useStudentLoanStore.getState())).toBe(0);
-      expect(selectAverageInterestRate(useStudentLoanStore.getState())).toBe(0);
+      expect(selectAverageInterestRate(useStudentLoanStore.getState())).toBeNull();
       expect(selectHighestInterestLoan(useStudentLoanStore.getState())).toBeNull();
       expect(selectSmallestBalanceLoan(useStudentLoanStore.getState())).toBeNull();
     });
@@ -252,4 +257,57 @@ describe("Student Loan Store", () => {
       expect(useStudentLoanStore.getState().error).toBeNull();
     });
   });
+});
+
+it("leaves loans with an unknown rate or balance out of the comparisons", () => {
+  const known = { id: "a", loanId: "a", interestRate: 3, currentBalance: 50 };
+  const unknown = { id: "b", loanId: "b", interestRate: null, currentBalance: null };
+  useStudentLoanStore.setState({
+    loans: [unknown, known] as ReturnType<
+      typeof useStudentLoanStore.getState
+    >["loans"],
+  });
+  const state = useStudentLoanStore.getState();
+  expect(selectHighestInterestLoan(state)?.id).toBe("a");
+  expect(selectSmallestBalanceLoan(state)?.id).toBe("a");
+  expect(selectPSLFEligibleLoans(state)).toEqual([]);
+});
+
+it("reports no eligibility and no strategy, whatever loans there are", () => {
+  useStudentLoanStore.setState({ loans: mockLoans as never[] });
+  const state = useStudentLoanStore.getState();
+  expect(selectPSLFEligibleLoans(state)).toEqual([]);
+  expect(selectEligibilityResults(state)).toBeNull();
+  expect(selectStrategies(state)).toEqual([]);
+});
+
+it("drops the income form and strategies an older version saved", async () => {
+  const key = "cpfi-student-loan-store";
+  const saved = {
+    state: {
+      loans: [{ id: "old" }],
+      financialSituation: { annualIncome: 50000 },
+      strategies: [{ id: "s", recommended: true }],
+    },
+    version: 0,
+  };
+  const getItem = jest
+    .spyOn(AsyncStorage, "getItem")
+    .mockResolvedValueOnce(JSON.stringify(saved));
+  const setItem = jest.spyOn(AsyncStorage, "setItem");
+  await act(async () => useStudentLoanStore.persist.rehydrate());
+  expect(getItem).toHaveBeenCalledWith(key);
+  const state = useStudentLoanStore.getState();
+  expect(state.loans).toEqual([]);
+  expect(state).not.toHaveProperty("strategies");
+  expect(state).not.toHaveProperty("financialSituation");
+  const lastWrite = setItem.mock.calls.at(-1);
+  expect(lastWrite?.[0]).toBe(key);
+  expect(lastWrite?.[1]).not.toContain("annualIncome");
+});
+
+it("refreshes the loans and their totals together", async () => {
+  studentLoansApi.getLoans.mockResolvedValue({ data: mockLoans });
+  await act(async () => useStudentLoanStore.getState().refreshAll());
+  expect(useStudentLoanStore.getState().portfolioStats?.totalDebt).toBe(40000);
 });

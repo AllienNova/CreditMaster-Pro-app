@@ -121,13 +121,12 @@ describe("recommendations/insights", () => {
   describe("the weekly card, which was a constant OBJECT no gate saw", () => {
     it("shows the real seven-day spend", async () => {
       render(<InsightsScreen />);
-      expect(await screen.findByText("$842.5")).toBeTruthy();
+      expect(await screen.findByText("$842.50")).toBeTruthy();
     });
 
     it("shows the real top category and its amount", async () => {
       render(<InsightsScreen />);
-      expect(await screen.findByText("Groceries")).toBeTruthy();
-      expect(screen.getByText("$312")).toBeTruthy();
+      expect(await screen.findByText("Groceries, $312.40")).toBeTruthy();
     });
 
     it("no longer claims savings opportunities, which nothing computes", async () => {
@@ -140,11 +139,34 @@ describe("recommendations/insights", () => {
     it("shows the real week-over-week change", async () => {
       render(<InsightsScreen />);
       // The constant was always -12.
-      expect(await screen.findByText("8%")).toBeTruthy();
-      expect(screen.queryByText("12%")).toBeNull();
+      // In words, because an arrow and a colour do not reach everyone.
+      expect(
+        await screen.findByText("8% less than the 7 days before"),
+      ).toBeTruthy();
+      expect(screen.queryByText(/12%/)).toBeNull();
     });
 
-    it("leaves the weekly card empty rather than blanking the insights", async () => {
+    it("says more when it went up, and nothing when there is no comparison", async () => {
+      mockGetSpendingAnalysis.mockResolvedValueOnce({
+        success: true,
+        data: weekly({ comparedToLastPeriod: 20 }),
+      });
+      const { unmount } = render(<InsightsScreen />);
+      expect(await screen.findByText(/20% more than/)).toBeTruthy();
+      unmount();
+
+      // The server sends 0 when there was no earlier week.
+      mockGetSpendingAnalysis.mockResolvedValueOnce({
+        success: true,
+        data: weekly({ comparedToLastPeriod: 0, categories: [] }),
+      });
+      render(<InsightsScreen />);
+      expect(await screen.findByText("$842.50")).toBeTruthy();
+      expect(screen.queryByText(/7 days before/)).toBeNull();
+      expect(screen.queryByText("Top category")).toBeNull();
+    });
+
+    it("says the week failed, not $0, and keeps the insights", async () => {
       // Secondary source: its failure must not take the primary one down.
       mockGetSpendingAnalysis.mockResolvedValue({
         success: false,
@@ -152,6 +174,8 @@ describe("recommendations/insights", () => {
       });
       render(<InsightsScreen />);
       expect(await screen.findByText("Groceries Spending")).toBeTruthy();
+      expect(screen.getByText(/could not load your spending/)).toBeTruthy();
+      expect(screen.queryByText(/\$0/)).toBeNull();
     });
   });
 
@@ -176,6 +200,22 @@ describe("recommendations/insights", () => {
     fireEvent.press(screen.getByText("Wins"));
     await waitFor(() => expect(screen.queryByText("A warning")).toBeNull());
     expect(screen.getByText("A win")).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Wins" }).props.accessibilityState
+        .selected,
+    ).toBe(true);
+
+    // Not offered, because this member has none.
+    expect(screen.queryByText("Suggestions")).toBeNull();
+  });
+
+  it("survives both reads being thrown", async () => {
+    mockGetInsights.mockRejectedValue(new Error("offline"));
+    mockGetSpendingAnalysis.mockRejectedValue(new Error("offline"));
+    render(<InsightsScreen />);
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+    expect(await screen.findByText(/could not load your insights/i)).toBeTruthy();
+    expect(screen.getByText(/could not load your spending/)).toBeTruthy();
   });
 
   describe("honest states", () => {

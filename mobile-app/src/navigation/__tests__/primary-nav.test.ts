@@ -14,7 +14,7 @@
  * became a repeated label.
  */
 
-import { readdirSync, statSync } from "fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { PRIMARY_NAV } from "../primary-nav";
 
@@ -68,6 +68,32 @@ describe("mobile primary navigation", () => {
     // A directory row cannot supply an id, so a dynamic route here would push a
     // literal "/foo/[id]".
     expect(ITEMS.filter((i) => i.href.includes("[")).map((i) => i.href)).toEqual([]);
+  });
+
+  it("lists no screen that only forwards to another", () => {
+    const forwards = ITEMS.filter((i) => {
+      const file = [`${i.href}.tsx`, `${i.href}/index.tsx`]
+        .flatMap((p) => [join(APP, p), join(APP, "(tabs)", p)])
+        .find((p) => existsSync(p));
+      if (!file) throw new Error(`No file for ${i.href}`);
+      return readFileSync(file, "utf8").includes("return <Redirect");
+    });
+    expect(forwards.map((i) => i.href)).toEqual([]);
+  });
+
+  it.each([
+    "/financial/goal-detail",
+    "/coach/goal-detail",
+    "/help/guide-detail",
+    "/trading/signal-detail",
+    "/dispute/use-strategy",
+    "/dispute/use-template",
+    "/investments/analyze/fundamental",
+    "/investments/analyze/recommendation",
+    "/investments/analyze/sentiment",
+    "/investments/analyze/technical",
+  ])("does not list %s, which needs a record chosen first", (href) => {
+    expect(ITEMS.map((i) => i.href)).not.toContain(href);
   });
 
   it("labels every item and gives every group an icon", () => {

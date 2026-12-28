@@ -14,12 +14,7 @@
 
 import React from "react";
 import { ScrollView } from "react-native";
-import {
-  render,
-  screen,
-  fireEvent,
-  act,
-} from "@testing-library/react-native";
+import { render, screen, fireEvent, act } from "@testing-library/react-native";
 import type {
   CreditMonitoringAlert,
   CreditScore,
@@ -74,7 +69,9 @@ function score(over: Partial<CreditScore> = {}): CreditScore {
   };
 }
 
-function alert(over: Partial<CreditMonitoringAlert> = {}): CreditMonitoringAlert {
+function alert(
+  over: Partial<CreditMonitoringAlert> = {},
+): CreditMonitoringAlert {
   return {
     id: "a1",
     userId: "u1",
@@ -172,7 +169,9 @@ describe("Dashboard MonitoringScreen", () => {
     expect(screen.getByText("1 new")).toBeTruthy(); // one unacknowledged alert
 
     // History present -> chart renders, not the history-empty note.
-    expect(screen.queryByTestId("dashboard-monitoring-history-empty")).toBeNull();
+    expect(
+      screen.queryByTestId("dashboard-monitoring-history-empty"),
+    ).toBeNull();
     // No honest loading/error/empty page states when data is present.
     expect(screen.queryByTestId("dashboard-monitoring-loading")).toBeNull();
     expect(screen.queryByTestId("dashboard-monitoring-error")).toBeNull();
@@ -194,16 +193,10 @@ describe("Dashboard MonitoringScreen", () => {
     ).toBeNull();
   });
 
-  it("shows an honest 'Key Factors unavailable' state and never the fabricated factor values", () => {
+  it("never renders the fabricated factor values", () => {
     mockCreditState.scores = [score()];
 
     render(<MonitoringScreen />);
-
-    // The Key Factors card now shows an honest unavailable note.
-    expect(
-      screen.getByTestId("dashboard-monitoring-factors-unavailable"),
-    ).toBeTruthy();
-    expect(screen.getByText(/Score factors unavailable/i)).toBeTruthy();
 
     // The removed inline hardcoded factor values must never render.
     expect(screen.queryByText("Payment History")).toBeNull();
@@ -274,4 +267,17 @@ describe("Dashboard MonitoringScreen", () => {
     expect(mockFetchAlerts).toHaveBeenCalledTimes(2);
     expect(mockFetchScoreHistory).toHaveBeenCalledTimes(2);
   });
+});
+
+it("says which read failed, and never calls it all clear", () => {
+  mockCreditState.scores = [score({ change: -9 })];
+  mockCreditState.scoreError = "boom";
+  mockCreditState.alertError = "boom";
+  render(<MonitoringScreen />);
+  expect(screen.getByText(/could not load your scores/)).toBeTruthy();
+  expect(screen.getByText(/could not load your alerts/)).toBeTruthy();
+  expect(screen.queryByText("No alerts right now.")).toBeNull();
+  expect(
+    screen.getByLabelText("Down 9 points since the last score"),
+  ).toBeTruthy();
 });

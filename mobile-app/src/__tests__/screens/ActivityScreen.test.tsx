@@ -235,4 +235,35 @@ describe("Activity screen", () => {
     // mount + refresh
     expect(mockGetActivity).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps the items and says so when a refresh fails", async () => {
+    mockGetActivity.mockResolvedValueOnce({
+      success: true,
+      data: { activities: [activity({ read: false })] },
+    });
+    render(<ActivityScreen />);
+    expect(await screen.findByText("Unread")).toBeTruthy();
+    mockGetActivity.mockResolvedValue({
+      success: false,
+      error: { message: "Server error" },
+    });
+    const list = screen
+      .UNSAFE_getAllByType(ScrollView)
+      .find((view) => view.props.refreshControl);
+    await act(async () => list?.props.refreshControl.props.onRefresh());
+    expect(screen.getByText(/These are the last items loaded/)).toBeTruthy();
+    expect(screen.getByText("Dispute updated")).toBeTruthy();
+  });
+
+  it("exposes which filter is selected", async () => {
+    mockGetActivity.mockResolvedValue({
+      success: true,
+      data: { activities: [activity()] },
+    });
+    render(<ActivityScreen />);
+    fireEvent.press(await screen.findByRole("button", { name: "Tips" }));
+    expect(
+      screen.getByRole("button", { name: "Tips", selected: true }),
+    ).toBeTruthy();
+  });
 });

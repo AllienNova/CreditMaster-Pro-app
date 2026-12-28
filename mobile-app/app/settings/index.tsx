@@ -17,20 +17,54 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../src/hooks/useTheme";
 import { useAuthStore } from "../../src/store/authStore";
+import { WEB_LINKS } from "../../src/constants/web";
+import { openExternalUrl } from "../../src/utils/openExternalUrl";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
+
+interface SettingsItem {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  /** A screen in the app, or `url` for a page on the website. */
+  route?: string;
+  url?: string;
+}
 
 export default function SettingsScreen() {
   const { colors, spacing, borderRadius, fontSize, fontWeight } = useTheme();
   const { logout } = useAuthStore();
 
+  const signOut = async () => {
+    try {
+      await logout();
+    } catch {
+      Alert.alert(
+        "Could not sign you out",
+        "You are still signed in. Check your connection and try again.",
+      );
+      return;
+    }
+    router.replace("/(auth)/login");
+  };
+
+  const openItem = (item: SettingsItem) => {
+    if (!item.url) {
+      router.push(item.route as never);
+      return;
+    }
+    const url = item.url;
+    openExternalUrl(url).catch(() =>
+      Alert.alert("Could not open your browser", `You can read it at ${url}`),
+    );
+  };
+
   const handleLogout = () => {
     Alert.alert("Sign Out", "Are you sure you want to sign out?", [
       { text: "Cancel", style: "cancel" },
-      { text: "Sign Out", style: "destructive", onPress: () => logout() },
+      { text: "Sign Out", style: "destructive", onPress: () => void signOut() },
     ]);
   };
 
-  const settingsGroups = [
+  const settingsGroups: { title: string; items: SettingsItem[] }[] = [
     {
       title: "Account",
       items: [
@@ -60,6 +94,7 @@ export default function SettingsScreen() {
           title: "Billing & Subscription",
           route: "/settings/billing",
         },
+        { icon: "wallet", title: "Credits", route: "/settings/credits" },
       ],
     },
     {
@@ -84,12 +119,12 @@ export default function SettingsScreen() {
         {
           icon: "document-text",
           title: "Terms of Service",
-          route: "/help/guides?id=terms",
+          url: WEB_LINKS.terms,
         },
         {
           icon: "lock-closed",
           title: "Privacy Policy",
-          route: "/help/guides?id=privacy",
+          url: WEB_LINKS.privacyPolicy,
         },
       ],
     },
@@ -122,6 +157,7 @@ export default function SettingsScreen() {
       settingItem: {
         flexDirection: "row",
         alignItems: "center",
+        minHeight: 48,
         padding: spacing.md,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
@@ -167,7 +203,7 @@ export default function SettingsScreen() {
 
         {settingsGroups.map((group, groupIndex) => (
           <View key={groupIndex} style={s.settingsGroup}>
-            <Text style={s.groupTitle}>{group.title}</Text>
+            <Text accessibilityRole="header" style={s.groupTitle}>{group.title}</Text>
             <View style={s.groupItems}>
               {group.items.map((item, itemIndex) => (
                 <TouchableOpacity
@@ -176,16 +212,21 @@ export default function SettingsScreen() {
                     s.settingItem,
                     itemIndex === group.items.length - 1 && s.lastItem,
                   ]}
-                  onPress={() => router.push(item.route as never)}
+                  onPress={() => openItem(item)}
+                  accessibilityRole={item.url ? "link" : "button"}
+                  accessibilityLabel={item.title}
+                  accessibilityHint={
+                    item.url ? "Opens in your browser" : undefined
+                  }
                 >
                   <Ionicons
-                    name={item.icon as keyof typeof Ionicons.glyphMap}
+                    name={item.icon}
                     size={22}
                     color={colors.textSecondary}
                   />
                   <Text style={s.settingTitle}>{item.title}</Text>
                   <Ionicons
-                    name="chevron-forward"
+                    name={item.url ? "open-outline" : "chevron-forward"}
                     size={20}
                     color={colors.textSecondary}
                   />
@@ -195,7 +236,12 @@ export default function SettingsScreen() {
           </View>
         ))}
 
-        <TouchableOpacity style={s.signOutButton} onPress={handleLogout}>
+        <TouchableOpacity
+          style={s.signOutButton}
+          onPress={handleLogout}
+          accessibilityRole="button"
+          accessibilityLabel="Sign Out"
+        >
           <Ionicons name="log-out" size={22} color={colors.error} />
           <Text style={s.signOutText}>Sign Out</Text>
         </TouchableOpacity>

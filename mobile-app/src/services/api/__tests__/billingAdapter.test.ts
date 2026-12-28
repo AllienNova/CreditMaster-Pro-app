@@ -205,7 +205,7 @@ describe("mapWebBilling", () => {
     expect(mapWebBilling(response({ invoices: [] })).recentInvoices).toEqual([]);
   });
 
-  it("defaults planName/price to the free tier when planId is not in the catalog", () => {
+  it("does not call an unknown plan Free", () => {
     const vm = mapWebBilling(
       response({
         plans: [],
@@ -216,8 +216,8 @@ describe("mapWebBilling", () => {
         },
       }),
     );
-    expect(vm.planName).toBe("Free");
-    expect(vm.price).toBe(0);
+    expect(vm.planName).toBe("Plan name not available");
+    expect(vm.price).toBeNull();
     expect(vm.interval).toBe("month");
   });
 
@@ -343,6 +343,51 @@ describe("mapWebSubscription", () => {
   });
 });
 
+describe("subscriptionApi.getBillingSettings", () => {
+  const load = async (over: Parameters<typeof response>[0] = {}) => {
+    mockApiGet.mockResolvedValue({ success: true, data: response(over) });
+    return (await subscriptionApi.getBillingSettings()).data;
+  };
+
+  it("names the plan from the catalog and says when it renews", async () => {
+    const data = await load({
+      subscription: {
+        planId: "standard",
+        status: "active",
+        currentPeriodEnd: "2027-02-15T00:00:00.000Z",
+        cancelAtPeriodEnd: true,
+      },
+    });
+    expect(data).toMatchObject({
+      planId: "standard",
+      planName: "Standard",
+      nextBilling: "2027-02-15",
+      cancelAtPeriodEnd: true,
+    });
+  });
+
+  it("gives no name for a plan outside the catalog, and no date when none is sent", async () => {
+    const data = await load({
+      subscription: { planId: "unknown", status: "active", cancelAtPeriodEnd: false },
+    });
+    expect(data?.planName).toBeNull();
+    expect(data?.nextBilling).toBeNull();
+  });
+
+  it("passes a failure on", async () => {
+    mockApiGet.mockResolvedValue({
+      success: false,
+      error: { code: "HTTP_500", message: "down" },
+    });
+    const res = await subscriptionApi.getBillingSettings();
+    expect(res.success).toBe(false);
+    expect(res.data).toBeUndefined();
+  });
+});
+
+/** A change to what someone pays is never queued or repeated. */
+const SEND_ONCE = { offlineSupport: false, retryCount: 0 };
+
 describe("subscriptionApi.updatePlan / cancelPlan", () => {
   it("posts the planId to the real plan-change route", async () => {
     mockApiPost.mockResolvedValue({
@@ -350,9 +395,11 @@ describe("subscriptionApi.updatePlan / cancelPlan", () => {
       data: { status: "updated" },
     });
     const res = await subscriptionApi.updatePlan("pro");
-    expect(mockApiPost).toHaveBeenCalledWith("/payment/billing/plan", {
-      planId: "pro",
-    });
+    expect(mockApiPost).toHaveBeenCalledWith(
+      "/payment/billing/plan",
+      { planId: "pro" },
+      SEND_ONCE,
+    );
     expect(res.data?.status).toBe("updated");
   });
 
@@ -375,9 +422,11 @@ describe("subscriptionApi.updatePlan / cancelPlan", () => {
       data: { status: "updated" },
     });
     await subscriptionApi.cancelPlan();
-    expect(mockApiPost).toHaveBeenCalledWith("/payment/billing/plan", {
-      cancelSubscription: true,
-    });
+    expect(mockApiPost).toHaveBeenCalledWith(
+      "/payment/billing/plan",
+      { cancelSubscription: true },
+      SEND_ONCE,
+    );
   });
 
   it("propagates a plan-change failure without fabricating a result", async () => {

@@ -19,6 +19,7 @@ interface StoreState {
   unreadCount: number;
   isLoading: boolean;
   error: string | null;
+  actionError?: string | null;
   fetchNotifications: jest.Mock;
   markAsRead: jest.Mock;
   markAllAsRead: jest.Mock;
@@ -121,5 +122,61 @@ describe("NotificationsScreen", () => {
 
     fireEvent.press(screen.getByText("Mark all read"));
     expect(mockMarkAllAsRead).toHaveBeenCalled();
+  });
+
+  it("says in words which notifications are unread", () => {
+    mockStoreState.notifications = [notif("1", false), notif("2", true)];
+    mockStoreState.unreadCount = 1;
+    render(<NotificationsScreen />);
+
+    expect(screen.getByRole("button", { name: /^Unread\. title-1/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^title-2/ })).toBeTruthy();
+    expect(screen.getAllByText("Unread")).toHaveLength(1);
+  });
+
+  it("marks an unread one as read and opens the matching screen", () => {
+    mockStoreState.notifications = [
+      notif("score", false, { type: "score_change" }),
+      notif("dispute", true, { type: "dispute_update" }),
+      notif("bill", true, { type: "payment" }),
+    ];
+    render(<NotificationsScreen />);
+
+    fireEvent.press(screen.getByText("title-score"));
+    expect(mockMarkAsRead).toHaveBeenCalledTimes(1);
+    expect(mockMarkAsRead).toHaveBeenCalledWith("score");
+
+    fireEvent.press(screen.getByText("title-dispute"));
+    fireEvent.press(screen.getByText("title-bill"));
+    expect(mockMarkAsRead).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters to unread, and exposes which filter is on", () => {
+    mockStoreState.notifications = [notif("2", true)];
+    render(<NotificationsScreen />);
+    const unread = () => screen.getByRole("button", { name: "Unread notifications" });
+    expect(unread().props.accessibilityState.selected).toBe(false);
+
+    fireEvent.press(unread());
+    expect(unread().props.accessibilityState.selected).toBe(true);
+    expect(screen.getByText("You have no unread notifications")).toBeTruthy();
+
+    fireEvent.press(screen.getByRole("button", { name: "All notifications" }));
+    expect(screen.getByText("title-2")).toBeTruthy();
+  });
+
+  it("says when marking as read failed", () => {
+    mockStoreState.notifications = [notif("1", false)];
+    mockStoreState.actionError = "We couldn't mark that as read. Please try again.";
+    render(<NotificationsScreen />);
+    expect(screen.getByRole("alert", { name: /couldn't mark that as read/ })).toBeTruthy();
+  });
+
+  it("keeps the list, and says it may be old, when a refresh fails", () => {
+    mockStoreState.notifications = [notif("1", true)];
+    mockStoreState.error = "Network down";
+    render(<NotificationsScreen />);
+    expect(screen.getByText("title-1")).toBeTruthy();
+    expect(screen.getByRole("alert", { name: /may be out of date/ })).toBeTruthy();
   });
 });

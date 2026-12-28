@@ -2,16 +2,8 @@
  * Fynvita Dashboard Analytics Screen
  * Credit analytics with score progress, dispute stats, and recommendations.
  *
- * Real-data wiring (PARITY): renders the authenticated user's analytics from
- * GET /api/user/analytics (withAuth) via userAnalyticsApi.getAnalytics. The
- * former MOCK_DATA object + fake setTimeout load were removed. creditHistory
- * and disputeStats are the user's real data (honestly empty/zeroed when the
- * source is empty); scoreFactors and recommendations are the endpoint's own
- * reference data. Fetch on mount with honest inline loading / error+retry
- * states and pull-to-refresh; when the user has no score history the chart
- * shows an honest empty note instead of crashing on an empty series, and the
- * recommendations card is omitted rather than invented when the API returns
- * none. Nothing is fabricated.
+ * Data comes from GET /api/user/analytics. Score history and dispute counts are
+ * the caller's own; the factor weights and tips are general and labelled so.
  */
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -21,7 +13,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
 import { router } from "expo-router";
@@ -34,12 +25,19 @@ import { userAnalyticsApi } from "../../src/services/api/user";
 import type { UserAnalytics } from "../../src/services/api/user";
 import { ScreenLoading } from "../../src/components/ScreenLoading";
 
+const TIME_RANGES = [
+  { value: "3m", label: "3 months" },
+  { value: "6m", label: "6 months" },
+  { value: "1y", label: "1 year" },
+] as const;
+type TimeRange = (typeof TIME_RANGES)[number]["value"];
+
 export default function DashboardAnalyticsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<UserAnalytics | null>(null);
-  const [timeRange] = useState("6m");
+  const [timeRange, setTimeRange] = useState<TimeRange>("6m");
 
   const fetchAnalytics = useCallback(async () => {
     const response = await userAnalyticsApi.getAnalytics(timeRange);
@@ -53,9 +51,9 @@ export default function DashboardAnalyticsScreen() {
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
-      // try/finally: a REJECTED request used to skip setLoading(false)
-      // entirely, leaving a permanent spinner the user cannot escape —
-      // indistinguishable from a slow network. See G-033.
+    // try/finally: a REJECTED request used to skip setLoading(false)
+    // entirely, leaving a permanent spinner the user cannot escape —
+    // indistinguishable from a slow network. See G-033.
     try {
       await fetchAnalytics();
     } finally {
@@ -74,7 +72,13 @@ export default function DashboardAnalyticsScreen() {
   };
 
   if (loading && !data) {
-    return <ScreenLoading title="Credit Analytics" message="Loading analytics..." testID="dashboard-analytics-loading" />;
+    return (
+      <ScreenLoading
+        title="Credit Analytics"
+        message="Loading analytics..."
+        testID="dashboard-analytics-loading"
+      />
+    );
   }
 
   if (error && !data) {
@@ -93,10 +97,6 @@ export default function DashboardAnalyticsScreen() {
 
   const { creditHistory, disputeStats, scoreFactors, recommendations } = data;
   const hasHistory = creditHistory.length > 0;
-  const scoreGain = hasHistory
-    ? creditHistory[creditHistory.length - 1].score - creditHistory[0].score
-    : 0;
-  const scoreGainText = `${scoreGain >= 0 ? "+" : ""}${scoreGain}`;
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -110,6 +110,8 @@ export default function DashboardAnalyticsScreen() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
             onPress={() => router.back()}
             style={styles.backButton}
           >
@@ -119,16 +121,47 @@ export default function DashboardAnalyticsScreen() {
             <Text style={styles.title}>Credit Analytics</Text>
             <Text style={styles.subtitle}>Your credit health overview</Text>
           </View>
-          <TouchableOpacity style={styles.rangeSelector}>
-            <Text style={styles.rangeText}>
-              {timeRange === "6m" ? "Last 6 months" : timeRange}
-            </Text>
-          </TouchableOpacity>
         </View>
+
+        <View style={styles.ranges} accessibilityRole="radiogroup">
+          {TIME_RANGES.map(({ value, label }) => {
+            const selected = value === timeRange;
+            return (
+              <TouchableOpacity
+                key={value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                style={[styles.range, selected && styles.rangeSelected]}
+                onPress={() => setTimeRange(value)}
+              >
+                <Text
+                  style={[
+                    styles.rangeText,
+                    selected && styles.rangeTextSelected,
+                  ]}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        {error ? (
+          <Text style={styles.refreshError} accessibilityRole="alert">
+            We could not update these figures. Pull down to try again.
+          </Text>
+        ) : null}
 
         {/* Score Progress Chart */}
         <Card style={styles.chartCard}>
-          <Text style={styles.sectionTitle}>Credit Score Progress</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Credit Score Progress
+          </Text>
+          {/* Bureaus are averaged per month, so a difference between two months
+              can be a change of bureau, not of score: no "points gained". */}
+          <Text style={styles.caption}>
+            Average of the bureau scores recorded each month
+          </Text>
           {hasHistory ? (
             <>
               <View style={styles.chartContainer}>
@@ -145,22 +178,6 @@ export default function DashboardAnalyticsScreen() {
                   </View>
                 ))}
               </View>
-              <View style={styles.scoreGainRow}>
-                <Text
-                  style={[
-                    styles.scoreGainValue,
-                    {
-                      color:
-                        scoreGain >= 0
-                          ? theme.colors.success
-                          : theme.colors.error,
-                    },
-                  ]}
-                >
-                  {scoreGainText}
-                </Text>
-                <Text style={styles.scoreGainLabel}> points gained</Text>
-              </View>
             </>
           ) : (
             <View style={styles.chartEmpty} testID="dashboard-analytics-empty">
@@ -170,8 +187,7 @@ export default function DashboardAnalyticsScreen() {
                 color={theme.colors.textSecondary}
               />
               <Text style={styles.chartEmptyText}>
-                No score history yet. Your credit score trend will appear here
-                once scores are recorded.
+                No credit scores were recorded in this period.
               </Text>
             </View>
           )}
@@ -179,7 +195,9 @@ export default function DashboardAnalyticsScreen() {
 
         {/* Dispute Stats */}
         <Card style={styles.statsCard}>
-          <Text style={styles.sectionTitle}>Dispute Performance</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Dispute Performance
+          </Text>
           <View style={styles.statsGrid}>
             <View
               style={[
@@ -233,7 +251,13 @@ export default function DashboardAnalyticsScreen() {
         {/* Score Factors */}
         {scoreFactors.length > 0 && (
           <Card style={styles.factorsCard}>
-            <Text style={styles.sectionTitle}>Score Factors</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              What scores are based on
+            </Text>
+            <Text style={styles.caption}>
+              General weights, the same for everyone. This is not a reading of
+              your own report.
+            </Text>
             {scoreFactors.map((factor, i) => (
               <View key={i} style={styles.factorRow}>
                 <Text style={styles.factorName}>{factor.factor}</Text>
@@ -243,12 +267,7 @@ export default function DashboardAnalyticsScreen() {
                       styles.factorFill,
                       {
                         width: `${factor.impact}%`,
-                        backgroundColor:
-                          factor.status === "positive"
-                            ? theme.colors.success
-                            : factor.status === "negative"
-                              ? theme.colors.error
-                              : theme.colors.warning,
+                        backgroundColor: theme.colors.primary,
                       },
                     ]}
                   />
@@ -263,12 +282,9 @@ export default function DashboardAnalyticsScreen() {
         {recommendations.length > 0 && (
           <Card style={styles.recommendationsCard}>
             <View style={styles.recommendationsHeader}>
-              <Ionicons
-                name="sparkles"
-                size={20}
-                color={theme.colors.primary}
-              />
-              <Text style={styles.sectionTitle}> Recommendations</Text>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                Credit-building tips
+              </Text>
             </View>
             {recommendations.map((rec, i) => (
               <View key={i} style={styles.recommendationItem}>
@@ -286,41 +302,52 @@ export default function DashboardAnalyticsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   scrollView: { flex: 1 },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: theme.spacing.xl,
-  },
-  stateText: {
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-  },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.colors.primary,
-  },
-  retryText: { color: "#FFFFFF", fontWeight: "600", fontSize: 14 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     padding: theme.spacing.lg,
   },
-  backButton: { padding: theme.spacing.sm },
+  backButton: {
+    padding: theme.spacing.sm,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: "center",
+  },
   headerContent: { flex: 1, marginLeft: theme.spacing.sm },
   title: { fontSize: 24, fontWeight: "700", color: theme.colors.text },
   subtitle: { fontSize: 14, color: theme.colors.textSecondary },
-  rangeSelector: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: theme.colors.surface,
+  ranges: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+    marginHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+  },
+  range: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     borderRadius: 8,
   },
-  rangeText: { fontSize: 12, color: theme.colors.primary, fontWeight: "600" },
+  rangeSelected: {
+    borderColor: theme.colors.primaryDark,
+    backgroundColor: theme.colors.primaryDark,
+  },
+  rangeText: { fontSize: 13, color: theme.colors.text, fontWeight: "600" },
+  rangeTextSelected: { color: theme.colors.white },
+  refreshError: {
+    marginHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+    fontSize: 13,
+    color: theme.colors.error,
+  },
+  caption: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.textSecondary,
+    marginBottom: theme.spacing.md,
+  },
   chartCard: {
     marginHorizontal: theme.spacing.lg,
     marginBottom: theme.spacing.md,
@@ -348,18 +375,6 @@ const styles = StyleSheet.create({
   },
   bar: { width: 24, backgroundColor: theme.colors.primary, borderRadius: 4 },
   barLabel: { fontSize: 10, color: theme.colors.textSecondary, marginTop: 4 },
-  scoreGainRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: theme.spacing.md,
-  },
-  scoreGainValue: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: theme.colors.success,
-  },
-  scoreGainLabel: { fontSize: 14, color: theme.colors.textSecondary },
   chartEmpty: {
     alignItems: "center",
     paddingVertical: theme.spacing.lg,

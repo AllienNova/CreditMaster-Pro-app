@@ -6,7 +6,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { lightTheme as theme } from "../constants/theme";
+import { lightTheme as theme, withOpacity } from "../constants/theme";
 
 type AlertType =
   | "score_change"
@@ -40,15 +40,13 @@ const typeIcons: Record<AlertType, string> = {
   info: "information-circle-outline",
 };
 
-const severityConfig: Record<
-  AlertSeverity,
-  { color: string; bgColor: string }
-> = {
-  critical: { color: "#DC2626", bgColor: "#FEE2E2" },
-  warning: { color: "#F59E0B", bgColor: "#FEF3C7" },
-  info: { color: "#3B82F6", bgColor: "#DBEAFE" },
-  success: { color: "#10B981", bgColor: "#D1FAE5" },
-};
+const severityConfig: Record<AlertSeverity, { color: string; label: string }> =
+  {
+    critical: { color: theme.colors.error, label: "Critical" },
+    warning: { color: theme.colors.warning, label: "Warning" },
+    info: { color: theme.colors.info, label: "Information" },
+    success: { color: theme.colors.success, label: "Good news" },
+  };
 
 export function AlertCard({
   type,
@@ -86,7 +84,12 @@ export function AlertCard({
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={`${read ? "" : "Unread. "}${severity} alert: ${title}. ${message}`}
     >
-      <View style={[styles.iconContainer, { backgroundColor: config.bgColor }]}>
+      <View
+        style={[
+          styles.iconContainer,
+          { backgroundColor: withOpacity(config.color, 0.15) },
+        ]}
+      >
         <Ionicons
           name={icon as keyof typeof Ionicons.glyphMap}
           size={24}
@@ -104,6 +107,7 @@ export function AlertCard({
           </Text>
           <Text style={styles.timestamp}>{formatTimestamp(timestamp)}</Text>
         </View>
+        <Text style={styles.severity}>{config.label}</Text>
         <Text style={styles.message} numberOfLines={2}>
           {message}
         </Text>
@@ -113,7 +117,7 @@ export function AlertCard({
         <TouchableOpacity
           style={styles.dismissButton}
           onPress={onDismiss}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }}
           accessibilityRole="button"
           accessibilityLabel={`Dismiss ${title}`}
         >
@@ -129,6 +133,7 @@ export function AlertCard({
 }
 
 const styles = StyleSheet.create({
+  severity: { fontSize: 12, fontWeight: "600", color: theme.colors.text },
   container: {
     flexDirection: "row",
     backgroundColor: theme.colors.surface,

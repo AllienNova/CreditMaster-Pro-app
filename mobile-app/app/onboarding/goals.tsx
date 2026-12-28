@@ -1,82 +1,80 @@
-/**
- * Fynvita Onboarding Goals Screen
- * Select credit improvement goals
- */
+/** Onboarding step 2: what the user wants to work on. */
 
-import React, { useState, useEffect, useRef } from "react";
-import { View, Text, ScrollView, TouchableOpacity } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../src/hooks/useTheme";
 import { withOpacity } from "../../src/constants/theme";
+import { OnboardingStep } from "../../src/components/onboarding/OnboardingStep";
 import { useAuthStore } from "../../src/store/authStore";
 import { useOnboardingProgress } from "../../src/hooks/useOnboardingProgress";
 
 const STEP = 2;
+const SAVE_FAILED =
+  "We couldn't save your goals. Your choices are still on this page. Try again.";
 
 const GOALS = [
   {
     id: "improve_score",
     icon: "trending-up",
     title: "Improve My Credit Score",
-    description: "Get personalized tips to boost your score",
+    description: "Learn what affects a score and what to work on",
     color: "#22C55E",
   },
   {
     id: "dispute_errors",
     icon: "document-text",
     title: "Dispute Errors",
-    description: "Challenge inaccurate items on my report",
+    description: "Draft letters about mistakes on your report",
     color: "#3B82F6",
   },
   {
     id: "buy_home",
     icon: "home",
     title: "Buy a Home",
-    description: "Prepare for a mortgage application",
+    description: "Get ready to apply for a mortgage",
     color: "#F59E0B",
   },
   {
     id: "buy_car",
     icon: "car",
     title: "Buy a Car",
-    description: "Get ready for auto financing",
+    description: "Get ready to apply for a car loan",
     color: "#8B5CF6",
   },
   {
     id: "get_credit_card",
     icon: "card",
     title: "Get a Credit Card",
-    description: "Find the best card for my needs",
+    description: "Learn what to compare before you apply",
     color: "#EC4899",
   },
   {
     id: "reduce_debt",
     icon: "wallet",
     title: "Reduce Debt",
-    description: "Create a debt payoff strategy",
+    description: "Plan how to pay off what you owe",
     color: "#EF4444",
   },
   {
     id: "student_loans",
     icon: "school",
     title: "Manage Student Loans",
-    description: "Navigate repayment options",
+    description: "Look at your repayment options",
     color: "#06B6D4",
   },
   {
     id: "monitor_credit",
     icon: "shield-checkmark",
-    title: "Monitor My Credit",
-    description: "Stay on top of changes",
+    title: "Keep Track of My Credit",
+    description: "Keep your reports and disputes in one place",
     color: "#10B981",
   },
 ];
 
 export default function OnboardingGoalsScreen() {
-  const { colors, spacing, borderRadius, fontSize, fontWeight, iconSize } =
-    useTheme();
+  const { colors, spacing, borderRadius, fontSize, fontWeight } = useTheme();
   const { updateProfile } = useAuthStore();
   const {
     progress: savedProgress,
@@ -84,11 +82,13 @@ export default function OnboardingGoalsScreen() {
     completeStep,
   } = useOnboardingProgress();
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const hydratedRef = useRef(false);
+  const savingRef = useRef(false);
 
   // Restore the picks from a previous run. Async load, so not a useState
-  // initialiser — see the same note in profile.tsx.
+  // initialiser: see the same note in profile.tsx.
   useEffect(() => {
     if (loading || hydratedRef.current) return;
     hydratedRef.current = true;
@@ -108,240 +108,121 @@ export default function OnboardingGoalsScreen() {
   };
 
   const handleContinue = async () => {
-    setIsLoading(true);
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setProblem(null);
+    let saved = true;
     try {
       await updateProfile({ goals: selectedGoals });
-    } catch (error) {
-      console.error("Failed to save goals:", error);
+    } catch {
+      saved = false;
     }
-
     // Recorded even when updateProfile threw, so a failed write does not also
     // cost the user the selections they made.
     await completeStep(STEP, { goals: selectedGoals });
-    setIsLoading(false);
+    savingRef.current = false;
+    setSaving(false);
+
+    if (!saved) {
+      setProblem(SAVE_FAILED);
+      return;
+    }
     router.push("/onboarding/connect");
   };
-
-  const handleSkip = () => {
-    router.push("/onboarding/connect");
-  };
-
-  const progress = 2 / 4;
 
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      edges={["top"]}
+    <OnboardingStep
+      step={STEP}
+      title="What are your goals?"
+      intro="Select all that apply."
+      problem={problem}
+      note={`${selectedGoals.length} goal${selectedGoals.length !== 1 ? "s" : ""} selected`}
+      busy={saving}
+      disabled={selectedGoals.length === 0}
+      onContinue={() => void handleContinue()}
+      onSkip={() => router.push("/onboarding/connect")}
+      onBack={() => router.back()}
     >
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.md,
-          }}
-        >
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={{ padding: 4 }}
-          >
-            <Ionicons name="arrow-back" size={24} color={colors.text} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleSkip}>
-            <Text style={{ fontSize: 16, color: colors.primary }}>Skip</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Progress Bar */}
-        <View
-          style={{ paddingHorizontal: spacing.lg, marginBottom: spacing.lg }}
-        >
-          <View
-            style={{
-              height: 4,
-              backgroundColor: colors.border,
-              borderRadius: 2,
-            }}
-          >
-            <View
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+        }}
+      >
+        {GOALS.map((goal) => {
+          const isSelected = selectedGoals.includes(goal.id);
+          return (
+            <TouchableOpacity
+              key={goal.id}
+              accessibilityRole="checkbox"
+              accessibilityLabel={`${goal.title}. ${goal.description}`}
+              accessibilityState={{ checked: isSelected }}
               style={{
-                height: "100%",
-                backgroundColor: colors.primary,
-                borderRadius: 2,
-                width: `${progress * 100}%`,
+                width: "48%",
+                backgroundColor: colors.surface,
+                borderRadius: borderRadius.lg,
+                padding: spacing.md,
+                marginBottom: spacing.md,
+                borderWidth: 2,
+                borderColor: isSelected ? goal.color : colors.border,
               }}
-            />
-          </View>
-          <Text
-            style={{
-              fontSize: 12,
-              color: colors.textSecondary,
-              marginTop: 8,
-              textAlign: "center",
-            }}
-          >
-            Step 2 of 4
-          </Text>
-        </View>
-
-        {/* Content */}
-        <View style={{ paddingHorizontal: spacing.lg }}>
-          <Text
-            style={{
-              fontSize: 28,
-              fontWeight: "700",
-              color: colors.text,
-              marginBottom: 8,
-            }}
-          >
-            What are your goals?
-          </Text>
-          <Text
-            style={{
-              fontSize: 16,
-              color: colors.textSecondary,
-              marginBottom: spacing.xl,
-            }}
-          >
-            Select all that apply. We'll customize your experience.
-          </Text>
-
-          <View
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-            }}
-          >
-            {GOALS.map((goal) => {
-              const isSelected = selectedGoals.includes(goal.id);
-              return (
-                <TouchableOpacity
-                  key={goal.id}
-                  style={[
-                    {
-                      width: "48%",
-                      backgroundColor: colors.surface,
-                      borderRadius: borderRadius.lg,
-                      padding: spacing.md,
-                      marginBottom: spacing.md,
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      position: "relative" as const,
-                    },
-                    isSelected && { borderColor: goal.color, borderWidth: 2 },
-                  ]}
-                  onPress={() => toggleGoal(goal.id)}
-                  activeOpacity={0.7}
+              onPress={() => toggleGoal(goal.id)}
+              activeOpacity={0.7}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  marginBottom: spacing.sm,
+                }}
+              >
+                <View
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    backgroundColor: withOpacity(goal.color, 0.12),
+                  }}
                 >
-                  <View
-                    style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: 24,
-                      justifyContent: "center",
-                      alignItems: "center",
-                      marginBottom: spacing.sm,
-                      backgroundColor: withOpacity(goal.color, 0.12),
-                    }}
-                  >
-                    <Ionicons
-                      name={goal.icon as keyof typeof Ionicons.glyphMap}
-                      size={24}
-                      color={goal.color}
-                    />
-                  </View>
-                  <Text
-                    style={{
-                      fontSize: 14,
-                      fontWeight: "600",
-                      color: colors.text,
-                      marginBottom: 4,
-                    }}
-                  >
-                    {goal.title}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                      lineHeight: 16,
-                    }}
-                  >
-                    {goal.description}
-                  </Text>
-                  {isSelected && (
-                    <View
-                      style={{
-                        position: "absolute",
-                        top: 8,
-                        right: 8,
-                        width: 22,
-                        height: 22,
-                        borderRadius: 11,
-                        justifyContent: "center",
-                        alignItems: "center",
-                        backgroundColor: goal.color,
-                      }}
-                    >
-                      <Ionicons
-                        name="checkmark"
-                        size={14}
-                        color={colors.white}
-                      />
-                    </View>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      </ScrollView>
-
-      {/* Footer */}
-      <View style={{ padding: spacing.lg, paddingBottom: spacing.xl }}>
-        <TouchableOpacity
-          style={[
-            {
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: colors.primary,
-              paddingVertical: 16,
-              borderRadius: borderRadius.lg,
-            },
-            selectedGoals.length === 0 && { opacity: 0.5 },
-          ]}
-          onPress={handleContinue}
-          disabled={selectedGoals.length === 0 || isLoading}
-        >
-          <Text
-            style={{
-              fontSize: 18,
-              fontWeight: "600",
-              color: colors.white,
-              marginRight: 8,
-            }}
-          >
-            {isLoading ? "Saving..." : "Continue"}
-          </Text>
-          <Ionicons name="arrow-forward" size={20} color={colors.white} />
-        </TouchableOpacity>
-        <Text
-          style={{
-            fontSize: 13,
-            color: colors.textSecondary,
-            textAlign: "center",
-            marginTop: 12,
-          }}
-        >
-          {selectedGoals.length} goal{selectedGoals.length !== 1 ? "s" : ""}{" "}
-          selected
-        </Text>
+                  <Ionicons
+                    name={goal.icon as keyof typeof Ionicons.glyphMap}
+                    size={24}
+                    color={goal.color}
+                  />
+                </View>
+                <Ionicons
+                  name={isSelected ? "checkbox" : "square-outline"}
+                  size={22}
+                  color={isSelected ? goal.color : colors.textSecondary}
+                />
+              </View>
+              <Text
+                style={{
+                  fontSize: fontSize.sm,
+                  fontWeight: fontWeight.semibold,
+                  color: colors.text,
+                  marginBottom: spacing.xs,
+                }}
+              >
+                {goal.title}
+              </Text>
+              <Text
+                style={{
+                  fontSize: fontSize.xs,
+                  color: colors.textSecondary,
+                  lineHeight: 16,
+                }}
+              >
+                {goal.description}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
-    </SafeAreaView>
+    </OnboardingStep>
   );
 }

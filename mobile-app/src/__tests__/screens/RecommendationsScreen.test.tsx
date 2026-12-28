@@ -33,20 +33,13 @@ jest.mock("../../services/api/credit", () => ({
 
 import RecommendationsScreen from "../../../app/recommendations/index";
 
-/** Exactly CreditBuilderAction (credit-builder-service.ts:40-54). */
+/** Exactly CreditStep (src/lib/credit-builder/general-steps.ts). */
 function action(over: Record<string, unknown> = {}) {
   return {
     id: "a1",
-    type: "quick_win",
     category: "payment",
     title: "Set Up Autopay",
     description: "Enable automatic payments to never miss a due date",
-    impact: "high",
-    pointsImpact: 15,
-    timeframe: "1 day",
-    difficulty: "easy",
-    completed: false,
-    aiGenerated: false,
     ...over,
   };
 }
@@ -62,9 +55,6 @@ beforeEach(() => {
           id: "a2",
           category: "mix",
           title: "Diversify Your Credit Mix",
-          impact: "medium",
-          pointsImpact: 8,
-          difficulty: "medium",
         }),
       ],
     },
@@ -83,24 +73,30 @@ describe("recommendations/index", () => {
     expect(screen.getByText("Diversify Your Credit Mix")).toBeTruthy();
   });
 
-  it("no longer claims an AI analysis", async () => {
-    // Every action carries aiGenerated: false, and the service discarded the
-    // only AI call it ever made.
+  it("claims neither AI nor a plan made for this member", async () => {
+    // Every action carries aiGenerated: false, and two go to everybody.
     render(<RecommendationsScreen />);
-    await waitFor(() => expect(mockGetAll).toHaveBeenCalled());
-    expect(screen.queryByText("AI Analysis Complete")).toBeNull();
-    expect(screen.getByText("Based on your credit profile")).toBeTruthy();
+    await screen.findByText("Set Up Autopay");
+    expect(screen.queryByText(/\bAI\b|personali[sz]ed/)).toBeNull();
+    expect(screen.getByText(/General steps for building credit/)).toBeTruthy();
   });
 
-  it("sums pointsImpact, not the impact band", async () => {
-    // `impact` is low/medium/high. The old screen summed a field it called
-    // `impact` as if it were a number, which on a real payload renders
-    // "+high pts" and sums to NaN.
+  it("shows no point gain, impact band or timeframe", async () => {
+    // All three are constants typed into credit-builder-service.ts. They were
+    // shown, and added up, as if somebody had worked them out for the member.
     render(<RecommendationsScreen />);
-    // Only the high-impact action counts: 15.
-    expect(await screen.findByText("+15")).toBeTruthy();
-    expect(screen.queryByText(/NaN/)).toBeNull();
-    expect(screen.queryByText(/\+high/)).toBeNull();
+    await screen.findByText("Set Up Autopay");
+    for (const invented of [/\+\d/, /\bpts\b/, /^high$/i, "1 day", /NaN/]) {
+      expect(screen.queryByText(invented)).toBeNull();
+    }
+  });
+
+  it("shows it is loading, and refreshes on demand", async () => {
+    render(<RecommendationsScreen />);
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+    fireEvent.press(await screen.findByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(mockGetAll).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Set Up Autopay")).toBeTruthy();
   });
 
   describe("category chips", () => {
@@ -128,6 +124,10 @@ describe("recommendations/index", () => {
       fireEvent.press(screen.getByTestId("category-chip-mix"));
       await waitFor(() => expect(screen.queryByText("Set Up Autopay")).toBeNull());
       expect(screen.getByText("Diversify Your Credit Mix")).toBeTruthy();
+      expect(
+        screen.getByRole("radio", { name: "Credit mix" }).props
+          .accessibilityState.selected,
+      ).toBe(true);
     });
   });
 
@@ -139,6 +139,18 @@ describe("recommendations/index", () => {
         await screen.findByText(/could not load your recommendations/i),
       ).toBeTruthy();
       expect(screen.queryByText(/No recommendations yet/i)).toBeNull();
+    });
+
+    it("treats a thrown or unreadable answer as a failure", async () => {
+      mockGetAll.mockRejectedValueOnce(new Error("offline"));
+      render(<RecommendationsScreen />);
+      await screen.findByText(/could not load your recommendations/i);
+      mockGetAll.mockResolvedValueOnce({ success: true, data: {} });
+      fireEvent.press(screen.getByText("Try again"));
+      await waitFor(() => expect(mockGetAll).toHaveBeenCalledTimes(2));
+      expect(
+        await screen.findByText(/could not load your recommendations/i),
+      ).toBeTruthy();
     });
 
     it("retries on demand", async () => {

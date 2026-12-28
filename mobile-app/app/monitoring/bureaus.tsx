@@ -1,31 +1,47 @@
-/**
- * Fynvita Bureau Connections Screen
- * Manage credit bureau connections and monitoring status
- */
+/** Which credit bureaus are connected, and when each was last read. */
 
-import React from "react";
-import { PlaceholderScreen } from "../../src/components";
+import React, { useCallback, useEffect } from "react";
+import { View } from "react-native";
+import { router } from "expo-router";
+import {
+  ErrorPanel,
+  LinkRow,
+  LoadingPanel,
+  Screen,
+  ScreenHeader,
+  Section,
+} from "../../src/components/credit/ScreenKit";
+import { BureauConnectionFacts } from "../../src/components/credit/BureauConnectionFacts";
+import { useCreditStore } from "../../src/store/creditStore";
 
 export default function BureauConnectionsScreen() {
+  const { monitoringStatus, monitoringError, fetchMonitoringStatus } =
+    useCreditStore();
+  const load = useCallback(() => {
+    void fetchMonitoringStatus();
+  }, [fetchMonitoringStatus]);
+  useEffect(load, [load]);
+
   return (
-    <PlaceholderScreen
-      title="Bureau Connections"
-      description="Connect and manage your credit bureau accounts to enable real-time monitoring."
-      icon="link-outline"
-      estimatedRelease="Phase 1 - Week 2"
-      features={[
-        "Connect to Experian, Equifax, and TransUnion",
-        "OAuth-based secure authentication",
-        "View connection status for each bureau",
-        "Enable/disable monitoring per bureau",
-        "Reconnect expired connections",
-        "View last sync timestamp",
-      ]}
-      relatedScreens={[
-        { title: "Credit Monitoring Dashboard", route: "/monitoring" },
-        { title: "Monitoring Settings", route: "/monitoring/settings" },
-        { title: "Credit Score", route: "/(tabs)/credit" },
-      ]}
-    />
+    <Screen header={<ScreenHeader title="Bureau connections" />}>
+      {monitoringError ? (
+        <ErrorPanel message={monitoringError} onRetry={load} />
+      ) : null}
+      {!monitoringError && !monitoringStatus ? (
+        <View testID="bureaus-loading">
+          <LoadingPanel message="Loading your connections..." />
+        </View>
+      ) : null}
+      {!monitoringError && monitoringStatus ? (
+        <BureauConnectionFacts connections={monitoringStatus.connections} />
+      ) : null}
+      <Section title="Change a connection">
+        <LinkRow
+          title="Connected accounts"
+          detail="Connect or disconnect in settings"
+          onPress={() => router.push("/settings/connected-accounts")}
+        />
+      </Section>
+    </Screen>
   );
 }

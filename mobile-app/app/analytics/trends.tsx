@@ -90,7 +90,7 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
   const [currentValues, setCurrentValues] = useState<CurrentValue[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableCreditFactor[]>([]);
 
-  const { scores, scoreHistory, fetchScores, fetchScoreHistory } =
+  const { scores, scoreHistory, historyError, fetchScores, fetchScoreHistory } =
     useCreditStore();
 
   const load = useCallback(
@@ -114,7 +114,7 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
         values.push({
           name: "Total Debt",
           value: money(debt.data.totalDebt),
-          note: "Today's balance. Nothing records a history of this yet, so there is no line to draw.",
+          note: "Your balance today. We do not keep past balances, so there is no line to draw.",
         });
       }
       if (factors.success && factors.data) {
@@ -123,7 +123,7 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
           values.push({
             name: "Credit Age",
             value: age.value,
-            note: "Computed from your linked accounts each time you open this. It is not stored, so it cannot be charted.",
+            note: "Worked out from your linked accounts today. It is not stored, so it cannot be charted.",
           });
         }
         setUnavailable(factors.data.unavailable);
@@ -171,6 +171,9 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
                 styles.periodButton,
                 selectedPeriod === period && styles.periodButtonActive,
               ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedPeriod === period }}
+              hitSlop={8}
               onPress={() => setSelectedPeriod(period)}
             >
               <Text
@@ -186,7 +189,11 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
         </View>
 
         {loading ? (
-          <View style={styles.centerState} testID="trends-loading">
+          <View
+            style={styles.centerState}
+            testID="trends-loading"
+            accessibilityLabel="Loading trends"
+          >
             <ActivityIndicator size="large" color={theme.colors.primary} />
           </View>
         ) : null}
@@ -194,9 +201,11 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
         {/* The one metric with a real series. */}
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Credit Score</Text>
+            <Text accessibilityRole="header" style={styles.cardTitle}>
+              Credit Score
+            </Text>
             <Text style={styles.currentValue} testID="current-score">
-              {currentScore !== null ? currentScore : "—"}
+              {currentScore !== null ? currentScore : "Not available"}
             </Text>
           </View>
 
@@ -207,7 +216,9 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
                 styles.changeText,
                 {
                   color:
-                    scoreChange >= 0 ? theme.colors.success : theme.colors.error,
+                    scoreChange >= 0
+                      ? theme.colors.success
+                      : theme.colors.error,
                 },
               ]}
             >
@@ -216,9 +227,11 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
             </Text>
           ) : null}
 
-          {points.length === 0 ? (
+          {loading ? null : points.length === 0 ? (
             <Text style={styles.emptyText} testID="history-empty">
-              No score history yet for this period.
+              {historyError
+                ? "We could not load your score history."
+                : "No score history yet for this period."}
             </Text>
           ) : (
             <View style={styles.chart} testID="score-chart">
@@ -251,7 +264,9 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
         {currentValues.map((v) => (
           <Card key={v.name} style={styles.card}>
             <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>{v.name}</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>
+                {v.name}
+              </Text>
               <Text style={styles.currentValue}>{v.value}</Text>
             </View>
             <Text style={styles.noteText}>{v.note}</Text>
@@ -261,7 +276,9 @@ export default function TrendsAnalyticsScreen(): React.ReactElement {
         {/* What cannot be measured at all, and what would unblock it. */}
         {unavailable.length > 0 ? (
           <Card style={styles.card}>
-            <Text style={styles.cardTitle}>Not tracked yet</Text>
+            <Text accessibilityRole="header" style={styles.cardTitle}>
+              Not tracked yet
+            </Text>
             {unavailable.map((u) => (
               <View key={u.id} style={styles.unavailableRow}>
                 <Ionicons

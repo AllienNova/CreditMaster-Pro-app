@@ -1,615 +1,382 @@
 /**
- * Fynvita Notification Preferences Screen
- * Full notification preferences with per-category Email/Push/SMS toggles and quiet hours.
+ * Notification preferences: GET and PUT /api/notifications/preferences.
+ *
+ * The server stores these choices, but no sender reads them yet: there is no
+ * text provider, no device token route, and the reminder job looks elsewhere.
+ * The screen says so instead of promising alerts nobody sends.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
   ScrollView,
-  TouchableOpacity,
+  StyleSheet,
   Switch,
-  Alert,
-  ActivityIndicator,
-  Platform,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { lightTheme as theme } from "../../src/constants/theme";
+import { Button } from "../../src/components/Button";
 import { Card } from "../../src/components/Card";
-import { api } from "../../src/services/api/client";
+import { ScreenHeader } from "../../src/components/ScreenHeader";
+import { ScreenLoading } from "../../src/components/ScreenLoading";
+import { LoadProblem } from "../../src/components/settings/LoadProblem";
+import {
+  notificationApi,
+  type NotificationSettings,
+  type NotificationTopics,
+} from "../../src/services/api/user";
 
-interface ChannelToggles {
-  email: boolean;
-  push: boolean;
-  sms: boolean;
-}
+type Channel = "emailEnabled" | "pushEnabled" | "smsEnabled";
 
-interface NotificationCategory {
-  id: string;
+const CHANNELS: { key: Channel; title: string }[] = [
+  { key: "emailEnabled", title: "Email" },
+  { key: "pushEnabled", title: "Push" },
+  { key: "smsEnabled", title: "Text message" },
+];
+
+const TOPICS: {
+  key: keyof NotificationTopics;
   title: string;
   description: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  iconColor: string;
-  enabled: boolean;
-  channels: ChannelToggles;
-}
-
-interface QuietHours {
-  enabled: boolean;
-  startHour: number;
-  startMinute: number;
-  endHour: number;
-  endMinute: number;
-}
-
-const DEFAULT_CATEGORIES: NotificationCategory[] = [
+}[] = [
   {
-    id: "credit_alerts",
-    title: "Credit Alerts",
-    description: "Score changes, new inquiries, account updates",
-    icon: "trending-up",
-    iconColor: "#22C55E",
-    enabled: true,
-    channels: { email: true, push: true, sms: false },
+    key: "score_change",
+    title: "Credit score changes",
+    description: "Needs a score, which Fynvita can't get from the bureaus yet",
   },
   {
-    id: "dispute_updates",
-    title: "Dispute Updates",
-    description: "Status changes, bureau responses",
-    icon: "document-text",
-    iconColor: "#3B82F6",
-    enabled: true,
-    channels: { email: true, push: true, sms: false },
+    key: "dispute_update",
+    title: "Dispute updates",
+    description: "When a dispute's status changes",
   },
   {
-    id: "bill_reminders",
-    title: "Bill Reminders",
-    description: "Upcoming bills, overdue payments",
-    icon: "calendar",
-    iconColor: "#F59E0B",
-    enabled: true,
-    channels: { email: true, push: true, sms: false },
+    key: "payment_reminder",
+    title: "Payment reminders",
+    description: "Before bills are due",
   },
   {
-    id: "goal_milestones",
-    title: "Goal Milestones",
-    description: "Progress updates, targets reached",
-    icon: "trophy",
-    iconColor: "#8B5CF6",
-    enabled: true,
-    channels: { email: true, push: true, sms: false },
+    key: "document_processed",
+    title: "Documents",
+    description: "When an upload finishes processing",
   },
   {
-    id: "trading_signals",
-    title: "Trading Signals",
-    description: "New signals, position alerts",
-    icon: "pulse",
-    iconColor: "#EF4444",
-    enabled: false,
-    channels: { email: false, push: true, sms: false },
+    key: "recommendation",
+    title: "Recommendations",
+    description: "Suggestions from your coach",
   },
   {
-    id: "security_alerts",
-    title: "Security Alerts",
-    description: "Login attempts, password changes",
-    icon: "shield-checkmark",
-    iconColor: "#06B6D4",
-    enabled: true,
-    channels: { email: true, push: true, sms: true },
+    key: "system",
+    title: "Account and security",
+    description: "Changes to your account",
+  },
+  {
+    key: "promotion",
+    title: "Product news and offers",
+    description: "New features and offers",
   },
 ];
 
-const DEFAULT_QUIET_HOURS: QuietHours = {
-  enabled: false,
-  startHour: 22,
-  startMinute: 0,
-  endHour: 7,
-  endMinute: 0,
-};
-
-function formatTime(hour: number, minute: number): string {
-  const period = hour >= 12 ? "PM" : "AM";
-  const displayHour = hour % 12 || 12;
-  const displayMinute = minute.toString().padStart(2, "0");
-  return `${displayHour}:${displayMinute} ${period}`;
+/** "22:00" moved by whole hours, wrapping at midnight. */
+function shiftHour(time: string, by: number): string {
+  const [hour, minute] = time.split(":");
+  const next = (Number(hour) + by + 24) % 24;
+  return `${String(next).padStart(2, "0")}:${minute ?? "00"}`;
 }
 
-function cycleHour(current: number, direction: "up" | "down"): number {
-  if (direction === "up") return (current + 1) % 24;
-  return (current - 1 + 24) % 24;
+/** "22:00" as "10:00 PM". */
+function clock(time: string): string {
+  const [hour, minute] = time.split(":");
+  const h = Number(hour);
+  return `${h % 12 === 0 ? 12 : h % 12}:${minute ?? "00"} ${h < 12 ? "AM" : "PM"}`;
+}
+
+function ToggleRow({
+  title,
+  description,
+  value,
+  onChange,
+}: {
+  title: string;
+  description?: string;
+  value: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        {description ? (
+          <Text style={styles.rowDescription}>{description}</Text>
+        ) : null}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        accessibilityRole="switch"
+        accessibilityLabel={title}
+        accessibilityHint={description}
+        accessibilityState={{ checked: value }}
+        trackColor={{
+          false: theme.colors.borderDark,
+          true: theme.colors.primaryDark,
+        }}
+      />
+    </View>
+  );
+}
+
+function TimeRow({
+  label,
+  time,
+  onChange,
+}: {
+  label: string;
+  time: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <Text style={[styles.rowTitle, styles.rowText]}>{label}</Text>
+      <TouchableOpacity
+        style={styles.stepper}
+        onPress={() => onChange(shiftHour(time, -1))}
+        accessibilityRole="button"
+        accessibilityLabel={`${label} one hour earlier`}
+      >
+        <Ionicons name="remove" size={20} color={theme.colors.text} />
+      </TouchableOpacity>
+      <Text style={styles.time} accessibilityLiveRegion="polite">
+        {clock(time)}
+      </Text>
+      <TouchableOpacity
+        style={styles.stepper}
+        onPress={() => onChange(shiftHour(time, 1))}
+        accessibilityRole="button"
+        accessibilityLabel={`${label} one hour later`}
+      >
+        <Ionicons name="add" size={20} color={theme.colors.text} />
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 export default function NotificationPreferencesScreen() {
-  const [categories, setCategories] =
-    useState<NotificationCategory[]>(DEFAULT_CATEGORIES);
-  const [quietHours, setQuietHours] =
-    useState<QuietHours>(DEFAULT_QUIET_HOURS);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
+  const [saved, setSaved] = useState<NotificationSettings | null>(null);
+  const [draft, setDraft] = useState<NotificationSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<"saved" | "failed" | null>(null);
+  const savingRef = useRef(false);
 
-  const loadPreferences = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const response = await api.get<{
-        categories: Array<{
-          id: string;
-          enabled: boolean;
-          channels: ChannelToggles;
-        }>;
-        quietHours: QuietHours;
-      }>("/notifications/preferences");
-      if (response.success && response.data) {
-        const loaded = response.data;
-        setCategories((prev) =>
-          prev.map((cat) => {
-            const saved = loaded.categories?.find((c) => c.id === cat.id);
-            if (saved) {
-              return {
-                ...cat,
-                enabled: saved.enabled,
-                channels: saved.channels,
-              };
-            }
-            return cat;
-          }),
-        );
-        if (loaded.quietHours) {
-          setQuietHours(loaded.quietHours);
-        }
-      }
-    } catch {
-      // Use defaults on error
-    } finally {
-      setIsLoading(false);
-    }
+  const load = useCallback(async () => {
+    setLoading(true);
+    const res = await notificationApi.getPreferences();
+    setSaved(res.success && res.data ? res.data : null);
+    setDraft(res.success && res.data ? res.data : null);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
-    loadPreferences();
-  }, [loadPreferences]);
+    void load();
+  }, [load]);
 
-  const toggleCategory = (categoryId: string) => {
-    setCategories((prev) =>
-      prev.map((cat) =>
-        cat.id === categoryId ? { ...cat, enabled: !cat.enabled } : cat,
-      ),
-    );
+  const change = (next: Partial<NotificationSettings>) => {
+    setResult(null);
+    setDraft((prev) => (prev ? { ...prev, ...next } : prev));
   };
 
-  const toggleChannel = (
-    categoryId: string,
-    channel: keyof ChannelToggles,
-  ) => {
-    setCategories((prev) =>
-      prev.map((cat) =>
-        cat.id === categoryId
-          ? {
-              ...cat,
-              channels: { ...cat.channels, [channel]: !cat.channels[channel] },
-            }
-          : cat,
-      ),
-    );
-  };
-
-  const handleSave = async () => {
-    setIsSaving(true);
-    try {
-      const payload = {
-        categories: categories.map((cat) => ({
-          id: cat.id,
-          enabled: cat.enabled,
-          channels: cat.channels,
-        })),
-        quietHours,
-      };
-      const response = await api.post("/notifications/preferences", payload);
-      if (response.success) {
-        Alert.alert("Saved", "Notification preferences updated.");
-      } else {
-        Alert.alert("Error", "Failed to save preferences. Please try again.");
-      }
-    } catch {
-      Alert.alert("Error", "Failed to save preferences. Please try again.");
-    } finally {
-      setIsSaving(false);
+  const save = async (next: NotificationSettings) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setResult(null);
+    const res = await notificationApi.updatePreferences({
+      pushEnabled: next.pushEnabled,
+      emailEnabled: next.emailEnabled,
+      smsEnabled: next.smsEnabled,
+      channels: next.channels,
+      quietHours: next.quietHours,
+    });
+    if (res.success && res.data) {
+      setSaved(res.data);
+      setDraft(res.data);
+      setResult("saved");
+    } else {
+      setResult("failed");
     }
+    savingRef.current = false;
+    setSaving(false);
   };
 
-  if (isLoading) {
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+
+  if (loading) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading preferences...</Text>
-        </View>
-      </SafeAreaView>
+      <ScreenLoading
+        title="Notification Preferences"
+        message="Loading your notification preferences"
+      />
     );
   }
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Notification Preferences</Text>
-          <View style={{ width: 24 }} />
+      <ScreenHeader title="Notification Preferences" />
+      {!draft ? (
+        <View style={styles.content}>
+          <LoadProblem
+            message="We couldn't load your notification preferences."
+            onRetry={() => void load()}
+          />
         </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <Card style={styles.notice}>
+            <Text style={styles.noticeText}>
+              Notices show in the app. Fynvita does not send email, push or
+              text alerts from these choices yet. We save them for when it
+              does.
+            </Text>
+          </Card>
 
-        {categories.map((category) => (
-          <View key={category.id}>
-            <Card style={styles.categoryCard}>
-              <View style={styles.categoryHeader}>
-                <View
-                  style={[
-                    styles.categoryIcon,
-                    { backgroundColor: category.iconColor + "15" },
-                  ]}
-                >
-                  <Ionicons
-                    name={category.icon}
-                    size={20}
-                    color={category.iconColor}
-                  />
-                </View>
-                <View style={styles.categoryInfo}>
-                  <Text style={styles.categoryTitle}>{category.title}</Text>
-                  <Text style={styles.categoryDescription}>
-                    {category.description}
-                  </Text>
-                </View>
-                <Switch
-                  value={category.enabled}
-                  onValueChange={() => toggleCategory(category.id)}
-                  trackColor={{
-                    false: theme.colors.border,
-                    true: theme.colors.primary,
-                  }}
-                  thumbColor={Platform.OS === "android" ? "#FFFFFF" : undefined}
-                />
-              </View>
-
-              {category.enabled && (
-                <View style={styles.channelContainer}>
-                  <View style={styles.channelDivider} />
-                  <View style={styles.channelRow}>
-                    <View style={styles.channelLabelRow}>
-                      <Ionicons
-                        name="mail-outline"
-                        size={18}
-                        color={theme.colors.textSecondary}
-                      />
-                      <Text style={styles.channelLabel}>Email</Text>
-                    </View>
-                    <Switch
-                      value={category.channels.email}
-                      onValueChange={() =>
-                        toggleChannel(category.id, "email")
-                      }
-                      trackColor={{
-                        false: theme.colors.border,
-                        true: theme.colors.primary,
-                      }}
-                      thumbColor={
-                        Platform.OS === "android" ? "#FFFFFF" : undefined
-                      }
-                    />
-                  </View>
-                  <View style={styles.channelRow}>
-                    <View style={styles.channelLabelRow}>
-                      <Ionicons
-                        name="phone-portrait-outline"
-                        size={18}
-                        color={theme.colors.textSecondary}
-                      />
-                      <Text style={styles.channelLabel}>Push</Text>
-                    </View>
-                    <Switch
-                      value={category.channels.push}
-                      onValueChange={() =>
-                        toggleChannel(category.id, "push")
-                      }
-                      trackColor={{
-                        false: theme.colors.border,
-                        true: theme.colors.primary,
-                      }}
-                      thumbColor={
-                        Platform.OS === "android" ? "#FFFFFF" : undefined
-                      }
-                    />
-                  </View>
-                  <View style={styles.channelRow}>
-                    <View style={styles.channelLabelRow}>
-                      <Ionicons
-                        name="chatbubble-outline"
-                        size={18}
-                        color={theme.colors.textSecondary}
-                      />
-                      <Text style={styles.channelLabel}>SMS</Text>
-                    </View>
-                    <Switch
-                      value={category.channels.sms}
-                      onValueChange={() =>
-                        toggleChannel(category.id, "sms")
-                      }
-                      trackColor={{
-                        false: theme.colors.border,
-                        true: theme.colors.primary,
-                      }}
-                      thumbColor={
-                        Platform.OS === "android" ? "#FFFFFF" : undefined
-                      }
-                    />
-                  </View>
-                </View>
-              )}
-            </Card>
-          </View>
-        ))}
-
-        {/* Quiet Hours */}
-        <Text style={styles.sectionTitle}>Quiet Hours</Text>
-        <Card style={styles.categoryCard}>
-          <View style={styles.categoryHeader}>
-            <View
-              style={[
-                styles.categoryIcon,
-                { backgroundColor: theme.colors.textSecondary + "15" },
-              ]}
-            >
-              <Ionicons
-                name="moon"
-                size={20}
-                color={theme.colors.textSecondary}
+          <Text accessibilityRole="header" style={styles.section}>
+            How to reach you
+          </Text>
+          <Card>
+            {CHANNELS.map(({ key, title }) => (
+              <ToggleRow
+                key={key}
+                title={title}
+                value={draft[key]}
+                onChange={(value) => change({ [key]: value })}
               />
-            </View>
-            <View style={styles.categoryInfo}>
-              <Text style={styles.categoryTitle}>Do Not Disturb</Text>
-              <Text style={styles.categoryDescription}>
-                Silence non-critical notifications
-              </Text>
-            </View>
-            <Switch
-              value={quietHours.enabled}
-              onValueChange={(val) =>
-                setQuietHours((prev) => ({ ...prev, enabled: val }))
+            ))}
+          </Card>
+
+          <Text accessibilityRole="header" style={styles.section}>
+            What to tell you about
+          </Text>
+          <Card>
+            {TOPICS.map(({ key, title, description }) => (
+              <ToggleRow
+                key={key}
+                title={title}
+                description={description}
+                value={draft.channels[key]}
+                onChange={(value) =>
+                  change({ channels: { ...draft.channels, [key]: value } })
+                }
+              />
+            ))}
+          </Card>
+
+          <Text accessibilityRole="header" style={styles.section}>
+            Quiet hours
+          </Text>
+          <Card>
+            <ToggleRow
+              title="Use quiet hours"
+              description="A time of day to hold alerts"
+              value={draft.quietHours.enabled}
+              onChange={(enabled) =>
+                change({ quietHours: { ...draft.quietHours, enabled } })
               }
-              trackColor={{
-                false: theme.colors.border,
-                true: theme.colors.primary,
-              }}
-              thumbColor={Platform.OS === "android" ? "#FFFFFF" : undefined}
             />
+            {draft.quietHours.enabled ? (
+              <>
+                <TimeRow
+                  label="Start"
+                  time={draft.quietHours.start}
+                  onChange={(start) =>
+                    change({ quietHours: { ...draft.quietHours, start } })
+                  }
+                />
+                <TimeRow
+                  label="End"
+                  time={draft.quietHours.end}
+                  onChange={(end) =>
+                    change({ quietHours: { ...draft.quietHours, end } })
+                  }
+                />
+              </>
+            ) : null}
+          </Card>
+
+          <View accessibilityLiveRegion="polite" style={styles.result}>
+            {result === "saved" ? (
+              <Text style={styles.resultText}>
+                Notification preferences saved.
+              </Text>
+            ) : null}
+            {result === "failed" ? (
+              <Text
+                accessibilityRole="alert"
+                style={[styles.resultText, { color: theme.colors.error }]}
+              >
+                We couldn&apos;t save your preferences. Please try again.
+              </Text>
+            ) : null}
           </View>
-
-          {quietHours.enabled && (
-            <View style={styles.channelContainer}>
-              <View style={styles.channelDivider} />
-              <View style={styles.timeRow}>
-                <Text style={styles.timeLabel}>From</Text>
-                <View style={styles.timePicker}>
-                  <TouchableOpacity
-                    style={styles.timeArrow}
-                    onPress={() =>
-                      setQuietHours((prev) => ({
-                        ...prev,
-                        startHour: cycleHour(prev.startHour, "down"),
-                      }))
-                    }
-                  >
-                    <Ionicons
-                      name="chevron-down"
-                      size={18}
-                      color={theme.colors.textSecondary}
-                    />
-                  </TouchableOpacity>
-                  <Text style={styles.timeValue}>
-                    {formatTime(quietHours.startHour, quietHours.startMinute)}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.timeArrow}
-                    onPress={() =>
-                      setQuietHours((prev) => ({
-                        ...prev,
-                        startHour: cycleHour(prev.startHour, "up"),
-                      }))
-                    }
-                  >
-                    <Ionicons
-                      name="chevron-up"
-                      size={18}
-                      color={theme.colors.textSecondary}
-                    />
-                  </TouchableOpacity>
-                </View>
-              </View>
-              <View style={styles.timeRow}>
-                <Text style={styles.timeLabel}>To</Text>
-                <View style={styles.timePicker}>
-                  <TouchableOpacity
-                    style={styles.timeArrow}
-                    onPress={() =>
-                      setQuietHours((prev) => ({
-                        ...prev,
-                        endHour: cycleHour(prev.endHour, "down"),
-                      }))
-                    }
-                  >
-                    <Ionicons
-                      name="chevron-down"
-                      size={18}
-                      color={theme.colors.textSecondary}
-                    />
-                  </TouchableOpacity>
-                  <Text style={styles.timeValue}>
-                    {formatTime(quietHours.endHour, quietHours.endMinute)}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.timeArrow}
-                    onPress={() =>
-                      setQuietHours((prev) => ({
-                        ...prev,
-                        endHour: cycleHour(prev.endHour, "up"),
-                      }))
-                    }
-                  >
-                    <Ionicons
-                      name="chevron-up"
-                      size={18}
-                      color={theme.colors.textSecondary}
-                    />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          )}
-        </Card>
-
-        {/* Save Button */}
-        <TouchableOpacity
-          style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
-          onPress={handleSave}
-          disabled={isSaving}
-        >
-          {isSaving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Text style={styles.saveButtonText}>Save Preferences</Text>
-          )}
-        </TouchableOpacity>
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
+          <Button
+            title="Save preferences"
+            loading={saving}
+            disabled={!dirty}
+            onPress={() => void save(draft)}
+          />
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
-  scrollView: { flex: 1, padding: theme.spacing.lg },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 16,
-  },
-  loadingText: {
+  content: { padding: theme.spacing.lg, paddingBottom: 40 },
+  notice: { backgroundColor: theme.colors.backgroundSecondary },
+  noticeText: { fontSize: 14, lineHeight: 20, color: theme.colors.text },
+  section: {
     fontSize: 16,
-    color: theme.colors.textSecondary,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: theme.spacing.lg,
-  },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: "700", color: theme.colors.text },
-  sectionTitle: {
-    fontSize: 13,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
-    textTransform: "uppercase",
+    color: theme.colors.text,
+    marginTop: theme.spacing.lg,
     marginBottom: theme.spacing.sm,
-    marginTop: theme.spacing.md,
   },
-  categoryCard: { marginBottom: theme.spacing.sm },
-  categoryHeader: {
+  row: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 56,
+    paddingVertical: 6,
   },
-  categoryIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
+  rowText: { flex: 1, marginRight: 12 },
+  rowTitle: { fontSize: 15, fontWeight: "500", color: theme.colors.text },
+  rowDescription: {
+    fontSize: 13,
+    color: theme.colors.textSecondary,
+    marginTop: 2,
+  },
+  stepper: {
+    width: 44,
+    height: 44,
     alignItems: "center",
-    marginRight: 12,
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: theme.colors.borderDark,
+    borderRadius: 8,
   },
-  categoryInfo: { flex: 1, marginRight: 8 },
-  categoryTitle: {
+  time: {
+    minWidth: 88,
+    textAlign: "center",
     fontSize: 15,
     fontWeight: "600",
     color: theme.colors.text,
   },
-  categoryDescription: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginTop: 2,
-  },
-  channelContainer: {
-    marginTop: 4,
-  },
-  channelDivider: {
-    height: 1,
-    backgroundColor: theme.colors.border,
-    marginVertical: 10,
-  },
-  channelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 6,
-    paddingLeft: 52,
-  },
-  channelLabelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  channelLabel: {
+  result: { minHeight: 36, justifyContent: "center" },
+  resultText: {
     fontSize: 14,
     color: theme.colors.text,
-  },
-  timeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 8,
-    paddingLeft: 52,
-  },
-  timeLabel: {
-    fontSize: 14,
-    color: theme.colors.text,
-  },
-  timePicker: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  timeArrow: {
-    padding: 4,
-  },
-  timeValue: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: theme.colors.text,
-    minWidth: 80,
     textAlign: "center",
-  },
-  saveButton: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: "center",
-    marginTop: theme.spacing.lg,
-  },
-  saveButtonDisabled: { opacity: 0.6 },
-  saveButtonText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#FFFFFF",
   },
 });

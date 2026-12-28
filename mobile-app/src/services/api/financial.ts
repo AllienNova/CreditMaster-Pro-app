@@ -841,32 +841,115 @@ export const bankAccountApi = {
 
 };
 
+/** Days of history read when a caller names no range. */
+export const TRANSACTION_WINDOW_DAYS = 90;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+interface WebTransaction {
+  id: string;
+  accountId?: string;
+  date?: string;
+  amount?: number;
+  name?: string;
+  merchantName?: string;
+  category?: string[];
+  pending?: boolean;
+}
+
+/**
+ * The server keeps the bank feed's sign, where money leaving an account is
+ * positive (financial-service.ts:154-158). The app shows spending as negative,
+ * so the sign is flipped here once.
+ */
+export function mapWebTransaction(raw: WebTransaction): Transaction {
+  const amount = raw.amount ? -raw.amount : 0;
+  return {
+    id: raw.id,
+    accountId: raw.accountId ?? "",
+    amount,
+    category: raw.category?.[0] ?? "Uncategorized",
+    merchantName: raw.merchantName ?? raw.name ?? "",
+    date: raw.date ?? "",
+    pending: raw.pending ?? false,
+    type: amount > 0 ? "income" : "expense",
+  };
+}
+
+/** The bank feed's account ids; /financial/transactions does not accept row ids. */
+async function transactionAccountIds(
+  accountId?: string,
+): Promise<ApiResponse<string[]>> {
+  if (accountId) return { success: true, data: [accountId] };
+  const res = await api.get<{ accountId: string }[]>("/financial/accounts");
+  if (!res.success || !Array.isArray(res.data)) {
+    return { success: false, error: res.error };
+  }
+  return { success: true, data: res.data.map((a) => a.accountId) };
+}
+
 // Transaction Endpoints
 export const transactionApi = {
   /**
-   * Get all transactions
+   * The caller's transactions across every linked account, newest first.
+   *
+   * GET /financial/transactions answers one account and one date range at a
+   * time and rejects a request without all three parameters, so this reads the
+   * accounts first. One failed account fails the call: a partial list would
+   * understate spending without saying so.
    */
-  getAll: (params?: {
-    page?: number;
-    limit?: number;
-    accountId?: string;
-    category?: string;
-    startDate?: string;
-    endDate?: string;
-    type?: "income" | "expense" | "transfer";
-  }) => {
-    const queryParams = new URLSearchParams();
-    if (params?.page) queryParams.append("page", params.page.toString());
-    if (params?.limit) queryParams.append("limit", params.limit.toString());
-    if (params?.accountId) queryParams.append("accountId", params.accountId);
-    if (params?.category) queryParams.append("category", params.category);
-    if (params?.startDate) queryParams.append("startDate", params.startDate);
-    if (params?.endDate) queryParams.append("endDate", params.endDate);
-    if (params?.type) queryParams.append("type", params.type);
-    const query = queryParams.toString();
-    return api.get<PaginatedResponse<Transaction>>(
-      `/financial/transactions${query ? `?${query}` : ""}`,
+  getAll: async (
+    params: {
+      page?: number;
+      limit?: number;
+      accountId?: string;
+      category?: string;
+      startDate?: string;
+      endDate?: string;
+      type?: Transaction["type"];
+    } = {},
+  ): Promise<ApiResponse<PaginatedResponse<Transaction>>> => {
+    const accountIds = await transactionAccountIds(params.accountId);
+    if (!accountIds.success || !accountIds.data) {
+      return { success: false, error: accountIds.error };
+    }
+
+    const end = params.endDate ?? new Date().toISOString();
+    const start =
+      params.startDate ??
+      new Date(Date.now() - TRANSACTION_WINDOW_DAYS * MS_PER_DAY).toISOString();
+    const responses = await Promise.all(
+      accountIds.data.map((accountId) =>
+        api.get<WebTransaction[]>(
+          `/financial/transactions?${new URLSearchParams({
+            accountId,
+            startDate: start,
+            endDate: end,
+          }).toString()}`,
+        ),
+      ),
     );
+    const failed = responses.find((res) => !res.success);
+    if (failed) return { success: false, error: failed.error };
+
+    const matching = responses
+      .flatMap((res) => (Array.isArray(res.data) ? res.data : []))
+      .map(mapWebTransaction)
+      .filter((t) => !params.category || t.category === params.category)
+      .filter((t) => !params.type || t.type === params.type)
+      .sort((x, y) => y.date.localeCompare(x.date));
+    const page = params.page ?? 1;
+    const pageSize = params.limit ?? matching.length;
+    const from = (page - 1) * pageSize;
+    return {
+      success: true,
+      data: {
+        items: matching.slice(from, from + pageSize),
+        total: matching.length,
+        page,
+        pageSize,
+        hasMore: from + pageSize < matching.length,
+      },
+    };
   },
 
   /**
@@ -981,43 +1064,100 @@ export function mapBudgetSummary(res: WebBudgetSummary): BudgetOverviewData {
   };
 }
 
+interface WebBudget {
+  id: string;
+  userId?: string;
+  category?: string;
+  budgetedAmount?: number;
+  spentAmount?: number;
+  remainingAmount?: number;
+  period?: Budget["period"];
+}
+
+export function mapWebBudget(raw: WebBudget): Budget {
+  const limit = toFiniteOrZero(raw.budgetedAmount);
+  const spent = toFiniteOrZero(raw.spentAmount);
+  return {
+    id: raw.id,
+    userId: raw.userId ?? "",
+    category: raw.category ?? "other",
+    limit,
+    spent,
+    remaining: raw.remainingAmount ?? limit - spent,
+    period: raw.period ?? "monthly",
+  };
+}
+
+function adaptBudget(res: ApiResponse<WebBudget>): ApiResponse<Budget> {
+  return res.success && res.data
+    ? { success: true, data: mapWebBudget(res.data) }
+    : { success: false, error: res.error };
+}
+
+const BUDGET_ALERT_PERCENT = 80;
+
 // Budget Endpoints
 export const budgetApi = {
-  /**
-   * Get all budgets
-   */
-  getAll: () => api.get<{ budgets: Budget[] }>("/financial/budgets"),
+  /** The route returns a bare array of server budgets; adapted here. */
+  getAll: async (): Promise<ApiResponse<{ budgets: Budget[] }>> => {
+    const res = await api.get<WebBudget[]>(
+      "/financial/budgets?activeOnly=true",
+    );
+    if (!res.success || !Array.isArray(res.data)) {
+      return { success: false, error: res.error };
+    }
+    return { success: true, data: { budgets: res.data.map(mapWebBudget) } };
+  },
 
-  /**
-   * Get budget by category
-   */
-  getByCategory: (category: string) =>
-    api.get<Budget>(`/financial/budgets/${encodeURIComponent(category)}`),
-
-  /**
-   * Create or update budget
-   */
-  upsert: (budget: {
+  /** `category` must be one of the server's budget categories. */
+  create: async (budget: {
     category: string;
     limit: number;
     period: Budget["period"];
-  }) => api.post<Budget>("/financial/budgets", budget),
-
-  /**
-   * Delete budget
-   */
-  delete: (category: string) =>
-    api.delete<{ success: boolean }>(
-      `/financial/budgets/${encodeURIComponent(category)}`,
+  }) =>
+    adaptBudget(
+      await api.post<WebBudget>("/financial/budgets", {
+        name: budget.category,
+        category: budget.category,
+        budgetedAmount: budget.limit,
+        period: budget.period,
+      }),
     ),
 
-  /**
-   * Get budget alerts
-   */
-  getAlerts: () =>
-    api.get<{
+  update: async (
+    budgetId: string,
+    updates: { limit?: number; period?: Budget["period"] },
+  ) =>
+    adaptBudget(
+      await api.patch<WebBudget>(
+        `/financial/budgets/${encodeURIComponent(budgetId)}`,
+        { budgetedAmount: updates.limit, period: updates.period },
+      ),
+    ),
+
+  delete: (budgetId: string) =>
+    api.delete<{ success: boolean }>(
+      `/financial/budgets/${encodeURIComponent(budgetId)}`,
+    ),
+
+  /** Budgets at or past the alert level, worked out from the budgets themselves. */
+  getAlerts: async (): Promise<
+    ApiResponse<{
       alerts: { category: string; percentUsed: number; remaining: number }[];
-    }>("/financial/budgets/alerts"),
+    }>
+  > => {
+    const res = await budgetApi.getAll();
+    if (!res.success || !res.data) return { success: false, error: res.error };
+    const alerts = res.data.budgets
+      .filter((b) => b.limit > 0)
+      .map((b) => ({
+        category: b.category,
+        percentUsed: (b.spent / b.limit) * 100,
+        remaining: b.remaining,
+      }))
+      .filter((b) => b.percentUsed >= BUDGET_ALERT_PERCENT);
+    return { success: true, data: { alerts } };
+  },
 
   /**
    * Get the real budget overview (totals, overall percent-used, days remaining, and
@@ -1097,6 +1237,21 @@ export function mapWebGoal(g: WebFinancialGoal): FinancialGoal {
   };
 }
 
+/** The server's names for the two goal types the app calls something else. */
+function toWebGoalType(type: GoalType | undefined): string {
+  if (type === "home") return "home_down_payment";
+  if (!type || type === "other") return "custom";
+  return type;
+}
+
+function adaptGoal(
+  res: ApiResponse<WebFinancialGoal>,
+): ApiResponse<FinancialGoal> {
+  return res.success && res.data
+    ? { success: true, data: mapWebGoal(res.data) }
+    : { success: false, error: res.error };
+}
+
 // Financial Goals Endpoints
 export const financialGoalsApi = {
   /**
@@ -1116,29 +1271,50 @@ export const financialGoalsApi = {
   /**
    * Get single goal
    */
-  getById: (goalId: string) =>
-    api.get<FinancialGoal>(`/financial/goals/${goalId}`),
+  getById: async (goalId: string) =>
+    adaptGoal(await api.get<WebFinancialGoal>(`/financial/goals/${goalId}`)),
 
   /**
-   * Create new goal
+   * Create new goal. The route requires `targetDate`; `deadline` is ours.
    */
-  create: (
+  create: async (
     goal: Omit<FinancialGoal, "id" | "userId" | "currentAmount" | "status">,
-  ) => api.post<FinancialGoal>("/financial/goals", goal),
+  ) =>
+    adaptGoal(
+      await api.post<WebFinancialGoal>("/financial/goals", {
+        name: goal.name,
+        type: toWebGoalType(goal.type),
+        targetAmount: goal.targetAmount,
+        targetDate: goal.targetDate ?? goal.deadline,
+      }),
+    ),
 
   /**
    * Update goal
    */
-  update: (goalId: string, updates: Partial<FinancialGoal>) =>
-    api.patch<FinancialGoal>(`/financial/goals/${goalId}`, updates),
+  update: async (goalId: string, updates: Partial<FinancialGoal>) =>
+    adaptGoal(
+      await api.patch<WebFinancialGoal>(`/financial/goals/${goalId}`, {
+        name: updates.name,
+        targetAmount: updates.targetAmount,
+        currentAmount: updates.currentAmount,
+        targetDate: updates.targetDate ?? updates.deadline,
+        status: updates.status,
+      }),
+    ),
 
   /**
-   * Add contribution to goal
+   * Record money the user has already put aside. This moves no money. It adds
+   * to a total, so it is never queued or retried.
    */
-  addContribution: (goalId: string, amount: number) =>
-    api.post<FinancialGoal>(`/financial/goals/${goalId}/contribute`, {
-      amount,
-    }),
+  addContribution: async (goalId: string, amount: number) =>
+    adaptGoal(
+      await api.post<WebFinancialGoal>(
+        `/financial/goals/${goalId}/contribute`,
+        { amount },
+        { offlineSupport: false, retryCount: 0 },
+      ),
+    ),
 
   /**
    * Delete goal
@@ -1642,33 +1818,295 @@ export const billsApi = {
   },
 
   /**
-   * Add bill reminder
-   */
-  addReminder: (bill: {
-    name: string;
-    amount: number;
-    dueDate: string;
-    frequency: "weekly" | "monthly" | "yearly";
-    autopay: boolean;
-  }) => api.post<{ id: string }>("/financial/bills", bill),
-
-  /**
-   * Update bill
-   */
-  updateBill: (
-    billId: string,
-    updates: Partial<{
-      amount: number;
-      dueDate: string;
-      autopay: boolean;
-    }>,
-  ) => api.patch<{ success: boolean }>(`/financial/bills/${billId}`, updates),
-
-  /**
    * Delete bill
    */
   deleteBill: (billId: string) =>
     api.delete<{ success: boolean }>(`/financial/bills/${billId}`),
+};
+
+// ---------------------------------------------------------------------------
+// Vitality score and insights: GET /api/financial/ai-insights
+// ---------------------------------------------------------------------------
+
+export type VitalityTrend = "up" | "down" | "stable";
+
+export interface VitalityInsight {
+  id: string;
+  type: string;
+  title: string;
+  description: string;
+}
+
+export interface VitalityPrediction {
+  metric: string;
+  currentValue: number;
+  trend: VitalityTrend;
+}
+
+export interface VitalityData {
+  /** Null when there is not enough linked data to work out a score. */
+  score: number | null;
+  trend: VitalityTrend;
+  insights: VitalityInsight[];
+  predictions: VitalityPrediction[];
+}
+
+interface WebVitality {
+  healthScore?: number | null;
+  healthTrend?: VitalityTrend;
+  insights?: VitalityInsight[];
+  predictions?: VitalityPrediction[];
+}
+
+export const vitalityApi = {
+  /**
+   * When its own reads fail the route still answers 200, with a score of 0 and
+   * `degraded: true`. That is a failure here, not a score of zero.
+   */
+  get: async (): Promise<ApiResponse<VitalityData>> => {
+    const res = await api.get<WebVitality>("/financial/ai-insights");
+    if (!res.success || !res.data || res.degraded) {
+      return { success: false, error: res.error };
+    }
+    const { healthScore, healthTrend, insights, predictions } = res.data;
+    return {
+      success: true,
+      data: {
+        score: typeof healthScore === "number" ? healthScore : null,
+        trend: healthTrend ?? "stable",
+        insights: (insights ?? []).map(({ id, type, title, description }) => ({
+          id,
+          type,
+          title,
+          description,
+        })),
+        predictions: (predictions ?? []).map(
+          ({ metric, currentValue, trend }) => ({
+            metric,
+            currentValue,
+            trend,
+          }),
+        ),
+      },
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Tracked subscriptions: GET /api/financial/subscriptions
+// ---------------------------------------------------------------------------
+
+export type TrackedSubscriptionStatus =
+  | "active"
+  | "paused"
+  | "pending_cancellation"
+  | "cancelled";
+
+export interface TrackedSubscription {
+  id: string;
+  name: string;
+  amount: number;
+  frequency: string;
+  category: string;
+  status: TrackedSubscriptionStatus;
+  annualCost: number;
+  /** Null when no date is known; the server sends an unset date as 1970. */
+  nextBillingDate: string | null;
+}
+
+type WebTrackedSubscription = Omit<TrackedSubscription, "nextBillingDate"> & {
+  nextBillingDate?: string | null;
+};
+
+export function mapWebSubscription(
+  raw: WebTrackedSubscription,
+): TrackedSubscription {
+  const { id, name, amount, frequency, category, status, annualCost } = raw;
+  const time = raw.nextBillingDate ? Date.parse(raw.nextBillingDate) : 0;
+  return {
+    id,
+    name,
+    amount,
+    frequency,
+    category,
+    status,
+    annualCost,
+    nextBillingDate: time > 0 ? new Date(time).toISOString() : null,
+  };
+}
+
+export const subscriptionTrackerApi = {
+  getAll: async (): Promise<ApiResponse<TrackedSubscription[]>> => {
+    const res = await api.get<{ subscriptions?: WebTrackedSubscription[] }>(
+      "/financial/subscriptions",
+    );
+    if (!res.success || !Array.isArray(res.data?.subscriptions)) {
+      return { success: false, error: res.error };
+    }
+    return { success: true, data: res.data.subscriptions.map(mapWebSubscription) };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Bill negotiation: /api/financial/bills/negotiate
+// ---------------------------------------------------------------------------
+// The payload also carries savings, a confidence and competitor prices for each
+// bill. They come from a fixed price table on the server, not from the user's
+// bill, so they are not mapped.
+
+export type NegotiationChannel = "phone" | "email" | "chat";
+export type NegotiationResult =
+  | "success"
+  | "partial_success"
+  | "rejected"
+  | "pending";
+
+export interface NegotiableBill {
+  billId: string;
+  merchantName: string;
+  category: string;
+  currentAmount: number;
+}
+
+export interface BillNegotiation {
+  id: string;
+  merchantName: string;
+  currentAmount: number;
+  targetAmount: number;
+  attempts: number;
+  scripts: Record<NegotiationChannel, string> | null;
+}
+
+export interface BillNegotiationOverview {
+  bills: NegotiableBill[];
+  active: BillNegotiation[];
+}
+
+interface WebNegotiation {
+  id: string;
+  merchantName: string;
+  currentAmount: number;
+  targetAmount: number;
+  attemptHistory?: unknown[];
+  scripts?: { phoneScript: string; emailScript: string; chatScript: string };
+  comparisonData?: { competitors?: { provider: string; rate: number }[] };
+}
+
+const COMPETITOR_BLANK = "[COMPETITOR YOU CHECKED]";
+const PRICE_BLANK = "[THEIR PRICE]";
+
+/**
+ * Scripts quote the same fixed price table. Read aloud, they would have the
+ * user claim an offer nobody made, so those become blanks to fill in. Mirrors
+ * the web app's negotiationText.ts.
+ */
+export function withoutAssumedOffers(
+  script: string,
+  competitors: readonly { provider: string; rate: number }[] = [],
+): string {
+  return competitors.reduce(
+    (text, { provider, rate }) =>
+      text
+        .split("\n")
+        .map((line) => {
+          if (!line.includes(provider)) return line;
+          const blanked = line.split(provider).join(COMPETITOR_BLANK);
+          const start = blanked.indexOf(COMPETITOR_BLANK);
+          return (
+            blanked.slice(0, start) +
+            blanked
+              .slice(start)
+              .replace(new RegExp(`\\$${rate}\\b`), PRICE_BLANK)
+          );
+        })
+        .join("\n"),
+    script,
+  );
+}
+
+export function mapWebNegotiation(raw: WebNegotiation): BillNegotiation {
+  const clean = (script: string) =>
+    withoutAssumedOffers(script, raw.comparisonData?.competitors);
+  return {
+    id: raw.id,
+    merchantName: raw.merchantName,
+    currentAmount: raw.currentAmount,
+    targetAmount: raw.targetAmount,
+    attempts: raw.attemptHistory?.length ?? 0,
+    scripts: raw.scripts
+      ? {
+          phone: clean(raw.scripts.phoneScript),
+          email: clean(raw.scripts.emailScript),
+          chat: clean(raw.scripts.chatScript),
+        }
+      : null,
+  };
+}
+
+function adaptNegotiation(
+  res: ApiResponse<{ negotiation: WebNegotiation }>,
+): ApiResponse<BillNegotiation> {
+  return res.success && res.data?.negotiation
+    ? { success: true, data: mapWebNegotiation(res.data.negotiation) }
+    : { success: false, error: res.error };
+}
+
+const ONCE_ONLINE = { offlineSupport: false, retryCount: 0 };
+
+export const billNegotiationApi = {
+  getOverview: async (): Promise<ApiResponse<BillNegotiationOverview>> => {
+    const [bills, active] = await Promise.all([
+      api.get<{ opportunities?: NegotiableBill[] }>(
+        "/financial/bills/negotiate?view=opportunities",
+      ),
+      api.get<{ negotiations?: WebNegotiation[] }>(
+        "/financial/bills/negotiate?view=active",
+      ),
+    ]);
+    if (!bills.success || !active.success) {
+      return { success: false, error: bills.error ?? active.error };
+    }
+    return {
+      success: true,
+      data: {
+        bills: (bills.data?.opportunities ?? []).map(
+          ({ billId, merchantName, category, currentAmount }) => ({
+            billId,
+            merchantName,
+            category,
+            currentAmount,
+          }),
+        ),
+        active: (active.data?.negotiations ?? []).map(mapWebNegotiation),
+      },
+    };
+  },
+
+  /** Writes scripts for the user to use. Fynvita does not contact the company. */
+  prepare: async (billId: string, targetAmount: number) =>
+    adaptNegotiation(
+      await api.post(
+        "/financial/bills/negotiate",
+        { billId, negotiationType: "rate_reduction", targetAmount },
+        ONCE_ONLINE,
+      ),
+    ),
+
+  recordAttempt: async (
+    negotiationId: string,
+    attempt: {
+      method: NegotiationChannel;
+      outcome: NegotiationResult;
+      offeredAmount?: number;
+    },
+  ) =>
+    adaptNegotiation(
+      await api.post(
+        `/financial/bills/negotiate/${negotiationId}`,
+        attempt,
+        ONCE_ONLINE,
+      ),
+    ),
 };
 
 export default {
@@ -1776,9 +2214,19 @@ export interface IncomeSourceSummary {
   isAutoDetected?: boolean;
 }
 
+/** The next payday worked out from the caller's income sources. */
+export interface PaydayEstimate {
+  daysUntilPayday: number;
+  nextPayDate: string;
+  expectedAmount: number;
+  sourceName: string;
+}
+
 export interface IncomeResponse {
   sources: IncomeSourceSummary[];
   stats: IncomeStats;
+  /** null when no source has an upcoming pay date. */
+  countdown?: PaydayEstimate | null;
 }
 
 export const incomeApi = {

@@ -153,7 +153,10 @@ export interface LeaderboardResponse {
   periodEnd: string;
   entries: LeaderboardEntry[];
   userRank?: number;
+  /** Percent of ranked people who are below the user. */
   userPercentile?: number;
+  /** True while nobody has been ranked for the period. */
+  pending?: boolean;
 }
 
 export interface StreakUpdateResponse {
@@ -169,12 +172,6 @@ export interface StreakUpdateResponse {
   levelUp: boolean;
   newLevel?: number;
   newTitle?: string;
-}
-
-export interface AwardBadgeResponse {
-  success: boolean;
-  badge?: Badge;
-  error?: string;
 }
 
 export interface CompleteQuestResponse {
@@ -193,10 +190,8 @@ export interface CompleteQuestResponse {
 export async function getProgress(): Promise<
   ApiResponse<GamificationProgress>
 > {
-  return api.get<GamificationProgress>("/gamification/progress", {
-    enableCache: true,
-    cacheTime: 60 * 1000, // 1 minute cache
-  });
+  // Not cached: it is read again right after a check-in or a claimed quest.
+  return api.get<GamificationProgress>("/gamification/progress");
 }
 
 /**
@@ -212,29 +207,14 @@ export async function updateStreak(): Promise<
  * Get user's badges (earned, in progress, locked)
  */
 export async function getBadges(): Promise<ApiResponse<BadgesResponse>> {
-  return api.get<BadgesResponse>("/gamification/badges", {
-    enableCache: true,
-    cacheTime: 5 * 60 * 1000, // 5 minute cache
-  });
-}
-
-/**
- * Award a badge to the user
- */
-export async function awardBadge(
-  badgeCode: string,
-): Promise<ApiResponse<AwardBadgeResponse>> {
-  return api.post<AwardBadgeResponse>("/gamification/badges", { badgeCode });
+  return api.get<BadgesResponse>("/gamification/badges");
 }
 
 /**
  * Get daily quests
  */
 export async function getQuests(): Promise<ApiResponse<QuestsResponse>> {
-  return api.get<QuestsResponse>("/gamification/quests", {
-    enableCache: true,
-    cacheTime: 60 * 1000, // 1 minute cache
-  });
+  return api.get<QuestsResponse>("/gamification/quests");
 }
 
 /**
@@ -254,10 +234,6 @@ export async function getLeaderboard(
 ): Promise<ApiResponse<LeaderboardResponse>> {
   return api.get<LeaderboardResponse>(
     `/gamification/leaderboard?type=${type}`,
-    {
-      enableCache: true,
-      cacheTime: 5 * 60 * 1000, // 5 minute cache
-    },
   );
 }
 
@@ -269,7 +245,6 @@ export const gamificationApi = {
   getProgress,
   updateStreak,
   getBadges,
-  awardBadge,
   getQuests,
   completeQuest,
   getLeaderboard,

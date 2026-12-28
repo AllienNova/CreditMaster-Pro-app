@@ -6,6 +6,7 @@
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../supabase";
+import { NOT_IN_ACCOUNT } from "./messages";
 import type { ApiResponse, ApiError, RequestConfig } from "./types";
 
 // Configuration
@@ -29,7 +30,7 @@ const getDefaultApiUrl = (): string => {
   return process.env.EXPO_PUBLIC_API_URL || "https://api.fynvita.com/api";
 };
 
-const API_BASE_URL = getDefaultApiUrl();
+export const API_BASE_URL = getDefaultApiUrl();
 const DEFAULT_TIMEOUT = 30000;
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 1000;
@@ -329,10 +330,12 @@ export async function apiRequest<T>(
       const responseData = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const error = createApiError(
+        const serverMessage =
           responseData.message ||
-            responseData.error ||
-            `HTTP ${response.status}`,
+          responseData.error ||
+          `HTTP ${response.status}`;
+        const error = createApiError(
+          serverMessage === "Forbidden" ? NOT_IN_ACCOUNT : serverMessage,
           `HTTP_${response.status}`,
           responseData,
         );
@@ -401,6 +404,8 @@ export async function apiRequest<T>(
       return {
         success: true,
         data: unwrappedData,
+        // Sits beside `data`, so unwrapping would otherwise lose it.
+        ...(responseData?.degraded === true ? { degraded: true } : {}),
         timestamp: new Date().toISOString(),
       };
     } catch (error: any) {

@@ -13,6 +13,7 @@
 
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react-native";
+import { router } from "expo-router";
 import type { Dispute } from "../../services/api/types";
 // Store hooks are mocked below; jest.mock is babel-hoisted above these imports,
 // so importing the screen here still receives the mocked stores.
@@ -31,6 +32,7 @@ interface DisputeStoreState {
 interface CreditStoreState {
   currentScore: number | null;
   isLoadingScores: boolean;
+  scoreError: string | null;
   fetchScores: jest.Mock;
 }
 
@@ -72,6 +74,7 @@ beforeEach(() => {
   mockCreditState = {
     currentScore: null,
     isLoadingScores: false,
+    scoreError: null,
     fetchScores: mockFetchScores,
   };
 });
@@ -101,7 +104,7 @@ describe("Credit Repair Hub Screen", () => {
     // Real labels present.
     expect(screen.getByText("Active Disputes")).toBeTruthy();
     expect(screen.getByText("Resolved")).toBeTruthy();
-    expect(screen.getByText("Credit Score")).toBeTruthy();
+    expect(screen.getByText("Average score across bureaus")).toBeTruthy();
 
     // Former hardcoded stats must never appear.
     expect(screen.queryByText("12")).toBeNull();
@@ -132,15 +135,21 @@ describe("Credit Repair Hub Screen", () => {
     expect(screen.getByText("Repair Tools")).toBeTruthy();
   });
 
-  it("empty-states the credit score with an em dash when there is no score", () => {
+  it("says there is no score, and says so differently when it could not load", () => {
     mockDisputeState.disputes = [dispute({ status: "sent" })];
-    mockCreditState.currentScore = null;
+    const { rerender } = render(<CreditRepairScreen />);
+    expect(screen.getByText("No score yet")).toBeTruthy();
 
+    mockCreditState = { ...mockCreditState, scoreError: "Network down" };
+    rerender(<CreditRepairScreen />);
+    expect(screen.getByText("Could not load")).toBeTruthy();
+    expect(screen.queryByText("No score yet")).toBeNull();
+  });
+
+  it("opens the disputes list", () => {
     render(<CreditRepairScreen />);
-
-    expect(screen.getByTestId("credit-repair-hub-score")).toBeTruthy();
-    // No fabricated score — honest empty placeholder.
-    expect(screen.getByText("—")).toBeTruthy();
+    fireEvent.press(screen.getByText("Dispute Center"));
+    expect(router.push).toHaveBeenCalledWith("/(tabs)/disputes");
   });
 
   it("shows an honest error state with retry that re-fetches when disputes fail to load", () => {
@@ -153,7 +162,7 @@ describe("Credit Repair Hub Screen", () => {
     // Tools remain reachable even when stats are unavailable.
     expect(screen.getByText("Dispute Center")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Try Again"));
+    fireEvent.press(screen.getByText("Try again"));
 
     // mount + retry
     expect(mockFetchDisputes).toHaveBeenCalledTimes(2);
