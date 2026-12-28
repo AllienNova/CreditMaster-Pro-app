@@ -20,7 +20,7 @@
 
 import fs from "fs";
 import path from "path";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, cleanup, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { rest } from "msw";
 
@@ -154,29 +154,31 @@ describe("Payment optimizer — no interest figure is invented", () => {
     expect(screen.queryByText("$1250")).not.toBeInTheDocument();
   });
 
-  it("shows the reader's own budget instead", async () => {
+  it("asks for the reader's own budget and starts it empty", async () => {
     serve([debt()]);
 
     render(<PaymentOptimizerPage />);
 
-    // Appears as the summary tile label and beside the budget control.
-    expect(
-      (await screen.findAllByText("Monthly Budget")).length,
-    ).toBeGreaterThan(0);
+    expect(await screen.findByLabelText(/monthly budget/i)).toHaveValue(null);
+    expect(screen.getByText("Enter a monthly budget")).toBeInTheDocument();
   });
 });
 
 describe("Payment optimizer — the comparison is computed", () => {
-  it("compares strategies on payoff months only", async () => {
-    serve([debt()]);
+  it("works the plan out from the recorded debt and the entered budget", async () => {
+    serve([debt({ balance: 1200, interestRate: 0 })]);
 
     render(<PaymentOptimizerPage />);
-    await screen.findByText("Store Card");
+    fireEvent.change(await screen.findByLabelText(/monthly budget/i), {
+      target: { value: "100" },
+    });
 
-    // Summary tile AND comparison-table header — both are real.
-    expect(screen.getAllByText("Months to Payoff").length).toBeGreaterThan(0);
-    // The columns that asserted outcomes for debts nobody read.
-    expect(screen.queryByText("Interest Paid")).not.toBeInTheDocument();
+    // $1,200 at 0% on $100 a month is 12 months with no interest.
+    expect(
+      screen.getByRole("columnheader", { name: "Time to pay off" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("1 year")).toHaveLength(3);
+    expect(screen.getAllByText("$0")).not.toHaveLength(0);
     expect(
       screen.queryByRole("columnheader", { name: /Score Increase/i }),
     ).not.toBeInTheDocument();
@@ -219,6 +221,14 @@ describe("Payment optimizer — the source is clean", () => {
   });
 
   it("reads the live debts route", () => {
-    expect(source).toContain("/api/credit-builder/debts");
+    expect(source).toContain("useRecordedDebts");
+    const hook = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "src/components/credit-builder/useRecordedDebts.ts",
+      ),
+      "utf8",
+    );
+    expect(hook).toContain('fetch("/api/credit-builder/debts")');
   });
 });

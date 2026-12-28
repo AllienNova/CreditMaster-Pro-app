@@ -15,15 +15,14 @@ export default function CreditReportImport({
   const [selectedBureau, setSelectedBureau] = useState<Bureau | null>(null);
   const [importMethod, setImportMethod] = useState<"file" | "api" | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const bureaus: { id: Bureau; name: string; color: string; logo: string }[] = [
-    { id: "experian", name: "Experian", color: "blue", logo: "" },
-    { id: "equifax", name: "Equifax", color: "red", logo: "" },
-    { id: "transunion", name: "TransUnion", color: "purple", logo: "" },
+  const bureaus: { id: Bureau; name: string; color: string }[] = [
+    { id: "experian", name: "Experian", color: "blue" },
+    { id: "equifax", name: "Equifax", color: "red" },
+    { id: "transunion", name: "TransUnion", color: "purple" },
   ];
 
   const handleFileUpload = async (
@@ -48,22 +47,10 @@ export default function CreditReportImport({
     }
 
     setUploading(true);
-    setProgress(0);
     setErrorMessage(null);
     setSuccessMessage(null);
 
     try {
-      // Simulate upload progress
-      const progressInterval = setInterval(() => {
-        setProgress((prev) => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return 90;
-          }
-          return prev + 10;
-        });
-      }, 200);
-
       // Create form data
       const formData = new FormData();
       formData.append("file", file);
@@ -74,9 +61,6 @@ export default function CreditReportImport({
         method: "POST",
         body: formData,
       });
-
-      clearInterval(progressInterval);
-      setProgress(100);
 
       if (!response.ok) {
         const error = await response.json();
@@ -97,7 +81,6 @@ export default function CreditReportImport({
       setTimeout(() => {
         setSelectedBureau(null);
         setImportMethod(null);
-        setProgress(0);
         setSuccessMessage(null);
       }, 3000);
     } catch (error) {
@@ -115,31 +98,16 @@ export default function CreditReportImport({
     if (!selectedBureau) return;
 
     setUploading(true);
-    setProgress(0);
     setErrorMessage(null);
     setSuccessMessage(null);
 
     try {
-      // Simulate progress
-      const progressInterval = setInterval(() => {
-        setProgress((prev) => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return 90;
-          }
-          return prev + 10;
-        });
-      }, 300);
-
       // Call API to import from bureau
       const response = await fetch("/api/credit-bureau/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bureau: selectedBureau }),
       });
-
-      clearInterval(progressInterval);
-      setProgress(100);
 
       if (!response.ok) {
         const error = await response.json();
@@ -181,7 +149,6 @@ export default function CreditReportImport({
       setTimeout(() => {
         setSelectedBureau(null);
         setImportMethod(null);
-        setProgress(0);
         setSuccessMessage(null);
       }, 3000);
     } catch (error) {
@@ -218,7 +185,6 @@ export default function CreditReportImport({
                     : "border-gray-200 hover:border-gray-300 dark:border-slate-600"
                 }`}
               >
-                <div className="text-4xl mb-2">{bureau.logo}</div>
                 <div className="text-lg font-semibold text-gray-900 dark:text-white">
                   {bureau.name}
                 </div>
@@ -317,6 +283,7 @@ export default function CreditReportImport({
           <input
             ref={fileInputRef}
             type="file"
+            aria-label="Credit report file"
             accept=".pdf,.txt,.html"
             onChange={handleFileUpload}
             className="hidden"
@@ -330,23 +297,15 @@ export default function CreditReportImport({
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Importing Credit Report...
           </h3>
-          <div className="space-y-4">
-            <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3">
-              <div
-                className="bg-blue-600 h-3 rounded-full transition-all duration-300"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <div className="text-center text-sm text-gray-600 dark:text-slate-300">
-              {progress}% complete
-            </div>
-          </div>
+          <p role="status" className="text-sm text-gray-600 dark:text-slate-300">
+            This can take a minute. Keep this page open.
+          </p>
         </div>
       )}
 
       {/* Success Message */}
       {successMessage && (
-        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+        <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-4">
           <div className="flex items-center space-x-3">
             <svg
               className="w-6 h-6 text-green-600"
@@ -366,7 +325,7 @@ export default function CreditReportImport({
 
       {/* Error Message */}
       {errorMessage && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+        <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-4">
           <div className="flex items-center space-x-3">
             <svg
               className="w-6 h-6 text-red-600"

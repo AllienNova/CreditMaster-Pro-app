@@ -19,21 +19,9 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 jest.mock("@/lib/auth/rbac");
 
 const mockAccounts = jest.fn();
-const mockScore = jest.fn();
 jest.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    from: (table: string) =>
-      table === "credit_scores"
-        ? {
-            select: () => ({
-              eq: () => ({
-                order: () => ({
-                  limit: () => ({ maybeSingle: mockScore }),
-                }),
-              }),
-            }),
-          }
-        : { select: () => ({ eq: mockAccounts }) },
+    from: () => ({ select: () => ({ eq: mockAccounts }) }),
   }),
 }));
 
@@ -91,7 +79,6 @@ describe("GET /api/financial/credit-repair/ai-strategy", () => {
       user: mockUser,
     });
     mockAccounts.mockResolvedValue({ data: [], error: null });
-    mockScore.mockResolvedValue({ data: null, error: null });
   });
 
   describe("negative-auth", () => {
@@ -122,8 +109,7 @@ describe("GET /api/financial/credit-repair/ai-strategy", () => {
     expect(response.status).toBe(200);
     expect(body.success).toBe(true);
     expect(body.data.prioritizedActions).toEqual([]);
-    expect(body.data.quickWins).toEqual([]);
-    expect(body.data.repairScore).toBe(0);
+    expect(body.data.strategyOptimizations).toEqual([]);
     expect(body._meta.accountsRead).toBe(0);
   });
 
@@ -132,29 +118,29 @@ describe("GET /api/financial/credit-repair/ai-strategy", () => {
       data: [collectionRow, maxedCardRow],
       error: null,
     });
-    mockScore.mockResolvedValue({ data: { score: 640 }, error: null });
 
     const body = await (await GET(createMockRequest())).json();
 
     expect(body.data.prioritizedActions.length).toBeGreaterThan(0);
     expect(body._meta.accountsRead).toBe(2);
-    expect(body._meta.scoreOnFile).toBe(true);
 
     // Nothing in the response may name a creditor the caller does not have.
     const serialised = JSON.stringify(body);
     expect(serialised).not.toMatch(/Capital One|Chase|Discover/);
   });
 
-  it("omits predictions rather than anchoring them to an invented baseline", async () => {
-    mockAccounts.mockResolvedValue({ data: [maxedCardRow], error: null });
-    mockScore.mockResolvedValue({ data: null, error: null });
+  it("sends no point values, success odds or projected scores", async () => {
+    mockAccounts.mockResolvedValue({
+      data: [collectionRow, maxedCardRow],
+      error: null,
+    });
 
     const body = await (await GET(createMockRequest())).json();
 
-    // The old route claimed a 620 baseline climbing to 720 for everyone.
-    expect(body.data.impactPredictions).toEqual([]);
-    expect(body.data.timelineEstimates).toEqual([]);
-    expect(body._meta.scoreOnFile).toBe(false);
+    const serialised = JSON.stringify(body);
+    expect(serialised).not.toMatch(
+      /impact|successProbability|successRate|repairScore|predictedScore|expectedScoreRange|points/i,
+    );
   });
 
   it("fails loudly when the account query fails", async () => {
@@ -168,16 +154,6 @@ describe("GET /api/financial/credit-repair/ai-strategy", () => {
 
     expect(response.status).toBe(500);
     expect((await response.json()).success).toBe(false);
-  });
-
-  it("fails loudly when the score query fails", async () => {
-    mockAccounts.mockResolvedValue({ data: [maxedCardRow], error: null });
-    mockScore.mockResolvedValue({
-      data: null,
-      error: { message: "connection reset" },
-    });
-
-    expect((await GET(createMockRequest())).status).toBe(500);
   });
 
   it("drops an account whose report carries no recognisable bureau", async () => {

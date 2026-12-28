@@ -40,9 +40,7 @@ const ACTION_COLORS: Record<string, string> = {
 
 export default function CreditsSettingsPage() {
   const [purchasing, setPurchasing] = useState<CreditPackType | null>(null);
-  const [subscribing, setSubscribing] = useState<AddonBundleType | null>(
-    null,
-  );
+  const [subscribing, setSubscribing] = useState<AddonBundleType | null>(null);
   const [purchaseResult, setPurchaseResult] = useState<{
     type: "success" | "error";
     message: string;
@@ -57,7 +55,10 @@ export default function CreditsSettingsPage() {
       const transactions = data.transactions ?? [];
 
       // Aggregate usage by action type (only debits)
-      const usageMap = new Map<string, { count: number; totalCredits: number }>();
+      const usageMap = new Map<
+        string,
+        { count: number; totalCredits: number }
+      >();
       for (const tx of transactions) {
         if (tx.creditsConsumed > 0) {
           const existing = usageMap.get(tx.actionType) ?? {
@@ -188,11 +189,14 @@ export default function CreditsSettingsPage() {
       {usageBreakdown.length > 0 && (
         <section className="mb-8">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Usage this period
+            Recent credit use
           </h3>
           <div className="bg-gray-50 dark:bg-slate-900 rounded-xl p-4 border border-gray-200 dark:border-slate-700">
             {/* Stacked bar */}
-            <div className="w-full h-4 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden flex mb-4">
+            <div
+              aria-hidden="true"
+              className="w-full h-4 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden flex mb-4"
+            >
               {usageBreakdown.map((item) => (
                 <div
                   key={item.action}
@@ -231,6 +235,7 @@ export default function CreditsSettingsPage() {
 
         {purchaseResult && (
           <div
+            role={purchaseResult.type === "error" ? "alert" : "status"}
             className={`mb-4 rounded-lg p-4 border ${
               purchaseResult.type === "success"
                 ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
@@ -264,7 +269,7 @@ export default function CreditsSettingsPage() {
                 }`}
               >
                 {isValue && (
-                  <span className="absolute -top-2.5 left-4 bg-emerald-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
+                  <span className="absolute -top-2.5 left-4 bg-emerald-700 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
                     Best Value
                   </span>
                 )}
@@ -285,7 +290,7 @@ export default function CreditsSettingsPage() {
                   disabled={!!purchasing}
                   className={`w-full py-2.5 rounded-lg text-sm font-semibold transition-all ${
                     isValue
-                      ? "bg-emerald-500 text-white hover:bg-emerald-600 disabled:bg-emerald-300"
+                      ? "bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-60"
                       : "bg-gray-900 dark:bg-slate-600 text-white hover:bg-gray-800 dark:hover:bg-slate-500 disabled:bg-gray-400"
                   }`}
                 >

@@ -10,19 +10,16 @@ interface StudentLoan {
   current_balance: number;
   interest_rate: number;
   loan_status: string;
-  disbursement_date: string;
-  repayment_start_date: string;
+  disbursement_date: string | null;
 }
 
 interface LoanListProps {
   loans: StudentLoan[];
-  onViewStrategies: (loanId: string) => void;
   onCreateDispute: (loanId: string) => void;
 }
 
 export default function LoanList({
   loans,
-  onViewStrategies,
   onCreateDispute,
 }: LoanListProps) {
   const [sortBy, setSortBy] = useState<"balance" | "rate" | "status">(
@@ -61,10 +58,11 @@ export default function LoanList({
       {/* Filters and Sort */}
       <div className="p-6 border-b border-gray-200 dark:border-slate-700 flex flex-wrap gap-4">
         <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-gray-700 dark:text-slate-200">
+          <label htmlFor="loan-sort" className="text-sm font-medium text-gray-700 dark:text-slate-200">
             Sort by:
           </label>
           <select
+            id="loan-sort"
             value={sortBy}
             onChange={(e) =>
               setSortBy(e.target.value as "balance" | "rate" | "status")
@@ -78,10 +76,11 @@ export default function LoanList({
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-gray-700 dark:text-slate-200">
+          <label htmlFor="loan-filter" className="text-sm font-medium text-gray-700 dark:text-slate-200">
             Filter:
           </label>
           <select
+            id="loan-filter"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -116,7 +115,6 @@ export default function LoanList({
             <LoanCard
               key={loan.loan_id}
               loan={loan}
-              onViewStrategies={onViewStrategies}
               onCreateDispute={onCreateDispute}
             />
           ))

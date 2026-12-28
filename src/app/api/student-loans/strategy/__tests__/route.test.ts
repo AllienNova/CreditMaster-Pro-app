@@ -15,7 +15,6 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRoleFromDb(...args),
 }));
-jest.mock("@/lib/ai-orchestrator", () => ({ getAIOrchestrator: jest.fn() }));
 
 import { GET, POST } from "../route";
 
@@ -54,4 +53,11 @@ describe("negative-auth – /api/student-loans/strategy", () => {
     expect(res.status).toBe(401);
   });
 
+  it("compares no plan and reads no loan details", async () => {
+    const req = createMockRequest("POST");
+    const res = await POST(req);
+    expect(res.status).toBe(501);
+    expect((await res.json()).error).toMatch(/No repayment plan was compared/);
+    expect(req.json).not.toHaveBeenCalled();
+  });
 });

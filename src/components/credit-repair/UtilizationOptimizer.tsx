@@ -1,466 +1,144 @@
 /**
- * Utilization Optimizer Component
+ * Works out how to split a payment across cards to lower utilization.
  *
- * Helps users optimize credit utilization for maximum score impact:
- * - Calculate optimal payment amounts
- * - Payment timing strategy (pay BEFORE statement date)
- * - Per-card and overall utilization
- * - 20-50 point impact in 30 days
+ * Cards start from the reader's own accounts and can be edited or added. The
+ * result is utilization before and after, never a number of score points.
  */
 
 "use client";
 
 import { useState } from "react";
+import {
+  BODY_CLASS,
+  ErrorPanel,
+  Field,
+  formatDollars,
+  HEADING_CLASS,
+  LoadingPanel,
+  PANEL_CLASS,
+  parseAmount,
+  SECONDARY_BUTTON_CLASS,
+  SUBHEADING_CLASS,
+} from "@/components/credit/ScreenParts";
+import { CardRowFields } from "./CardRowFields";
+import {
+  overallPercent,
+  percentUsed,
+  planPayments,
+  TARGET_PERCENT,
+  type CardFigures,
+} from "./card-plan";
+import { toFigures, useCardRows } from "./useCardRows";
 
-interface CreditCard {
-  id: string;
-  name: string;
-  currentBalance: number;
-  creditLimit: number;
-  statementDate: number; // Day of month (1-31)
-  dueDate: number; // Day of month (1-31)
+function Plan({ cards, cash }: { cards: CardFigures[]; cash: number }) {
+  const plan = planPayments(cards, cash);
+  return (
+    <div className="mt-6" aria-live="polite">
+      <h3 className={SUBHEADING_CLASS}>How to split it</h3>
+      <ul className="mt-3 divide-y divide-gray-200 dark:divide-slate-700">
+        {plan.payments.map((p, i) => (
+          <li
+            key={`${p.name}-${i}`}
+            className="flex flex-wrap justify-between gap-2 py-3 text-gray-900 dark:text-white"
+          >
+            <span>{p.name}</span>
+            <span>
+              Pay {formatDollars(p.payment)}, leaving{" "}
+              {formatDollars(p.newBalance)} ({p.newPercent}% used)
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-gray-900 dark:text-white">
+        Overall utilization goes from {plan.before}% to {plan.after}%.
+        {plan.unspent > 0 &&
+          ` You would have ${formatDollars(plan.unspent)} left over.`}
+      </p>
+      <p className={`mt-2 ${BODY_CLASS}`}>
+        Based on the balances and limits above. Lower utilization can help a
+        credit score, but how much depends on the rest of your report.
+      </p>
+    </div>
+  );
 }
-
-interface OptimizedPayment {
-  cardName: string;
-  paymentAmount: number;
-  newBalance: number;
-  newUtilization: number;
-}
-
-type OptimizationPlan =
-  | {
-      strategy: "pay_off_all" | "optimize_partial";
-      payments: OptimizedPayment[];
-      currentScore: number;
-      newScore: number;
-      scoreImpact: number;
-    }
-  | {
-      strategy: "no_cash";
-      message: string;
-    };
 
 export default function UtilizationOptimizer() {
-  const [cards, setCards] = useState<CreditCard[]>([
-    {
-      id: "1",
-      name: "Card 1",
-      currentBalance: 0,
-      creditLimit: 5000,
-      statementDate: 15,
-      dueDate: 10,
-    },
-  ]);
-  const [availableCash, setAvailableCash] = useState<number>(0);
-  const [optimizedPlan, setOptimizedPlan] = useState<OptimizationPlan | null>(
-    null,
-  );
+  const { rows, loading, error, fromFile, add, update, remove } = useCardRows();
+  const [cash, setCash] = useState("");
 
-  const addCard = () => {
-    setCards([
-      ...cards,
-      {
-        id: Date.now().toString(),
-        name: `Card ${cards.length + 1}`,
-        currentBalance: 0,
-        creditLimit: 5000,
-        statementDate: 15,
-        dueDate: 10,
-      },
-    ]);
-  };
+  if (loading) return <LoadingPanel label="Loading your cards..." />;
 
-  const updateCard = <K extends keyof CreditCard>(
-    id: string,
-    field: K,
-    value: CreditCard[K],
-  ) => {
-    setCards(
-      cards.map((card) =>
-        card.id === id ? { ...card, [field]: value } : card,
-      ),
-    );
-  };
-
-  const removeCard = (id: string) => {
-    setCards(cards.filter((card) => card.id !== id));
-  };
-
-  const calculateUtilization = (balance: number, limit: number) => {
-    if (limit === 0) return 0;
-    return Math.round((balance / limit) * 100);
-  };
-
-  const calculateOverallUtilization = () => {
-    const totalBalance = cards.reduce(
-      (sum, card) => sum + card.currentBalance,
-      0,
-    );
-    const totalLimit = cards.reduce((sum, card) => sum + card.creditLimit, 0);
-    return calculateUtilization(totalBalance, totalLimit);
-  };
-
-  const optimizePayments = () => {
-    const totalBalance = cards.reduce(
-      (sum, card) => sum + card.currentBalance,
-      0,
-    );
-    const totalLimit = cards.reduce((sum, card) => sum + card.creditLimit, 0);
-
-    if (availableCash >= totalBalance) {
-      // Can pay off everything
-      setOptimizedPlan({
-        strategy: "pay_off_all",
-        payments: cards.map((card) => ({
-          cardName: card.name,
-          paymentAmount: card.currentBalance,
-          newBalance: 0,
-          newUtilization: 0,
-        })),
-        currentScore: calculateOverallUtilization(),
-        newScore: 0,
-        scoreImpact: calculateScoreImpact(calculateOverallUtilization(), 0),
-      });
-    } else if (availableCash > 0) {
-      // Optimize partial payment
-      // Strategy: Pay down highest utilization cards first
-      const sortedCards = [...cards].sort((a, b) => {
-        const utilA = calculateUtilization(a.currentBalance, a.creditLimit);
-        const utilB = calculateUtilization(b.currentBalance, b.creditLimit);
-        return utilB - utilA;
-      });
-
-      let remainingCash = availableCash;
-      const payments = sortedCards.map((card) => {
-        const targetUtilization = 10; // Target 10% or less
-        const targetBalance = card.creditLimit * (targetUtilization / 100);
-        const idealPayment = Math.max(0, card.currentBalance - targetBalance);
-        const actualPayment = Math.min(
-          remainingCash,
-          idealPayment,
-          card.currentBalance,
-        );
-
-        remainingCash -= actualPayment;
-
-        return {
-          cardName: card.name,
-          paymentAmount: actualPayment,
-          newBalance: card.currentBalance - actualPayment,
-          newUtilization: calculateUtilization(
-            card.currentBalance - actualPayment,
-            card.creditLimit,
-          ),
-        };
-      });
-
-      const newTotalBalance = totalBalance - availableCash;
-      const newOverallUtilization = calculateUtilization(
-        newTotalBalance,
-        totalLimit,
-      );
-
-      setOptimizedPlan({
-        strategy: "optimize_partial",
-        payments,
-        currentScore: calculateOverallUtilization(),
-        newScore: newOverallUtilization,
-        scoreImpact: calculateScoreImpact(
-          calculateOverallUtilization(),
-          newOverallUtilization,
-        ),
-      });
-    } else {
-      setOptimizedPlan({
-        strategy: "no_cash",
-        message: "Enter available cash to see optimization plan",
-      });
-    }
-  };
-
-  const calculateScoreImpact = (currentUtil: number, newUtil: number) => {
-    // Rough estimate: Each 10% reduction in utilization = ~10-15 points
-    const utilReduction = currentUtil - newUtil;
-    return Math.round((utilReduction / 10) * 12);
-  };
-
-  const getUtilizationColor = (utilization: number) => {
-    if (utilization <= 10) return "text-green-600";
-    if (utilization <= 30) return "text-yellow-600";
-    return "text-red-600";
-  };
-
-  const getUtilizationBgColor = (utilization: number) => {
-    if (utilization <= 10) return "bg-green-100";
-    if (utilization <= 30) return "bg-yellow-100";
-    return "bg-red-100";
-  };
-
-  const overallUtilization = calculateOverallUtilization();
+  const cards = rows
+    .map(toFigures)
+    .filter((card): card is CardFigures => card !== null);
+  const amount = parseAmount(cash);
 
   return (
-    <div className="max-w-6xl mx-auto p-6">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-green-600 to-teal-600 rounded-lg p-8 text-white mb-6">
-        <h1 className="text-3xl font-bold mb-2">Utilization Optimizer</h1>
-        <p className="text-green-100">
-          Lower the balances your cards report to the bureaus
+    <div className="space-y-6">
+      {error && (
+        <ErrorPanel message="We could not load your cards. You can still enter them below." />
+      )}
+
+      <section className={PANEL_CLASS}>
+        <h2 className={HEADING_CLASS}>Your cards</h2>
+        <p className={`mt-1 ${BODY_CLASS}`}>
+          {fromFile
+            ? "Filled in from the credit accounts on file. Change anything that is out of date."
+            : "Enter each card's current balance and limit."}
         </p>
-      </div>
-
-      {/* Overall Utilization */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 mb-6">
-        <h2 className="text-2xl font-bold mb-4">Overall Utilization</h2>
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-5xl font-bold">
-              <span className={getUtilizationColor(overallUtilization)}>
-                {overallUtilization}%
-              </span>
-            </div>
-            <p className="text-gray-600 dark:text-slate-300 mt-2">
-              {overallUtilization <= 10 && "Excellent! Keep it under 10%"}
-              {overallUtilization > 10 &&
-                overallUtilization <= 30 &&
-                "Good, but aim for under 10%"}
-              {overallUtilization > 30 && "High utilization - pay down ASAP"}
-            </p>
-          </div>
-          <div className="text-right">
-            <div className="text-sm text-gray-600 dark:text-slate-300">
-              Total Balance
-            </div>
-            <div className="text-2xl font-bold text-gray-800 dark:text-slate-100">
-              $
-              {cards
-                .reduce((sum, card) => sum + card.currentBalance, 0)
-                .toLocaleString()}
-            </div>
-            <div className="text-sm text-gray-600 dark:text-slate-300 mt-2">
-              Total Limit
-            </div>
-            <div className="text-xl font-semibold text-gray-700 dark:text-slate-200">
-              $
-              {cards
-                .reduce((sum, card) => sum + card.creditLimit, 0)
-                .toLocaleString()}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Cards */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-2xl font-bold">Your Credit Cards</h2>
-          <button
-            onClick={addCard}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-          >
-            + Add Card
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          {cards.map((card) => {
-            const utilization = calculateUtilization(
-              card.currentBalance,
-              card.creditLimit,
-            );
+        <ul className="mt-4 space-y-6">
+          {rows.map((row, index) => {
+            const card = toFigures(row, index);
             return (
-              <div
-                key={card.id}
-                className="border border-gray-200 dark:border-slate-700 rounded-lg p-4"
-              >
-                <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-                  <div>
-                    <label className="block text-xs text-gray-600 dark:text-slate-300 mb-1">
-                      Card Name
-                    </label>
-                    <input
-                      type="text"
-                      value={card.name}
-                      onChange={(e) =>
-                        updateCard(card.id, "name", e.target.value)
-                      }
-                      className="w-full px-2 py-1 border border-gray-300 dark:border-slate-600 rounded text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-600 dark:text-slate-300 mb-1">
-                      Current Balance
-                    </label>
-                    <input
-                      type="number"
-                      value={card.currentBalance}
-                      onChange={(e) =>
-                        updateCard(
-                          card.id,
-                          "currentBalance",
-                          parseFloat(e.target.value) || 0,
-                        )
-                      }
-                      className="w-full px-2 py-1 border border-gray-300 dark:border-slate-600 rounded text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-600 dark:text-slate-300 mb-1">
-                      Credit Limit
-                    </label>
-                    <input
-                      type="number"
-                      value={card.creditLimit}
-                      onChange={(e) =>
-                        updateCard(
-                          card.id,
-                          "creditLimit",
-                          parseFloat(e.target.value) || 0,
-                        )
-                      }
-                      className="w-full px-2 py-1 border border-gray-300 dark:border-slate-600 rounded text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-600 dark:text-slate-300 mb-1">
-                      Statement Date
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="31"
-                      value={card.statementDate}
-                      onChange={(e) =>
-                        updateCard(
-                          card.id,
-                          "statementDate",
-                          parseInt(e.target.value) || 1,
-                        )
-                      }
-                      className="w-full px-2 py-1 border border-gray-300 dark:border-slate-600 rounded text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-600 dark:text-slate-300 mb-1">
-                      Utilization
-                    </label>
-                    <div
-                      className={`px-2 py-1 rounded text-center font-bold ${getUtilizationBgColor(utilization)}`}
-                    >
-                      <span className={getUtilizationColor(utilization)}>
-                        {utilization}%
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-end">
-                    <button
-                      onClick={() => removeCard(card.id)}
-                      className="w-full px-2 py-1 bg-red-100 text-red-600 rounded hover:bg-red-200 text-sm"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <li key={row.id}>
+                <CardRowFields
+                  row={row}
+                  index={index}
+                  onChange={(change) => update(row.id, change)}
+                  onRemove={() => remove(row.id)}
+                >
+                  <p className="self-center text-sm text-gray-700 dark:text-slate-200">
+                    {card
+                      ? `${percentUsed(card.balance, card.limit)}% used`
+                      : "Add a balance and limit"}
+                  </p>
+                </CardRowFields>
+              </li>
             );
           })}
-        </div>
-      </div>
-
-      {/* Optimization */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
-        <h2 className="text-2xl font-bold mb-4">Payment Optimization</h2>
-
-        <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
-            Available Cash for Payments
-          </label>
-          <input
-            type="number"
-            value={availableCash}
-            onChange={(e) => setAvailableCash(parseFloat(e.target.value) || 0)}
-            placeholder="Enter amount you can pay"
-            className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-green-500"
-          />
-        </div>
-
+        </ul>
         <button
-          onClick={optimizePayments}
-          className="w-full px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold mb-4"
+          type="button"
+          onClick={add}
+          className={`mt-4 ${SECONDARY_BUTTON_CLASS}`}
         >
-          Optimize My Payments
+          Add a card
         </button>
+      </section>
 
-        {optimizedPlan && optimizedPlan.strategy !== "no_cash" && (
-          <div className="space-y-4">
-            <div className="p-4 bg-blue-50 rounded-lg">
-              <h3 className="font-semibold text-blue-800 mb-2">
-                Optimization Results
-              </h3>
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div>
-                  <div className="text-sm text-blue-600">
-                    Current Utilization
-                  </div>
-                  <div className="text-2xl font-bold text-blue-800">
-                    {optimizedPlan.currentScore}%
-                  </div>
-                </div>
-                <div>
-                  <div className="text-sm text-green-600">New Utilization</div>
-                  <div className="text-2xl font-bold text-green-800">
-                    {optimizedPlan.newScore}%
-                  </div>
-                </div>
-                <div>
-                  <div className="text-sm text-blue-600">Estimated Impact</div>
-                  <div className="text-2xl font-bold text-blue-800">
-                    +{optimizedPlan.scoreImpact} pts
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="font-semibold text-gray-800 dark:text-slate-100">
-                Recommended Payments:
-              </h3>
-              {optimizedPlan.payments.map((payment, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between p-3 bg-gray-50 dark:bg-slate-900 rounded-lg"
-                >
-                  <span className="font-medium">{payment.cardName}</span>
-                  <div className="text-right">
-                    <div className="font-bold text-green-600">
-                      Pay ${payment.paymentAmount.toLocaleString()}
-                    </div>
-                    <div className="text-sm text-gray-600 dark:text-slate-300">
-                      New balance: ${payment.newBalance.toLocaleString()} (
-                      {payment.newUtilization}%)
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-              <h3 className="font-semibold text-yellow-800 mb-2">Pro Tip:</h3>
-              <p className="text-sm text-yellow-700">
-                Make these payments{" "}
-                <strong>BEFORE your statement closing date</strong>, not the due
-                date! This ensures the lower balance is reported to credit
-                bureaus.
-              </p>
-            </div>
+      {cards.length > 0 && (
+        <section className={PANEL_CLASS}>
+          <h2 className={HEADING_CLASS}>Overall utilization</h2>
+          <p className="mt-2 text-4xl font-bold text-gray-900 dark:text-white">
+            {overallPercent(cards)}%
+          </p>
+          <p className={`mt-1 ${BODY_CLASS}`}>
+            {formatDollars(cards.reduce((t, c) => t + c.balance, 0))} owed
+            against {formatDollars(cards.reduce((t, c) => t + c.limit, 0))} of
+            limit. A common goal is {TARGET_PERCENT}% or less.
+          </p>
+          <div className="mt-6 max-w-xs">
+            <Field
+              label="How much can you pay now? ($)"
+              type="number"
+              min={0}
+              value={cash}
+              onChange={setCash}
+            />
           </div>
-        )}
-        {optimizedPlan && optimizedPlan.strategy === "no_cash" && (
-          <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800">
-            {optimizedPlan.message}
-          </div>
-        )}
-      </div>
+          {amount !== null && amount > 0 && <Plan cards={cards} cash={amount} />}
+        </section>
+      )}
     </div>
   );
 }

@@ -33,13 +33,14 @@
  * someone's credit.
  *
  * The two that ARE computed come from the caller's real financial_accounts
- * rows through creditBuilderService: opened_date for age, account_type for mix.
+ * rows: opened_date for age, account_type for mix. When a member has nothing to
+ * measure, that factor joins the unavailable list with the reason.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
-import { creditBuilderService } from "@/lib/credit-builder/credit-builder-service";
+import { getAccountFacts } from "@/lib/credit-builder/account-facts";
 
 export interface CreditFactorResponse {
   id: string;
@@ -86,6 +87,21 @@ const UNAVAILABLE: UnavailableFactor[] = [
   },
 ];
 
+const AGE_UNAVAILABLE: UnavailableFactor = {
+  id: "credit_age",
+  name: "Credit Age",
+  percentImpact: 15,
+  blockedBy:
+    "Needs the date each account was opened. Linked accounts often leave it out.",
+};
+
+const MIX_UNAVAILABLE: UnavailableFactor = {
+  id: "credit_mix",
+  name: "Credit Mix",
+  percentImpact: 10,
+  blockedBy: "Needs a linked card or loan account.",
+};
+
 /**
  * Average-age bands.
  *
@@ -106,22 +122,20 @@ function ageStatus(years: number): CreditFactorResponse["status"] {
 }
 
 const ONE_DECIMAL = 10;
+const roundToTenth = (value: number) =>
+  Math.round(value * ONE_DECIMAL) / ONE_DECIMAL;
+const plural = (count: number) => (count === 1 ? "account" : "accounts");
 
 export const GET = withAuth(async (_request: NextRequest, user: AuthedUser) => {
   try {
-    const [age, mix] = await Promise.all([
-      creditBuilderService.analyzeCreditAge(user.id),
-      creditBuilderService.analyzeCreditMix(user.id),
-    ]);
-
+    const facts = await getAccountFacts(user.id);
     const factors: CreditFactorResponse[] = [];
+    const unavailable = [...UNAVAILABLE];
 
-    // Stated only when there is an account to measure. An average age of 0
-    // across zero accounts is not "0 years of history", it is no answer —
-    // reporting it as 0 would be the old defect in a new place.
-    if (age.averageAge > 0) {
-      const years = Math.round(age.averageAge * ONE_DECIMAL) / ONE_DECIMAL;
+    if (facts.averageAgeYears !== null && facts.oldestAgeYears !== null) {
+      const years = roundToTenth(facts.averageAgeYears);
       const status = ageStatus(years);
+      const dated = `${facts.datedAccounts} linked ${plural(facts.datedAccounts)}`;
       factors.push({
         id: "credit_age",
         name: "Credit Age",
@@ -129,29 +143,26 @@ export const GET = withAuth(async (_request: NextRequest, user: AuthedUser) => {
           status === "excellent" || status === "good" ? "positive" : "neutral",
         category: "credit_age",
         status,
-        value: `${years} year average across your linked accounts`,
-        description: `Your linked accounts average ${years} years old; the oldest is ${Math.round(age.oldestAccount * ONE_DECIMAL) / ONE_DECIMAL} years.`,
-        recommendation:
-          "Keeping older accounts open preserves this average.",
+        value: `${years} year average across ${dated}`,
+        description: `Based on ${dated} with a known opening date. The oldest is ${roundToTenth(facts.oldestAgeYears)} years old.`,
+        recommendation: "Keeping older accounts open preserves this average.",
         percentImpact: 15,
       });
+    } else {
+      unavailable.push(AGE_UNAVAILABLE);
     }
 
-    const counts = mix.current;
-    const accountCount =
-      counts.installment + counts.revolving + counts.mortgage + counts.other;
+    const kinds = [
+      facts.revolving > 0 ? "revolving" : "",
+      facts.installment > 0 ? "installment" : "",
+      facts.mortgage > 0 ? "mortgage" : "",
+    ].filter(Boolean);
 
-    if (accountCount > 0) {
-      const kinds = [
-        counts.revolving > 0 ? "revolving" : "",
-        counts.installment > 0 ? "installment" : "",
-        counts.mortgage > 0 ? "mortgage" : "",
-      ].filter(Boolean);
-
+    if (kinds.length > 0) {
       // Scored variety, not account count: one of each of three kinds is a
       // better mix than six revolving cards.
       const status: CreditFactorResponse["status"] =
-        kinds.length >= 3 ? "excellent" : kinds.length === 2 ? "good" : kinds.length === 1 ? "fair" : "poor";
+        kinds.length >= 3 ? "excellent" : kinds.length === 2 ? "good" : "fair";
 
       factors.push({
         id: "credit_mix",
@@ -159,14 +170,12 @@ export const GET = withAuth(async (_request: NextRequest, user: AuthedUser) => {
         impact: kinds.length >= 2 ? "positive" : "neutral",
         category: "credit_mix",
         status,
-        value: kinds.length
-          ? `${kinds.join(", ")} across ${accountCount} linked ${accountCount === 1 ? "account" : "accounts"}`
-          : `${accountCount} linked ${accountCount === 1 ? "account" : "accounts"}, none of a scored type`,
-        description: kinds.length
-          ? `You have ${kinds.length} of the three account types scoring models look for.`
-          : "None of your linked accounts is a type scoring models weigh for credit mix.",
+        value: `${kinds.join(", ")} across ${facts.creditAccounts} linked ${plural(facts.creditAccounts)}`,
+        description: `You have ${kinds.length} of the three account types scoring models look for.`,
         percentImpact: 10,
       });
+    } else {
+      unavailable.push(MIX_UNAVAILABLE);
     }
 
     // Both under `data`, NOT as siblings. A sibling key does not survive the
@@ -177,7 +186,7 @@ export const GET = withAuth(async (_request: NextRequest, user: AuthedUser) => {
     // why" belongs.
     return NextResponse.json({
       success: true,
-      data: { factors, unavailable: UNAVAILABLE },
+      data: { factors, unavailable },
     });
   } catch (error) {
     // No fabricated fallback. Failing to read the caller's accounts is not

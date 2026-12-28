@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { PANEL_CLASS, SECONDARY_BUTTON_CLASS } from "@/components/credit/ScreenParts";
+import { toCalendarDate } from "@/components/financial/calendarDate";
 
 interface StudentLoan {
   loan_id: string;
@@ -9,19 +11,16 @@ interface StudentLoan {
   current_balance: number;
   interest_rate: number;
   loan_status: string;
-  disbursement_date: string;
-  repayment_start_date: string;
+  disbursement_date: string | null;
 }
 
 interface LoanCardProps {
   loan: StudentLoan;
-  onViewStrategies: (loanId: string) => void;
   onCreateDispute: (loanId: string) => void;
 }
 
 export default function LoanCard({
   loan,
-  onViewStrategies,
   onCreateDispute,
 }: LoanCardProps) {
   const [expanded, setExpanded] = useState(false);
@@ -34,7 +33,7 @@ export default function LoanCard({
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("en-US", {
+    return toCalendarDate(dateString).toLocaleDateString("en-US", {
       year: "numeric",
       month: "short",
       day: "numeric",
@@ -45,24 +44,24 @@ export default function LoanCard({
     switch (status.toLowerCase()) {
       case "current":
       case "in_repayment":
-        return "bg-green-100 text-green-800";
+        return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100";
       case "delinquent":
       case "default":
-        return "bg-red-100 text-red-800";
+        return "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100";
       case "deferment":
       case "forbearance":
-        return "bg-yellow-100 text-yellow-800";
+        return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100";
       case "paid_in_full":
-        return "bg-blue-100 text-blue-800";
+        return "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-100";
       default:
         return "bg-gray-100 dark:bg-slate-800 text-gray-800 dark:text-slate-100";
     }
   };
 
   return (
-    <div className="border border-gray-200 dark:border-slate-700 rounded-lg hover:shadow-md transition-shadow">
+    <div className={PANEL_CLASS}>
       {/* Card Header */}
-      <div className="p-6">
+      <div>
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <div className="flex items-center gap-3 mb-2">
@@ -94,21 +93,15 @@ export default function LoanCard({
         </div>
 
         {/* Quick Stats */}
-        <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+        <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
           <div>
             <p className="text-xs text-gray-500 dark:text-slate-400">
-              Disbursement Date
+              Disbursed
             </p>
             <p className="text-sm font-medium text-gray-900 dark:text-white">
-              {formatDate(loan.disbursement_date)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-gray-500 dark:text-slate-400">
-              Repayment Start
-            </p>
-            <p className="text-sm font-medium text-gray-900 dark:text-white">
-              {formatDate(loan.repayment_start_date)}
+              {loan.disbursement_date
+                ? formatDate(loan.disbursement_date)
+                : "Not recorded"}
             </p>
           </div>
         </div>
@@ -116,22 +109,21 @@ export default function LoanCard({
         {/* Action Buttons */}
         <div className="flex gap-3 mt-4">
           <button
-            onClick={() => onViewStrategies(loan.loan_id)}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-          >
-            View AI Strategies
-          </button>
-          <button
+            type="button"
             onClick={() => onCreateDispute(loan.loan_id)}
-            className="flex-1 px-4 py-2 bg-white border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors text-sm font-medium"
+            className={`${SECONDARY_BUTTON_CLASS} flex-1`}
           >
-            Create Dispute
+            Create dispute
           </button>
           <button
+            type="button"
+            aria-label={expanded ? "Hide loan details" : "Show loan details"}
+            aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
-            className="px-4 py-2 bg-white border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
+            className={SECONDARY_BUTTON_CLASS}
           >
             <svg
+              aria-hidden="true"
               className={`w-5 h-5 transition-transform ${expanded ? "rotate-180" : ""}`}
               fill="none"
               stroke="currentColor"
@@ -150,12 +142,12 @@ export default function LoanCard({
 
       {/* Expanded Details */}
       {expanded && (
-        <div className="px-6 pb-6 border-t border-gray-200 dark:border-slate-700">
+        <div className="mt-4 border-t border-gray-200 dark:border-slate-700">
           <div className="pt-4 space-y-3">
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-xs text-gray-500 dark:text-slate-400">
-                  Loan ID
+                  Loan reference
                 </p>
                 <p className="text-sm font-medium text-gray-900 dark:text-white font-mono">
                   {loan.loan_id}
@@ -163,23 +155,12 @@ export default function LoanCard({
               </div>
               <div>
                 <p className="text-xs text-gray-500 dark:text-slate-400">
-                  Loan Type
+                  Loan type
                 </p>
                 <p className="text-sm font-medium text-gray-900 dark:text-white">
-                  {loan.loan_type}
+                  {loan.loan_type.replace(/_/g, " ")}
                 </p>
               </div>
-            </div>
-
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <p className="text-sm font-medium text-blue-900 mb-2">
-                AI Insights Available
-              </p>
-              <p className="text-xs text-blue-700">
-                Our AI has analyzed this loan and can provide personalized
-                strategies for repayment, forgiveness programs, and dispute
-                opportunities.
-              </p>
             </div>
           </div>
         </div>

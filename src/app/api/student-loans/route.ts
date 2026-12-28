@@ -26,6 +26,8 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 const MAX_LOANS = 500;
 
 interface LoanRow {
+  /** The row id. /api/student-loans/[id] and /analyze look a loan up by it. */
+  id: string;
   loan_id: string;
   loan_type: string;
   servicer_name: string;
@@ -71,7 +73,7 @@ export const GET = withAuth(async (_req: NextRequest, user: AuthedUser) => {
   const { data, error } = await supabaseAdmin
     .from("student_loans")
     .select(
-      "loan_id, loan_type, servicer_name, current_balance, interest_rate, loan_status, disbursement_date",
+      "id, loan_id, loan_type, servicer_name, current_balance, interest_rate, loan_status, disbursement_date",
     )
     .eq("user_id", user.id)
     .order("current_balance", { ascending: false })

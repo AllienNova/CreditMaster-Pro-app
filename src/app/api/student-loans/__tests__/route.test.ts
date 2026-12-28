@@ -15,6 +15,7 @@ const mockValidateFromHeaders = jest.fn();
 const mockResolveRoleFromDb = jest.fn();
 const mockLimit = jest.fn();
 const mockEq = jest.fn();
+const mockSelect = jest.fn();
 
 jest.mock("@/lib/auth/jwt-validation", () => ({
   jwtValidation: {
@@ -27,12 +28,15 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 jest.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: {
     from: () => ({
-      select: () => ({
-        eq: (...args: unknown[]) => {
-          mockEq(...args);
-          return { order: () => ({ limit: () => mockLimit() }) };
-        },
-      }),
+      select: (columns: string) => {
+        mockSelect(columns);
+        return {
+          eq: (...args: unknown[]) => {
+            mockEq(...args);
+            return { order: () => ({ limit: () => mockLimit() }) };
+          },
+        };
+      },
     }),
   },
 }));
@@ -84,6 +88,16 @@ describe("/api/student-loans", () => {
     // The IDOR-relevant assertion: not merely "an eq() happened", but that it
     // filtered on the authenticated id rather than anything client-supplied.
     expect(mockEq).toHaveBeenCalledWith("user_id", "user-1");
+  });
+
+  it("returns each loan's row id, which opening and editing it need", async () => {
+    mockLimit.mockResolvedValue({
+      data: [loan({ id: "row-1" })],
+      error: null,
+    });
+    const body = await (await GET(createMockRequest())).json();
+    expect(body.loans[0].id).toBe("row-1");
+    expect(mockSelect).toHaveBeenCalledWith(expect.stringMatching(/^id, /));
   });
 
   describe("when the read fails", () => {

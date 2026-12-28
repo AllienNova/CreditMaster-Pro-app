@@ -80,7 +80,7 @@ export default function GoalsPage() {
       if (!res.ok || !json?.data) {
         setScores(null);
         setError(
-          "We could not load your credit score. Nothing here is filled in for you — try again in a moment.",
+          "We could not load your credit score. Nothing here is filled in for you. Try again in a moment.",
         );
       } else {
         setScores(json.data as ScoresResponse);
@@ -114,7 +114,7 @@ export default function GoalsPage() {
         </div>
 
         {error && (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 mb-6 border border-amber-200 dark:border-amber-900/50">
+          <div role="alert" className="bg-white dark:bg-slate-800 rounded-xl p-4 mb-6 border border-amber-200 dark:border-amber-900/50">
             <p className="font-medium text-gray-900 dark:text-white mb-1">
               Your score is unavailable
             </p>
@@ -124,7 +124,11 @@ export default function GoalsPage() {
 
         {/* Real scores, per bureau, or an honest absence. */}
         {loading ? (
-          <div className="h-28 bg-gray-200 dark:bg-slate-700 rounded-xl mb-8 animate-pulse" />
+          <div
+            role="status"
+            aria-label="Loading your scores"
+            className="h-28 bg-gray-200 dark:bg-slate-700 rounded-xl mb-8 animate-pulse"
+          />
         ) : bureaus.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
             {bureaus.map((key) => (
@@ -151,7 +155,7 @@ export default function GoalsPage() {
                 Once a bureau score is on your account it will show here.{" "}
                 <Link
                   href="/dashboard/monitoring"
-                  className="text-blue-600 dark:text-blue-400 hover:underline"
+                  className="text-blue-600 dark:text-blue-400 underline"
                 >
                   Credit monitoring
                 </Link>{" "}
@@ -204,12 +208,6 @@ export default function GoalsPage() {
                 {template.description}
               </p>
               <div className="flex flex-wrap gap-4 text-xs text-gray-500 dark:text-slate-400">
-                <span>
-                  Typical target: +{template.targetScoreIncrease} points
-                </span>
-                <span>
-                  Suggested timeframe: {template.suggestedTimeframeDays} days
-                </span>
                 <span>{template.milestones.length} milestones</span>
               </div>
             </div>

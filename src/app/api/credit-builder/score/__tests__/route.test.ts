@@ -1,9 +1,4 @@
-/**
- * @jest-environment node
- *
- * Negative-auth coverage for /api/credit-builder/score (TASK-AUTH-03c).
- * GET is wrapped in withAuth.
- */
+/** @jest-environment node */
 
 const mockValidate = jest.fn();
 const mockResolveRole = jest.fn();
@@ -16,41 +11,31 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRole(...args),
 }));
-jest.mock("@/lib/credit-builder/credit-builder-service", () => ({
-  creditBuilderService: {
-    calculateCreditBuilderScore: jest.fn().mockResolvedValue({}),
-  },
-}));
 
-import { GET } from "../route";
 import { NextRequest } from "next/server";
+import { GET } from "../route";
 
-function makeRequest(): NextRequest {
-  return new NextRequest("http://localhost:3000/api/credit-builder/score");
-}
+const request = () =>
+  new NextRequest("http://localhost:3000/api/credit-builder/score");
 
-beforeEach(() => {
-  jest.clearAllMocks();
-});
+describe("GET /api/credit-builder/score", () => {
+  it("returns 401 when the request is not authenticated", async () => {
+    mockValidate.mockResolvedValue({ valid: false, user: null });
+    expect((await GET(request())).status).toBe(401);
+  });
 
-describe("Credit Builder Score API – /api/credit-builder/score", () => {
-  describe("negative-auth", () => {
-    it("GET returns 401 when the request is not authenticated", async () => {
-      mockValidate.mockResolvedValue({ valid: false, user: null });
-
-      const res = await GET(makeRequest());
-      expect(res.status).toBe(401);
+  it("says the figures are not available instead of inventing them", async () => {
+    mockValidate.mockResolvedValue({
+      valid: true,
+      user: { id: "user-1", email: "user@example.com" },
     });
+    mockResolveRole.mockResolvedValue("user");
 
-    it("GET admits an authenticated user (no role gate)", async () => {
-      mockValidate.mockResolvedValue({
-        valid: true,
-        user: { id: "user-1", email: "user@example.com" },
-      });
-      mockResolveRole.mockResolvedValue("user");
+    const res = await GET(request());
+    const body = await res.json();
 
-      const res = await GET(makeRequest());
-      expect(res.status).toBe(200);
-    });
+    expect(res.status).toBe(501);
+    expect(Object.keys(body).sort()).toEqual(["error", "success"]);
+    expect(body.success).toBe(false);
   });
 });

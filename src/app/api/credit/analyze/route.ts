@@ -1,75 +1,24 @@
 /**
- * Credit Analysis API
+ * Credit analysis from a report typed or sent by the browser.
  *
- * Analyzes credit reports using AIML API's reasoning models
- * (DeepSeek R1 for advanced analysis)
+ * The only screen that called this sent an empty report, and the model
+ * answered with invented accounts and a promised score gain. Analysis has to
+ * start from a stored bureau report, which nothing imports yet, so this
+ * answers 501. The items on a stored report are listed by
+ * /api/financial/disputes/ai-strategy.
  */
 
-import { NextRequest, NextResponse } from "next/server";
-import { getAIOrchestrator, CreditAnalysisInput } from "@/lib/ai-orchestrator";
+import { NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth/api-guard";
-import type { AuthedUser } from "@/lib/auth/api-guard";
 
-export const POST = withAuth(
-  async (request: NextRequest, _user: AuthedUser) => {
-  try {
-    const body = await request.json();
+const unavailable = async () =>
+  NextResponse.json(
+    {
+      success: false,
+      error: "Credit analysis is not available yet. Nothing was analyzed.",
+    },
+    { status: 501 },
+  );
 
-    // Validate required fields
-    const { creditReport } = body;
-
-    if (!creditReport) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Missing required field: creditReport",
-        },
-        { status: 400 },
-      );
-    }
-
-    const input: CreditAnalysisInput = {
-      creditReport,
-      creditScore: body.creditScore,
-      goals: body.goals,
-    };
-
-    // Analyze credit report using AI Orchestrator
-    const orchestrator = getAIOrchestrator();
-    const analysis = await orchestrator.analyzeCreditReport(input);
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        analysis,
-        model: "deepseek/deepseek-r1",
-        timestamp: new Date().toISOString(),
-      },
-    });
-  } catch (_error) {
-    // Error logged
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          _error instanceof Error
-            ? _error.message
-            : "Failed to analyze credit report",
-      },
-      { status: 500 },
-    );
-  }
-});
-
-export const GET = withAuth(
-  async (_request: NextRequest, _user: AuthedUser) => {
-    return NextResponse.json({
-      message: "Credit Analysis API",
-      method: "POST",
-      endpoint: "/api/credit/analyze",
-      requiredFields: ["creditReport"],
-      optionalFields: ["creditScore", "goals"],
-      model: "deepseek/deepseek-r1",
-    });
-  },
-);
+export const GET = withAuth(unavailable);
+export const POST = withAuth(unavailable);

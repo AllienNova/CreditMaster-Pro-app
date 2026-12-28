@@ -1,285 +1,127 @@
 /**
- * AICreditRoadmap Component Tests
- *
- * Tests for the Credit Builder AI Roadmap component
+ * The roadmap shows recorded scores and saved actions. The route also returns
+ * target scores, dates and points per action, and none of those may reach the
+ * screen: they would promise a result.
  */
 
-import React from "react";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
-import { renderWithProviders, setupUser } from "@/__tests__/utils/test-utils";
-import AICreditRoadmap from "../AICreditRoadmap";
-import { server } from "@/__tests__/mocks/server";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { rest } from "msw";
+import { server } from "@/__tests__/mocks/server";
+import AICreditRoadmap from "../AICreditRoadmap";
+
+const ROADMAP = "http://localhost/api/financial/credit-builder/ai-roadmap";
+
+const ACTIONS = [
+  { id: "a", title: "Set up autopay", category: "payment_history", completed: true, impact: 12 },
+  { id: "b", title: "Pay down a card", category: "utilization", completed: false, impact: 22 },
+];
+
+function serve(over: {
+  prioritizedActions?: unknown[];
+  currentScore?: number;
+  startingScore?: number;
+  daysElapsed?: number;
+}) {
+  const { prioritizedActions = ACTIONS, ...metrics } = over;
+  server.use(
+    rest.get(ROADMAP, (_req, res, ctx) =>
+      res(
+        ctx.json({
+          data: {
+            prioritizedActions,
+            timelinePredictions: [{ currentScore: 668, targetScore: 799 }],
+            progressMetrics: {
+              currentScore: 668,
+              startingScore: 640,
+              targetScore: 799,
+              daysElapsed: 90,
+              ...metrics,
+            },
+          },
+        }),
+      ),
+    ),
+  );
+}
 
 describe("AICreditRoadmap", () => {
-  describe("Component Rendering", () => {
-    it("should render loading state initially", () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      // Check for animate-pulse class
-      const loadingElements = document.querySelectorAll(".animate-pulse");
-      expect(loadingElements.length).toBeGreaterThan(0);
-    });
-
-    it("should render credit roadmap after data loads", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/AI Credit Building Roadmap/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      expect(
-        screen.getByText(/AI Credit Building Roadmap/i),
-      ).toBeInTheDocument();
-    });
-
-    it("should display roadmap score", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/AI Credit Building Roadmap/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Score of 85 from mock data - displayed as "85/100"
-      expect(screen.getByText(/0\/100/)).toBeInTheDocument();
-    });
-
-    it("should display milestones", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/Credit Building Milestones/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for milestone title from mock data
-      expect(
-        screen.getAllByText(/Credit utilization/i)[0],
-      ).toBeInTheDocument();
-
-      // Check for target score - displayed as "Score: 700"
-      expect(screen.getByText(/Score: 690/i)).toBeInTheDocument();
-
-      // Check for estimated days - displayed as "90 days"
-      expect(screen.getByText(/60 days/i)).toBeInTheDocument();
-
-      // Check for success probability - "85% success"
-      expect(screen.getByText(/50% complete/i)).toBeInTheDocument();
-    });
-
-    it("should display timeline predictions", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/Score Timeline Predictions/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for milestone name from mock data
-      expect(screen.getAllByText(/Payment history/i).length).toBeGreaterThan(0);
-
-      // Check for score range - "650 → 700 (3 actions)"
-      expect(screen.getByText(/668 → 690/i)).toBeInTheDocument();
-
-      // Check for confidence - "78% confidence"
-      expect(screen.getByText(/33% of your actions completed/i)).toBeInTheDocument();
-    });
-
-    it("should display prioritized actions", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByText(/Priority Actions/i)).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for action title from mock data - use getAllByText since it appears multiple times
-      const actionElements = screen.getAllByText(/Pay down the highest-utilization card/i);
-      expect(actionElements.length).toBeGreaterThan(0);
-
-      // The action's own recorded points_impact.
-      expect(screen.getByText(/\+22 pts/i)).toBeInTheDocument();
-
-      // Check for priority badge - "high"
-      const highElements = screen.getAllByText(/high/i);
-      expect(highElements.length).toBeGreaterThan(0);
-
-      // Check for difficulty badge - "medium"
-      const mediumElements = screen.getAllByText(/medium/i);
-      expect(mediumElements.length).toBeGreaterThan(0);
-    });
-
-    it("should display progress metrics", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByText(/Roadmap Progress/i)).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // The caller's own latest recorded score.
-      const currentScoreElements = screen.getAllByText(/668/);
-      expect(currentScoreElements.length).toBeGreaterThan(0);
-
-      // Check for target score from mock data - 700
-      const targetScoreElements = screen.getAllByText(/690/);
-      expect(targetScoreElements.length).toBeGreaterThan(0);
-
-      // Check for points gained - "+30" - use getAllByText since it appears multiple times
-      const pointsElements = screen.getAllByText(/\+28/);
-      expect(pointsElements.length).toBeGreaterThan(0);
-
-      // Check for on-track status
-      expect(
-        screen.getByText(/on track to reach your goal/i),
-      ).toBeInTheDocument();
-    });
-
-    it("should display strategy recommendations", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/Recommended Strategies/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for strategy name from mock data
-      expect(screen.getByText(/Work the highest-impact actions first/i)).toBeInTheDocument();
-
-      // The sum of the outstanding actions' recorded points.
-      expect(screen.getByText(/\+34 pts/i)).toBeInTheDocument();
-    });
-
-    it("should display milestone status icons", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/Credit Building Milestones/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for priority badge (high from mock data)
-      const highElements = screen.getAllByText(/high/i);
-      expect(highElements.length).toBeGreaterThan(0);
-    });
+  it("announces loading", () => {
+    render(<AICreditRoadmap />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your roadmap");
   });
 
-  describe("User Interactions", () => {
-    it("should toggle expand/collapse", async () => {
-      renderWithProviders(<AICreditRoadmap />);
+  it("shows the recorded score, its change and the saved actions", async () => {
+    serve({});
+    render(<AICreditRoadmap />);
 
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/AI Credit Building Roadmap/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Content should be visible initially
-      expect(screen.getByText(/Roadmap Progress/i)).toBeInTheDocument();
-
-      // Find the toggle button by its SVG icon
-      const toggleButtons = screen.getAllByRole("button");
-      const toggleButton = toggleButtons.find((btn) =>
-        btn.querySelector("svg"),
-      );
-
-      // Use fireEvent instead of user.click
-      if (toggleButton) {
-        fireEvent.click(toggleButton);
-
-        // Content should be hidden after click
-        await waitFor(() => {
-          expect(
-            screen.queryByText(/Roadmap Progress/i),
-          ).not.toBeInTheDocument();
-        });
-      }
-    });
-
-    it("should display success probability", async () => {
-      renderWithProviders(<AICreditRoadmap />);
-
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/Credit Building Milestones/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
-
-      // Check for success probability (85% from mock data)
-      expect(screen.getByText(/50% complete/i)).toBeInTheDocument();
-    });
+    expect(await screen.findByText("668")).toBeInTheDocument();
+    expect(screen.getByText(/Up 28 over 90 days on record/)).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 done")).toBeInTheDocument();
+    expect(screen.getByText("Set up autopay")).toBeInTheDocument();
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.getByText("To do")).toBeInTheDocument();
   });
 
-  describe("Error Handling", () => {
-    it("should display error state when API fails", async () => {
-      server.use(
-        rest.get(
-          "http://localhost/api/financial/credit-builder/ai-roadmap",
-          (req, res, ctx) => {
-            return res(
-              ctx.status(500),
-              ctx.json({ error: "Failed to fetch credit roadmap" }),
-            );
-          },
-        ),
-      );
+  it("shows no target score, points or success figure the route sends", async () => {
+    serve({});
+    render(<AICreditRoadmap />);
+    await screen.findByText("668");
 
-      renderWithProviders(<AICreditRoadmap />);
+    expect(screen.queryByText(/799/)).toBeNull();
+    expect(screen.queryByText(/pts|points|success|confidence/i)).toBeNull();
+  });
 
-      await waitFor(
-        () => {
-          expect(
-            screen.getByText(/Error loading AI roadmap/i),
-          ).toBeInTheDocument();
-        },
-        { timeout: 3000 },
-      );
+  it.each([
+    [{ currentScore: 640, daysElapsed: 1 }, /No change over 1 day on record/],
+    [{ currentScore: 630 }, /Down 10 over 90 days on record/],
+  ])("describes the change honestly for %j", async (metrics, text) => {
+    serve(metrics);
+    render(<AICreditRoadmap />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
 
-      // Check for error message
-      expect(
-        screen.getByText(/Failed to fetch AI credit roadmap/i),
-      ).toBeInTheDocument();
+  it("says when there are no saved actions", async () => {
+    serve({ prioritizedActions: [] });
+    render(<AICreditRoadmap />);
+    expect(
+      await screen.findByText("You have no saved actions yet."),
+    ).toBeInTheDocument();
+  });
 
-      // Check for retry button
-      expect(
-        screen.getByRole("button", { name: /retry/i }),
-      ).toBeInTheDocument();
-    });
+  it("explains where a roadmap comes from when there is nothing on file", async () => {
+    serve({ prioritizedActions: [], currentScore: 0, startingScore: 0 });
+    render(<AICreditRoadmap />);
+
+    expect(
+      await screen.findByText("Your roadmap starts with a credit score"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Go to credit reports" }),
+    ).toHaveAttribute("href", "/credit-reports");
+  });
+
+  it("hides and shows the roadmap", async () => {
+    serve({});
+    render(<AICreditRoadmap />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Hide roadmap" }));
+    expect(screen.queryByText("668")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show roadmap" }));
+    expect(screen.getByText("668")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a server error", rest.get(ROADMAP, (_q, res, ctx) => res(ctx.status(500)))],
+    ["an empty body", rest.get(ROADMAP, (_q, res, ctx) => res(ctx.json({})))],
+  ])("shows an error and recovers on retry after %s", async (_name, handler) => {
+    server.use(handler);
+    render(<AICreditRoadmap />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We could not load your roadmap.",
+    );
+    serve({});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("668")).toBeInTheDocument();
   });
 });

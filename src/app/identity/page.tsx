@@ -47,14 +47,14 @@ interface ProtectionFeature {
 const FEATURES: ProtectionFeature[] = [
   {
     title: "Dark Web Monitoring",
-    subtitle: "Scan for exposed data",
+    subtitle: "Not available yet",
     href: "/identity/dark-web",
     iconPath:
       "M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9",
   },
   {
     title: "Credit Monitoring",
-    subtitle: "New account alerts",
+    subtitle: "Your recorded scores and alerts",
     href: "/dashboard/monitoring",
     iconPath:
       "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
@@ -87,8 +87,8 @@ export default function IdentityProtectionPage() {
           <p className="text-sm text-gray-600 dark:text-slate-400">
             Fynvita is not connected to an identity-monitoring provider yet. We
             are not watching your SSN, your passwords or your accounts, and we
-            have no alerts for you — so we will not show you a score or a scan
-            result we made up.
+            have no alerts for you. There is no score or scan result to
+            show.
           </p>
           <p className="text-sm text-gray-600 dark:text-slate-400 mt-3">
             To check whether your details have appeared in a known breach, Have

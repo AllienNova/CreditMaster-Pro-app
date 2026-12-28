@@ -22,11 +22,8 @@ jest.mock("@/lib/credit-repair/db", () => ({
     },
   },
 }));
-jest.mock("@/lib/credit-repair", () => ({
-  negotiationService: {
-    generateNegotiationScript: jest.fn(),
-    calculateSettlement: jest.fn(),
-  },
+jest.mock("@/lib/credit-repair/mailing-identity", () => ({
+  loadMailingIdentity: jest.fn(),
 }));
 jest.mock("@/lib/security/audit-logging");
 
@@ -34,7 +31,7 @@ jest.mock("@/lib/security/audit-logging");
 import { GET, POST } from "../route";
 import { jwtValidation } from "@/lib/auth/jwt-validation";
 import { db } from "@/lib/credit-repair/db";
-import { negotiationService } from "@/lib/credit-repair";
+import { loadMailingIdentity } from "@/lib/credit-repair/mailing-identity";
 import { auditLogger } from "@/lib/security/audit-logging";
 
 interface MockRequestOptions {
@@ -173,106 +170,91 @@ describe("/api/credit-repair/negotiate", () => {
   });
 
   describe("POST /api/credit-repair/negotiate", () => {
+    const createNegotiation = db.negotiations.createNegotiation as jest.Mock;
+    const identity = jest.mocked(loadMailingIdentity);
+    const VALID = {
+      collectionId: "REF-1",
+      collectionAgency: "Test Collections",
+      currentBalance: 5000,
+    };
+    const post = (body: unknown) =>
+      POST(
+        createMockRequest("http://localhost:3000/api/credit-repair/negotiate", {
+          method: "POST",
+          body,
+        }),
+      );
+
     beforeEach(() => {
       (jwtValidation.validateFromHeaders as jest.Mock).mockResolvedValue({
         valid: true,
         user: mockUser,
       });
+      identity.mockResolvedValue({
+        complete: true,
+        identity: { fullName: "Dana Example", address: "1 Test Lane" },
+      });
+      createNegotiation.mockResolvedValue(mockNegotiation);
     });
 
-    it("should create new negotiation with AI-generated scripts", async () => {
-      const validInput = {
-        collectionId: "collection-123",
-        collectionAgency: "Test Collections",
-        currentBalance: 5000,
-        generateScript: true,
-      };
-
-      (
-        negotiationService.generateNegotiationScript as jest.Mock
-      ).mockResolvedValue({
-        phoneScript: "Phone script...",
-        emailScript: "Email script...",
-        letterScript: "Letter script...",
-      });
-      (negotiationService.calculateSettlement as jest.Mock).mockReturnValue({
-        settlementAmount: 2000,
-        percentage: 40,
-        savings: 3000,
-      });
-      (db.negotiations.createNegotiation as jest.Mock).mockResolvedValue(
-        mockNegotiation,
-      );
-
-      const request = createMockRequest(
-        "http://localhost:3000/api/credit-repair/negotiate",
-        {
-          method: "POST",
-          body: validInput,
-        },
-      );
-      const response = await POST(request);
+    it("saves scripts signed from the profile, at the offer chosen", async () => {
+      const response = await post({ ...VALID, targetSettlement: 25 });
       const data = await response.json();
 
       expect(response.status).toBe(201);
-      expect(data.success).toBe(true);
       expect(data.data.negotiation.id).toBe(mockNegotiation.id);
-      expect(data.data.settlement).toBeDefined();
-      expect(negotiationService.generateNegotiationScript).toHaveBeenCalled();
+      expect(data.data.settlement).toEqual({
+        settlementAmount: 1250,
+        percentage: 25,
+        savings: 3750,
+      });
+      expect(loadMailingIdentity).toHaveBeenCalledWith(mockUser.id);
+
+      const saved = createNegotiation.mock.calls[0][0];
+      expect(saved).toMatchObject({ settlementPercentage: 25, settlementAmount: 1250 });
+      const letter: string = saved.scripts.letterScript;
+      expect(letter).toMatch(/^Dana Example\n1 Test Lane/);
+      expect(letter).toContain("$1250.00 (25% of the current balance)");
+      expect(letter).not.toMatch(/hardship/i);
     });
 
-    it("should create negotiation without generating scripts", async () => {
-      const validInput = {
-        collectionId: "collection-123",
-        collectionAgency: "Test Collections",
-        currentBalance: 5000,
-        generateScript: false,
-      };
+    it("claims hardship only when the caller confirms it", async () => {
+      await post({ ...VALID, financialHardship: true });
+      expect(createNegotiation.mock.calls[0][0].scripts.letterScript).toMatch(/hardship/i);
+    });
 
-      (negotiationService.calculateSettlement as jest.Mock).mockReturnValue({
-        settlementAmount: 2000,
-        percentage: 40,
-        savings: 3000,
+    it("asks for the profile name and address instead of signing with the email", async () => {
+      identity.mockResolvedValue({ complete: false, missing: ["full_name", "address"] });
+      const response = await post(VALID);
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        reason: "profile_incomplete",
+        error: expect.stringContaining("full name and mailing address"),
       });
-      (db.negotiations.createNegotiation as jest.Mock).mockResolvedValue(
-        mockNegotiation,
-      );
+      expect(createNegotiation).not.toHaveBeenCalled();
+    });
 
-      const request = createMockRequest(
-        "http://localhost:3000/api/credit-repair/negotiate",
-        {
-          method: "POST",
-          body: validInput,
-        },
-      );
-      const response = await POST(request);
-      const data = await response.json();
+    it("saves without scripts, and without needing a profile", async () => {
+      const response = await post({ ...VALID, generateScript: false });
 
       expect(response.status).toBe(201);
-      expect(data.success).toBe(true);
-      expect(
-        negotiationService.generateNegotiationScript,
-      ).not.toHaveBeenCalled();
+      expect(identity).not.toHaveBeenCalled();
+      expect(createNegotiation.mock.calls[0][0].scripts).toBeUndefined();
     });
 
-    it("should return 400 for missing required fields", async () => {
-      const invalidInput = {
-        collectionId: "collection-123",
-        // Missing collectionAgency, currentBalance
-      };
-
-      const request = createMockRequest(
-        "http://localhost:3000/api/credit-repair/negotiate",
-        {
-          method: "POST",
-          body: invalidInput,
-        },
-      );
-      const response = await POST(request);
-      const data = await response.json();
-
+    it.each([
+      ["no agency", { collectionAgency: undefined }, /collection agency is required/],
+      ["a negative balance", { currentBalance: -5 }, /more than 0/],
+      ["a balance sent as text", { currentBalance: "5000" }, /must be a number/],
+      ["dollars sent as a percentage", { targetSettlement: 2500 }, /more than 100%/],
+      ["no offer", { targetSettlement: 0 }, /at least 1%/],
+      ["another day's date", { letterDate: "2020-01-01" }, /today's date/],
+    ])("refuses %s", async (_name, over, message) => {
+      const response = await post({ ...VALID, ...over });
       expect(response.status).toBe(400);
-      expect(data.error).toBe("Missing required fields");
+      expect((await response.json()).error).toMatch(message);
+      expect(createNegotiation).not.toHaveBeenCalled();
     });
 
     it("should return 401 if not authenticated", async () => {
@@ -280,51 +262,16 @@ describe("/api/credit-repair/negotiate", () => {
         valid: false,
         user: null,
       });
-
-      const validInput = {
-        collectionId: "collection-123",
-        collectionAgency: "Test Collections",
-        currentBalance: 5000,
-      };
-
-      const request = createMockRequest(
-        "http://localhost:3000/api/credit-repair/negotiate",
-        {
-          method: "POST",
-          body: validInput,
-        },
-      );
-      const response = await POST(request);
-      const data = await response.json();
-
+      const response = await post(VALID);
       expect(response.status).toBe(401);
-      expect(data.error).toBe("Unauthorized");
+      expect((await response.json()).error).toBe("Unauthorized");
     });
 
-    it("should return 500 on service error", async () => {
-      const validInput = {
-        collectionId: "collection-123",
-        collectionAgency: "Test Collections",
-        currentBalance: 5000,
-        generateScript: true,
-      };
-
-      (
-        negotiationService.generateNegotiationScript as jest.Mock
-      ).mockRejectedValue(new Error("Service error"));
-
-      const request = createMockRequest(
-        "http://localhost:3000/api/credit-repair/negotiate",
-        {
-          method: "POST",
-          body: validInput,
-        },
-      );
-      const response = await POST(request);
-      const data = await response.json();
-
+    it("answers 500 when the negotiation cannot be saved", async () => {
+      createNegotiation.mockRejectedValue(new Error("database down"));
+      const response = await post(VALID);
       expect(response.status).toBe(500);
-      expect(data.error).toBe("Failed to create negotiation");
+      expect((await response.json()).error).toBe("Failed to create negotiation");
     });
   });
 });

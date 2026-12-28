@@ -123,100 +123,83 @@ class CreditRepairService {
   async getQuickWins(userId: string): Promise<QuickWin[]> {
     const quickWins: QuickWin[] = [];
 
-    try {
-      const reports = await CreditBureauService.getAllCreditReports(userId);
+    const reports = await CreditBureauService.getAllCreditReports(userId);
 
-      // 1. Pay down high utilization (FASTEST)
-      const highUtilizationCards = this.findHighUtilizationCards(reports);
-      if (highUtilizationCards.length > 0) {
-        quickWins.push({
-          id: "pay_down_utilization",
-          title: "Pay Down High Utilization Cards",
-          description: `You have ${highUtilizationCards.length} cards with high utilization. Paying them down can increase your score by 20-50 points in 30 days.`,
-          impact: 35,
-          timeline: "30 days",
-          difficulty: "easy",
-          cost: 0,
-          steps: [
-            "Identify cards with >30% utilization",
-            "Pay down to <10% utilization",
-            "Pay BEFORE statement closing date",
-            "Wait for next statement to report",
-          ],
-          successRate: 95,
-        });
-      }
-
-      // 2. Remove unauthorized inquiries
-      const unauthorizedInquiries = this.findUnauthorizedInquiries(reports);
-      if (unauthorizedInquiries.length > 0) {
-        quickWins.push({
-          id: "remove_inquiries",
-          title: "Remove Unauthorized Hard Inquiries",
-          description: `You have ${unauthorizedInquiries.length} hard inquiries that may be unauthorized. Removing them can increase your score by 5-10 points each.`,
-          impact: unauthorizedInquiries.length * 7,
-          timeline: "30-45 days",
-          difficulty: "easy",
-          cost: 0,
-          steps: [
-            "Identify inquiries you didn't authorize",
-            "Send dispute letters to bureaus",
-            "Wait 30 days for investigation",
-            "Follow up if needed",
-          ],
-          successRate: 50,
-        });
-      }
-
-      // 3. Dispute obvious inaccuracies
-      const obviousErrors = this.findObviousErrors(reports);
-      if (obviousErrors.length > 0) {
-        quickWins.push({
-          id: "dispute_errors",
-          title: "Dispute Obvious Errors",
-          description: `You have ${obviousErrors.length} obvious errors on your credit report. Removing them can increase your score by 10-30 points each.`,
-          impact: obviousErrors.length * 20,
-          timeline: "30-45 days",
-          difficulty: "easy",
-          cost: 0,
-          steps: [
-            "Identify obvious errors (wrong balance, not yours, etc.)",
-            "Generate dispute letters with AI",
-            "Send certified mail to bureaus",
-            "Wait 30 days for investigation",
-          ],
-          successRate: 70,
-        });
-      }
-
-      // 4. Optimize payment timing
+    // 1. Pay down high utilization
+    const highUtilizationCards = this.findHighUtilizationCards(reports);
+    if (highUtilizationCards.length > 0) {
       quickWins.push({
-        id: "optimize_payment_timing",
-        title: "Optimize Payment Timing",
-        description:
-          "Pay your credit cards BEFORE the statement closing date (not the due date) to lower reported utilization.",
-        impact: 15,
+        id: "pay_down_utilization",
+        title: "Pay Down High Utilization Cards",
+        description: `You have ${highUtilizationCards.length} cards with high utilization. Paying them down lowers the utilization reported to the bureaus, which may help your score.`,
         timeline: "30 days",
         difficulty: "easy",
         cost: 0,
         steps: [
-          "Find statement closing dates for all cards",
-          "Pay balances 3-5 days before closing",
-          "Set up reminders or autopay",
+          "Identify cards with >30% utilization",
+          "Pay down to <10% utilization",
+          "Pay BEFORE statement closing date",
           "Wait for next statement to report",
         ],
-        successRate: 100,
       });
-
-      // Sort by impact (highest first)
-      quickWins.sort((a, b) => b.impact - a.impact);
-
-      return quickWins;
-    } catch (_error) {
-      // CreditRepairService error: Error getting quick wins
-      void _error;
-      return quickWins;
     }
+
+    // 2. Remove unauthorized inquiries
+    const unauthorizedInquiries = this.findUnauthorizedInquiries(reports);
+    if (unauthorizedInquiries.length > 0) {
+      quickWins.push({
+        id: "remove_inquiries",
+        title: "Review Your Hard Inquiries",
+        description: `You have ${unauthorizedInquiries.length} hard inquiries on file. Check that you authorized each one, and dispute any you did not.`,
+        timeline: "30-45 days",
+        difficulty: "easy",
+        cost: 0,
+        steps: [
+          "Identify inquiries you didn't authorize",
+          "Send dispute letters to bureaus",
+          "Wait 30 days for investigation",
+          "Follow up if needed",
+        ],
+      });
+    }
+
+    // 3. Dispute obvious inaccuracies
+    const obviousErrors = this.findObviousErrors(reports);
+    if (obviousErrors.length > 0) {
+      quickWins.push({
+        id: "dispute_errors",
+        title: "Dispute Obvious Errors",
+        description: `You have ${obviousErrors.length} possible errors on your credit report. Check each one and dispute what is wrong.`,
+        timeline: "30-45 days",
+        difficulty: "easy",
+        cost: 0,
+        steps: [
+          "Identify obvious errors (wrong balance, not yours, etc.)",
+          "Generate dispute letters with AI",
+          "Send certified mail to bureaus",
+          "Wait 30 days for investigation",
+        ],
+      });
+    }
+
+    // 4. Optimize payment timing
+    quickWins.push({
+      id: "optimize_payment_timing",
+      title: "Optimize Payment Timing",
+      description:
+        "Pay your credit cards BEFORE the statement closing date (not the due date) to lower reported utilization.",
+      timeline: "30 days",
+      difficulty: "easy",
+      cost: 0,
+      steps: [
+        "Find statement closing dates for all cards",
+        "Pay balances 3-5 days before closing",
+        "Set up reminders or autopay",
+        "Wait for next statement to report",
+      ],
+    });
+
+    return quickWins;
   }
 
   /**

@@ -5,8 +5,6 @@
  *
  * Comprehensive dispute management interface with:
  * - Active dispute tracking
- * - AI-powered recommendations
- * - Success rate analytics
  * - Timeline visualization
  */
 
@@ -27,8 +25,6 @@ export interface Dispute {
   submittedDate?: Date;
   responseDate?: Date;
   resolution?: "deleted" | "corrected" | "verified" | "pending";
-  estimatedImpact: number;
-  confidenceScore: number;
   notes?: string;
 }
 
@@ -36,9 +32,7 @@ export interface DisputeStats {
   total: number;
   pending: number;
   resolved: number;
-  successRate: number;
   avgResolutionDays: number;
-  estimatedScoreGain: number;
   actualScoreGain: number;
 }
 
@@ -151,7 +145,7 @@ export function DisputeDashboard({
 
       {/* Stats Cards */}
       <div className="p-6 border-b border-gray-800">
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
           <StatCard
             label="Total Disputes"
             value={stats.total.toString()}
@@ -166,7 +160,6 @@ export function DisputeDashboard({
           <StatCard
             label="Resolved"
             value={stats.resolved.toString()}
-            subValue={`${stats.successRate.toFixed(0)}% success`}
             icon=""
             valueColor="text-green-400"
           />
@@ -175,13 +168,6 @@ export function DisputeDashboard({
             value={`${stats.avgResolutionDays}`}
             subValue="days"
             icon=""
-          />
-          <StatCard
-            label="Est. Score Gain"
-            value={`+${stats.estimatedScoreGain}`}
-            subValue="points potential"
-            icon=""
-            valueColor="text-blue-400"
           />
           <StatCard
             label="Actual Gain"
@@ -362,9 +348,6 @@ function PipelineColumn({ status, items, onItemClick }: PipelineColumnProps) {
               >
                 {item.bureau.charAt(0).toUpperCase() + item.bureau.slice(1)}
               </span>
-              <span className="text-xs text-gray-500 dark:text-slate-400">
-                +{item.estimatedImpact} pts
-              </span>
             </div>
           </div>
         ))}
@@ -421,19 +404,6 @@ function DisputeRow({ dispute, onView, onSend }: DisputeRowProps) {
                 <span>•••{dispute.accountNumber.slice(-4)}</span>
               )}
               <span>• {dispute.reason}</span>
-            </div>
-          </div>
-
-          {/* Metrics */}
-          <div className="text-right hidden md:block">
-            <div className="text-sm text-gray-300">
-              Est. Impact:{" "}
-              <span className="text-green-400 font-medium">
-                +{dispute.estimatedImpact} pts
-              </span>
-            </div>
-            <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-              Confidence: {(dispute.confidenceScore * 100).toFixed(0)}%
             </div>
           </div>
 

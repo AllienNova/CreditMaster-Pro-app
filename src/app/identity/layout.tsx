@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     default: "Identity Protection | Fynvita",
   },
   description:
-    "Comprehensive identity monitoring, dark web scanning, and identity theft protection.",
+    "What to do if your personal details are stolen, and where to check for leaks.",
 };
 
 export default function IdentityLayout({

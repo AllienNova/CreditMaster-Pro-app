@@ -129,23 +129,15 @@ export default function GoodwillLetterGenerator() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-6">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-blue-600 to-emerald-600 rounded-lg p-8 text-white mb-6">
-        <h1 className="text-3xl font-bold mb-2">Goodwill Letter Generator</h1>
-        <p className="text-blue-100">
-          AI-powered personalized letters asking a creditor to remove a late payment
-        </p>
-      </div>
-
+    <div>
       {/* Info Banner */}
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-        <h3 className="font-semibold text-blue-800 mb-2">
-          What is a Goodwill Letter?
-        </h3>
+        <h2 className="font-semibold text-blue-800 mb-2">
+          What is a goodwill letter?
+        </h2>
         <p className="text-sm text-blue-700">
           A goodwill letter asks your creditor to remove a late payment as a
-          courtesy. It works best if:
+          courtesy. The creditor can say no. It may help if:
         </p>
         <ul className="list-disc list-inside text-sm text-blue-700 mt-2 space-y-1">
           <li>You have a good payment history (one-time mistake)</li>
@@ -371,7 +363,12 @@ export default function GoodwillLetterGenerator() {
 
           {showPreview && generatedLetter && (
             <div className="space-y-4">
-              <div className="bg-gray-50 dark:bg-slate-900 rounded-lg p-4 max-h-96 overflow-y-auto">
+              <div
+                role="region"
+                aria-label="Letter text"
+                tabIndex={0}
+                className="bg-gray-50 dark:bg-slate-900 rounded-lg p-4 max-h-96 overflow-y-auto"
+              >
                 <pre className="whitespace-pre-wrap text-sm text-gray-800 dark:text-slate-100 font-mono">
                   {generatedLetter}
                 </pre>

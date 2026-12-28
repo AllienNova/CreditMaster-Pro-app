@@ -228,7 +228,7 @@ function toActionItem(row: BuilderActionRow): ActionItem {
   return {
     id: row.id,
     title: row.title,
-    description: `${CATEGORY_LABELS[category]} — worth ${impact} point${impact === 1 ? "" : "s"} on your report.`,
+    description: `From your saved ${CATEGORY_LABELS[category].toLowerCase()} actions.`,
     impact,
     difficulty: toDifficulty(impact),
     timeToComplete: `${DAYS_PER_ACTION} days`,
@@ -453,9 +453,9 @@ export function buildRoadmap(input: RoadmapInput): CreditRoadmap {
         {
           id: "strategy-highest-impact",
           strategy: "Work the highest-impact actions first",
-          description: `Your ${outstanding.length} outstanding action${
+          description: `You have ${outstanding.length} outstanding action${
             outstanding.length === 1 ? "" : "s"
-          } are worth ${remainingPoints} point${remainingPoints === 1 ? "" : "s"} in total.`,
+          } still to finish.`,
           expectedImpact: remainingPoints,
           timeframe: `${outstanding.length * DAYS_PER_ACTION} days`,
           difficulty: toDifficulty(remainingPoints),

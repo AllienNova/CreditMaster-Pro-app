@@ -17,20 +17,76 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth/api-guard";
 import type { AuthedUser } from "@/lib/auth/api-guard";
+import { z } from "zod";
 import { negotiationService } from "@/lib/credit-repair";
+import {
+  loadMailingIdentity,
+  type MailingIdentityField,
+} from "@/lib/credit-repair/mailing-identity";
+import {
+  composeNegotiationScripts,
+  type NegotiationScripts,
+} from "@/lib/credit-repair/negotiation-scripts";
+import { isLetterDate, todayInUtc } from "@/lib/letters/letter-parts";
 import { db } from "@/lib/credit-repair/db";
 import { auditLogger } from "@/lib/security/audit-logging";
 
-interface NegotiationScripts {
-  phoneScript: string;
-  emailScript: string;
-  letterScript: string;
+const DEFAULT_OFFER_PERCENT = 40;
+const MAX_BALANCE = 10_000_000;
+
+const shortText = (label: string) =>
+  z
+    .string({ error: `${label} is required` })
+    .trim()
+    .min(1, `${label} is required`)
+    .max(120, `${label} must be at most 120 characters`);
+
+const balance = (label: string) =>
+  z
+    .number({ error: `${label} must be a number` })
+    .positive(`${label} must be more than 0`)
+    .max(MAX_BALANCE, `${label} is too large`);
+
+const negotiationRequest = z.object({
+  collectionId: shortText("The account or reference number"),
+  collectionAgency: shortText("The collection agency"),
+  originalCreditor: z.string().trim().max(120).optional(),
+  accountNumber: z.string().trim().max(120).optional(),
+  originalBalance: balance("The original balance").optional(),
+  currentBalance: balance("The current balance"),
+  targetSettlement: z
+    .number({ error: "The offer must be a percentage" })
+    .int("The offer must be a whole percentage")
+    .min(1, "The offer must be at least 1%")
+    .max(100, "The offer cannot be more than 100%")
+    .default(DEFAULT_OFFER_PERCENT),
+  /** The letters claim hardship only when the user confirms it. */
+  financialHardship: z.boolean().default(false),
+  generateScript: z.boolean().default(true),
+  letterDate: z.string().optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+const PROFILE_FIELD_NAMES: Record<MailingIdentityField, string> = {
+  full_name: "full name",
+  address: "mailing address",
+};
+
+function badRequest(error: string) {
+  return NextResponse.json({ error }, { status: 400 });
 }
 
-interface SettlementSummary {
-  settlementAmount: number;
-  percentage: number;
-  savings: number;
+/** The scripts used to be signed with the account's email address. */
+function profileIncomplete(missing: MailingIdentityField[]) {
+  const names = missing.map((field) => PROFILE_FIELD_NAMES[field]).join(" and ");
+  return NextResponse.json(
+    {
+      error: `The scripts are signed with your full name and carry your address. Add your ${names} in Settings → Profile.`,
+      reason: "profile_incomplete",
+      missing,
+    },
+    { status: 422 },
+  );
 }
 
 /**
@@ -135,65 +191,63 @@ export const GET = withAuth(async (request: NextRequest, user: AuthedUser) => {
 
 /**
  * POST /api/credit-repair/negotiate
- * Create new negotiation with AI script generation
+ * Save a negotiation, with a call script, an email and a letter
  */
 export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
+  let json: unknown;
   try {
-    // 2. Parse and validate input
-    const body = await request.json();
-    const {
-      collectionId,
-      collectionAgency,
-      originalCreditor,
-      accountNumber,
-      originalBalance,
+    json = await request.json();
+  } catch {
+    return badRequest("Request body must be JSON");
+  }
+  const parsed = negotiationRequest.safeParse(json);
+  if (!parsed.success) return badRequest(parsed.error.issues[0].message);
+  const {
+    collectionId,
+    collectionAgency,
+    originalCreditor,
+    accountNumber,
+    originalBalance,
+    currentBalance,
+    targetSettlement: settlementPercentage,
+    financialHardship,
+    generateScript,
+    notes,
+  } = parsed.data;
+
+  // The client sends its own calendar day, as for the goodwill letter.
+  const now = new Date();
+  const letterDate = parsed.data.letterDate ?? todayInUtc(now);
+  if (!isLetterDate(letterDate, now)) {
+    return badRequest(
+      "letterDate must be today's date where you are, as YYYY-MM-DD",
+    );
+  }
+
+  try {
+    const settlement = negotiationService.calculateSettlement(
       currentBalance,
-      targetSettlement,
-      generateScript = true,
-      notes,
-    } = body;
-
-    // Validate required fields
-    if (!collectionId || !collectionAgency || !currentBalance) {
-      return NextResponse.json(
-        {
-          error: "Missing required fields",
-          required: ["collectionId", "collectionAgency", "currentBalance"],
-        },
-        { status: 400 },
-      );
-    }
-
-    // 3. Generate negotiation scripts if requested
+      settlementPercentage,
+    );
     let scripts: NegotiationScripts | undefined;
-    const settlementPercentage = targetSettlement ?? 40;
-    const settlement: SettlementSummary =
-      negotiationService.calculateSettlement(
-        currentBalance,
-        settlementPercentage,
-      );
     if (generateScript) {
-      const result = await negotiationService.generateNegotiationScript(
-        collectionId,
-        collectionAgency,
-        originalCreditor || "Unknown",
-        originalBalance || currentBalance,
+      const profile = await loadMailingIdentity(user.id);
+      if (!profile.complete) return profileIncomplete(profile.missing);
+      scripts = composeNegotiationScripts({
+        sender: profile.identity,
+        email: user.email,
+        reference: collectionId,
+        agency: collectionAgency,
+        originalCreditor,
         currentBalance,
-        { name: user.email, email: user.email },
-      );
-      // result contains phoneScript, emailScript, letterScript directly
-      scripts = result;
+        offerAmount: settlement.settlementAmount,
+        offerPercentage: settlementPercentage,
+        financialHardship,
+        letterDate,
+      });
     }
 
     // 4. Save negotiation to database
-    const scriptRecord: Record<string, string> | undefined = scripts
-      ? {
-          phoneScript: scripts.phoneScript,
-          emailScript: scripts.emailScript,
-          letterScript: scripts.letterScript,
-        }
-      : undefined;
-
     const negotiation = await db.negotiations.createNegotiation({
       userId: user.id,
       collectionAgency,
@@ -203,7 +257,7 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       currentBalance,
       settlementPercentage,
       settlementAmount: settlement.settlementAmount,
-      scripts: scriptRecord,
+      scripts: scripts && { ...scripts },
       status: "pending",
       notes,
     });

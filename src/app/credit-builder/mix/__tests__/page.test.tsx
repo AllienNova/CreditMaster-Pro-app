@@ -6,9 +6,9 @@
  * page followed from those counts. Invisible to audit:screen-data until the
  * useState detector landed (da4323a).
  *
- * The split this file pins down: `current` is COUNTED from the reader's own
- * tradelines, while `ideal` is our published guidance about a healthy mix —
- * the same for everyone, so it is catalogue and stays constant.
+ * Counts come from the reader's own tradelines. The page once also showed an
+ * "ideal" count per kind and a diversity score. No scoring model publishes
+ * either, so both are gone and must stay gone.
  *
  * ON MOCKING: MSW handler override, not `global.fetch`.
  */
@@ -83,14 +83,24 @@ describe("Credit mix — counts come from the reader's tradelines", () => {
     );
   });
 
-  it("keeps the ideal figures, which are guidance and not a claim", async () => {
+  it("shows no ideal count or diversity score, which no scoring model publishes", async () => {
     serve([account()]);
 
     render(<CreditMixPage />);
+    await screen.findByText(/1 account\b/);
 
-    await waitFor(() =>
-      expect(screen.getByText(/Ideal: 3/)).toBeInTheDocument(),
-    );
+    expect(screen.queryByText(/ideal/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/diversity/i)).not.toBeInTheDocument();
+  });
+
+  it("says when an account fits no kind instead of dropping it", async () => {
+    serve([account(), account({ id: "a-2", accountType: "mystery" })]);
+
+    render(<CreditMixPage />);
+
+    expect(
+      await screen.findByText(/1 more could not be sorted/i),
+    ).toBeInTheDocument();
   });
 });
 

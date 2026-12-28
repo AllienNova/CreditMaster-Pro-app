@@ -103,60 +103,54 @@ describe("GET /api/financial/disputes/ai-strategy", () => {
 
     expect(response.status).toBe(200);
     expect(body.success).toBe(true);
+    expect(mockEq).toHaveBeenCalledWith("user_id", mockUser.id);
 
     // Only the adverse account is disputable; the account in good standing is
     // not, and inventing an opportunity against it would be the old bug in a
     // new form.
-    expect(body.data.opportunities).toHaveLength(1);
-    const [opportunity] = body.data.opportunities;
-    expect(opportunity.itemDescription).toContain("Midland Credit");
-    expect(opportunity.bureau).toBe("experian");
-    expect(opportunity.successProbability).toBeGreaterThan(0);
-    expect(opportunity.successProbability).toBeLessThanOrEqual(100);
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.items[0].description).toContain("Midland Credit");
+    expect(body.data.items[0].bureau).toBe("experian");
+    expect(body.data.accountsRead).toBe(2);
+  });
+
+  it("claims no success rate, score gain or dispute reason", async () => {
+    const body = await (await GET(createMockRequest())).json();
+    expect(JSON.stringify(body)).not.toMatch(
+      /success(Rate|Probability|Score)|impact|confidence|does not belong to me/i,
+    );
   });
 
   it("never names a creditor the caller does not have", async () => {
     const response = await GET(createMockRequest());
     const body = await response.json();
-    const serialized = JSON.stringify(body.data.opportunities);
+    const serialized = JSON.stringify(body.data.items);
     // The figures the hardcoded version shipped to every user.
     expect(serialized).not.toContain("Capital One");
     expect(serialized).not.toContain("ABC Auto Loans");
-  });
-
-  it("reports what it actually looked at", async () => {
-    const response = await GET(createMockRequest());
-    const body = await response.json();
-    expect(body._meta.accountsAnalyzed).toBe(2);
-    expect(body._meta.negativeItems).toBe(1);
-    expect(body._meta.dataSourcesUsed).toContain("credit_accounts");
-    expect(body._meta.dataSourcesUsed).not.toContain("dispute-service");
   });
 
   it("returns an honest empty result when there are no accounts", async () => {
     mockEq.mockResolvedValue({ data: [], error: null });
     const response = await GET(createMockRequest());
     const body = await response.json();
-
     expect(response.status).toBe(200);
-    expect(body.data.opportunities).toEqual([]);
-    expect(body.data.overallSuccessScore).toBe(0);
-    expect(body.data.recommendedNextSteps[0]).toMatch(/link a credit report/i);
-    expect(body.degraded).toBeUndefined();
+    expect(body.data).toEqual({ items: [], accountsRead: 0 });
   });
 
-  it("marks a query failure as degraded rather than as an empty result", async () => {
+  it("answers a failed read with an error, not an empty result", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
     mockEq.mockResolvedValue({
       data: null,
       error: { message: "connection reset" },
     });
     const response = await GET(createMockRequest());
     const body = await response.json();
-
-    // An outage and "you have nothing to dispute" must not look the same.
-    expect(body.degraded).toBe(true);
-    expect(body._meta.fallback).toBe(true);
-    expect(body.data.opportunities).toEqual([]);
+    expect(response.status).toBe(500);
+    expect(body.success).toBe(false);
+    expect(body.data).toBeUndefined();
+    expect(body.error).not.toContain("connection reset");
+    log.mockRestore();
   });
 
   it("drops an account whose report has no usable bureau", async () => {
@@ -167,8 +161,7 @@ describe("GET /api/financial/disputes/ai-strategy", () => {
     const response = await GET(createMockRequest());
     const body = await response.json();
     // Defaulting the bureau to "all" would be another invented value.
-    expect(body.data.opportunities).toEqual([]);
-    expect(body._meta.accountsAnalyzed).toBe(0);
+    expect(body.data).toEqual({ items: [], accountsRead: 0 });
   });
 
   it("fails closed when role resolution fails", async () => {

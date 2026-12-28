@@ -1,71 +1,44 @@
 import { render, screen } from "@testing-library/react";
+import type { StoredReport } from "@/lib/credit-bureau/parse-reports";
 import CreditScoreCard from "../CreditScoreCard";
 
+const report = (over: Partial<StoredReport> = {}): StoredReport => ({
+  id: "r-1",
+  bureau: "transunion",
+  reportDate: "2026-12-01",
+  score: 720,
+  accounts: [],
+  inquiries: [],
+  publicRecords: [],
+  ...over,
+});
+
 describe("CreditScoreCard", () => {
-  const mockProps = {
-    score: 720,
-    bureau: "experian" as const,
-    lastUpdated: new Date("2025-01-01"),
-    previousScore: 680,
-    factors: {
-      positive: ["On-time payments", "Low credit utilization"],
-      negative: ["Recent hard inquiry", "High balance on one card"],
-    },
-  };
-
-  it("should render credit score", () => {
-    render(<CreditScoreCard {...mockProps} />);
+  it("shows the bureau, its score and the report date", () => {
+    render(<CreditScoreCard report={report()} />);
+    expect(screen.getByRole("heading", { name: "TransUnion" })).toBeInTheDocument();
     expect(screen.getByText("720")).toBeInTheDocument();
+    expect(screen.getByText("Report dated Dec 1, 2026")).toBeInTheDocument();
   });
 
-  it("should render bureau name", () => {
-    render(<CreditScoreCard {...mockProps} />);
-    expect(screen.getByText(/Experian/i)).toBeInTheDocument();
+  it("never shows a score change, which the report does not carry", () => {
+    const { container } = render(<CreditScoreCard report={report()} />);
+    expect(container.textContent).not.toMatch(/points|%/);
   });
 
-  it("should render with previousScore", () => {
-    render(<CreditScoreCard {...mockProps} />);
-    expect(screen.getByText("720")).toBeInTheDocument();
+  it("says so when the report has no score", () => {
+    render(<CreditScoreCard report={report({ score: null })} />);
+    expect(screen.getByText("This report came without a score.")).toBeInTheDocument();
   });
 
-  it("should render without previousScore", () => {
-    render(<CreditScoreCard {...mockProps} previousScore={undefined} />);
-    expect(screen.getByText("720")).toBeInTheDocument();
-  });
-
-  it("should render with negative score change", () => {
-    render(<CreditScoreCard {...mockProps} previousScore={750} />);
-    expect(screen.getByText("720")).toBeInTheDocument();
-  });
-
-  it("should render with factors", () => {
-    render(<CreditScoreCard {...mockProps} />);
-    expect(screen.getByText("720")).toBeInTheDocument();
-  });
-
-  it("should render without factors", () => {
-    render(<CreditScoreCard {...mockProps} factors={undefined} />);
-    expect(screen.getByText("720")).toBeInTheDocument();
-  });
-
-  it("should render Equifax", () => {
-    render(<CreditScoreCard {...mockProps} bureau="equifax" />);
-    expect(screen.getByText(/Equifax/i)).toBeInTheDocument();
-  });
-
-  it("should render TransUnion", () => {
-    render(<CreditScoreCard {...mockProps} bureau="transunion" />);
-    expect(screen.getByText(/TransUnion/i)).toBeInTheDocument();
-  });
-
-  it("should render different score values", () => {
-    const { rerender } = render(<CreditScoreCard {...mockProps} score={780} />);
-    expect(screen.getByText("780")).toBeInTheDocument();
-
-    rerender(<CreditScoreCard {...mockProps} score={670} />);
-    expect(screen.getByText("670")).toBeInTheDocument();
-
-    rerender(<CreditScoreCard {...mockProps} score={600} />);
-    expect(screen.getByText("600")).toBeInTheDocument();
+  it.each([
+    [800, "Excellent"],
+    [799, "Very good"],
+    [739, "Good"],
+    [669, "Fair"],
+    [579, "Poor"],
+  ])("rates %i as %s", (score, label) => {
+    render(<CreditScoreCard report={report({ score })} />);
+    expect(screen.getByText(`${label}, out of 850`)).toBeInTheDocument();
   });
 });

@@ -88,37 +88,6 @@ describe("CreditFactorsPage", () => {
     });
   });
 
-  it("displays factor score summary", async () => {
-    const mockFactors = [
-      {
-        id: "payment_history",
-        name: "Payment History",
-        impact: "positive",
-        category: "payment_history",
-        status: "good",
-        value: "98% on-time payments",
-        description: "You have a strong payment history.",
-        percentImpact: 35,
-      },
-    ];
-
-    mockFetch.mockResolvedValueOnce(
-      createMockResponse({
-        success: true,
-        // The route nests both lists under `data`. A sibling key does not
-        // survive the mobile client's envelope unwrap, so it moved inside.
-        data: { factors: mockFactors, unavailable: [] },
-      }),
-    );
-
-    render(<CreditFactorsPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Factor Score")).toBeInTheDocument();
-      expect(screen.getByText("/100")).toBeInTheDocument();
-    });
-  });
-
   it("expands factor details when clicked", async () => {
     // NOTE ON MOCKING IN THIS FILE. The `global.fetch = mockFetch` at the top
     // is overridden by MSW: server.listen() runs in a beforeAll, which fires
@@ -270,56 +239,50 @@ describe("CreditFactorsPage", () => {
     });
   });
 
-  it("displays score range visualization with current score", () => {
-    mockFetch.mockImplementation(() => new Promise(() => {}));
-
+  it("shows no combined factor score and no made-up credit score", async () => {
+    // The page once showed "742", "+15 pts" and a "Factor Score /100" to every
+    // reader.
     render(<CreditFactorsPage />);
 
-    // Check that the score is displayed (should be visible immediately)
-    expect(screen.getByText("742")).toBeInTheDocument();
-
-    // Check that the score change is displayed
-    expect(screen.getByText(/\+15 pts/i)).toBeInTheDocument();
-
-    // Check that the score range label is displayed (appears in both badge and legend)
-    const veryGoodElements = screen.getAllByText("Very Good");
-    expect(veryGoodElements.length).toBeGreaterThan(0);
+    await screen.findByRole("heading", { name: "What we can measure" });
+    expect(screen.queryByText("742")).not.toBeInTheDocument();
+    expect(screen.queryByText(/pts/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("/100")).not.toBeInTheDocument();
   });
 
-  it("displays all score range segments", () => {
-    mockFetch.mockImplementation(() => new Promise(() => {}));
+  it("names the factors it cannot measure and says why", async () => {
+    const { server } = require("@/__tests__/mocks/server");
+    const { rest } = require("msw");
+    server.use(
+      rest.get(
+        "http://localhost/api/credit/factors",
+        (_req: unknown, res: any, ctx: any) =>
+          res(
+            ctx.json({
+              success: true,
+              data: {
+                factors: [],
+                unavailable: [
+                  {
+                    id: "payment_history",
+                    name: "Payment History",
+                    percentImpact: 35,
+                    blockedBy: "No payment record is linked.",
+                  },
+                ],
+              },
+            }),
+          ),
+      ),
+    );
 
     render(<CreditFactorsPage />);
 
-    // Check that all range labels are displayed in the legend
-    const poorElements = screen.getAllByText("Poor");
-    expect(poorElements.length).toBeGreaterThan(0);
-
-    const fairElements = screen.getAllByText("Fair");
-    expect(fairElements.length).toBeGreaterThan(0);
-
-    const goodElements = screen.getAllByText("Good");
-    expect(goodElements.length).toBeGreaterThan(0);
-
-    const veryGoodElements = screen.getAllByText("Very Good");
-    expect(veryGoodElements.length).toBeGreaterThan(0);
-
-    const excellentElements = screen.getAllByText("Excellent");
-    expect(excellentElements.length).toBeGreaterThan(0);
-
-    // Check that range boundaries are displayed
-    expect(screen.getByText("300")).toBeInTheDocument();
-    expect(screen.getByText("850")).toBeInTheDocument();
-  });
-
-  it("displays score range description", () => {
-    mockFetch.mockImplementation(() => new Promise(() => {}));
-
-    render(<CreditFactorsPage />);
-
-    // Check that the description for "Very Good" range is displayed
     expect(
-      screen.getByText(/above average - keep up the good work/i),
+      await screen.findByRole("heading", { name: "Not yet available" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/No payment record is linked/),
     ).toBeInTheDocument();
   });
 });

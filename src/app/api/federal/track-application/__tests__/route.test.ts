@@ -19,8 +19,6 @@ jest.mock("@/lib/auth/resolve-role", () => ({
 jest.mock("@/lib/auth/rbac", () => ({
   rbac: { hasPermission: (...args: unknown[]) => mockHasPermission(...args) },
 }));
-jest.mock("@/lib/federal-integration-service", () => ({ federalIntegrationService: { trackApplicationStatus: jest.fn() } }));
-jest.mock("@/lib/security/audit-logging", () => ({ logAIInteraction: jest.fn() }));
 
 import { GET, POST } from "../route";
 
@@ -72,4 +70,16 @@ describe("negative-auth – /api/federal/track-application", () => {
     expect(res.status).toBe(403);
   });
 
+  it.each([
+    ["GET", GET],
+    ["POST", POST],
+  ])("%s says nothing happened, and never reads the body", async (method, handler) => {
+    const req = createMockRequest(method);
+    const res = await handler(req);
+    const body = await res.json();
+    expect(res.status).toBe(501);
+    expect(body.success).toBe(false);
+    expect(body.error).toContain("No application status was looked up.");
+    expect(req.json).not.toHaveBeenCalled();
+  });
 });

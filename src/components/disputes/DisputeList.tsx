@@ -4,9 +4,19 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dispute, DisputeStatus, Bureau } from "@/lib/disputes/dispute-service";
-import AIDisputeStrategy from "./AIDisputeStrategy";
+import ItemsToCheck from "./ItemsToCheck";
+import { BUREAU_NAMES } from "./bureau-names";
 import { EmptyState } from "@/components/ui/EmptyState";
+import {
+  ErrorPanel,
+  LoadingPanel,
+  PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS,
+} from "@/components/credit/ScreenParts";
 import { useAuth } from "@/hooks/useAuth";
+
+const CONTROL_CLASS =
+  "min-h-11 rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white";
 
 export default function DisputeList() {
   const router = useRouter();
@@ -39,7 +49,7 @@ export default function DisputeList() {
       const response = await fetch(`/api/disputes?${params}`);
 
       if (!response.ok) {
-        throw new Error("Failed to fetch disputes");
+        throw new Error("Your disputes could not be loaded.");
       }
 
       // `/api/disputes` answers `{ success, data: { items, total, page, … } }`.
@@ -85,7 +95,7 @@ export default function DisputeList() {
   );
 
   if (authLoading) {
-    return <div className="text-center py-12">Loading...</div>;
+    return <LoadingPanel label="Loading your disputes" />;
   }
 
   if (!user) {
@@ -97,63 +107,63 @@ export default function DisputeList() {
   }
 
   if (loading) {
-    return <div className="text-center py-12">Loading disputes...</div>;
+    return <LoadingPanel label="Loading your disputes" />;
   }
 
   if (error) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
-        Error: {error}
-      </div>
+      <ErrorPanel message={error} onRetry={() => void fetchDisputes()} />
     );
   }
 
   return (
     <>
-      {/* AI Dispute Strategy */}
-      <AIDisputeStrategy />
+      <ItemsToCheck />
 
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow mt-6">
+      <div className="mt-6 rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-800">
         {/* Filters and Search */}
         <div className="p-6 border-b border-gray-200 dark:border-slate-700">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             {/* Search */}
             <div className="flex-1 max-w-md">
               <input
-                type="text"
-                placeholder="Search disputes..."
+                type="search"
+                aria-label="Search disputes"
+                placeholder="Search disputes"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={`w-full ${CONTROL_CLASS}`}
               />
             </div>
 
             {/* Filters */}
             <div className="flex flex-wrap gap-3">
               <select
+                aria-label="Filter by status"
                 value={statusFilter}
                 onChange={(e) =>
                   setStatusFilter(e.target.value as DisputeStatus | "all")
                 }
-                className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={CONTROL_CLASS}
               >
-                <option value="all">All Status</option>
+                <option value="all">All statuses</option>
                 <option value="draft">Draft</option>
                 <option value="sent">Sent</option>
-                <option value="under_review">Under Review</option>
+                <option value="under_review">Under review</option>
                 <option value="resolved">Resolved</option>
                 <option value="rejected">Rejected</option>
                 <option value="escalated">Escalated</option>
               </select>
 
               <select
+                aria-label="Filter by bureau"
                 value={bureauFilter}
                 onChange={(e) =>
                   setBureauFilter(e.target.value as Bureau | "all")
                 }
-                className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={CONTROL_CLASS}
               >
-                <option value="all">All Bureaus</option>
+                <option value="all">All bureaus</option>
                 <option value="experian">Experian</option>
                 <option value="equifax">Equifax</option>
                 <option value="transunion">TransUnion</option>
@@ -161,9 +171,9 @@ export default function DisputeList() {
 
               <Link
                 href="/disputes/new"
-                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                className={PRIMARY_BUTTON_CLASS}
               >
-                + New Dispute
+                New dispute
               </Link>
             </div>
           </div>
@@ -174,17 +184,19 @@ export default function DisputeList() {
           <div>
             {searchTerm || statusFilter !== "all" || bureauFilter !== "all" ? (
               <EmptyState
+                headingLevel="h3"
                 type="search-empty"
                 title="No disputes match your filters"
                 description="Try adjusting your search or filter criteria"
               />
             ) : (
               <EmptyState
+                headingLevel="h3"
                 type="no-data"
                 title="No disputes yet"
-                description="Start a new dispute to improve your credit"
+                description="If something on a credit report is wrong, you can ask the bureau to correct it."
                 primaryAction={{
-                  label: "New Dispute",
+                  label: "New dispute",
                   onClick: () => router.push("/disputes/new"),
                 }}
               />
@@ -213,7 +225,7 @@ export default function DisputeList() {
                   <button
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                     disabled={currentPage === 1}
-                    className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className={`${SECONDARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
                   >
                     Previous
                   </button>
@@ -222,7 +234,7 @@ export default function DisputeList() {
                       setCurrentPage((p) => Math.min(totalPages, p + 1))
                     }
                     disabled={currentPage === totalPages}
-                    className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className={`${SECONDARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
                   >
                     Next
                   </button>
@@ -236,7 +248,15 @@ export default function DisputeList() {
   );
 }
 
-// Dispute Card Component
+const STATUS_LABELS: Record<DisputeStatus, string> = {
+  draft: "Draft",
+  sent: "Sent",
+  under_review: "Under review",
+  resolved: "Resolved",
+  rejected: "Rejected",
+  escalated: "Escalated",
+};
+
 function DisputeCard({ dispute }: { dispute: Dispute }) {
   const statusColors = {
     draft: "bg-gray-100 dark:bg-slate-800 text-gray-800 dark:text-slate-100",
@@ -245,12 +265,6 @@ function DisputeCard({ dispute }: { dispute: Dispute }) {
     resolved: "bg-green-100 text-green-800",
     rejected: "bg-red-100 text-red-800",
     escalated: "bg-blue-100 text-blue-800",
-  };
-
-  const bureauColors = {
-    experian: "text-red-600",
-    equifax: "text-blue-600",
-    transunion: "text-green-600",
   };
 
   const formatDate = (date: Date) => {
@@ -264,7 +278,7 @@ function DisputeCard({ dispute }: { dispute: Dispute }) {
   return (
     <Link
       href={`/disputes/${dispute.id}`}
-      className="block p-6 hover:bg-gray-50 dark:hover:bg-slate-700 dark:bg-slate-900 transition-colors"
+      className="block p-6 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
     >
       <div className="flex items-start justify-between">
         <div className="flex-1">
@@ -275,27 +289,26 @@ function DisputeCard({ dispute }: { dispute: Dispute }) {
             <span
               className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[dispute.status]}`}
             >
-              {dispute.status.replace("_", " ").toUpperCase()}
+              {STATUS_LABELS[dispute.status]}
             </span>
           </div>
           <p className="text-gray-600 dark:text-slate-300 mb-2">
             {dispute.itemDescription}
           </p>
-          <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-slate-400">
-            <span className={`font-medium ${bureauColors[dispute.bureau]}`}>
-              {dispute.bureau.charAt(0).toUpperCase() + dispute.bureau.slice(1)}
-            </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600 dark:text-slate-300">
+            <span className="font-medium">{BUREAU_NAMES[dispute.bureau]}</span>
             <span>Created: {formatDate(dispute.createdAt)}</span>
             {dispute.sentAt && <span>Sent: {formatDate(dispute.sentAt)}</span>}
             {dispute.estimatedResolutionDate && (
               <span>
-                Est. Resolution: {formatDate(dispute.estimatedResolutionDate)}
+                Expected by: {formatDate(dispute.estimatedResolutionDate)}
               </span>
             )}
           </div>
         </div>
         <div className="ml-4">
           <svg
+            aria-hidden="true"
             className="w-6 h-6 text-gray-400 dark:text-slate-500"
             fill="none"
             stroke="currentColor"

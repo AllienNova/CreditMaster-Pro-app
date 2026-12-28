@@ -59,7 +59,6 @@ jest.mock("@/lib/credit-repair", () => ({
   },
   negotiationService: {
     generateGoodwillLetter: jest.fn(),
-    generateNegotiationScript: jest.fn(),
     calculateSettlement: jest.fn(),
   },
 }));
@@ -137,17 +136,10 @@ describe("Credit Repair API - Integration Tests", () => {
       complete: true,
       identity: { fullName: "Test User", address: "1 Test Lane\nTestville, TX 75001" },
     });
-    (
-      negotiationService.generateNegotiationScript as jest.Mock
-    ).mockResolvedValue({
-      phoneScript: "Phone script",
-      emailScript: "Email script",
-      letterScript: "Letter script",
-    });
     (negotiationService.calculateSettlement as jest.Mock).mockReturnValue({
-      targetAmount: 2500,
-      minAmount: 2000,
-      maxAmount: 3000,
+      settlementAmount: 2500,
+      percentage: 50,
+      savings: 2500,
     });
     (creditRepairService.getQuickWins as jest.Mock).mockResolvedValue({
       opportunities: [
@@ -494,7 +486,7 @@ describe("Credit Repair API - Integration Tests", () => {
         accountNumber: "****5678",
         originalBalance: 5000,
         currentBalance: 5000,
-        targetSettlement: 2500,
+        targetSettlement: 50,
         generateScript: true,
       };
 

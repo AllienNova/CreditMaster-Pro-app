@@ -1,13 +1,33 @@
 "use client";
 
-import { CreditScoreHistory } from "@/lib/credit-monitoring/credit-monitoring-service";
+import type { CreditScoreHistory } from "@/lib/credit-monitoring/credit-monitoring-service";
 import { useState } from "react";
 
 interface CreditScoreChartProps {
   history: CreditScoreHistory[];
 }
 
-export default function CreditScoreChart({ history }: CreditScoreChartProps) {
+/** The first and latest score per bureau, for readers who cannot see the lines. */
+const describeHistory = (history: CreditScoreHistory[]): string =>
+  history
+    .filter((bureau) => bureau.scores.length > 0)
+    .map(({ bureau, scores }) => {
+      const first = scores[0].score;
+      return `${bureau}: ${first} to ${scores[scores.length - 1].score}`;
+    })
+    .join(". ");
+
+/** Dates reach the browser as JSON strings, whatever the type says. */
+const withDates = (history: CreditScoreHistory[]): CreditScoreHistory[] =>
+  history.map((bureau) => ({
+    ...bureau,
+    scores: bureau.scores.map((s) => ({ ...s, date: new Date(s.date) })),
+  }));
+
+export default function CreditScoreChart({
+  history: rawHistory,
+}: CreditScoreChartProps) {
+  const history = withDates(rawHistory);
   const [selectedBureaus, setSelectedBureaus] = useState<string[]>([
     "experian",
     "equifax",
@@ -109,17 +129,11 @@ export default function CreditScoreChart({ history }: CreditScoreChartProps) {
       .join(" ");
   };
 
-  if (history.length === 0 || allDates.length === 0) {
+  if (history.every((bureau) => bureau.scores.length === 0)) {
     return (
-      <div className="text-center py-12">
-        <div className="text-gray-400 dark:text-slate-500 text-6xl mb-4"></div>
-        <p className="text-gray-600 dark:text-slate-300">
-          No score history available
-        </p>
-        <p className="text-sm text-gray-500 dark:text-slate-400 mt-2">
-          Scores will appear here once you start tracking
-        </p>
-      </div>
+      <p className="text-sm text-gray-600 dark:text-slate-300">
+        No score history yet.
+      </p>
     );
   }
 
@@ -133,6 +147,7 @@ export default function CreditScoreChart({ history }: CreditScoreChartProps) {
             <button
               key={bureauHistory.bureau}
               type="button"
+              aria-pressed={selectedBureaus.includes(bureauHistory.bureau)}
               onClick={() => toggleBureau(bureauHistory.bureau)}
               className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${selectedBureaus.includes(bureauHistory.bureau) ? "text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700"}`}
               style={{
@@ -153,8 +168,10 @@ export default function CreditScoreChart({ history }: CreditScoreChartProps) {
             <button
               key={range}
               type="button"
+              aria-pressed={timeRange === range}
+              aria-label={`Last ${range} days`}
               onClick={() => setTimeRange(range)}
-              className={`px-3 py-1 rounded text-sm ${timeRange === range ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700"}`}
+              className={`min-h-11 px-3 py-1 rounded text-sm ${timeRange === range ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700"}`}
             >
               {range}d
             </button>
@@ -163,8 +180,24 @@ export default function CreditScoreChart({ history }: CreditScoreChartProps) {
       </div>
 
       {/* Chart */}
-      <div className="overflow-x-auto">
-        <svg width={chartWidth} height={chartHeight} className="mx-auto">
+      {allDates.length === 0 && (
+        <p role="status" className="mb-4 text-sm text-gray-600 dark:text-slate-300">
+          No scores in this period.
+        </p>
+      )}
+      <div
+        role="region"
+        aria-label="Score history chart"
+        tabIndex={0}
+        className="overflow-x-auto"
+      >
+        <svg
+          role="img"
+          aria-label={describeHistory(history)}
+          width={chartWidth}
+          height={chartHeight}
+          className="mx-auto"
+        >
           {/* Grid lines */}
           {[300, 400, 500, 600, 700, 800].map((score) => (
             <g key={score}>

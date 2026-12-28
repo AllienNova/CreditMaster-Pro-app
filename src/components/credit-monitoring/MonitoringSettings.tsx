@@ -2,6 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { MonitoringSettings as Settings } from "@/lib/credit-monitoring/credit-monitoring-service";
+import {
+  ErrorPanel,
+  SECONDARY_BUTTON_CLASS,
+} from "@/components/credit/ScreenParts";
 import { useAuth } from "@/hooks/useAuth";
 
 interface MonitoringSettingsProps {
@@ -79,7 +83,7 @@ export default function MonitoringSettings({
     return (
       <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
         <div className="bg-white dark:bg-slate-800 rounded-lg p-8 max-w-2xl w-full mx-4">
-          <div className="animate-pulse space-y-4">
+          <div role="status" aria-label="Loading settings" className="animate-pulse space-y-4">
             <div className="h-6 bg-gray-200 dark:bg-slate-700 rounded w-1/3"></div>
             <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-2/3"></div>
             <div className="h-4 bg-gray-200 dark:bg-slate-700 rounded w-1/2"></div>
@@ -90,11 +94,34 @@ export default function MonitoringSettings({
   }
 
   if (!settings) {
-    return null;
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Monitoring settings"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4"
+      >
+        <div className="w-full max-w-lg rounded-lg bg-white p-6 dark:bg-slate-800">
+          <ErrorPanel message="We could not load your settings." />
+          <button
+            type="button"
+            onClick={onClose}
+            className={`mt-4 ${SECONDARY_BUTTON_CLASS}`}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Monitoring settings"
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+    >
       <div className="bg-white dark:bg-slate-800 rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="p-6 border-b border-gray-200 dark:border-slate-700">
@@ -105,7 +132,8 @@ export default function MonitoringSettings({
             <button
               type="button"
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 dark:text-slate-300 text-2xl"
+              aria-label="Close settings"
+              className="min-h-11 min-w-11 text-2xl text-gray-600 dark:text-slate-300"
             >
               ×
             </button>
@@ -118,7 +146,7 @@ export default function MonitoringSettings({
         {/* Content */}
         <div className="p-6 space-y-6">
           {error && (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
+            <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
               {error}
             </div>
           )}
@@ -394,10 +422,14 @@ export default function MonitoringSettings({
               Score Change Threshold
             </h3>
             <div className="p-4 border border-gray-200 dark:border-slate-700 rounded-lg">
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2">
+              <label
+                htmlFor="score-change-threshold"
+                className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-2"
+              >
                 Minimum points to trigger alert: {settings.scoreChangeThreshold}
               </label>
               <input
+                id="score-change-threshold"
                 type="range"
                 min="1"
                 max="50"

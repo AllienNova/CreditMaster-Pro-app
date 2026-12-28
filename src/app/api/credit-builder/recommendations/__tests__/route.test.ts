@@ -16,11 +16,6 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRole(...args),
 }));
-jest.mock("@/lib/credit-builder/credit-builder-service", () => ({
-  creditBuilderService: {
-    getRecommendedActions: jest.fn().mockResolvedValue([]),
-  },
-}));
 
 import { GET } from "../route";
 import { NextRequest } from "next/server";
@@ -54,5 +49,25 @@ describe("Credit Builder Recommendations API – /api/credit-builder/recommendat
       const res = await GET(makeRequest());
       expect(res.status).toBe(200);
     });
+  });
+
+  it("carries no invented point gain, impact or timeline", async () => {
+    mockValidate.mockResolvedValue({
+      valid: true,
+      user: { id: "user-1", email: "user@example.com" },
+    });
+    mockResolveRole.mockResolvedValue("user");
+
+    const { recommendations } = await (await GET(makeRequest())).json();
+
+    expect(recommendations.length).toBeGreaterThan(0);
+    for (const step of recommendations) {
+      expect(Object.keys(step).sort()).toEqual([
+        "category",
+        "description",
+        "id",
+        "title",
+      ]);
+    }
   });
 });

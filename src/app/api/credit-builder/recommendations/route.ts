@@ -1,35 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
-import { creditBuilderService } from "@/lib/credit-builder/credit-builder-service";
-import { withAuth } from "@/lib/auth/api-guard";
-import type { AuthedUser } from "@/lib/auth/api-guard";
-
 /**
- * GET /api/credit-builder/recommendations
+ * GET /api/credit-builder/recommendations — general steps for building credit.
  *
- * Returns personalized credit-building recommendations, derived from the
- * caller's own credit-builder score: getRecommendedActions computes their weak
- * categories and getDefaultActions branches on them.
- *
- * NOT AI-powered, despite what this comment used to say. The service made a
- * billable AI call and discarded the response — see the note in
- * credit-builder-service.ts:getRecommendedActions. The actions carry
- * `aiGenerated: false`, which was always the honest signal.
+ * The same list for every member. It used to be chosen from a credit-builder
+ * score that read columns `credit_scores` does not have, so everyone had the
+ * same score, and each step carried an invented point gain.
  */
-export const GET = withAuth(async (_request: NextRequest, user: AuthedUser) => {
-  try {
-    const recommendations = await creditBuilderService.getRecommendedActions(
-      user.id,
-    );
 
-    return NextResponse.json({
-      success: true,
-      recommendations,
-    });
-  } catch (_error) {
-    // Error logged
-    return NextResponse.json(
-      { error: "Failed to fetch recommendations" },
-      { status: 500 },
-    );
-  }
-});
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/auth/api-guard";
+import { GENERAL_CREDIT_STEPS } from "@/lib/credit-builder/general-steps";
+
+export const GET = withAuth(async () =>
+  NextResponse.json({ success: true, recommendations: GENERAL_CREDIT_STEPS }),
+);

@@ -68,12 +68,10 @@ export interface QuickWin {
   id: string;
   title: string;
   description: string;
-  impact: number; // Estimated score increase
   timeline: string; // e.g., "30 days"
   difficulty: "easy" | "medium" | "hard";
   cost: number;
   steps: string[];
-  successRate: number;
 }
 
 // Dispute Types

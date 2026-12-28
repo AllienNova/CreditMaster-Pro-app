@@ -17,11 +17,6 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRole(...args),
 }));
-jest.mock("@/lib/ai-orchestrator", () => ({
-  getAIOrchestrator: () => ({
-    analyzeCreditReport: jest.fn().mockResolvedValue({}),
-  }),
-}));
 
 import { GET, POST } from "../route";
 import { NextRequest } from "next/server";
@@ -56,14 +51,17 @@ describe("Credit Analyze API – /api/credit/analyze", () => {
       expect(res.status).toBe(401);
     });
 
-    it("GET admits an authenticated user (no role gate)", async () => {
+    it("invents no analysis for a signed-in user", async () => {
       mockValidate.mockResolvedValue({
         valid: true,
         user: { id: "user-1", email: "user@example.com" },
       });
       mockResolveRole.mockResolvedValue("user");
-      const res = await GET(makeGet());
-      expect(res.status).toBe(200);
+      const post = makePost();
+      const res = await POST(post);
+      expect(res.status).toBe(501);
+      expect((await res.json()).success).toBe(false);
+      expect(post.json).not.toHaveBeenCalled();
     });
   });
 });

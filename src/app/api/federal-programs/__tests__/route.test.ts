@@ -15,8 +15,6 @@ jest.mock("@/lib/auth/jwt-validation", () => ({
 jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRoleFromDb(...args),
 }));
-jest.mock("@/lib/federal-integration-service", () => ({ FederalIntegrationService: jest.fn().mockImplementation(() => ({ trackApplicationStatus: jest.fn(), submitFreshStartApplication: jest.fn(), submitRehabilitationApplication: jest.fn(), submitConsolidationApplication: jest.fn() })) }));
-jest.mock("@/types/student-loan", () => ({}));
 
 import { GET, POST } from "../route";
 
@@ -55,4 +53,15 @@ describe("negative-auth – /api/federal-programs", () => {
     expect(res.status).toBe(401);
   });
 
+  it("POST answers 501 and says nothing was submitted", async () => {
+    const res = await POST(createMockRequest("POST"));
+    expect(res.status).toBe(501);
+    expect((await res.json()).error).toContain("Nothing was submitted.");
+  });
+
+  it("GET answers 501 instead of an invented status", async () => {
+    const res = await GET(createMockRequest("GET"));
+    expect(res.status).toBe(501);
+    expect((await res.json()).success).toBe(false);
+  });
 });

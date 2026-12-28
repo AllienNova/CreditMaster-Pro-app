@@ -10,16 +10,17 @@
  * ON MOCKING: MSW handler override, not `global.fetch`.
  */
 
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, cleanup, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { rest } from "msw";
 
 import { server } from "@/__tests__/mocks/server";
-import { ToastProvider } from "@/components/ui/Toast";
 import DisputeList from "../DisputeList";
 
+let mockUser: { id: string } | null = { id: "u-1" };
+let mockAuthLoading = false;
 jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ user: { id: "u-1" }, loading: false }),
+  useAuth: () => ({ user: mockUser, loading: mockAuthLoading }),
 }));
 
 const LIST = "http://localhost/api/disputes";
@@ -40,14 +41,7 @@ function dispute(over: Record<string, unknown> = {}) {
   };
 }
 
-/** `AIDisputeStrategy`, rendered per row, calls `useToast` and throws without one. */
-function renderList() {
-  return render(
-    <ToastProvider>
-      <DisputeList />
-    </ToastProvider>
-  );
-}
+const renderList = () => render(<DisputeList />);
 
 function respondWith(body: unknown, status = 200) {
   server.use(
@@ -58,7 +52,11 @@ function respondWith(body: unknown, status = 200) {
 }
 
 describe("DisputeList", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    mockUser = { id: "u-1" };
+    mockAuthLoading = false;
+  });
 
   it("renders the items carried in the paginated envelope", async () => {
     respondWith({
@@ -123,7 +121,40 @@ describe("DisputeList", () => {
     renderList();
 
     await waitFor(() =>
-      expect(screen.getByText(/failed to fetch disputes/i)).toBeInTheDocument()
+      expect(screen.getByText(/your disputes could not be loaded/i)).toBeInTheDocument()
     );
+  });
+
+  it("loads again when asked after a failure", async () => {
+    respondWith({ success: false }, 500);
+    renderList();
+    const retry = await screen.findByRole("button", { name: /try again/i });
+    respondWith({ success: true, data: { items: [dispute()], total: 1 } });
+    fireEvent.click(retry);
+    expect(await screen.findByText("Reported 30 days late in March")).toBeInTheDocument();
+  });
+
+  it("narrows the list by what is typed", async () => {
+    respondWith({
+      success: true,
+      data: { items: [dispute(), dispute({ id: "d-2", itemDescription: "Medical bill" })], total: 2 },
+    });
+    renderList();
+    await screen.findByText("Medical bill");
+    fireEvent.change(screen.getByLabelText("Search disputes"), { target: { value: "medical" } });
+    expect(screen.queryByText("Reported 30 days late in March")).not.toBeInTheDocument();
+    expect(screen.getByText("Medical bill")).toBeInTheDocument();
+  });
+
+  it("asks a signed-out visitor to log in", () => {
+    mockUser = null;
+    renderList();
+    expect(screen.getByText(/log in to view your disputes/i)).toBeInTheDocument();
+  });
+
+  it("shows it is loading while the session is being checked", () => {
+    mockAuthLoading = true;
+    renderList();
+    expect(screen.getByRole("status")).toHaveTextContent(/loading your disputes/i);
   });
 });

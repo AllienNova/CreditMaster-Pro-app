@@ -36,12 +36,18 @@ function makeGet(): NextRequest {
     "http://localhost:3000/api/credit-monitoring/settings",
   );
 }
-function makePut(): NextRequest {
-  return new NextRequest("http://localhost:3000/api/credit-monitoring/settings", {
+function makePut(
+  body: unknown = { experianEnabled: false },
+): NextRequest {
+  // The NextRequest this environment provides parses every body to {}.
+  const url = "http://localhost:3000/api/credit-monitoring/settings";
+  return {
+    url,
     method: "PUT",
-    body: JSON.stringify({ emailAlerts: true }),
-    headers: { "content-type": "application/json" },
-  });
+    headers: new Headers({ "content-type": "application/json" }),
+    nextUrl: new URL(url),
+    json: async () => body,
+  } as unknown as NextRequest;
 }
 
 beforeEach(() => {
@@ -82,6 +88,68 @@ describe("Credit Monitoring Settings API – /api/credit-monitoring/settings", (
       mockUpdateSettings.mockResolvedValue(true);
       const res = await PUT(makePut());
       expect(res.status).toBe(200);
+    });
+  });
+
+  describe("GET failure", () => {
+    it("answers 500 when the settings cannot be read", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      mockValidate.mockResolvedValue({
+        valid: true,
+        user: { id: "user-1", email: "user@example.com" },
+      });
+      mockResolveRole.mockResolvedValue("user");
+      mockGetSettings.mockRejectedValue(new Error("down"));
+      expect((await GET(makeGet())).status).toBe(500);
+    });
+  });
+
+  it("PUT refuses a body that is not JSON", async () => {
+    mockValidate.mockResolvedValue({
+      valid: true,
+      user: { id: "user-1", email: "user@example.com" },
+    });
+    mockResolveRole.mockResolvedValue("user");
+    const request = makePut();
+    Object.assign(request, {
+      json: async () => {
+        throw new SyntaxError("Unexpected token");
+      },
+    });
+    expect((await PUT(request)).status).toBe(400);
+    expect(mockUpdateSettings).not.toHaveBeenCalled();
+  });
+
+  describe("PUT validation", () => {
+    beforeEach(() => {
+      mockValidate.mockResolvedValue({
+        valid: true,
+        user: { id: "user-1", email: "user@example.com" },
+      });
+      mockResolveRole.mockResolvedValue("user");
+      mockUpdateSettings.mockResolvedValue(true);
+    });
+
+    it("saves only the fields it knows, for the signed-in user", async () => {
+      const res = await PUT(
+        makePut({ scoreChangeThreshold: 5, userId: "someone-else" }),
+      );
+      expect(res.status).toBe(200);
+      expect(mockUpdateSettings).toHaveBeenCalledWith("user-1", {
+        scoreChangeThreshold: 5,
+      });
+    });
+
+    it.each([
+      ["nothing it knows", { emailAlerts: true }],
+      ["a threshold of zero", { scoreChangeThreshold: 0 }],
+      ["half of the alert preferences", { alertPreferences: { inquiries: true } }],
+      ["a string for a switch", { experianEnabled: "yes" }],
+      ["no object", null],
+    ])("refuses %s", async (_name, body) => {
+      const res = await PUT(makePut(body));
+      expect(res.status).toBe(400);
+      expect(mockUpdateSettings).not.toHaveBeenCalled();
     });
   });
 });

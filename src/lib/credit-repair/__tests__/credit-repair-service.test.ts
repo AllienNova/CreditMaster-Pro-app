@@ -378,8 +378,6 @@ describe("CreditRepairService", () => {
         (qw: { id: string }) => qw.id === "optimize_payment_timing",
       );
       expect(paymentTiming).toBeDefined();
-      expect(paymentTiming!.impact).toBe(15);
-      expect(paymentTiming!.successRate).toBe(100);
     });
 
     it("should include pay_down_utilization when high utilization cards exist", async () => {
@@ -396,8 +394,6 @@ describe("CreditRepairService", () => {
         (qw: { id: string }) => qw.id === "pay_down_utilization",
       );
       expect(payDown).toBeDefined();
-      expect(payDown!.impact).toBe(35);
-      expect(payDown!.successRate).toBe(95);
     });
 
     it("should not include pay_down_utilization when no high utilization", async () => {
@@ -434,8 +430,6 @@ describe("CreditRepairService", () => {
         (qw: { id: string }) => qw.id === "remove_inquiries",
       );
       expect(removeInq).toBeDefined();
-      expect(removeInq!.impact).toBe(14); // 2 inquiries * 7
-      expect(removeInq!.successRate).toBe(50);
     });
 
     it("should not include dispute_errors when no obvious errors", async () => {
@@ -450,40 +444,30 @@ describe("CreditRepairService", () => {
       expect(disputeErrors).toBeUndefined();
     });
 
-    it("should sort quick wins by impact descending", async () => {
-      const accounts = [
-        makeAccount({ balance: 4000, credit_limit: 5000 }), // high utilization
-      ];
-      const reports = {
-        experian: makeBureauReport(
-          "experian",
-          accounts,
-          [makeInquiry()],
-        ),
-        equifax: makeBureauReport("equifax"),
-        transunion: makeBureauReport("transunion"),
-      };
-      bureauService().getAllCreditReports.mockResolvedValue(reports);
-
-      const result = await creditRepairService.getQuickWins("u-1");
-
-      for (let i = 1; i < result.length; i++) {
-        expect(result[i - 1].impact).toBeGreaterThanOrEqual(result[i].impact);
-      }
-    });
-
-    it("should return empty array on error (swallows exception)", async () => {
-      bureauService().getAllCreditReports.mockRejectedValue(
-        new Error("API failure"),
+    it("gives no score gain or success rate for any action", async () => {
+      bureauService().getAllCreditReports.mockResolvedValue(
+        makeReportsWithAccounts([
+          makeAccount({ balance: 4000, credit_limit: 5000 }),
+        ]),
       );
 
       const result = await creditRepairService.getQuickWins("u-1");
 
-      // The always-added optimize_payment_timing is added before try, so
-      // if error happens after it, it may still be in the list. But since
-      // quickWins is initialized as empty and payment_timing is added at the
-      // end of the try block, an early error returns empty.
-      expect(Array.isArray(result)).toBe(true);
+      expect(result.length).toBeGreaterThan(1);
+      for (const quickWin of result) {
+        expect(quickWin).not.toHaveProperty("impact");
+        expect(quickWin).not.toHaveProperty("successRate");
+      }
+    });
+
+    it("lets a failed report read surface instead of returning no actions", async () => {
+      bureauService().getAllCreditReports.mockRejectedValue(
+        new Error("API failure"),
+      );
+
+      await expect(creditRepairService.getQuickWins("u-1")).rejects.toThrow(
+        "API failure",
+      );
     });
   });
 

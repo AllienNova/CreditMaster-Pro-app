@@ -1,111 +1,87 @@
-/**
- * `parseReports` — the adapter between the per-bureau response envelope and
- * the flat list `/credit-reports` renders.
- *
- * The page previously read `data.reports`, a key no branch of
- * `/api/credit-bureau/report` returns, so `reports` was always `[]` and a user
- * with three pulled reports saw the same empty state as a user with none.
- * Nothing failed, which is why it survived: an empty list is a legitimate
- * screen.
- */
+import { latestPerBureau, parseReports } from "@/lib/credit-bureau/parse-reports";
 
-import type { CreditReport } from "@/types/credit-bureau";
-
-import { parseReports } from "@/lib/credit-bureau/parse-reports";
-
-function report(over: Partial<CreditReport> = {}): CreditReport {
-  return {
-    id: "r-1",
-    userId: "u-1",
-    bureau: "experian",
-    reportDate: new Date("2026-01-01"),
-    creditScore: 712,
-    scoreFactors: [],
-    personalInfo: {},
-    accounts: [],
-    ...over,
-  } as CreditReport;
-}
-
-function ok(data: CreditReport, bureau = "experian") {
-  return { success: true, data, bureau, timestamp: "2026-01-01T00:00:00.000Z" };
-}
+const body = (...reports: unknown[]) => ({ success: true, data: { reports } });
+const stored = (over: Record<string, unknown> = {}) => ({
+  id: "r-1",
+  bureau: "experian",
+  reportDate: "2026-12-01T00:00:00.000Z",
+  score: 712,
+  ...over,
+});
 
 describe("parseReports", () => {
-  it("flattens the all-bureaus map into a list", () => {
-    const body = {
-      success: true,
-      data: {
-        experian: ok(report({ id: "r-ex" }), "experian"),
-        equifax: ok(report({ id: "r-eq", bureau: "equifax" }), "equifax"),
-        transunion: ok(report({ id: "r-tu", bureau: "transunion" }), "transunion"),
-      },
-    };
-
-    expect(parseReports(body).map((r) => r.id)).toEqual(["r-ex", "r-eq", "r-tu"]);
+  it("reads items a bureau client stored, in snake_case", () => {
+    const [report] = parseReports(
+      body(
+        stored({
+          accounts: [
+            {
+              id: "a-1",
+              creditor_name: "Harbor Bank",
+              account_number: "****1234",
+              balance: 0,
+              credit_limit: 500,
+              payment_status: "charged_off",
+              opened_date: "2020-03-01",
+            },
+          ],
+          inquiries: [{ id: "i-1", creditor_name: "Oak Auto", inquiry_type: "hard", inquiry_date: "2026-11-02" }],
+          publicRecords: [{ id: "p-1", record_type: "tax_lien", filing_date: "2019-01-01", amount: 90 }],
+        }),
+      ),
+    );
+    expect(report.accounts[0]).toEqual({
+      id: "a-1",
+      creditorName: "Harbor Bank",
+      accountEnding: "1234",
+      balance: 0,
+      creditLimit: 500,
+      paymentStatus: "charged_off",
+      openedDate: "2020-03-01",
+    });
+    expect(report.inquiries[0]).toMatchObject({ creditorName: "Oak Auto", inquiryType: "hard" });
+    expect(report.publicRecords[0]).toMatchObject({ recordType: "tax_lien", amount: 90 });
   });
 
-  it("returns the single report when one bureau was requested", () => {
-    // The route sends a bare BureauResponse, not a map, when `?bureau=` is set.
-    const body = { success: true, data: ok(report({ id: "r-only" })) };
-
-    expect(parseReports(body).map((r) => r.id)).toEqual(["r-only"]);
+  it("reads items the report parser stored, in camelCase", () => {
+    const [report] = parseReports(
+      body(stored({ accounts: [{ creditorName: "Pine", accountNumber: "9876", paymentStatus: "late_30" }] })),
+    );
+    expect(report.accounts[0]).toMatchObject({
+      id: "account-0",
+      creditorName: "Pine",
+      accountEnding: "9876",
+      paymentStatus: "late_30",
+    });
   });
 
-  it("drops a bureau that failed rather than rendering a blank card", () => {
-    const body = {
-      success: true,
-      data: {
-        experian: ok(report({ id: "r-ex" })),
-        equifax: {
-          success: false,
-          error: "Bureau unavailable",
-          bureau: "equifax",
-          timestamp: "2026-01-01T00:00:00.000Z",
-        },
-      },
-    };
-
-    expect(parseReports(body).map((r) => r.id)).toEqual(["r-ex"]);
+  it("keeps a missing value missing", () => {
+    const [report] = parseReports(
+      body(stored({ score: undefined, accounts: [{}], inquiries: [{}], publicRecords: [{}] })),
+    );
+    expect(report.score).toBeNull();
+    expect(report.accounts[0]).toMatchObject({ creditorName: "Unnamed account", balance: null, accountEnding: null });
+    expect(report.inquiries[0]).toMatchObject({ creditorName: "Unnamed company", inquiryDate: null });
+    expect(report.publicRecords[0]).toMatchObject({ recordType: "Public record", amount: null });
   });
 
-  it("drops a bureau that reported success with no payload", () => {
-    const body = {
-      success: true,
-      data: {
-        experian: { success: true, bureau: "experian", timestamp: "t" },
-      },
-    };
-
-    expect(parseReports(body)).toEqual([]);
+  it("drops rows it cannot place", () => {
+    expect(parseReports(body(stored({ bureau: "other" }), stored({ id: "" }), stored({ reportDate: null }), 7))).toEqual([]);
   });
 
-  it("returns an empty list for every shape it does not recognise", () => {
-    // Specifically including `{ reports: [...] }` — the shape the page used to
-    // believe in. If that key ever starts arriving, this test is where the
-    // decision to support it gets made, rather than silently.
-    for (const body of [
-      null,
-      undefined,
-      "a string",
-      42,
-      {},
-      { success: true },
-      { data: null },
-      { data: "nope" },
-      { reports: [report()] },
-    ]) {
-      expect(parseReports(body)).toEqual([]);
-    }
-  });
+  it.each([[null], [{}], [{ success: true, data: {} }], [{ data: { experian: { success: true } } }]])(
+    "throws on %j rather than reporting no reports",
+    (json) => {
+      expect(() => parseReports(json)).toThrow("Unexpected credit reports response");
+    },
+  );
+});
 
-  it("does not treat the envelope itself as a report", () => {
-    // The goal-detail crash was exactly this: falling through to assigning the
-    // envelope, so every field read undefined.
-    const body = { success: true, data: { experian: ok(report()) } };
-    const [first] = parseReports(body);
-
-    expect((first as unknown as Record<string, unknown>).success).toBeUndefined();
-    expect(first.id).toBe("r-1");
+describe("latestPerBureau", () => {
+  it("keeps the first, newest report of each bureau", () => {
+    const reports = parseReports(
+      body(stored({ id: "new" }), stored({ id: "eq", bureau: "equifax" }), stored({ id: "old" })),
+    );
+    expect(latestPerBureau(reports).map((r) => r.id)).toEqual(["new", "eq"]);
   });
 });

@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { withGemini } from "@/lib/ai/gemini-access";
+import { uploadedFile } from "@/lib/ai/upload-limit";
 import {
 	MAX_DOCUMENT_BYTES,
 	SUPPORTED_DOCUMENT_MIME_TYPES,
@@ -20,10 +21,7 @@ import { analyzeCreditEvidence } from "@/lib/ai/gemini-multimodal-service";
 const creditEvidenceSchema = z.object({
 	sourceMode: z.enum(["bureau_pdf", "physical_mail_photo"]),
 	mimeType: z.enum(SUPPORTED_DOCUMENT_MIME_TYPES),
-	base64Data: z
-		.string()
-		.min(1, "Document payload is required")
-		.max(Math.ceil(MAX_DOCUMENT_BYTES * 1.45), "Document exceeds 10 MB limit"),
+	base64Data: uploadedFile(MAX_DOCUMENT_BYTES),
 	fileName: z.string().trim().max(180).optional(),
 	userNote: z.string().trim().max(500).optional(),
 	indexIntoVault: z.boolean().optional(),

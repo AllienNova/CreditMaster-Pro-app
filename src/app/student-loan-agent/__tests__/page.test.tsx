@@ -1,31 +1,37 @@
-import { render, screen } from "@testing-library/react";
-import StudentLoanAgentPage from "../page";
+import { fireEvent, render, screen } from "@testing-library/react";
+import StudentLoanGuidePage from "../page";
 
-// Mock next/navigation
-jest.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: jest.fn(),
-    replace: jest.fn(),
-    prefetch: jest.fn(),
-  }),
-  usePathname: () => "/student-loan-agent",
-}));
+describe("Student loan guide", () => {
+  it("asks about default before showing any option", () => {
+    render(<StudentLoanGuidePage />);
 
-describe("StudentLoanAgentPage", () => {
-  it("should render the student loan agent page", () => {
-    render(<StudentLoanAgentPage />);
-    expect(screen.getByText(/Student Loan AI Agent/i)).toBeInTheDocument();
-  });
-
-  it("should display the federal integration feature", () => {
-    render(<StudentLoanAgentPage />);
-    expect(screen.getByText(/Federal Integration/i)).toBeInTheDocument();
-  });
-
-  it("should display the AI agent description", () => {
-    render(<StudentLoanAgentPage />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(
-      screen.getByText(/Specialized AI-powered assistance/i),
+      screen.getByRole("group", { name: /federal loans in default/i }),
     ).toBeInTheDocument();
+    expect(screen.queryByText("What you can do")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Yes, in default", "Rehabilitate the loan"],
+    ["No", "Compare repayment plans"],
+    ["I am not sure", "Look up your loan status"],
+  ])("answers '%s' with '%s'", (answer, option) => {
+    render(<StudentLoanGuidePage />);
+
+    const button = screen.getByRole("button", { name: answer });
+    fireEvent.click(button);
+
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: option })).toBeInTheDocument();
+  });
+
+  it("says it has no link to federal loan records", () => {
+    render(<StudentLoanGuidePage />);
+
+    expect(
+      screen.getByText(/not\s+connected to federal loan records/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/NSLDS|Federal Integration/)).toBeNull();
   });
 });
