@@ -38,6 +38,12 @@ jest.mock("@/lib/supabase/server", () => {
   };
 });
 
+const mockIsSwitchOn = jest.fn();
+jest.mock("@/lib/trading/risk/trading-stop", () => ({
+  USER_STOP_MESSAGE: "Your kill switch is on.",
+  isUserKillSwitchOn: async (...args: unknown[]) => mockIsSwitchOn(...args),
+}));
+
 // ============================================================================
 // TEST DATA HELPERS
 // ============================================================================
@@ -1211,6 +1217,19 @@ describe("OperatingModeManager", () => {
       const result = await manager.getModePermissions();
 
       expect(result).toEqual({ success: false, error: "Trading halted" });
+    });
+
+    it("refuses while the person's own kill switch is on", async () => {
+      setupSelectMock(makeAutonomousAccountRow());
+      mockIsSwitchOn.mockResolvedValue(true);
+      expect(await manager.getModePermissions()).toEqual({ success: false, error: "Your kill switch is on." });
+      expect(mockIsSwitchOn).toHaveBeenCalledWith("user-123");
+    });
+
+    it("refuses when the kill switch cannot be read", async () => {
+      setupSelectMock(makeAutonomousAccountRow());
+      mockIsSwitchOn.mockRejectedValue(new Error("down"));
+      expect(await manager.getModePermissions()).toEqual({ success: false, error: "Kill switch could not be read" });
     });
 
     it("reports the halt in the mode status", async () => {

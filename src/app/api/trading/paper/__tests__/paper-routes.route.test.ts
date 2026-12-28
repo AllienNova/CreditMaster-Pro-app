@@ -18,6 +18,10 @@ jest.mock("@/lib/auth/resolve-role", () => ({
   resolveRoleFromDb: (...args: unknown[]) => mockResolveRoleFromDb(...args),
 }));
 
+const mockReadStop = jest.fn();
+jest.mock("@/lib/trading/risk/trading-stop", () => ({
+  readTradingStop: async (...args: unknown[]) => mockReadStop(...args),
+}));
 jest.mock("@/lib/trading/paper/PaperTradingEngine", () => ({
   getPaperTradingEngine: jest.fn(),
 }));
@@ -392,6 +396,23 @@ describe("Paper Trading - Orders", () => {
       const res = await ordersPOST(req);
 
       expect(res.status).toBe(404);
+    });
+
+    it.each([
+      ["is on", () => mockReadStop.mockResolvedValue({ source: "user", message: "Stopped" }), 403],
+      ["cannot be read", () => mockReadStop.mockRejectedValue(new Error("down")), 503],
+    ])("places nothing when the kill switch %s", async (_case, arrange, status) => {
+      arrange();
+      const mockEngine = {
+        getAccount: jest.fn().mockResolvedValue(mockAccount),
+        placeOrder: jest.fn(),
+      };
+      (getPaperTradingEngine as jest.Mock).mockReturnValue(mockEngine);
+      const res = await ordersPOST(
+        createRequest("/api/trading/paper/orders", "POST", { symbol: "AAPL", side: "buy", quantity: 10 }),
+      );
+      expect(res.status).toBe(status);
+      expect(mockEngine.placeOrder).not.toHaveBeenCalled();
     });
 
     it("places a market order successfully", async () => {

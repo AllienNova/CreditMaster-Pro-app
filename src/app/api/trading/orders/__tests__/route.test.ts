@@ -75,6 +75,10 @@ jest.mock("@/lib/investments/market-data-service", () => ({
 jest.mock("@/lib/trading/compliance/gate-runner", () => ({
   runAllGates: jest.fn(),
 }));
+const mockReadStop = jest.fn();
+jest.mock("@/lib/trading/risk/trading-stop", () => ({
+  readTradingStop: async (...args: unknown[]) => mockReadStop(...args),
+}));
 const mockCheckCredits = jest.fn();
 const mockDeductCredits = jest.fn();
 jest.mock("@/lib/credits", () => ({
@@ -329,6 +333,22 @@ describe("R-SEC-03 – create ignores the client's account and risk figures", ()
     mockGetQuote.mockResolvedValue({ price: 100 });
   });
 
+  it("creates nothing while the caller's trading is stopped", async () => {
+    mockReadStop.mockResolvedValue({ source: "user", message: "Your kill switch is on." });
+    mockEngine.getAccount.mockResolvedValue({ id: "paper-A", userId: "user-A", totalValue: 10000 });
+    const res = await post({});
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "TRADING_STOPPED", error: "Your kill switch is on." });
+    expect(mockReadStop).toHaveBeenCalledWith("user-A");
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
+  it("creates nothing when the kill switch cannot be read", async () => {
+    mockReadStop.mockRejectedValue(new Error("down"));
+    expect((await post({})).status).toBe(503);
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
   it("stores the caller's own account, whatever accountId says", async () => {
     const res = await post({ accountId: "paper-B" });
     expect(res.status).toBe(200);
@@ -447,6 +467,13 @@ describe("R-SEC-03 – submit fills the caller's own account, once", () => {
       allPassed: false,
       blockedGates: [{ gateId: "C-02", gateName: "SEC 15c3-5", reason: "too large" }],
     });
+    expect((await submit()).status).toBe(403);
+    expect(mockEngine.placeOrder).not.toHaveBeenCalled();
+    expect(orderA.status).toBe("pending");
+  });
+
+  it("does not fill an order created before the kill switch went on", async () => {
+    mockReadStop.mockResolvedValue({ source: "user", message: "Your kill switch is on." });
     expect((await submit()).status).toBe(403);
     expect(mockEngine.placeOrder).not.toHaveBeenCalled();
     expect(orderA.status).toBe("pending");

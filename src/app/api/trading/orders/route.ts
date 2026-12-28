@@ -28,6 +28,7 @@ import {
 import { parseOrderInput } from "@/lib/trading/orders/order-input";
 import { readPreTradeFacts } from "@/lib/trading/orders/pre-trade-facts";
 import { runAllGates } from "@/lib/trading/compliance/gate-runner";
+import { readTradingStop } from "@/lib/trading/risk/trading-stop";
 
 /**
  * Cancels an order that has not been submitted. A submitted one is being
@@ -61,7 +62,7 @@ function noPaperAccount(): NextResponse {
 }
 
 /**
- * Runs the compliance gates on figures the server read. Returns the refusal,
+ * Refuses while trading is stopped, then runs the compliance gates on figures the server read. Returns the refusal,
  * or null when the order may go on. The market-wide halt check stays skipped:
  * no index feed exists here, and the client's word for it is not one.
  */
@@ -71,6 +72,13 @@ async function checkCompliance(
   order: OrderRequest,
 ): Promise<NextResponse | null> {
   try {
+    const stop = await readTradingStop(account.userId);
+    if (stop) {
+      return NextResponse.json(
+        { success: false, error: stop.message, code: "TRADING_STOPPED" },
+        { status: 403 },
+      );
+    }
     const facts = await readPreTradeFacts(engine, account, order);
     const { allPassed, blockedGates } = runAllGates({
       userId: account.userId,

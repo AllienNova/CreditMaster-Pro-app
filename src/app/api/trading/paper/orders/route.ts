@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedUser } from "@/lib/auth/api-guard";
 import { getPaperTradingEngine } from "@/lib/trading/paper/PaperTradingEngine";
+import { readTradingStop } from "@/lib/trading/risk/trading-stop";
 
 // ============================================================================
 // GET - List Orders
@@ -82,6 +83,23 @@ export const POST = withAuth(async (request: NextRequest, user: AuthedUser) => {
       return NextResponse.json(
         { error: "No paper trading account found. Create one first." },
         { status: 404 },
+      );
+    }
+
+    const stop = await readTradingStop(user.id).catch((err: unknown) => {
+      console.error("[PaperOrders] Could not read the kill switch:", err);
+      return "unknown" as const;
+    });
+    if (stop === "unknown") {
+      return NextResponse.json(
+        { error: "We could not check your kill switch, so the order was not placed." },
+        { status: 503 },
+      );
+    }
+    if (stop) {
+      return NextResponse.json(
+        { error: stop.message, code: "TRADING_STOPPED" },
+        { status: 403 },
       );
     }
 

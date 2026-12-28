@@ -13,6 +13,7 @@
  */
 
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { isUserKillSwitchOn, USER_STOP_MESSAGE } from "@/lib/trading/risk/trading-stop";
 import {
   type OperatingMode,
   type TradingAccountState,
@@ -580,6 +581,12 @@ export class OperatingModeManager {
     if (!accountResult.data.isActive) return { success: false, error: "Account is inactive" };
     // R-TRD-01: a halted account may not trade in any mode until it is cleared.
     if (accountResult.data.tradingHalted) return { success: false, error: "Trading halted" };
+    try {
+      if (await isUserKillSwitchOn(this.userId)) return { success: false, error: USER_STOP_MESSAGE };
+    } catch (err) {
+      console.error("[OperatingModeManager] kill switch unreadable; trading refused:", err);
+      return { success: false, error: "Kill switch could not be read" };
+    }
 
     return {
       success: true,
